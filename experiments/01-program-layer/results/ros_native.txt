@@ -1,0 +1,12 @@
+[INFO] [1798145411.189884810] [listener]: I heard: [Hello World: 1]
+[INFO] [1798145412.189797601] [listener]: I heard: [Hello World: 2]
+[INFO] [1798145413.189855442] [listener]: I heard: [Hello World: 3]
+[INFO] [1798145414.189797507] [listener]: I heard: [Hello World: 4]
+[INFO] [1798145415.189847573] [listener]: I heard: [Hello World: 5]
+[INFO] [1798145416.189851138] [listener]: I heard: [Hello World: 6]
+[INFO] [1798145417.189980003] [listener]: I heard: [Hello World: 7]
+[INFO] [1798145418.189888868] [listener]: I heard: [Hello World: 8]
+[INFO] [1798145419.190061033] [listener]: I heard: [Hello World: 9]
+[INFO] [1798145420.189792199] [listener]: I heard: [Hello World: 10]
+[INFO] [1798145421.189843450] [listener]: I heard: [Hello World: 11]
+[INFO] [1798145422.152904792] [rclcpp]: signal_handler(SIGINT/SIGTERM)

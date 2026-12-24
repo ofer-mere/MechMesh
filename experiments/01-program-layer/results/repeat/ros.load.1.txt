@@ -1,0 +1,38 @@
+[INFO] [1767225601.000003000] [talker]: Publishing: 'Hello World: 1'
+[INFO] [1767225601.000003000] [listener]: I heard: [Hello World: 1]
+[INFO] [1767225602.000003000] [talker]: Publishing: 'Hello World: 2'
+[INFO] [1767225602.000003000] [listener]: I heard: [Hello World: 2]
+[INFO] [1767225603.000003000] [talker]: Publishing: 'Hello World: 3'
+[INFO] [1767225603.000003000] [listener]: I heard: [Hello World: 3]
+[INFO] [1767225604.000003000] [talker]: Publishing: 'Hello World: 4'
+[INFO] [1767225604.000003000] [listener]: I heard: [Hello World: 4]
+[INFO] [1767225605.000003000] [talker]: Publishing: 'Hello World: 5'
+[INFO] [1767225605.000003000] [listener]: I heard: [Hello World: 5]
+[INFO] [1767225606.000003000] [talker]: Publishing: 'Hello World: 6'
+[INFO] [1767225606.000003000] [listener]: I heard: [Hello World: 6]
+[INFO] [1767225607.000003000] [talker]: Publishing: 'Hello World: 7'
+[INFO] [1767225607.000003000] [listener]: I heard: [Hello World: 7]
+[INFO] [1767225608.000003000] [talker]: Publishing: 'Hello World: 8'
+[INFO] [1767225608.000003000] [listener]: I heard: [Hello World: 8]
+[INFO] [1767225609.000003000] [talker]: Publishing: 'Hello World: 9'
+[INFO] [1767225609.000003000] [listener]: I heard: [Hello World: 9]
+[INFO] [1767225610.000003000] [talker]: Publishing: 'Hello World: 10'
+[INFO] [1767225610.000003000] [listener]: I heard: [Hello World: 10]
+[INFO] [1767225611.000003000] [talker]: Publishing: 'Hello World: 11'
+[INFO] [1767225611.000003000] [listener]: I heard: [Hello World: 11]
+[INFO] [1767225612.000003000] [talker]: Publishing: 'Hello World: 12'
+[INFO] [1767225612.000003000] [listener]: I heard: [Hello World: 12]
+[INFO] [1767225613.000003000] [talker]: Publishing: 'Hello World: 13'
+[INFO] [1767225613.000003000] [listener]: I heard: [Hello World: 13]
+[INFO] [1767225614.000003000] [talker]: Publishing: 'Hello World: 14'
+[INFO] [1767225614.000003000] [listener]: I heard: [Hello World: 14]
+[INFO] [1767225615.000003000] [talker]: Publishing: 'Hello World: 15'
+[INFO] [1767225615.000003000] [listener]: I heard: [Hello World: 15]
+[INFO] [1767225616.000003000] [talker]: Publishing: 'Hello World: 16'
+[INFO] [1767225616.000003000] [listener]: I heard: [Hello World: 16]
+[INFO] [1767225617.000003000] [talker]: Publishing: 'Hello World: 17'
+[INFO] [1767225617.000003000] [listener]: I heard: [Hello World: 17]
+[INFO] [1767225618.000003000] [talker]: Publishing: 'Hello World: 18'
+[INFO] [1767225618.000003000] [listener]: I heard: [Hello World: 18]
+[INFO] [1767225619.000003000] [talker]: Publishing: 'Hello World: 19'
+[INFO] [1767225619.000003000] [listener]: I heard: [Hello World: 19]

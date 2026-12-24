@@ -1,0 +1,22 @@
+name: Real integration problem
+description: A serial, CAN, network or radio problem you met on a real robot
+labels: [field-report]
+body:
+  - type: textarea
+    attributes:
+      label: What was connected
+      description: Components, ports and links involved.
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: What went wrong
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: The cause, if you found it
+  - type: textarea
+    attributes:
+      label: Links
+      description: Forum threads, documentation or logs that show it.

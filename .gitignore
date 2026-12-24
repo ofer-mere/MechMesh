@@ -1,0 +1,20 @@
+# Local notes, never committed
+CLAUDE.local.md
+
+# Operating system and editors
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+
+# Build output
+target/
+node_modules/
+dist/
+__pycache__/
+*.pyc
+.venv/
+
+# Experiment scratch space
+experiments/**/tmp/

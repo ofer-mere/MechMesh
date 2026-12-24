@@ -1,0 +1,20 @@
+name: Component request
+description: A part you need that is missing
+labels: [component]
+body:
+  - type: input
+    attributes:
+      label: Component
+      description: Maker and model.
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: Ports
+      description: Each port with its kind, connector, voltage and speeds, if you know them.
+  - type: textarea
+    attributes:
+      label: Sources
+      description: Links to the datasheet, manual or pinout.
+    validations:
+      required: true

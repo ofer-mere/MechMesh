@@ -1,0 +1,3 @@
+cycles during 2 s sleep: 106369
+LAYER simulated=2.000s real=0.004s calls=11 jumps=1 spin=0 threads=1 end=all programs ended
+rc 0 real 

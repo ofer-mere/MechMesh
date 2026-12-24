@@ -1,0 +1,20 @@
+name: Design feedback
+description: Something in the architecture would not work for your robot, or could be better
+labels: [design]
+body:
+  - type: textarea
+    attributes:
+      label: Your system
+      description: What kind of robot, which components and links matter here?
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: What does not fit
+      description: Which part of the design, and why?
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: Suggestion
+      description: Optional. How would you change it?

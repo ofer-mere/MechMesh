@@ -1,0 +1,3 @@
+waited 0.500
+LAYER simulated=0.500s real=22.258s calls=520001 jumps=0 spin=500001 threads=1 end=all programs ended
+rc 0 real 
