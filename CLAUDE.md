@@ -83,7 +83,7 @@ Main ideas:
 
 ## Status
 
-See the status table in `README.md`. In short: the architecture is written, experiment 1 is done, experiments 2 and 3 are in progress, and no product code exists yet.
+See the status table in `README.md`. In short: the architecture is written, experiment 1 is done, experiments 2 and 3 are in progress, and the first product code exists: the checker in `crates/` (see `docs/checker/README.md` and `docs/development.md`). The engine itself is not started.
 
 ## Layout
 
@@ -92,5 +92,11 @@ See the status table in `README.md`. In short: the architecture is written, expe
 | `README.md` | What the project is and its status |
 | `docs/design/architecture.md` | The architecture |
 | `experiments/` | Experiments with code and measured results |
+| `crates/` | The Rust code: values and units, the strict reader, the checker, the command line |
+| `format/` | The file format as data: JSON Schema files and the vocabulary |
+| `library/` | The core library: generic parts and links with invented values, and six real products with quoted sources |
+| `examples/` | Example projects, and `examples/broken` with files that are each wrong in one way |
+| `docs/checker/` | What the checker does, how far it is proven, and where it differs from its prototype |
+| `docs/development.md` | How to build and test |
 | `CONTRIBUTING.md` | How to contribute |
 | `CLAUDE.local.md` | Your own local notes. Not committed |

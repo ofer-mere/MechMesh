@@ -1,6 +1,6 @@
 # Contributing to MechMesh
 
-Thank you for your interest. MechMesh is at the design stage: there is no product code yet. That makes this a good time to influence the design.
+Thank you for your interest. MechMesh is at an early stage: the design is written, and the first product code is a checker for project files (see [docs/development.md](docs/development.md) for how to build and test it). The engine is not started. That makes this a good time to influence the design.
 
 ## What helps most right now
 

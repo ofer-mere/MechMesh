@@ -4,7 +4,7 @@
 
 MechMesh is an open source simulator for the networks in and around robots. You place components such as computers, flight controllers, GPS receivers, switches, radios and satellite modems. You connect them with links such as serial cables, CAN buses, Ethernet, fiber, radio and satellite. Then you run the whole system on your PC and see how it behaves.
 
-> **Status: early design and experiments.** There is nothing to install yet. The design is written down, and small experiments are testing its riskiest ideas. See [Status](#status).
+> **Status: early design, experiments, and a first tool.** The first piece of the product exists: a checker that finds what does not fit in a project file, before anything runs. It is built from source; see [docs/checker](docs/checker/README.md). Nothing can be simulated yet. See [Status](#status).
 
 ## What makes it different
 
@@ -63,8 +63,9 @@ scenario:
 | Experiment 1: unchanged programs under simulated time with fake ports | Done. See [the results](experiments/01-program-layer/RESULTS.md). |
 | Experiment 2: network data between two isolated simulated boards | In progress |
 | Experiment 3: the core in miniature | In progress |
-| Engine (Rust) | Not started |
-| Component library | Not started |
+| Checker (Rust), `mechmesh check` | First version, in `crates/`. It agrees with its Python prototype on every test. [What that proves and what it does not](docs/checker/README.md). |
+| Engine (Rust): the clock, the links, running parts | Not started |
+| Component library | A core library for the examples (`library/`): generic parts with invented values, and six real products whose port values each carry a quoted line from the maker's document. No second person has read those values yet. A larger library of real products is not published yet. |
 | Desktop app | Not started |
 
 What experiment 1 showed: a small test program ran ordinary Python, MAVLink and ROS 2 programs under simulated time, with a serial port and an I2C device that do not exist on the machine. Five workloads gave byte-identical output in 12 of 12 runs, including on an overloaded PC. It also found real limits, which are listed in the results.
