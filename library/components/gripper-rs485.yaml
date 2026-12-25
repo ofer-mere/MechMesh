@@ -1,0 +1,21 @@
+format: 1
+kind: component
+id: gripper-rs485
+name: Gripper
+summary: Two-finger gripper on RS-485
+placeholder_values: true
+ports:
+  bus: { type: rs485, baud: 115200, parity: none, address: 9, answer_delay: 2ms, protocols: [modbus-rtu] }
+  power: { type: power-dc, role: sink, voltage: [21V, 27V], current: 1A }
+settings:
+  max_force: { type: force, default: 100N, min: 0N }
+  stroke: { type: length, default: 85mm }
+reads: [joint_position]
+writes: [joint_position]
+outputs:
+  opening: { type: length }
+  holding: { type: switch }
+default_way: model
+ways:
+  model: { kind: model, behaviour: gripper, modelled: behaviour, checked: not-checked }
+

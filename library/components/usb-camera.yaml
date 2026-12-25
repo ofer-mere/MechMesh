@@ -1,0 +1,23 @@
+format: 1
+kind: component
+id: usb-camera
+name: USB camera
+summary: Colour camera seen by programs as a video device
+placeholder_values: true
+ports:
+  usb: { type: usb-device, protocols: [uvc] }
+settings:
+  width: { type: whole, default: 640, min: 16 }
+  height: { type: whole, default: 480, min: 16 }
+  frame_rate: { type: frequency, default: 30Hz }
+reads: [position, attitude, surroundings]
+faults:
+  dark: { help: Images are black }
+payload:
+  files:
+    recording: { needed_by: [replay], help: Video file }
+default_way: model
+ways:
+  model: { kind: model, behaviour: test-pattern-camera, modelled: placeholder, checked: not-checked }
+  replay: { kind: replay, behaviour: video-replay }
+

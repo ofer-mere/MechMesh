@@ -1,0 +1,16 @@
+# A controller, and targets that share three wires. Each target has a select line of its
+# own: the port value "select" says which one of the controller.
+format: 1
+kind: link
+id: spi-bus
+name: SPI bus
+summary: Short bus where a controller picks one target and both send at the same time
+placeholder_values: true
+shape: bus
+joins: [spi]
+who_sends: controller-asks
+smallest_delay: 1us
+ports_notice_cut: false
+default_way: model
+ways:
+  model: { kind: model, behaviour: spi-bus, modelled: behaviour, checked: not-checked }

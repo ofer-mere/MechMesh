@@ -1,0 +1,14 @@
+# expect-not-checked: weak-evidence
+# Broken on purpose: 8 A may be right, but it is not in the quoted line, and no rule says how it follows. Only a person can judge it.
+format: 1
+kind: component
+id: 123-derived-by-a-sentence
+name: Some part
+summary: Made up for a test
+placeholder_values: false
+ports: { power: { type: power-dc, role: sink, voltage: [24V, 24V], current: 8A } }
+sources:
+  sheet: { url: "https://example.com/made-up", opened: "2026-12-25", file: made-up-datasheet-2.txt, sha256: 756a0846f3a26d219aee8d5105c936232eff71775a5c9d9a17eea2f09e6282c3 }
+evidence:
+  - { for: [ports.power, ports.power.voltage], source: sheet, line: 3, quote: "Supply voltage 24 V ±10 %" }
+  - { for: ports.power.current, how: derived, source: sheet, line: 9, quote: "Model A: 5 A", why: Model B needs more }

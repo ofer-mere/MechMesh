@@ -1,0 +1,9 @@
+# expect: bad-value
+# Broken on purpose: 80 A is what this drive can pass on to its motor. What it draws itself is still missing.
+format: 1
+kind: component
+id: 133-rating-in-place-of-a-draw
+name: Some part
+summary: Made up for a test
+placeholder_values: true
+ports: { power: { type: power-dc, role: sink, voltage: [8V, 60V], rated_current: 80A } }

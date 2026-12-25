@@ -1,0 +1,12 @@
+# expect: bad-path
+# Broken on purpose: the frequency of this radio follows from its channel, so a variant cannot set it either.
+format: 1
+kind: project
+name: broken
+libraries: { lib: ../../library }
+world: { start: "2026-06-01T10:00:00Z", seed: 1 }
+bodies: { a: { motion: fixed } }
+components:
+  one: { type: lib/ebyte-e22-400t22s, body: a, settings: { channel: 23 } }
+variants:
+  other: { one.antenna.frequency: 434MHz }

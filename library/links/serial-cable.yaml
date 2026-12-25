@@ -1,0 +1,19 @@
+format: 1
+kind: link
+id: serial-cable
+name: Serial cable
+summary: Point-to-point wires between two serial ports
+placeholder_values: true
+shape: cable
+joins: [uart, rs232, rs422]
+smallest_delay: 1us
+ports_notice_cut: false
+conditions:
+  delay: { help: Bytes arrive later }
+  corrupt: { help: Share of bytes that arrive changed }
+  loss: { help: Share of bytes that never arrive }
+settings:
+  length: { type: length, default: 0.3m, min: 0m, max: 1000m }
+default_way: model
+ways:
+  model: { kind: model, behaviour: serial-wire, modelled: behaviour, checked: not-checked }

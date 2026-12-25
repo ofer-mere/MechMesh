@@ -1,0 +1,12 @@
+# expect: must-match
+# Broken on purpose: both boards agree with each other, but not with the speed this bus is meant to use.
+format: 1
+kind: project
+name: broken
+libraries: { lib: ../../library }
+world: { start: "2026-06-01T10:00:00Z", seed: 1 }
+components:
+  one: { type: lib/microcontroller-board, run: { files: { firmware: ./a.elf } } }
+  two: { type: lib/microcontroller-board, run: { files: { firmware: ./a.elf } } }
+links:
+  bus: { bus: lib/can-bus, ports: [one.can, two.can], intended: { bitrate: 1000000 } }

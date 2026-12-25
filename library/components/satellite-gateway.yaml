@@ -1,0 +1,19 @@
+# Where a satellite service meets the Internet. Links never join links, so
+# this meeting point is a component.
+format: 1
+kind: component
+id: satellite-gateway
+name: Satellite ground gateway
+summary: The provider's ground station
+placeholder_values: true
+ports:
+  feed: { type: service-feed }
+  internet: { type: internet }
+# Address translation sits here, at the edge of the service, not in the link.
+settings:
+  address_translation: { type: switch, default: true, help: The Internet cannot start a connection to a terminal }
+  idle_timeout: { type: time, optional: true, min: 0s, help: An unused path through the translation closes after this time }
+default_way: model
+ways:
+  model: { kind: model, behaviour: ip-gateway, modelled: traffic, checked: not-checked }
+

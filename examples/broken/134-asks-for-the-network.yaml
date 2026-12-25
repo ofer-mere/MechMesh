@@ -1,0 +1,10 @@
+# expect-notice: asks-permission
+# Broken on purpose: nothing is wrong, but this part wants to reach the network of the PC. The checker must say so.
+format: 1
+kind: project
+name: broken
+libraries: { lib: ../../library }
+world: { start: "2026-06-01T10:00:00Z", seed: 1, origin: { latitude: 47.0deg, longitude: 8.0deg } }
+bodies: { office: { motion: fixed } }
+components:
+  server: { type: lib/message-server, body: office, settings: { deliver_to: "http://office.example:8080/messages" } }

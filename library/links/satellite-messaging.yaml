@@ -1,0 +1,23 @@
+format: 1
+kind: link
+id: satellite-messaging
+name: Satellite messaging service
+summary: Stores and forwards short messages
+placeholder_values: true
+shape: service
+sides:
+  space: { joins: [satcom], help: Modems }
+  ground: { joins: [service-feed], help: The provider's server }
+smallest_delay: 1ms
+keeps_order: false
+ports_notice_cut: false
+conditions:
+  delay: { help: A message arrives later }
+  jitter: { help: Random extra delay }
+  loss: { help: The attempt fails. The modem reports it and the program may try again }
+settings:
+  session_time: { type: time, default: 6s, min: 1s }
+reads: [position, sky_view]
+default_way: model
+ways:
+  model: { kind: model, behaviour: message-sessions, modelled: traffic, checked: not-checked }

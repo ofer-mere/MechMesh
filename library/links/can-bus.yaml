@@ -1,0 +1,28 @@
+# A real CAN bus does not lose frames silently: a damaged frame is sent again.
+# So there is no "loss" condition here. Use the fault "disturbed" for noise.
+format: 1
+kind: link
+id: can-bus
+name: CAN bus
+summary: Two wires shared by many devices
+placeholder_values: true
+shape: bus
+joins: [can]
+who_sends: lowest-identifier
+smallest_delay: 1us
+ports_notice_cut: false
+settings:
+  length: { type: length, default: 1m, min: 0m, max: 1000m }
+faults:
+  disturbed: { type: ratio, help: Share of frames that are damaged and sent again }
+outputs:
+  load: { type: ratio, help: Share of time the bus is busy }
+  resent: { type: whole }
+default_way: model
+ways:
+  model:
+    kind: model
+    behaviour: can-bus
+    modelled: { timing: behaviour, sharing: behaviour, faults: traffic }
+    checked: not-checked
+    not_modelled: [error states of a node, a node that is alone on the bus]

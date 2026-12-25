@@ -1,0 +1,113 @@
+# A real board. Every value of a port has an evidence entry with the line and the text
+# it came from. The settings and the behaviour come from the generic autopilot-board
+# and are still invented. The checker says so in every project that uses this board.
+format: 1
+kind: component
+id: holybro-pixhawk-6x
+name: Holybro Pixhawk 6X on Pixhawk Baseboard v1
+summary: Autopilot module on its first standard baseboard
+based_on: this/autopilot-board
+placeholder_values: false
+
+ports:
+  telem1: { type: uart, level: 3.3V, label: TELEM1, names: { ardupilot: SERIAL1, px4: /dev/ttyS6 }, unknown: [baud, speeds] }
+  telem2: { type: uart, level: 3.3V, label: TELEM2, names: { ardupilot: SERIAL2, px4: /dev/ttyS4 }, unknown: [baud, speeds] }
+  telem3: { type: uart, level: 3.3V, label: TELEM3, names: { ardupilot: SERIAL5, px4: /dev/ttyS1 }, unknown: [baud, speeds] }
+  gps1: { type: uart, level: 3.3V, label: GPS 1, names: { ardupilot: SERIAL3, px4: /dev/ttyS0 }, unknown: [baud, speeds] }
+  gps2: { type: uart, level: 3.3V, label: GPS 2, names: { ardupilot: SERIAL4, px4: /dev/ttyS7 }, unknown: [baud, speeds] }
+  uart4: { type: uart, level: 3.3V, label: UART4 & I2C, names: { ardupilot: SERIAL6, px4: /dev/ttyS3 }, unknown: [baud, speeds] }
+  debug: { type: uart, level: 3.3V, label: FMU Debug, names: { ardupilot: SERIAL7, px4: /dev/ttyS2 }, unknown: [baud, speeds] }
+  i2c1: { type: i2c, level: 3.3V, role: controller, label: GPS 1, unknown: [clock] }
+  i2c2: { type: i2c, level: 3.3V, role: controller, label: GPS 2, unknown: [clock] }
+  i2c3: { type: i2c, level: 3.3V, role: controller, label: I2C, unknown: [clock] }
+  can1: { type: can, label: CAN1, protocols: [dronecan], unknown: [bitrate, terminator] }
+  can2: { type: can, label: CAN2, protocols: [dronecan], unknown: [bitrate, terminator] }
+  eth: { type: 100base-tx, label: ETH, connector: "JST GH 1.25 mm, 4-pin" }
+  aux: { type: pwm, level: 3.3V, role: output, count: 8, label: FMU PWM OUT }
+  main: { type: pwm, level: 3.3V, role: output, count: 8, label: I/O PWM OUT }
+  rc_in: { type: rc-signal, level: 3.3V, role: input, label: RC IN, protocols: [sbus, ppm] }
+  dsm: { type: rc-signal, level: 3.3V, role: input, label: DSM RC, protocols: [dsm] }
+  sbus_out: { type: rc-signal, level: 3.3V, role: output, label: RSSI, protocols: [sbus] }
+  rssi_in: { type: analog, level: 3.3V, role: input, label: RSSI }
+  usb: { type: usb-serial, label: USB, names: { ardupilot: SERIAL0 } }
+  power: { type: power-dc, role: sink, count: 2, label: "POWER1, POWER2", unknown: [voltage, current] }
+
+plugs:                               # sockets that hold more than one port
+  gps1_plug: { label: GPS 1, connector: "JST GH 1.25 mm, 10-pin", ports: [gps1, i2c1] }
+  gps2_plug: { label: GPS 2, connector: "JST GH 1.25 mm, 6-pin", ports: [gps2, i2c2] }
+  uart4_plug: { label: Uart4 & I2C, connector: "JST GH 1.25 mm, 7-pin", ports: [uart4, i2c3] }
+  i2c_plug: { label: I2C, connector: "JST GH 1.25 mm, 4-pin", ports: [i2c3] }
+
+only_one_of:
+  - { ports: [sbus_out, rssi_in], why: One pin with two roles }
+
+ways:
+  real: { kind: real, moves: nothing, host_ports: { telem1: serial-device, telem2: serial-device, telem3: serial-device, usb: serial-device, eth: network-interface, can1: can-interface, can2: can-interface } }
+
+left_out:
+  - "How a program changes its settings (setup): it depends on the firmware and is not in the notes"
+  - "SPI port: on the baseboard, but disabled in the ArduPilot board file"
+  - "AD&IO port: two analog inputs and four signals"
+  - "Safety switch, switch light and buzzer on the GPS 1 socket"
+  - "IO Debug port of the second processor"
+  - "Power outputs: 5 V on the serial sockets, with limits of 1.5 A"
+  - "Outputs 1-4, 5-6 and 7-8 of FMU PWM OUT must share rate and protocol"
+  - "Baseboards v2A, v2B and Mini have other ports"
+
+sources:
+  pinout:
+    url: https://docs.holybro.com/autopilot/pixhawk-6x/pixhawk-baseboard-pinout.md
+    opened: "2026-12-25"
+    file: verify-components/holybro-pixhawk-6x__H1.md
+    sha256: ebe43bbce0c3c6bd4ffc9703c6e213a83463abe74307a4efacce089441b5c391
+  specification:
+    url: https://docs.holybro.com/autopilot/pixhawk-6x/technical-specification.md
+    opened: "2026-12-25"
+    file: verify-components/holybro-pixhawk-6x__H2.md
+    sha256: 307adec2b58bab9752d345332bb2ea28a514500535ec8a2b583ade900ec0ee58
+  px4-page:
+    url: https://raw.githubusercontent.com/PX4/PX4-Autopilot/main/docs/en/flight_controller/pixhawk6x.md
+    opened: "2026-12-25"
+    file: verify-components/holybro-pixhawk-6x__P1.md
+    sha256: cebaad1d1a8d68373f769434bdb84d574fbed3b80d63e7236708e306b1bced8a
+  ardupilot-wiki:
+    url: https://raw.githubusercontent.com/ArduPilot/ardupilot_wiki/master/common/source/docs/common-holybro-pixhawk6X.rst
+    opened: "2026-12-25"
+    file: verify-components/holybro-pixhawk-6x__A2.rst
+    sha256: d5be586a06d7871122d401a8b2a7ea905ae824f375254ee44fa45fc8693fa7e0
+
+evidence:
+  - { for: [ports.telem1, ports.telem1.level], source: pinout, line: 32, quote: '<td>TX7/5/2 (out)</td><td>+3.3V</td>' }
+  - { for: ports.telem1.names.ardupilot, source: ardupilot-wiki, line: 46, quote: 'SERIAL1 -> UART7 (Telem1)' }
+  - { for: ports.telem1.names.px4, source: px4-page, line: 187, quote: '| UART7 | /dev/ttyS6 | TELEM1 |' }
+  - { for: [ports.telem2, ports.telem2.level], source: pinout, line: 32, quote: '<td>TX7/5/2 (out)</td><td>+3.3V</td>' }
+  - { for: ports.telem2.names.ardupilot, source: ardupilot-wiki, line: 47, quote: 'SERIAL2 -> UART5 (Telem2)' }
+  - { for: ports.telem2.names.px4, source: px4-page, line: 185, quote: '| UART5 | /dev/ttyS4 | TELEM2 |' }
+  - { for: [ports.telem3, ports.telem3.level], source: pinout, line: 32, quote: '<td>TX7/5/2 (out)</td><td>+3.3V</td>' }
+  - { for: ports.telem3.names.ardupilot, source: ardupilot-wiki, line: 50, quote: 'SERIAL5 -> USART2 (Telem3)' }
+  - { for: ports.telem3.names.px4, source: px4-page, line: 182, quote: '| USART2 | /dev/ttyS1 | TELEM3 |' }
+  - { for: [ports.gps1, ports.gps1.level], source: pinout, line: 36, quote: '<td>TX1(out)</td><td>+3.3V</td>' }
+  - { for: ports.gps1.names.ardupilot, source: ardupilot-wiki, line: 48, quote: 'SERIAL3 -> USART1 (GPS1)' }
+  - { for: ports.gps1.names.px4, source: px4-page, line: 181, quote: '| USART1 | /dev/ttyS0 | GPS |' }
+  - { for: [ports.gps2, ports.gps2.level], source: pinout, line: 40, quote: '<td>TX8(out)</td><td>+3.3V</td>' }
+  - { for: ports.gps2.names.ardupilot, source: ardupilot-wiki, line: 49, quote: 'SERIAL4 -> UART8 (GPS2)' }
+  - { for: ports.gps2.names.px4, source: px4-page, line: 188, quote: '| UART8 | /dev/ttyS7 | GPS2 |' }
+  - { for: [ports.uart4, ports.uart4.level], source: pinout, line: 53, quote: '<td>TX4(out)</td><td>+3.3V</td>' }
+  - { for: ports.uart4.names.ardupilot, source: ardupilot-wiki, line: 51, quote: 'SERIAL6 -> UART4 (User)' }
+  - { for: ports.uart4.names.px4, source: px4-page, line: 184, quote: '| UART4 | /dev/ttyS3 | UART4 & I2C |' }
+  - { for: [ports.debug, ports.debug.level], source: pinout, line: 135, quote: 'FMU\_USART3\_TX | +3.3V |' }
+  - { for: ports.debug.names.ardupilot, source: ardupilot-wiki, line: 52, quote: 'SERIAL7 -> USART3 (Debug)' }
+  - { for: ports.debug.names.px4, source: px4-page, line: 183, quote: '| USART3 | /dev/ttyS2 | Debug Console |' }
+  - { for: [ports.i2c1, ports.i2c1.level], source: pinout, line: 36, quote: '<td>SCL1</td><td>+3.3V</td>' }
+  - { for: [ports.i2c2, ports.i2c2.level], source: pinout, line: 40, quote: '<td>SCL2</td><td>+3.3V</td>' }
+  - { for: [ports.i2c3, ports.i2c3.level], source: pinout, line: 73, quote: '| 2(black) | SCL3 | +3.3V |' }
+  - { for: [ports.can1, ports.can2], source: pinout, line: 47, quote: '| 2(black) | CANH1/2 | +3.3V |' }
+  - { for: [ports.can1.protocols, ports.can2.protocols], how: choice, why: 'The firmware decides what is spoken on CAN. ArduPilot and PX4 use DroneCAN there' }
+  - { for: ports.eth, source: specification, line: 57, quote: '* 1 Ethernet port * Transformerless Applications ([AN2190 50 Ohm termination](https://ww1.microchip.com/downloads/en/Appnotes/00002190A.pdf)) * 100Mbps' }
+  - { for: [ports.aux, ports.aux.level], source: pinout, line: 157, quote: '| S | FMU\_CH1\~8 | +3.3V |' }
+  - { for: [ports.main, ports.main.level], source: pinout, line: 165, quote: '| S | IO\_CH1\~8 | +3.3V |' }
+  - { for: [ports.rc_in, ports.rc_in.level, ports.rc_in.protocols], source: pinout, line: 111, quote: '| S | SBUS/PPM in | +3.3V |' }
+  - { for: [ports.dsm, ports.dsm.level, ports.dsm.protocols], source: pinout, line: 105, quote: '| 3(gray) | DSM/SPEKTRUM IN | +3.3V |' }
+  - { for: [ports.sbus_out, ports.sbus_out.level, ports.sbus_out.protocols, ports.rssi_in, ports.rssi_in.level], source: pinout, line: 149, quote: '| S | SBUS\_OUT/RSSI\_IN | +3.3V |' }
+  - { for: ports.usb, source: ardupilot-wiki, line: 45, quote: 'SERIAL0 -> USB' }
+  - { for: ports.power, source: pinout, line: 26, quote: 'Power1 (Main) & Power2 Port (Backup)' }

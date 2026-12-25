@@ -1,0 +1,70 @@
+# Five identical robots and one ground station share one radio channel.
+format: 1
+kind: project
+name: field-team
+
+libraries:
+  lib: ../../library
+
+world:
+  start: "2026-06-01T09:00:00Z"
+  seed: 11
+  origin: { latitude: 48.0deg, longitude: 11.0deg, altitude: 500m }
+
+bodies:
+  mast: { motion: fixed, at: [0m, 0m, 4m] }
+  van: { motion: fixed, at: [400m, 0m, 1m] }
+
+components:
+  physics: { type: lib/wheeled-physics }      # one physics for all robots, so that they can push each other
+  robot:
+    type: lib/field-robot
+    count: 5
+    motion: { by: physics }
+    settings: { number: $(index), code: ./agent }
+    copies:
+      robot1: { settings: { start: [10m, 0m, 0m] } }
+      robot2: { settings: { start: [20m, 0m, 0m] } }
+      robot3: { settings: { start: [30m, 0m, 0m] } }
+      robot4: { settings: { start: [40m, 0m, 0m] } }
+      robot5:                        # the one with a worse GPS
+        settings: { start: [50m, 0m, 0m] }
+        set: { gps.accuracy: 4m }
+
+  station_radio: { type: lib/mesh-radio, body: mast, settings: { mesh_name: field-team } }
+  station:
+    type: lib/linux-computer
+    body: mast
+    run:
+      image: python:3.12-slim
+      files: { /app: ./station }
+      programs: { station: python3 /app/station.py --robots 5 }
+    ports:
+      eth0: { address: 10.0.0.100/24 }
+  jammer: { type: lib/jammer, body: van }
+
+links:
+  station_eth: { cable: lib/ethernet-cable, ports: [station.eth0, station_radio.eth] }
+  # "robot.radio" without a number means the radio of every copy.
+  shared_air: { air: lib/radio-channel, ports: [robot.radio, station_radio.antenna, jammer.antenna], settings: { range: 800m } }
+
+# What must get where. The checker looks for a path and adds up the data.
+flows:
+  status_1: { from: robot1/computer, to: station, rate: 20kbit/s, over: [shared_air, station_eth] }
+  status_2: { from: robot2/computer, to: station, rate: 20kbit/s, over: [shared_air, station_eth] }
+
+scenarios:
+  one_robot_dies:
+    duration: 10min
+    events:
+      - { at: 2min, power_off: robot3 }
+      - { at: 4min, set: robot5/gps.jammed, to: true, for: 60s }
+      - { at: 6min, set: jammer.active, to: true, for: 30s }
+      - { at: 7min, set: shared_air.loss, to: 40%, over: 60s }
+    tests:
+      dead_robot_stays: { check: robot3/bodies.base.speed, equals: 0m/s, during: [130s, 10min] }
+      others_work: { check: robot4/bodies.base.moved, above: 50m, must: at_end }
+      air_not_full: { check: shared_air.airtime, below: 80% }
+      station_alive: { check: station.run.station.running, equals: true, must: at_end }
+      gps_recovers: { check: robot5/gps.has_fix, equals: true, must: at_end }
+

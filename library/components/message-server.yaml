@@ -1,0 +1,20 @@
+# The provider's computer on the ground. Without it the user's ground
+# software would have nothing to talk to.
+format: 1
+kind: component
+id: message-server
+name: Satellite message server
+summary: Hands satellite messages to and from the user's software over HTTP
+placeholder_values: true
+ports:
+  feed: { type: service-feed }
+  internet: { type: internet }
+settings:
+  deliver_to: { type: text, default: "", help: Web address that receives each message }
+outputs:
+  messages_received: { type: whole }
+permissions: [network]              # it delivers messages to a real address
+default_way: model
+ways:
+  model: { kind: model, behaviour: message-webhook, modelled: behaviour, checked: not-checked }
+

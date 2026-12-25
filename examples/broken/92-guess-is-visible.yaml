@@ -1,0 +1,10 @@
+# expect-placeholder: invented-values
+# Broken on purpose: nothing here is wrong, but two values of this real gripper are guesses. The checker must say so.
+format: 1
+kind: project
+name: broken
+libraries: { lib: ../../library }
+world: { start: "2026-06-01T10:00:00Z", seed: 1 }
+bodies: { bench: { motion: fixed } }
+components:
+  gripper: { type: lib/robotiq-2f85, body: bench, joint: none }

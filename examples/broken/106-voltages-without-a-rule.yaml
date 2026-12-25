@@ -1,0 +1,12 @@
+# expect-not-checked: signal-level
+# Broken on purpose: nobody wrote down yet whether 2.8 V and 3.3 V fit.
+format: 1
+kind: project
+name: broken
+libraries: { lib: ../../library }
+world: { start: "2026-06-01T10:00:00Z", seed: 1 }
+components:
+  sensor: { type: unknown, has_ports: { data: { type: uart, level: 2.8V, baud: 115200 } } }
+  board: { type: lib/microcontroller-board, run: { files: { firmware: ./a.elf } } }
+links:
+  wire: { cable: lib/serial-cable, ports: [sensor.data, board.uart0] }

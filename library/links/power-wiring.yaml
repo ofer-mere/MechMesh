@@ -1,0 +1,11 @@
+# "simulated: false" means that no data travels here, so it needs no way to run and
+# no smallest delay. If it is cut in a run, the loads behind it lose power.
+format: 1
+kind: link
+id: power-wiring
+name: Power wiring
+summary: One source feeds one or more loads. Checked by rules, not simulated
+placeholder_values: true
+shape: bus
+joins: [power]
+simulated: false

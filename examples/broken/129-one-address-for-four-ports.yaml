@@ -1,0 +1,9 @@
+# expect: bad-value
+# Broken on purpose: these are four ports, and they cannot all have the same address.
+format: 1
+kind: component
+id: 129-one-address-for-four-ports
+name: Some part
+summary: Made up for a test
+placeholder_values: true
+ports: { lan: { type: 1000base-t, count: 4, address: 192.168.1.1/24 } }

@@ -1,0 +1,20 @@
+format: 1
+kind: component
+id: mesh-radio
+name: IP mesh radio
+summary: Carries Ethernet frames between many radios that share one channel
+placeholder_values: true
+ports:
+  eth: { type: 100base-tx }
+  antenna: { type: rf-antenna, frequency: 2.4GHz, bandwidth: 20MHz, tx_power: 27dBm, protocols: [mesh] }
+one_network: [eth, antenna]
+settings:
+  channel_width: { type: frequency, default: 20MHz, must_match_on: [antenna] }
+  mesh_name: { type: text, default: mesh, must_match_on: [antenna] }
+reads: [position, attitude]
+outputs:
+  signal: { type: power-level }
+default_way: model
+ways:
+  model: { kind: model, behaviour: ip-mesh-radio, modelled: traffic, checked: not-checked }
+

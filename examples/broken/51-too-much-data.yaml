@@ -1,0 +1,14 @@
+# expect: bandwidth
+# Broken on purpose: a video stream does not fit through a serial cable.
+format: 1
+kind: project
+name: broken
+libraries: { lib: ../../library }
+world: { start: "2026-06-01T10:00:00Z", seed: 1 }
+components:
+  a: { type: lib/linux-computer, run: { image: "debian:12" } }
+  b: { type: lib/linux-computer, run: { image: "debian:12" } }
+links:
+  wire: { cable: lib/serial-cable, ports: [a.uart0, b.uart0] }
+flows:
+  video: { from: a, to: b, rate: 4Mbit/s, over: [wire] }

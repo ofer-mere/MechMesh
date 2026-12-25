@@ -1,0 +1,9 @@
+# expect: bad-value
+# Broken on purpose: radio loss is not a length.
+format: 1
+kind: project
+name: broken
+libraries: { lib: ../../library }
+world: { start: "2026-06-01T10:00:00Z", seed: 1, obstacles: { wall: { at: [0m, 0m, 0m], size: [1m, 1m, 1m], radio_loss: 3m } } }
+components:
+  switch: { type: lib/ethernet-switch }

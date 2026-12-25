@@ -1,0 +1,15 @@
+# expect: other-variant
+# Broken on purpose: this file is about model B, and the quoted line speaks of model A.
+format: 1
+kind: component
+id: 124-value-of-another-model
+name: Some part
+summary: Made up for a test
+placeholder_values: false
+describes: Model B
+ports: { power: { type: power-dc, role: sink, voltage: [24V, 24V], current: 5A } }
+sources:
+  sheet: { url: "https://example.com/made-up", opened: "2026-12-25", file: made-up-datasheet-2.txt, sha256: 756a0846f3a26d219aee8d5105c936232eff71775a5c9d9a17eea2f09e6282c3, about: Model B }
+evidence:
+  - { for: [ports.power, ports.power.voltage], source: sheet, line: 3, quote: "Supply voltage 24 V ±10 %" }
+  - { for: ports.power.current, about: Model A, source: sheet, line: 9, quote: "Model A: 5 A" }

@@ -1,0 +1,14 @@
+# expect: quote
+# Broken on purpose: 250 units of 2 us are 500 us and not 600 us.
+format: 1
+kind: component
+id: 120-derived-by-unit-wrong
+name: Some part
+summary: Made up for a test
+placeholder_values: false
+ports: { bus: { type: rs485, answer_delay: 600us } }
+sources:
+  sheet: { url: "https://example.com/made-up", opened: "2026-12-25", file: made-up-datasheet-2.txt, sha256: 756a0846f3a26d219aee8d5105c936232eff71775a5c9d9a17eea2f09e6282c3 }
+evidence:
+  - { for: ports.bus, how: choice, why: Made up }
+  - { for: ports.bus.answer_delay, how: derived, by: unit, unit: 2us, source: sheet, line: 4, quote: "Longest pulse 250 units of 2 us", why: One unit is 2 us }

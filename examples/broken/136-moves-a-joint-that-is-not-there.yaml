@@ -1,0 +1,10 @@
+# expect: unknown-joint
+# Broken on purpose: this frame moves with a joint that the body does not have.
+format: 1
+kind: project
+name: broken
+libraries: { lib: ../../library }
+world: { start: "2026-06-01T10:00:00Z", seed: 1 }
+bodies: { arm: { motion: fixed, joints: { j1: { at: [0m, 0m, 0.3m], axis: up } }, frames: { tip: { at: [0.5m, 0m, 0.3m], joint: j2 } } } }
+components:
+  button: { type: lib/emergency-stop }

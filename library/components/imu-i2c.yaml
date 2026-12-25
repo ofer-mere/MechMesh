@@ -1,0 +1,18 @@
+format: 1
+kind: component
+id: imu-i2c
+name: I2C motion sensor
+summary: Accelerometer and gyroscope read over I2C
+placeholder_values: true
+ports:
+  i2c: { type: i2c, level: 3.3V, role: target, address: 0x68, addresses: [0x68, 0x69], max_clock: 400kHz }
+settings:
+  accel_noise: { type: acceleration, default: 0.02m/s2, min: 0m/s2 }
+  gyro_bias: { type: angular-speed, default: 0.1deg/s }
+reads: [acceleration, angular_rate, attitude]
+faults:
+  stuck: { help: Repeats the last value for ever }
+default_way: model
+ways:
+  model: { kind: model, behaviour: imu-registers, modelled: behaviour, checked: not-checked }
+

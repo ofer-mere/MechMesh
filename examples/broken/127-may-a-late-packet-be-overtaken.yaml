@@ -1,0 +1,15 @@
+# expect: keeps-order
+# Broken on purpose: the delay of this link changes at random, and nobody says whether packets can overtake each other.
+format: 1
+kind: link
+id: 127-may-a-late-packet-be-overtaken
+name: Some part
+summary: Made up for a test
+placeholder_values: true
+shape: cable
+joins: [ethernet]
+smallest_delay: 1ms
+ports_notice_cut: false
+conditions: { jitter: { help: Random extra delay } }
+default_way: model
+ways: { model: { kind: model, behaviour: ip-cloud, modelled: traffic, checked: not-checked } }

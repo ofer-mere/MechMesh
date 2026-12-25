@@ -1,0 +1,12 @@
+# expect: max-chunk
+# Broken on purpose: at 9600 baud a pause of 3.6 ms ends a Modbus message. Pieces of 3 ms could hide it.
+format: 1
+kind: project
+name: broken
+libraries: { lib: ../../library }
+world: { start: "2026-06-01T10:00:00Z", seed: 1 }
+components:
+  sensor: { type: unknown, has_ports: { bus: { type: rs485, baud: 9600, protocol: modbus-rtu, terminator: true } } }
+  computer: { type: lib/linux-computer, run: { image: "debian:12" }, ports: { rs485: { baud: 9600, max_chunk: 3ms, terminator: true } } }
+links:
+  bus: { bus: lib/rs485-bus, ports: [computer.rs485, sensor.bus], ports_in_order: true }

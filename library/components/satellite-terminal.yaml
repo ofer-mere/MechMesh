@@ -1,0 +1,17 @@
+format: 1
+kind: component
+id: satellite-terminal
+name: Broadband satellite terminal
+summary: Flat antenna that gives an Ethernet network access to the Internet
+placeholder_values: true
+ports:
+  eth: { type: 1000base-t }
+  antenna: { type: satcom-antenna }
+  power: { type: power-dc, role: sink, voltage: [12V, 48V], current: 5A }
+reads: [position, attitude, sky_view]
+outputs:
+  obstructed: { type: switch }
+default_way: model
+ways:
+  model: { kind: model, behaviour: leo-terminal, modelled: traffic, checked: not-checked }
+

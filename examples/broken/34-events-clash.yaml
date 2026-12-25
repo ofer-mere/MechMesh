@@ -1,0 +1,18 @@
+# expect: events-clash
+# Broken on purpose: the second event starts before the first one is undone. The result would depend on the order.
+format: 1
+kind: project
+name: broken
+libraries: { lib: ../../library }
+world: { start: "2026-06-01T10:00:00Z", seed: 1 }
+components:
+  a: { type: lib/ethernet-switch }
+  b: { type: lib/ethernet-switch }
+links:
+  wire: { cable: lib/ethernet-cable, ports: [a.p1, b.p1] }
+scenarios:
+  one:
+    duration: 60s
+    events:
+      - { at: 10s, set: wire.loss, to: 50%, for: 30s }
+      - { at: 20s, set: wire.loss, to: 10% }

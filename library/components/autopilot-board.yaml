@@ -1,0 +1,39 @@
+# What all autopilot boards share, and no ports. A real board starts from this with
+# "based_on: this/autopilot-board" and writes its own ports.
+# Which payload is needed and who computes the motion both depend on the way.
+format: 1
+kind: component
+id: autopilot-board
+name: Autopilot board (base)
+summary: The shared part of every board that runs the user's autopilot firmware
+placeholder_values: true
+base_only: true
+
+settings:
+  step_rate: { type: frequency, default: 400Hz, min: 1Hz, fixed_in_run: true, help: The engine's own steps per second }
+  steps_per_exchange: { type: whole, default: 1, min: 1, fixed_in_run: true, help: It exchanges data with MechMesh every so many steps }
+  node_id: { type: whole, default: 10, min: 1, max: 127, must_differ_on: [any-can] }
+  frame: { type: choice, fixed_in_run: true, choices: [quad, hexa, plane, rover, boat, sub], default: quad }
+
+reads: [position, velocity, attitude, acceleration, angular_rate, magnetic_field, pressure]
+
+faults:
+  imu_failure: { help: All motion sensors stop giving data }
+  compass_error: { type: angle, help: Added to the measured heading }
+
+outputs:
+  armed: { type: switch }
+  mode: { type: text }
+
+payload:
+  files:
+    simulator_build: { needed_by: [sitl, sitl_own_physics], help: The user's autopilot source or its simulator program }
+    firmware: { needed_by: [emulated], help: The exact firmware file for the board }
+    params: { importer: ardupilot-params, help: Parameter file }
+    scripts: { help: Folder with Lua scripts }
+
+default_way: sitl
+ways:
+  sitl: { kind: stepped, adapter: ardupilot-json, moves: nothing, modelled: behaviour, checked: not-checked }
+  sitl_own_physics: { kind: stepped, adapter: ardupilot-sitl, moves: one-body, modelled: behaviour, checked: not-checked }
+  emulated: { kind: stepped, adapter: renode, moves: nothing, modelled: behaviour, checked: not-checked }

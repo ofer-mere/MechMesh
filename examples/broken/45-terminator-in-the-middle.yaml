@@ -1,0 +1,13 @@
+# expect-warning: termination
+# Broken on purpose: two terminators, but one is in the middle of the wire. This often still works, so it is only a warning.
+format: 1
+kind: project
+name: broken
+libraries: { lib: ../../library }
+world: { start: "2026-06-01T10:00:00Z", seed: 1 }
+components:
+  one: { type: lib/microcontroller-board, run: { files: { firmware: ./a.elf } }, ports: { can: { terminator: true } } }
+  two: { type: lib/microcontroller-board, run: { files: { firmware: ./a.elf } }, ports: { can: { terminator: true } } }
+  three: { type: lib/microcontroller-board, run: { files: { firmware: ./a.elf } }, ports: { can: { terminator: false } } }
+links:
+  bus: { bus: lib/can-bus, ports: [one.can, two.can, three.can], ports_in_order: true }

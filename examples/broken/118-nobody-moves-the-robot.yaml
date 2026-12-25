@@ -1,0 +1,9 @@
+# expect: motion-source
+# Broken on purpose: the robot has a free body, and the project does not say which physics moves it.
+format: 1
+kind: project
+name: broken
+libraries: { lib: ../../library }
+world: { start: "2026-06-01T10:00:00Z", seed: 1, origin: { latitude: 47.0deg, longitude: 8.0deg } }
+components:
+  robot: { type: lib/field-robot, settings: { number: 1, code: ./agent } }

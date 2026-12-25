@@ -1,0 +1,15 @@
+format: 1
+kind: component
+id: jammer
+name: Radio jammer
+summary: Sends noise. An ordinary component with an antenna
+placeholder_values: true
+ports:
+  antenna: { type: rf-antenna, frequency: 2.4GHz, bandwidth: 20MHz, tx_power: 30dBm }
+settings:
+  active: { type: switch, default: false }
+reads: [position]
+default_way: model
+ways:
+  model: { kind: model, behaviour: noise-source, modelled: traffic, checked: not-checked }
+

@@ -1,0 +1,14 @@
+# expect: inherited-placeholder
+# Broken on purpose: it says that nothing is invented, but the voltage and current of the power port come from a generic part.
+format: 1
+kind: component
+id: 70-placeholder-from-the-base
+name: Some part
+summary: Made up for a test
+placeholder_values: false
+based_on: this/satellite-messenger
+ports:
+  uart: { type: uart, level: 3.3V, baud: 19200, protocols: [at-commands] }
+  antenna: { type: satcom-antenna }
+evidence:
+  - { for: [ports.uart, ports.uart.level, ports.uart.baud, ports.uart.protocols, ports.antenna], how: guess, why: Test }

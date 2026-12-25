@@ -1,0 +1,12 @@
+# expect: setup
+# Broken on purpose: programs are said to change a setting that does not exist.
+format: 1
+kind: component
+id: 37-setup-changes-unknown-value
+name: Some GPS
+summary: The list of changeable values has a mistake
+placeholder_values: true
+ports: { uart: { type: uart, level: 3.3V, baud: 9600, protocols: [ubx] } }
+settings:
+  rate: { type: frequency, default: 1Hz }
+setup: { over: [uart], language: ubx, can_change: [rate, uart.boud], keeps: after-save }

@@ -1,0 +1,19 @@
+# One physics program for many bodies: an arm on a rover, or loose boxes that robots
+# push. Joined bodies must share one motion source, because two motion sources cannot
+# pass forces to each other. Bodies that can touch should share one for the same reason. The shapes, masses and joints come from the
+# "model" files of the bodies.
+format: 1
+kind: component
+id: multibody-physics
+name: Physics for many bodies
+summary: Moves several bodies and their joints from the torque of the drives
+placeholder_values: true
+ports: {}
+settings:
+  step_rate: { type: frequency, default: 2kHz, min: 1Hz, fixed_in_run: true, help: The engine's own steps per second }
+  steps_per_exchange: { type: whole, default: 2, min: 1, fixed_in_run: true, help: It exchanges data with MechMesh every so many steps }
+reads: [joint_torque]
+default_way: mujoco
+ways:
+  mujoco: { kind: stepped, adapter: mujoco, moves: many-bodies, modelled: behaviour, checked: not-checked }
+  gazebo: { kind: stepped, adapter: gazebo, moves: many-bodies, modelled: behaviour, checked: not-checked }

@@ -1,0 +1,15 @@
+# expect: ip-address-twice
+# Broken on purpose: two devices with the same address, on different cables of one network.
+format: 1
+kind: project
+name: broken
+libraries: { lib: ../../library }
+world: { start: "2026-06-01T10:00:00Z", seed: 1 }
+bodies: { box: { motion: fixed } }
+components:
+  lidar_front: { type: lib/ethernet-lidar, body: box }
+  lidar_rear: { type: lib/ethernet-lidar, body: box }
+  switch: { type: lib/ethernet-switch }
+links:
+  front: { cable: lib/ethernet-cable, ports: [lidar_front.eth, switch.p1] }
+  rear: { cable: lib/ethernet-cable, ports: [lidar_rear.eth, switch.p2] }

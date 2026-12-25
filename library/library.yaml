@@ -1,0 +1,69 @@
+# What this library is. Needed before it can be shared or locked.
+format: 1
+kind: library
+name: mechmesh/core
+version: 0.1.0
+license: Apache-2.0
+
+# The code behind the definitions: how the engine starts it. Many parts share one
+# behaviour, so the start command is here once and not in every definition.
+# "planned: true" means that the code does not exist yet. Today that is all of it.
+# When it exists, write for example: { launch: python3 behaviours/gnss_receiver.py }
+# "builtin: true" means that the engine itself contains it. Only this library may say so.
+behaviours:
+  battery: { planned: true }
+  can-bus: { planned: true }
+  contact: { planned: true }
+  differential-drive: { planned: true }
+  distance-and-airtime: { planned: true }
+  ethercat-servo: { planned: true }
+  ethercat-wire: { planned: true }
+  ethernet-switch: { planned: true }
+  ethernet-wire: { planned: true }
+  framed-telemetry-radio: { planned: true }
+  gnss-receiver: { planned: true }
+  gripper: { planned: true }
+  i2c-bus: { planned: true }
+  imu-registers: { planned: true }
+  ip-cloud: { planned: true }
+  ip-gateway: { planned: true }
+  ip-mesh-radio: { planned: true }
+  leo-broadband: { planned: true }
+  leo-terminal: { planned: true }
+  lidar-udp: { planned: true }
+  message-sessions: { planned: true }
+  message-webhook: { planned: true }
+  modbus-device: { planned: true }
+  motor-drive: { planned: true }
+  nat-router: { planned: true }
+  noise-source: { planned: true }
+  path-from-file: { planned: true }
+  port-replay: { planned: true }
+  propeller-drive: { planned: true }
+  register-device: { planned: true }
+  rigid-body-thrust: { planned: true }
+  rs485-bus: { planned: true }
+  serial-ip-bridge: { planned: true }
+  serial-wire: { planned: true }
+  short-burst-modem: { planned: true }
+  signal-wire: { planned: true }
+  spi-bus: { planned: true }
+  test-pattern-camera: { planned: true }
+  transparent-serial-radio: { planned: true }
+  usb-wire: { planned: true }
+  video-replay: { planned: true }
+  wifi-station: { planned: true }
+
+# Adapters join an outside simulator to our clock.
+adapters:
+  ardupilot-json: { planned: true }
+  ardupilot-sitl: { planned: true }
+  gazebo: { planned: true }
+  mujoco: { planned: true }
+  renode: { planned: true }
+
+# Importers read a user's own settings file, so the checker can compare it.
+importers:
+  ardupilot-params: { planned: true }
+  mavlink-router: { planned: true }
+  ros2-params: { planned: true }

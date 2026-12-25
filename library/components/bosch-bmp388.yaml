@@ -1,0 +1,91 @@
+# WORKED EXAMPLE 1: a chip with registers on I2C.
+# Definition only: the ports, the register map, what a read or a write does to a register.
+# Needs behaviour code: turning the true pressure into the raw numbers of the chip (the
+# formula in chapter 9 of the data sheet, backwards), and the time one measurement takes.
+# That code does not exist yet, so this part cannot run today.
+format: 1
+kind: component
+id: bosch-bmp388
+name: Bosch BMP388 pressure sensor
+summary: Barometer on I2C. The bare chip; a breakout board adds wires and power
+placeholder_values: false
+
+ports:
+  i2c: { type: i2c, role: target, address: 0x76, addresses: [0x76, 0x77], max_clock: 3.4MHz, unknown: [level] }
+  power: { type: power-dc, role: sink, voltage: [1.65V, 3.6V], current: 0.8mA }
+
+settings:
+  factory_trim: { type: file, default: ./files/bmp388-trim-invented.yaml, fixed_in_run: true, help: "The correction numbers of one chip, as the 21 bytes of register trim" }
+
+registers:
+  over: [i2c]
+  style: chip
+  byte_order: low-byte-first
+  reads: next
+  writes: pairs
+  map:
+    chip_id: { address: 0x00, access: read, reset: 0x50 }
+    error: { address: 0x02, access: read, reset: 0x00, clear_on_read: true, from: code, fields: { fatal: { bits: [0] }, command: { bits: [1] }, configuration: { bits: [2] } } }
+    status: { address: 0x03, access: read, reset: 0x00, from: code, fields: { command_ready: { bits: [4] }, pressure_ready: { bits: [5] }, temperature_ready: { bits: [6] } } }
+    pressure: { address: 0x04, size: 3, access: read, reset: 0x800000, from: code }
+    temperature: { address: 0x07, size: 3, access: read, reset: 0x800000, from: code }
+    event: { address: 0x10, access: read, reset: 0x01, clear_on_read: true, fields: { power_up: { bits: [0] } } }
+    power_control: { address: 0x1B, access: read-write, reset: 0x00, fields: { pressure_on: { bits: [0] }, temperature_on: { bits: [1] }, mode: { bits: [4, 5], help: "0 sleep, 1 or 2 one measurement, 3 all the time" } } }
+    oversampling: { address: 0x1C, access: read-write, reset: 0x02, fields: { pressure: { bits: [0, 2] }, temperature: { bits: [3, 5] } } }
+    data_rate: { address: 0x1D, access: read-write, reset: 0x00, fields: { divider: { bits: [0, 4] } } }
+    filter: { address: 0x1F, access: read-write, reset: 0x00 }
+    trim: { address: 0x31, size: 21, access: read, from: settings.factory_trim }
+    command: { address: 0x7E, access: write, commands: { soft_reset: { value: 0xB6, does: reset }, clear_fifo: 0xB0 } }
+
+reads: [pressure, temperature]
+takes_value: own-rhythm
+faults:
+  stuck: { help: The data registers stop changing }
+  gone: { help: Does not answer on the bus }
+
+left_out:
+  - "Signal voltage: it is the supply voltage VDDIO, 1.2 V to 3.6 V. Write the level of your board in the project"
+  - "The error register: bits 1 and 2 are cleared by a read, bit 0 is not. The map can only say it for the whole register"
+  - "FIFO, interrupt pin, sensor time, I2C watchdog and SPI"
+  - "The chip is warmer than the air around it"
+
+default_way: model
+ways:
+  model:
+    kind: model
+    behaviour: register-device
+    modelled: { conversation: traffic, content: none, timing: none }
+    checked: not-checked
+    not_modelled: [compensation formula, measurement time, noise and drift]
+
+sources:
+  datasheet:
+    url: https://www.bosch-sensortec.com/media/boschsensortec/downloads/datasheets/bst-bmp388-ds001.pdf
+    opened: "2026-12-25"
+    file: author-test/bst-bmp388-ds001.txt
+    sha256: 7a02fbe9c5d06d392ce0b7ba50942b02a71c75df77f51c41ac622ab9f847641d
+
+evidence:
+  - { for: [ports.i2c, ports.i2c.max_clock], source: datasheet, line: 76, quote: "Digital interface I²C (up to 3.4 MHz)" }
+  - { for: ports.i2c.address, source: datasheet, line: 2168, quote: "Connecting SDO to GND results in slave address 1110110 (0x76)" }
+  - { for: ports.i2c.addresses, source: datasheet, line: 2168, quote: "slave address 1110110 (0x76); connection it to VDDIO results in slave address 1110111 (0x77)" }
+  - { for: [ports.power, ports.power.voltage], source: datasheet, line: 78, quote: "VDD main supply voltage range: 1.65 V to 3.6 V" }
+  - { for: ports.power.current, source: datasheet, line: 304, quote: "Peak current Ipeak 700 800 µA" }
+  - { for: settings.factory_trim, how: guess, why: "Every chip has its own numbers and the data sheet gives no example" }
+  - { for: registers, source: datasheet, line: 2138, quote: "Multiple byte write (using pairs of register addresses and register data)" }
+  - { for: registers, source: datasheet, line: 2140, quote: "Multiple byte read (using a single register address which is auto-incremented)" }
+  - { for: registers.chip_id, source: datasheet, line: 1664, quote: "0x00 0x50 chip_id_fixed chip_id_nvm" }
+  - { for: registers.error, source: datasheet, line: 1658, quote: "0x02 0x00 reserved conf_err cmd_err fatal_err" }
+  - { for: registers.status, source: datasheet, line: 1654, quote: "0x03 STATUS 0x00 reserved" }
+  - { for: registers.pressure, how: derived, source: datasheet, line: 1647, quote: "0x06 DATA_2 0x80 press_23_16", why: "Three registers, 0x04 to 0x06. The highest byte is 0x80, the others are 0x00 (lines 1649 and 1651)" }
+  - { for: registers.temperature, how: derived, source: datasheet, line: 1641, quote: "0x09 DATA_5 0x80 temp_23_16", why: "Three registers, 0x07 to 0x09. The highest byte is 0x80, the others are 0x00 (lines 1643 and 1645)" }
+  - { for: registers.event, source: datasheet, line: 1615, quote: "0x10 EVENT 0x01 reserved" }
+  - { for: registers.event, source: datasheet, line: 1784, quote: "Bit 0 por_detected ‘1’ after device power up or softreset. Clear-on-read", how: derived, why: "It says that a read clears the register" }
+  - { for: registers.power_control, source: datasheet, line: 1567, quote: "0x1B 0x00 reserved mode reserved" }
+  - { for: registers.oversampling, source: datasheet, line: 1564, quote: "0x1C OSR 0x02 reserved osr_t osr_p" }
+  - { for: registers.data_rate, source: datasheet, line: 1562, quote: "0x1D ODR 0x00 reserved odr_sel" }
+  - { for: registers.filter, source: datasheet, line: 1557, quote: "0x1F 0x00 reserved iir_filter" }
+  - { for: registers.trim, source: datasheet, line: 1508, quote: "49 0x31 NVM_PAR _T1<7:0>" }
+  - { for: registers.command, source: datasheet, line: 1548, quote: "0x7E CMD 0x00 cmd" }
+  - { for: registers.command, how: derived, source: datasheet, line: 2121, quote: "0xB6 softreset", why: "A command, not the address" }
+  - { for: registers.command, how: derived, source: datasheet, line: 2117, quote: "0xB0 fifo_flush", why: "A command, not the address" }

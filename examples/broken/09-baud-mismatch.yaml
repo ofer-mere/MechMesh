@@ -1,0 +1,13 @@
+# expect: must-match
+# Broken on purpose: both ends of a serial cable need one speed.
+format: 1
+kind: project
+name: broken
+libraries: { lib: ../../library }
+world: { start: "2026-06-01T10:00:00Z", seed: 1, origin: { latitude: 47.0deg, longitude: 8.0deg } }
+bodies: { box: { motion: fixed } }
+components:
+  gps: { type: lib/gps-receiver, body: box }
+  bridge: { type: lib/serial-to-ethernet }
+links:
+  gps_cable: { cable: lib/serial-cable, ports: [gps.uart, bridge.serial] }

@@ -1,0 +1,9 @@
+# expect-not-checked: radio-region
+# Broken on purpose: the library has no radio rules yet, and says so.
+format: 1
+kind: project
+name: broken
+libraries: { lib: ../../library }
+world: { start: "2026-06-01T10:00:00Z", seed: 1, radio_region: EU }
+components:
+  a: { type: lib/ethernet-switch }

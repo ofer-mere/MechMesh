@@ -1,0 +1,12 @@
+# expect: evidence
+# Broken on purpose: it claims a comparison with recordings, but names no source.
+format: 1
+kind: component
+id: 23-checked-without-evidence
+name: Some GPS
+summary: Claims more than it can show
+placeholder_values: true
+ports: { antenna: { type: gnss-antenna } }
+default_way: model
+ways:
+  model: { kind: model, behaviour: gnss-receiver, modelled: behaviour, checked: recordings }

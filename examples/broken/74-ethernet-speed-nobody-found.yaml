@@ -1,0 +1,12 @@
+# expect-not-checked: unknown-speed
+# Broken on purpose: the camera has an Ethernet socket, and nobody knows how fast it is.
+format: 1
+kind: project
+name: broken
+libraries: { lib: ../../library }
+world: { start: "2026-06-01T10:00:00Z", seed: 1 }
+components:
+  camera: { type: unknown, has_ports: { eth: { type: ethernet } } }
+  switch: { type: lib/ethernet-switch }
+links:
+  wire: { cable: lib/ethernet-cable, ports: [camera.eth, switch.p1] }

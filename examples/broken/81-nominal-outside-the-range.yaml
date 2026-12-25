@@ -1,0 +1,9 @@
+# expect: bad-value
+# Broken on purpose: made for 24 V, but it only accepts up to 16 V.
+format: 1
+kind: component
+id: 81-nominal-outside-the-range
+name: Some part
+summary: Made up for a test
+placeholder_values: true
+ports: { power: { type: power-dc, role: sink, voltage: [10V, 16V], nominal: 24V, power_draw: 30W } }

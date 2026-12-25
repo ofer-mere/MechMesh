@@ -1,0 +1,22 @@
+# The same cable as ethernet-cable, used between EtherCAT parts. Each drive
+# passes a frame on within about a microsecond, which would flood the clock with
+# tiny steps. So this link type is a "tight chain": the engine runs all parts
+# that pass frames on it as one participant. You still draw every cable.
+format: 1
+kind: link
+id: ethercat-cable
+name: EtherCAT cable
+summary: Network cable between two parts of an EtherCAT chain
+placeholder_values: true
+shape: cable
+joins: [ethernet]
+tight_chain: true
+smallest_delay: 1us
+ports_notice_cut: true
+conditions:
+  loss: { help: The frame is dropped. The controller sees a missing answer }
+settings:
+  length: { type: length, default: 0.5m, min: 0m, max: 100m }
+default_way: model
+ways:
+  model: { kind: model, behaviour: ethercat-wire, modelled: traffic, checked: not-checked }

@@ -1,0 +1,106 @@
+# A mobile manipulator: a wheeled base that carries a six-joint arm.
+# The arm drives sit on an EtherCAT chain with a real-time controller.
+format: 1
+kind: project
+name: mobile-manipulator
+
+libraries:
+  lib: ../../library
+
+world:
+  start: "2026-06-01T08:00:00Z"
+  seed: 3
+  surroundings: ./cell.glb
+
+bodies:
+  # The base and the arm are joined, so one physics part moves both. A heavy arm
+  # can then tilt the base.
+  base: { motion: { by: physics }, model: ./base.urdf, joints: [wheel1, wheel2] }
+  arm:
+    attached_to: base
+    at: [0.2m, 0m, 0.4m]
+    motion: { by: physics }
+    model: ./arm.urdf
+    joints: [j1, j2, j3, j4, j5, j6, finger]
+    frames: [flange]
+  wall: { motion: fixed, at: [3m, 0m, 1.2m] }
+
+components:
+  physics: { type: lib/multibody-physics, settings: { step_rate: 4kHz, steps_per_exchange: 4 } }
+
+  controller:
+    type: lib/linux-computer
+    label: Real-time controller
+    body: base
+    run:
+      image: ubuntu:24.04
+      files: { /opt/control: ./control/build }
+      programs:
+        control_loop: { command: /opt/control/arm_controller --cycle 1ms --port eth0, user: root }
+        base_loop: /opt/control/base_controller --can can0
+    ports:
+      eth0: { protocol: ethercat }
+      can0: { bitrate: 500000 }
+      rs485: { baud: 115200, protocol: modbus-rtu, timeout: 50ms }
+
+  planner:
+    type: lib/linux-computer
+    body: base
+    run:
+      image: ros:jazzy
+      files: { /ws: ./planner_ws }
+      programs: { planner: ros2 launch pick_and_place planner.launch.py }
+    ports:
+      eth0: { address: 192.168.10.20/24 }
+
+  joint:
+    type: lib/ethercat-drive
+    body: arm
+    count: 6
+    joint: j$(index)
+    settings: { max_torque: 80Nm }
+    copies:
+      joint4: { settings: { max_torque: 25Nm } }
+      joint5: { settings: { max_torque: 25Nm } }
+      joint6: { settings: { max_torque: 12Nm } }
+
+  wheel: { type: lib/can-motor-drive, body: base, count: 2, joint: wheel$(index), settings: { node_id: $(index), max_torque: 20Nm } }
+  gripper: { type: lib/robotiq-2f85, body: arm, frame: flange, joint: finger }
+  force_sensor: { type: lib/unlisted-sensor, body: arm, frame: flange }
+  wrist_camera: { type: lib/usb-camera, body: arm, frame: flange, at: [0.05m, 0m, 0.02m] }
+  stop_button: { type: lib/emergency-stop, body: wall }
+
+links:
+  # An EtherCAT chain: out of one drive, into the next. You draw each cable. The
+  # engine runs the six drives together, because the link type is a tight chain.
+  ec1: { cable: lib/ethercat-cable, ports: [controller.eth0, joint1.in] }
+  ec2: { cable: lib/ethercat-cable, ports: [joint1.out, joint2.in] }
+  ec3: { cable: lib/ethercat-cable, ports: [joint2.out, joint3.in] }
+  ec4: { cable: lib/ethercat-cable, ports: [joint3.out, joint4.in] }
+  ec5: { cable: lib/ethercat-cable, ports: [joint4.out, joint5.in] }
+  ec6: { cable: lib/ethercat-cable, ports: [joint5.out, joint6.in] }
+
+  wheel_can: { bus: lib/can-bus, ports: [controller.can0, wheel.can] }
+  gripper_bus: { bus: lib/rs485-bus, ports: [controller.rs485, gripper.bus] }
+  camera_usb: { cable: lib/usb-cable, ports: [planner.usb1, wrist_camera.usb], settings: { length: 3m } }
+  sensor_eth: { cable: lib/ethernet-cable, ports: [planner.eth0, force_sensor.eth] }
+  stop_wire: { cable: lib/signal-wire, ports: [stop_button.contact, controller.gpio1] }
+
+accepted:
+  - { rule: silent, at: force_sensor, reason: The planner of this test does not use the force sensor }
+
+scenarios:
+  pick_with_faults:
+    duration: 90s
+    events:
+      - { at: 20s, set: joint3.stalled, to: true, for: 500ms }
+      - { at: 40s, set: gripper_bus.corrupt, to: 5%, for: 10s }
+      - { at: 60s, cut: ec4 }
+      - { at: 75s, set: stop_button.pressed, to: true }
+      - { at: 80s, note: The arm must be still from here }
+    tests:
+      tracks: { check: joint1.tracking_error, below: 0.5deg, during: [0s, 60s] }
+      broken_chain_stops: { check: joint6.enabled, equals: false, must: at_end }
+      still_after_stop: { check: joint2.velocity, between: [-0.1deg/s, 0.1deg/s], during: [80s, 90s] }
+      grasped: { check: gripper.holding, equals: true, must: eventually, during: [10s, 60s] }
+

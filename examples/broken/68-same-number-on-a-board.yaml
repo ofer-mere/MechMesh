@@ -1,0 +1,14 @@
+# expect: must-differ
+# Broken on purpose: two autopilot boards with the same node number. The rule comes from their base, which has no ports.
+format: 1
+kind: project
+name: broken
+libraries: { lib: ../../library }
+world: { start: "2026-06-01T10:00:00Z", seed: 1 }
+time: { mode: real }
+bodies: { box: { motion: fixed } }
+components:
+  one: { type: lib/holybro-pixhawk-6x, body: box, way: real, ports: { can1: { bitrate: 1000000, terminator: true } } }
+  two: { type: lib/holybro-pixhawk-6x, body: box, way: real, ports: { can2: { bitrate: 1000000, terminator: true } } }
+links:
+  bus: { bus: lib/can-bus, ports: [one.can1, two.can2] }

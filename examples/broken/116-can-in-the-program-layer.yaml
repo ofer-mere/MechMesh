@@ -1,0 +1,13 @@
+# expect: port-not-reachable
+# Broken on purpose: with this way a program cannot open a CAN port, and the computer sits on a CAN bus.
+format: 1
+kind: project
+name: broken
+libraries: { lib: ../../library }
+world: { start: "2026-06-01T10:00:00Z", seed: 1 }
+bodies: { bench: { motion: fixed } }
+components:
+  computer: { type: lib/linux-computer, way: program_layer, run: { image: "debian:12" }, ports: { can0: { bitrate: 500000, terminator: true } } }
+  drive: { type: lib/can-motor-drive, body: bench, joint: none, settings: { node_id: 1 }, ports: { can: { terminator: true } } }
+links:
+  bus: { bus: lib/can-bus, ports: [computer.can0, drive.can], ports_in_order: true }

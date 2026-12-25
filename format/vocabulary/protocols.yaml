@@ -1,0 +1,83 @@
+# Protocol names. One spelling for each, so that a typing mistake cannot make two parts
+# look as if they do not understand each other.
+#   also_called         = other spellings of the same protocol, and never of another version. The checker then names the right one.
+#   pause_ends_message  = a silence of so many characters ends a message, or of a fixed time
+#                         above 19200 bit/s. Pieces of data must be shorter than half of it.
+#                         (Modbus over serial line V1.02, 2.5.1.1: 3.5 characters, and 1.750 ms
+#                         recommended above 19200.)
+#   messages            = public: a public standard names the messages. per-product: each
+#                         product has its own. A model that speaks one of them should say in
+#                         "messages" which ones it sends and accepts.
+# Not in the list: add it to "protocols" in the library.yaml of your own library.
+# A name that starts with "x-" is always free, for a protocol of your own programs.
+# The list says that a name exists. It does not say that any behaviour speaks it.
+format: 1
+kind: protocols
+# Names that people use for several protocols. The checker refuses them and asks which one.
+# It never picks one: that could turn an old version into a new one.
+unclear:
+  rtcm: [rtcm2, rtcm3]
+  modbus: [modbus-rtu, modbus-tcp]
+  uavcan: [dronecan, cyphal-can]
+protocols:
+  # networks
+  ip: { help: Any Internet Protocol traffic }
+  tcp: { help: Transmission Control Protocol }
+  udp: { help: User Datagram Protocol }
+  http: { help: Web requests }
+  ppp: { help: Internet Protocol over a serial line }
+  ptp: { help: "Precision Time Protocol, IEEE 1588", also_called: [ieee1588] }
+  wifi: { help: "IEEE 802.11", also_called: [wi-fi, wlan] }
+  bluetooth: { help: Bluetooth }
+  mesh: { help: A mesh radio that nobody described further }
+  ethercat: { help: EtherCAT }
+  # positioning
+  ubx: { help: Binary messages of u-blox receivers, messages: public }
+  nmea: { help: "NMEA 0183 text messages", also_called: [nmea-0183, nmea0183], messages: public }
+  rtcm3: { help: "Correction data, RTCM version 3", messages: public }
+  rtcm2: { help: "Correction data, RTCM version 2. Other messages than version 3", messages: public }
+  spartn: { help: Correction data in the SPARTN format }
+  # robots, drives and vehicles
+  mavlink: { help: "MAVLink, both versions", also_called: [mavlink2, mavlink1], messages: public }
+  dronecan: { help: "DroneCAN, earlier UAVCAN version 0", also_called: [uavcan-v0], messages: public }
+  cyphal-can: { help: "Cyphal on CAN, earlier UAVCAN version 1", also_called: [cyphal, uavcan-v1] }
+  canopen: { help: CANopen, messages: per-product }
+  cansimple: { help: Simple CAN messages of ODrive, messages: per-product }
+  modbus-rtu: { help: Modbus on a serial line, pause_ends_message: { characters: 3.5, above_19200: 1.75ms } }
+  modbus-tcp: { help: Modbus over TCP }
+  dynamixel-1: { help: "Dynamixel protocol 1.0" }
+  dynamixel-2: { help: "Dynamixel protocol 2.0" }
+  odrive-ascii: { help: Text commands of ODrive, messages: per-product }
+  odrive-native: { help: Binary protocol of ODrive, messages: per-product }
+  vesc-uart: { help: Serial messages of VESC, messages: per-product }
+  vesc-can: { help: CAN messages of VESC, messages: per-product }
+  vesc-comm-bridge: { help: "VESC mode that passes CAN frames to and from its other ports" }
+  vesc-can-uavcan: { help: "VESC mode that speaks both its own CAN messages and DroneCAN" }
+  # position sensors of motors
+  abi: { help: Pulses on two wires and an index wire }
+  hall: { help: Three hall sensors }
+  as5047: { help: Magnetic encoder chip of that name }
+  spi: { help: An encoder read over SPI }
+  rs485: { help: An encoder read over RS-485 }
+  # radio control
+  sbus: { help: "S.Bus of Futaba", also_called: [s-bus] }
+  ppm: { help: Many channels as pulses on one wire }
+  dsm: { help: "Spektrum DSM2 and DSMX", also_called: [dsmx, dsm2, spektrum] }
+  crsf: { help: Serial link between an ELRS or Crossfire receiver and an autopilot }
+  elrs: { help: ExpressLRS over the air, also_called: [expresslrs] }
+  # radios
+  sik: { help: SiK telemetry radios over the air }
+  ebyte-e22: { help: "EByte E22 LoRa modules over the air" }
+  microhard: { help: Microhard radios over the air }
+  mesh-rider: { help: Doodle Labs Mesh Rider over the air }
+  radio-commands: { help: "Settings commands of telemetry radios, such as those of SiK" }
+  # sensors
+  uvc: { help: USB video class }
+  livox-sdk2: { help: Livox lidar messages, messages: per-product }
+  lightware-binary: { help: Binary messages of LightWare sensors, messages: per-product }
+  vectornav-ascii: { help: Text messages of VectorNav sensors, messages: per-product }
+  vectornav-binary: { help: Binary messages of VectorNav sensors, messages: per-product }
+  # plain serial
+  at-commands: { help: "Modem commands that start with AT", also_called: [at] }
+  transparent-serial: { help: Bytes go through unchanged }
+  console: { help: A login or boot console }

@@ -1,0 +1,27 @@
+format: 1
+kind: component
+id: ethernet-lidar
+name: Ethernet lidar
+summary: Laser scanner that sends point data as UDP packets
+placeholder_values: true
+ports:
+  eth: { type: 1000base-t, address: 192.168.1.201/24 }
+  pps: { type: gpio, level: 3.3V, role: input, label: Pulse per second }
+  power: { type: power-dc, role: sink, voltage: [9V, 27V], current: 1.5A }
+settings:
+  send_to: { type: text, help: Address and port that receive the points, default: "192.168.1.100:7502" }
+  points_per_second: { type: whole, default: 200000, min: 1000, max: 2000000 }
+  rotation: { type: frequency, default: 10Hz }
+  range: { type: length, default: 40m }
+reads: [position, attitude, surroundings]
+faults:
+  dirty_window: { type: ratio, help: Share of points that are lost }
+  blocked: { help: Sees nothing }
+payload:
+  files:
+    recording: { needed_by: [replay], help: Packet capture }
+default_way: model
+ways:
+  model: { kind: model, behaviour: lidar-udp, modelled: traffic, checked: not-checked }
+  replay: { kind: replay, behaviour: port-replay }
+

@@ -1,0 +1,25 @@
+# A real product. It adds only what differs from the generic receiver.
+# The values here have a source. Everything inherited is still a placeholder, so
+# placeholder_values stays true.
+format: 1
+kind: component
+id: gps-holybro-m8n
+name: Holybro M8N GPS
+summary: u-blox M8N module with compass, 10-pin cable version
+based_on: this/gps-receiver
+placeholder_values: true
+
+ports:
+  uart: { baud: 38400, connector: JST GH 1.25mm 10-pin, speeds: [4800, 9600, 19200, 38400, 57600, 115200, 230400, 460800] }
+
+sources:
+  px4-page:
+    url: https://raw.githubusercontent.com/PX4/PX4-Autopilot/main/docs/en/gps_compass/gps_holybro_m8n_m9n.md
+    opened: "2026-12-24"
+    file: verify-components/holybro-m8n-gps__S1.md
+    sha256: 8064db5e8654a852cd3cfe4ecc6120e4f6d8e68afa0e1daa4465f2ab45a478b9
+
+evidence:
+  - { for: ports.uart.baud, source: px4-page, line: 6, quote: "This module ships with a baud rate of 38400 Hz." }
+  - { for: ports.uart.connector, source: px4-page, line: 40, quote: "Holybro M8N GPS (JST GHR1.25mm 10 pin cable)" }
+  - { for: ports.uart.speeds, how: guess, why: "The list was once written from a u-blox data sheet, but the stored copy of it has no such list" }

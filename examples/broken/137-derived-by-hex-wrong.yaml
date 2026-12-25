@@ -1,0 +1,20 @@
+# expect: quote
+# Broken on purpose: the maker's table says 2103, and this file says 2104.
+format: 1
+kind: component
+id: 137-derived-by-hex-wrong
+name: Some part
+summary: Made up for a test
+placeholder_values: false
+ports: { bus: { type: rs485, address: 1, answer_delay: 1ms, protocols: [modbus-rtu] } }
+registers:
+  over: [bus]
+  style: modbus
+  functions: [6]
+  map:
+    speed: { address: 0x2104, access: read-write, table: holding }
+sources:
+  sheet: { url: "https://example.com/made-up", opened: "2026-12-25", file: made-up-datasheet-2.txt, sha256: 756a0846f3a26d219aee8d5105c936232eff71775a5c9d9a17eea2f09e6282c3 }
+evidence:
+  - { for: [ports.bus, ports.bus.address, ports.bus.answer_delay, ports.bus.protocols, registers], how: choice, why: Made up }
+  - { for: registers.speed, how: derived, by: hex, source: sheet, line: 11, quote: "Speed command 2103", why: The table is hexadecimal }

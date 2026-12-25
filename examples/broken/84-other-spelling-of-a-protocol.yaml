@@ -1,0 +1,9 @@
+# expect: unknown-protocol
+# Broken on purpose: 'rtcm' can be version 2 or version 3, and they do not understand each other. The checker asks which one.
+format: 1
+kind: component
+id: 84-other-spelling-of-a-protocol
+name: Some part
+summary: Made up for a test
+placeholder_values: true
+ports: { data: { type: uart, level: 3.3V, protocols: [rtcm] } }

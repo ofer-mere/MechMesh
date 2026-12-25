@@ -1,0 +1,11 @@
+ACME MOTOR-2 (made up for the tests of the checker, not a real part)
+
+Supply voltage     24 V ±10 %
+Longest pulse      250 units of 2 us
+Top speed          36 km/h
+Baud rate          9600
+                   19200
+                   38400
+Model A: 5 A
+Model B: 8 A
+Speed command 2103

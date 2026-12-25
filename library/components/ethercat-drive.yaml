@@ -1,0 +1,30 @@
+# Two Ethernet sockets: frames pass through each drive to the next one.
+format: 1
+kind: component
+id: ethercat-drive
+name: EtherCAT joint drive
+summary: Servo drive in an EtherCAT chain
+placeholder_values: true
+ports:
+  in: { type: 100base-tx, protocols: [ethercat] }
+  out: { type: 100base-tx, protocols: [ethercat] }
+  power: { type: power-dc, role: sink, voltage: [24V, 60V], current: 5A }
+passes_on: [in, out]
+settings:
+  max_torque: { type: torque, default: 40Nm, min: 0Nm }
+  pass_delay: { type: time, default: 1us, help: Time a frame needs to pass through }
+  watchdog: { type: time, default: 10ms }
+reads: [joint_position, joint_velocity]
+writes: [joint_torque]
+faults:
+  stalled: { help: The shaft cannot turn }
+  brake_stuck: { help: The brake does not open }
+outputs:
+  position: { type: angle }
+  velocity: { type: angular-speed }
+  tracking_error: { type: angle }
+  enabled: { type: switch }
+default_way: model
+ways:
+  model: { kind: model, behaviour: ethercat-servo, modelled: traffic, checked: not-checked }
+

@@ -1,0 +1,25 @@
+# A made-up chip like many current sensors: 16-bit registers with the numbers 0, 1, 2. The
+# map says all that can be said as data. What only this chip does is a small file of code.
+format: 1
+kind: component
+id: word-sensor
+name: Made-up temperature sensor
+summary: Example of 16-bit registers and of product code
+placeholder_values: true
+ports:
+  i2c: { type: i2c, level: 3.3V, role: target, address: 0x40, max_clock: 400kHz }
+settings:
+  serial_number: { type: whole, default: 1234, min: 0, max: 65535, fixed_in_run: true }
+registers:
+  over: [i2c]
+  style: chip
+  bytes_per_address: 2                 # so "size: 1" is 16 bits
+  byte_order: high-byte-first
+  map:
+    configuration: { address: 0, access: read-write, reset: 0x399F, fields: { reset: { bits: [15] }, averaging: { bits: [3, 6] } } }
+    temperature: { address: 1, access: read, signed: true, from: code, help: One step is 0.01 degC }
+    serial: { address: 2, access: read, from: settings.serial_number }
+reads: [temperature]
+default_way: model
+ways:
+  model: { kind: model, behaviour: register-device, code: parts/word_sensor.py, modelled: placeholder, checked: not-checked }

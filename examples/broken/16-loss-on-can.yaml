@@ -1,0 +1,17 @@
+# expect: bad-path
+# Broken on purpose: a CAN bus sends damaged frames again, so it has no "loss".
+format: 1
+kind: project
+name: broken
+libraries: { lib: ../../library }
+world: { start: "2026-06-01T10:00:00Z", seed: 1 }
+components:
+  one: { type: lib/microcontroller-board, run: { files: { firmware: ./a.elf } } }
+  two: { type: lib/microcontroller-board, run: { files: { firmware: ./b.elf } } }
+links:
+  bus: { bus: lib/can-bus, ports: [one.can, two.can] }
+scenarios:
+  noise:
+    duration: 10s
+    events:
+      - { at: 5s, set: bus.loss, to: 10% }

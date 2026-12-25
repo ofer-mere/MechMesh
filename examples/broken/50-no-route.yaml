@@ -1,0 +1,12 @@
+# expect: no-route
+# Broken on purpose: the project says that data must get from a to b, but no links lead there.
+format: 1
+kind: project
+name: broken
+libraries: { lib: ../../library }
+world: { start: "2026-06-01T10:00:00Z", seed: 1 }
+components:
+  a: { type: lib/linux-computer, run: { image: "debian:12" } }
+  b: { type: lib/linux-computer, run: { image: "debian:12" } }
+flows:
+  video: { from: a, to: b, rate: 4Mbit/s }

@@ -1,0 +1,10 @@
+# A library of your own. It uses parts of the library that comes with MechMesh, and the
+# project that uses it may sit in the same folder.
+format: 1
+kind: library
+name: my-lab/parts
+version: 0.1.0
+license: Apache-2.0
+libraries: { core: core }            # name here: where it is
+protocols:
+  my-lab-status: { help: Text lines that our boards send }

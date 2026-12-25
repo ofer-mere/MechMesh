@@ -1,0 +1,30 @@
+# A test bench with parts from a library outside MechMesh.
+format: 1
+kind: project
+name: test-bench
+libraries: { mine: ./, core: core }
+world: { start: "2026-06-01T10:00:00Z", seed: 1, pressure: 1013hPa, temperature: 20degC }
+bodies: { bench: { motion: fixed } }
+components:
+  gripper: { type: mine/wide-gripper, body: bench, joint: none }     # not mounted on an arm
+  board:
+    type: mine/any-pin-board
+    run: { files: { firmware: ./board.elf } }
+    powered: false                     # switched on by the scenario
+    has_ports:
+      sensors: { type: i2c, role: controller, clock: 400kHz }
+      status: { type: uart, baud: 115200, protocol: my-lab-status }
+  barometer: { type: core/bosch-bmp388, body: bench, ports: { i2c: { level: 3.3V } } }
+  word_sensor: { type: mine/word-sensor, body: bench }
+  computer:
+    type: core/linux-computer
+    run: { image: "debian:12", files: { /app: ./app }, programs: { test: python3 /app/test.py }, keep: [/app/results] }
+    ports: { rs485: { baud: 115200, protocol: modbus-rtu }, uart0: { baud: 115200 } }
+links:
+  tool_bus: { bus: core/rs485-bus, ports: [computer.rs485, gripper.bus] }
+  sensor_bus: { bus: core/i2c-bus, ports: [board.sensors, barometer.i2c, word_sensor.i2c] }
+  status: { cable: core/serial-cable, ports: [board.status, computer.uart0] }
+scenarios:
+  late_power:
+    duration: 30s
+    events: [ { at: 5s, power_on: board } ]

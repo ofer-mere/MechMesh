@@ -1,0 +1,55 @@
+format: 1
+kind: project
+name: warehouse-robot
+libraries: { lib: ../../library }
+
+world:
+  start: "2026-06-01T10:00:00Z"      # date and time in UTC, always in quotes
+  seed: 42                           # same seed, same run
+  origin: { latitude: 52.0deg, longitude: 5.0deg, altitude: 2m }
+
+bodies:
+  robot:
+    motion: { by: physics }
+    mass: 45kg
+    size: [0.7m, 0.5m, 0.4m]
+    joints:
+      wheel_left: { at: [0m, 0.25m, 0.1m], axis: left, radius: 100mm }
+      wheel_right: { at: [0m, -0.25m, 0.1m], axis: left, radius: 100mm }
+  operator: { motion: fixed, at: [12m, 0m, 0m] }
+
+components:
+  physics: { type: lib/wheeled-physics }
+  computer:
+    type: lib/linux-computer
+    body: robot
+    run:                             # the payload: the user's own code, unchanged
+      image: ros:jazzy
+      files: { /ws: ./robot_ws }
+      programs: { bringup: { command: ros2 launch my_robot bringup.launch.py, folder: /ws } }
+    ports:                           # speed belongs to the port, not to the link
+      uart0: { baud: 115200 }
+      can0: { bitrate: 500000 }
+      wlan0: { address: 192.168.1.100/24, frequency: 5.18GHz }
+  drive_left: { type: lib/can-motor-drive, body: robot, joint: wheel_left, settings: { node_id: 11 } }
+  drive_right: { type: lib/can-motor-drive, body: robot, joint: wheel_right, settings: { node_id: 12 } }
+  gps: { type: lib/gps-receiver, body: robot, at: [-0.1m, 0m, 0.5m], ports: { uart: { baud: 115200 } } }
+  laptop:
+    type: lib/linux-computer
+    body: operator
+    run: { image: ros:jazzy, files: { /app: ./operator }, programs: { teleop: python3 /app/teleop.py } }
+    ports: { wlan0: { address: 192.168.1.50/24, frequency: 5.18GHz } }
+
+links:                               # a map, so every link has a name
+  gps_cable: { cable: lib/serial-cable, ports: [gps.uart, computer.uart0] }
+  drive_can: { bus: lib/can-bus, ports: [computer.can0, drive_left.can, drive_right.can] }
+  wifi_air: { air: lib/radio-channel, ports: [computer.wlan0, laptop.wlan0], delay: 3ms }
+
+scenarios:
+  bad_wifi:
+    duration: 3min
+    events:
+      - { at: 60s, set: wifi_air.loss, to: 80%, for: 30s }
+      - { at: 100s, cut: gps_cable }
+    tests:
+      moves: { check: bodies.robot.moved, above: 5m, must: eventually, during: [0s, 60s] }

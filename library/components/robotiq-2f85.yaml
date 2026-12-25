@@ -1,0 +1,95 @@
+# WORKED EXAMPLE 2: a device that answers requests on a serial bus (Modbus).
+# Definition only: the ports, the register map, which function codes it answers. With that
+# the planned behaviour "modbus-device" could answer reads and store writes.
+# Needs behaviour code: what the numbers DO. Moving the fingers, noticing an object,
+# setting the status bits. That code does not exist yet, so this part cannot run today.
+format: 1
+kind: component
+id: robotiq-2f85
+name: Robotiq 2F-85 gripper
+summary: Two-finger gripper with 85 mm stroke, Modbus RTU on RS-485
+placeholder_values: false
+
+ports:
+  bus: { type: rs485, baud: 115200, data_bits: 8, parity: none, stop_bits: 1, address: 9, protocols: [modbus-rtu], terminator: true, answer_delay: 1ms }
+  power: { type: power-dc, role: sink, voltage: [21.6V, 26.4V], nominal: 24V, current: 1A }
+
+settings:
+  stroke: { type: length, default: 85mm, fixed_in_run: true }
+  slowest: { type: speed, default: 20mm/s, help: Finger speed when the speed byte is 0 }
+  fastest: { type: speed, default: 150mm/s, help: Finger speed when the speed byte is 255 }
+  max_force: { type: force, default: 235N }
+  activation_time: { type: time, default: 2s, help: How long the first movement after switching on takes }
+
+# Each Modbus register holds two bytes of the gripper. The first byte is the high one.
+# (The manual also speaks of "Little Endian" data. Its example messages, for instance in
+# line 1968, show the first byte in front, which is the high byte in Modbus.)
+registers:
+  over: [bus]
+  style: modbus
+  byte_order: high-byte-first
+  reads: next
+  functions: [4, 16, 23]
+  on_error: silence
+  map:
+    action: { address: 1000, table: holding, access: write, fields: { activate: { bits: [8] }, go_to: { bits: [11] }, release: { bits: [12] }, release_direction: { bits: [13] } } }
+    wanted_position: { address: 1001, table: holding, access: write, fields: { position: { bits: [0, 7], help: "0 is open, 255 is closed" } } }
+    speed_and_force: { address: 1002, table: holding, access: write, fields: { force: { bits: [0, 7] }, speed: { bits: [8, 15] } } }
+    status: { address: 2000, table: input, access: read, from: code, fields: { activated: { bits: [8] }, going: { bits: [11] }, state: { bits: [12, 13], help: 3 means ready }, object: { bits: [14, 15], help: "0 moving, 1 or 2 stopped by an object, 3 arrived" } } }
+    fault: { address: 2001, table: input, access: read, from: code, fields: { wanted_position: { bits: [0, 7] }, fault: { bits: [8, 11] } } }
+    position_and_current: { address: 2002, table: input, access: read, from: code, fields: { current: { bits: [0, 7], help: One step is about 10 mA }, position: { bits: [8, 15] } } }
+
+reads: [joint_position]
+writes: [joint_position]
+faults:
+  object_removed: { help: The object between the fingers is gone }
+outputs:
+  opening: { type: length }
+  holding: { type: switch }
+
+left_out:
+  - "The bus settings can be changed with the maker's own Windows program. How it does that is not in the manual"
+  - "Grip that follows an encompassed object, and the shape of the fingers"
+
+default_way: model
+ways:
+  model:
+    kind: model
+    behaviour: modbus-device
+    modelled: { conversation: traffic, content: none, timing: placeholder }
+    checked: not-checked
+    not_modelled: [movement of the fingers, grip force, motor current, fault when nobody talks to it]
+
+sources:
+  manual:
+    url: https://blog.robotiq.com/hubfs/support-files/2F-85_2F-140_General_PDF_20210623.pdf
+    opened: "2026-12-25"
+    file: author-test/robotiq_2F85_2F140_manual_20210623.txt
+    sha256: 5348efee4d6c8258b8de15f9c2a6dabc3f053a092a6add949031134f157146e0
+
+evidence:
+  - { for: ports.bus, source: manual, line: 1674, quote: "Physical Interface RS-485" }
+  - { for: ports.bus.baud, source: manual, line: 1676, quote: "Baud Rate2 115,200 bps" }
+  - { for: [ports.bus.data_bits], source: manual, line: 1678, quote: "Data Bits 8" }
+  - { for: ports.bus.stop_bits, source: manual, line: 1681, quote: "Stop Bit2 1" }
+  - { for: ports.bus.parity, source: manual, line: 1684, quote: "Parity2 None" }
+  - { for: ports.bus.address, source: manual, line: 1695, quote: "Slave ID2 0x0009 (9)" }
+  - { for: ports.bus.protocols, source: manual, line: 1670, quote: "controlling the gripper using the Modbus RTU protocol" }
+  - { for: ports.bus.terminator, source: manual, line: 1702, quote: "Termination Resistor2 120 ohms" }
+  - { for: ports.bus.answer_delay, how: guess, why: "The manual gives no reply time" }
+  - { for: [ports.power, ports.power.nominal], source: manual, line: 2940, quote: "Operating supply voltage 24 V DC ±10%" }
+  - { for: ports.power.voltage, how: derived, by: range, source: manual, line: 2940, quote: "Operating supply voltage 24 V DC ±10%", why: "24 V minus and plus 10 %" }
+  - { for: ports.power.current, source: manual, line: 2949, quote: "Peak current 1A" }
+  - { for: settings.stroke, source: manual, line: 2697, quote: "Stroke 85 mm" }
+  - { for: [settings.slowest, settings.fastest], source: manual, line: 2717, quote: "Finger speed 20 to 150 mm/s" }
+  - { for: settings.max_force, source: manual, line: 2714, quote: "Grasp Force 20 to 235 N" }
+  - { for: settings.activation_time, how: guess, why: "The manual gives no duration" }
+  - { for: registers, source: manual, line: 1710, quote: "Modbus register(0x07D0) is composed from the first 2 Robotiq Gripper bytes (byte 0 and byte 1)" }
+  - { for: registers, how: derived, source: manual, line: 1690, quote: "Master read & write multiple registers (FC23)", why: "The table of supported functions, lines 1686 to 1690: 4, 16 and 23" }
+  - { for: registers, how: derived, source: manual, line: 1692, quote: "Exception Responses Not supported", why: "on_error: silence. What it does in place of an exception is not said; silence is our reading" }
+  - { for: registers.action, source: manual, line: 1697, quote: "First Register 0x03E8 (1000)" }
+  - { for: registers.wanted_position, source: manual, line: 2094, quote: "register 0x03E9 (GRIPPER OPTIONS 2 = 0x00 and POSITION REQUEST = 0xFF)" }
+  - { for: registers.speed_and_force, source: manual, line: 2098, quote: "register 0x03EA (SPEED = 0xFF and FORCE = 0xFF)" }
+  - { for: registers.status, source: manual, line: 1699, quote: "First Register 0x07D0 (2000)" }
+  - { for: registers.fault, source: manual, line: 1738, quote: "register 0x07D1 (2001)" }
+  - { for: registers.position_and_current, how: derived, source: manual, line: 1699, quote: "First Register 0x07D0 (2000)", why: "The third pair of bytes: position is byte 4 (chapter 4.4.5) and current is byte 5 (4.4.6)" }

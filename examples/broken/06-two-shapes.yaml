@@ -1,0 +1,12 @@
+# expect: schema
+# Broken on purpose: a link has exactly one shape.
+format: 1
+kind: project
+name: broken
+libraries: { lib: ../../library }
+world: { start: "2026-06-01T10:00:00Z", seed: 1 }
+components:
+  a: { type: lib/ethernet-switch }
+  b: { type: lib/ethernet-switch }
+links:
+  wire: { cable: lib/ethernet-cable, bus: lib/can-bus, ports: [a.p1, b.p1] }

@@ -1,0 +1,9 @@
+# expect: unknown-port-setting
+# Broken on purpose: a serial port is not a radio and has no sensitivity.
+format: 1
+kind: component
+id: 98-sensitivity-of-a-cable
+name: Some part
+summary: Made up for a test
+placeholder_values: true
+ports: { data: { type: uart, level: 3.3V, sensitivity: -120dBm } }

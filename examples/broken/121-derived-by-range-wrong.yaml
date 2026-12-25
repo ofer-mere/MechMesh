@@ -1,0 +1,14 @@
+# expect: quote
+# Broken on purpose: 24 V with 10 % less is 21.6 V and not 20 V.
+format: 1
+kind: component
+id: 121-derived-by-range-wrong
+name: Some part
+summary: Made up for a test
+placeholder_values: false
+ports: { power: { type: power-dc, role: sink, voltage: [20V, 26.4V], unknown: [current] } }
+sources:
+  sheet: { url: "https://example.com/made-up", opened: "2026-12-25", file: made-up-datasheet-2.txt, sha256: 756a0846f3a26d219aee8d5105c936232eff71775a5c9d9a17eea2f09e6282c3 }
+evidence:
+  - { for: ports.power, source: sheet, line: 3, quote: "Supply voltage 24 V ±10 %" }
+  - { for: ports.power.voltage, how: derived, by: range, source: sheet, line: 3, quote: "Supply voltage 24 V ±10 %", why: 24 V minus and plus 10 % }

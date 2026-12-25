@@ -1,0 +1,16 @@
+# expect: ground-side
+# Broken on purpose: a satellite service where the data ends in space.
+format: 1
+kind: link
+id: 39-service-without-ground
+name: Some satellite service
+summary: Has terminals but no ground side
+placeholder_values: true
+shape: service
+sides:
+  space: { joins: [satcom] }
+smallest_delay: 1ms
+ports_notice_cut: false
+default_way: model
+ways:
+  model: { kind: model, behaviour: leo-broadband, modelled: traffic, checked: not-checked }

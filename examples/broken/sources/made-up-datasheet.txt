@@ -1,0 +1,5 @@
+ACME GPS-1 (made up for the tests of the checker, not a real part)
+
+Serial port
+Baud rate      9600, 8 data bits, no parity
+Signal level   3.3 V

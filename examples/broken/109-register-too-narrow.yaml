@@ -1,0 +1,17 @@
+# expect: registers
+# Broken on purpose: two bytes stand behind each address of this chip, and the value of one register needs three.
+format: 1
+kind: component
+id: 109-register-too-narrow
+name: Some part
+summary: Made up for a test
+placeholder_values: true
+ports: { i2c: { type: i2c, level: 3.3V, role: target, address: 0x40 } }
+registers:
+  over: [i2c]
+  style: chip
+  bytes_per_address: 2
+  byte_order: high-byte-first
+  map:
+    configuration: { address: 0, access: read-write, reset: 0x399F }
+    shunt: { address: 1, access: read, reset: 0x10000 }

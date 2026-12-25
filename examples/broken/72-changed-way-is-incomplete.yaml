@@ -1,0 +1,12 @@
+# expect: schema
+# Broken on purpose: it changes one key of an inherited way, and the result does not make sense any more.
+format: 1
+kind: component
+id: 72-changed-way-is-incomplete
+name: Some part
+summary: Made up for a test
+placeholder_values: true
+based_on: this/microcontroller-base
+ports: { usb: { type: usb-serial } }
+ways:
+  emulated: { kind: program }

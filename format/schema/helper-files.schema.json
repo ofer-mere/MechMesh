@@ -1,0 +1,281 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://mechmesh.invalid/schema/1/helper-files.schema.json",
+  "title": "MechMesh layout, lock, local and library files, format 1",
+  "type": "object",
+  "required": [
+    "format",
+    "kind"
+  ],
+  "properties": {
+    "format": {
+      "const": 1
+    },
+    "kind": {
+      "enum": [
+        "layout",
+        "lock",
+        "local",
+        "library"
+      ]
+    }
+  },
+  "oneOf": [
+    {
+      "properties": {
+        "kind": {
+          "const": "layout"
+        },
+        "components": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "at"
+            ],
+            "properties": {
+              "at": {
+                "$ref": "#/$defs/point"
+              },
+              "colour": {
+                "type": "string"
+              },
+              "folded": {
+                "type": "boolean"
+              }
+            }
+          }
+        },
+        "links": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "bends": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/point"
+                }
+              },
+              "colour": {
+                "type": "string"
+              },
+              "at": {
+                "$ref": "#/$defs/point",
+                "description": "Place of a bus, air or service, which is drawn as a node"
+              }
+            }
+          }
+        },
+        "notes": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "at",
+              "text"
+            ],
+            "properties": {
+              "at": {
+                "$ref": "#/$defs/point"
+              },
+              "text": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "view": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "centre": {
+              "$ref": "#/$defs/point"
+            },
+            "zoom": {
+              "type": "number"
+            }
+          }
+        }
+      }
+    },
+    {
+      "properties": {
+        "kind": {
+          "const": "lock"
+        },
+        "engine": {
+          "type": "string"
+        },
+        "libraries": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "from",
+              "hash"
+            ],
+            "properties": {
+              "from": {
+                "type": "string"
+              },
+              "version": {
+                "type": "string"
+              },
+              "hash": {
+                "$ref": "#/$defs/hash"
+              }
+            }
+          }
+        },
+        "images": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/hash"
+          }
+        }
+      },
+      "required": [
+        "engine",
+        "libraries"
+      ]
+    },
+    {
+      "properties": {
+        "kind": {
+          "const": "local"
+        },
+        "real_ports": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "common.schema.json#/$defs/portPath"
+          },
+          "additionalProperties": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "real_ports"
+      ]
+    },
+    {
+      "properties": {
+        "kind": {
+          "const": "library"
+        },
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z0-9-]+/[a-z0-9-]+$"
+        },
+        "version": {
+          "type": "string",
+          "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+        },
+        "license": {
+          "type": "string"
+        },
+        "libraries": {
+          "type": "object",
+          "description": "Other libraries that this one uses, for based_on and in assemblies",
+          "propertyNames": {
+            "pattern": "^[a-z][a-z0-9-]*$"
+          },
+          "additionalProperties": {
+            "type": "string",
+            "pattern": "^(core|\\.{1,2}/.*|[a-z0-9-]+/[a-z0-9-]+@[0-9]+(\\.[0-9]+){0,2})$"
+          }
+        },
+        "behaviours": {
+          "$ref": "#/$defs/code"
+        },
+        "adapters": {
+          "$ref": "#/$defs/code"
+        },
+        "importers": {
+          "$ref": "#/$defs/code"
+        },
+        "protocols": {
+          "type": "object",
+          "description": "Protocol names that vocabulary/protocols.yaml does not have",
+          "propertyNames": {
+            "pattern": "^[a-z0-9][a-z0-9-]*$"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/protocol"
+          }
+        }
+      },
+      "required": [
+        "name",
+        "version",
+        "license"
+      ]
+    }
+  ],
+  "unevaluatedProperties": false,
+  "$defs": {
+    "code": {
+      "type": "object",
+      "propertyNames": {
+        "pattern": "^[a-z][a-z0-9-]*$"
+      },
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "minProperties": 1,
+        "maxProperties": 1,
+        "properties": {
+          "launch": {
+            "type": "string",
+            "minLength": 1
+          },
+          "planned": {
+            "const": true
+          },
+          "builtin": {
+            "const": true,
+            "description": "The engine itself contains it. Only for the core library"
+          }
+        }
+      }
+    },
+    "point": {
+      "type": "array",
+      "items": {
+        "type": "number"
+      },
+      "minItems": 2,
+      "maxItems": 2
+    },
+    "hash": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "protocol": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "help"
+      ],
+      "properties": {
+        "help": {
+          "type": "string"
+        },
+        "also_called": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "pause_ends_message": {
+          "const": true
+        }
+      }
+    }
+  }
+}

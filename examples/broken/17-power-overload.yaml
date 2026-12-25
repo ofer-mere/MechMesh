@@ -1,0 +1,14 @@
+# expect: power-current
+# Broken on purpose: too much current from one regulator.
+format: 1
+kind: project
+name: broken
+libraries: { lib: ../../library }
+world: { start: "2026-06-01T10:00:00Z", seed: 1 }
+components:
+  battery: { type: lib/battery }
+  pi_a: { type: lib/linux-computer, run: { image: "debian:12" } }
+  pi_b: { type: lib/linux-computer, run: { image: "debian:12" } }
+  board: { type: lib/microcontroller-board, run: { files: { firmware: ./a.elf } } }
+links:
+  five_volts: { bus: lib/power-wiring, ports: [battery.regulated, pi_a.power, pi_b.power, board.power] }

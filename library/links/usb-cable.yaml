@@ -1,0 +1,17 @@
+format: 1
+kind: link
+id: usb-cable
+name: USB cable
+summary: Joins a host port to one device
+placeholder_values: true
+shape: cable
+joins: [usb]
+smallest_delay: 1us
+ports_notice_cut: true
+conditions:
+  delay: { help: Data arrives later }
+settings:
+  length: { type: length, default: 0.5m, min: 0m, max: 5m }
+default_way: model
+ways:
+  model: { kind: model, behaviour: usb-wire, modelled: traffic, checked: not-checked }

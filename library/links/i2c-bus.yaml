@@ -1,0 +1,16 @@
+format: 1
+kind: link
+id: i2c-bus
+name: I2C bus
+summary: Short bus where a controller asks and targets answer
+placeholder_values: true
+shape: bus
+joins: [i2c]
+who_sends: controller-asks
+smallest_delay: 1us
+ports_notice_cut: false
+faults:
+  stuck: { help: Nobody can use the bus }
+default_way: model
+ways:
+  model: { kind: model, behaviour: i2c-bus, modelled: behaviour, checked: not-checked }

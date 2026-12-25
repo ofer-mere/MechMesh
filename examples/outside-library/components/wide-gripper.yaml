@@ -1,0 +1,10 @@
+# Starts from a part of another library and changes one value.
+format: 1
+kind: component
+id: wide-gripper
+name: Our wide gripper
+summary: The generic gripper with longer fingers
+based_on: core/gripper-rs485
+placeholder_values: true
+settings:
+  stroke: { default: 140mm }

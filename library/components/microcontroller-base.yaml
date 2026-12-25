@@ -1,0 +1,24 @@
+# What all small boards without Linux share, and no ports. A real board (ESP32,
+# Teensy) starts from this with "based_on: this/microcontroller-base".
+format: 1
+kind: component
+id: microcontroller-base
+name: Microcontroller board (base)
+summary: The shared part of every small board that runs the user's firmware file
+placeholder_values: true
+base_only: true
+
+settings:
+  step_rate: { type: frequency, default: 10kHz, min: 1Hz, fixed_in_run: true, help: The engine's own steps per second }
+  steps_per_exchange: { type: whole, default: 1, min: 1, fixed_in_run: true, help: It exchanges data with MechMesh every so many steps }
+  boot_time: { type: time, default: 200ms, min: 0s }
+
+payload:
+  files:
+    firmware: { needed_by: [emulated], help: The .elf file built for this board }
+    program: { needed_by: [host], help: The same source code built for the PC }
+
+default_way: emulated
+ways:
+  emulated: { kind: stepped, adapter: renode, modelled: behaviour, checked: not-checked }
+  host: { kind: program, runs_on: own-kernel, modelled: behaviour, checked: not-checked }

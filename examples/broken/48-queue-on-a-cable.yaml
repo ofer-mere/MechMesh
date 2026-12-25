@@ -1,0 +1,12 @@
+# expect: unknown-setting
+# Broken on purpose: a cable holds nothing. The waiting line belongs to the port that sends.
+format: 1
+kind: project
+name: broken
+libraries: { lib: ../../library }
+world: { start: "2026-06-01T10:00:00Z", seed: 1 }
+components:
+  a: { type: lib/ethernet-switch }
+  b: { type: lib/ethernet-switch }
+links:
+  wire: { cable: lib/ethernet-cable, ports: [a.p1, b.p1], rate_limit: 1Mbit/s, settings: { queue: 64KiB } }

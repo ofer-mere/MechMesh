@@ -1,0 +1,14 @@
+# expect: schema
+# Broken on purpose: a bus must say how it decides who sends first.
+format: 1
+kind: link
+id: 28-bus-without-order
+name: Some bus
+summary: Does not say who sends first
+placeholder_values: true
+shape: bus
+joins: [can]
+smallest_delay: 1us
+default_way: model
+ways:
+  model: { kind: model, behaviour: can-bus, modelled: behaviour, checked: not-checked }

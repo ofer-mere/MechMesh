@@ -1,0 +1,11 @@
+# expect-warning: accepted-unused
+# Broken on purpose: the accepted finding does not exist any more, so the entry should go.
+format: 1
+kind: project
+name: broken
+libraries: { lib: ../../library }
+world: { start: "2026-06-01T10:00:00Z", seed: 1 }
+components:
+  switch: { type: lib/ethernet-switch }
+accepted:
+  - { rule: silent, at: switch, reason: There was no model when we wrote this }

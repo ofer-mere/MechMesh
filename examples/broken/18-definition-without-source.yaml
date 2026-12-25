@@ -1,0 +1,10 @@
+# expect: evidence
+# Broken on purpose: a definition that claims real values must name a source for each one.
+format: 1
+kind: component
+id: 18-definition-without-source
+name: Some GPS
+summary: Claims to be sourced but is not
+placeholder_values: false
+ports:
+  uart: { type: uart, level: 3.3V, baud: 9600 }

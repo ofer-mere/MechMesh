@@ -1,0 +1,10 @@
+# expect: motion-source
+# Broken on purpose: the chosen way of the flight controller expects its motion from outside, so nobody moves the drone.
+format: 1
+kind: project
+name: broken
+libraries: { lib: ../../library }
+world: { start: "2026-06-01T10:00:00Z", seed: 1 }
+bodies: { drone: { motion: { by: fc } } }
+components:
+  fc: { type: lib/flight-controller, body: drone, way: sitl, run: { files: { simulator_build: ./autopilot } } }

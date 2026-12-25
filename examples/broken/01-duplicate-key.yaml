@@ -1,0 +1,10 @@
+# expect: yaml
+# Broken on purpose: the same key twice. Most parsers silently keep the last one.
+format: 1
+kind: project
+name: broken
+libraries: { lib: ../../library }
+world: { start: "2026-06-01T10:00:00Z", seed: 1 }
+components:
+  gps: { type: lib/gps-receiver }
+  gps: { type: lib/gps-can }

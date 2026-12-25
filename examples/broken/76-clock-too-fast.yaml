@@ -1,0 +1,13 @@
+# expect: clock-too-fast
+# Broken on purpose: the controller uses 1 MHz, but the sensor can only follow 400 kHz.
+format: 1
+kind: project
+name: broken
+libraries: { lib: ../../library }
+world: { start: "2026-06-01T10:00:00Z", seed: 1 }
+bodies: { box: { motion: fixed } }
+components:
+  board: { type: lib/microcontroller-board, run: { files: { firmware: ./a.elf } }, ports: { i2c: { clock: 1MHz } } }
+  imu: { type: lib/imu-i2c, body: box }
+links:
+  sensors: { bus: lib/i2c-bus, ports: [board.i2c, imu.i2c] }

@@ -1,0 +1,17 @@
+# expect: service-sides
+# Broken on purpose: both sides take Ethernet, so nobody can tell on which side a port belongs.
+format: 1
+kind: link
+id: 100-both-sides-join-the-same
+name: Some link
+summary: Made up for a test
+placeholder_values: true
+shape: service
+sides:
+  inside: { joins: [ethernet] }
+  outside: { joins: [ethernet, internet] }
+smallest_delay: 1ms
+ports_notice_cut: false
+default_way: model
+ways:
+  model: { kind: model, behaviour: ip-cloud, modelled: traffic, checked: not-checked }

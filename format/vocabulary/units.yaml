@@ -1,0 +1,31 @@
+# Units vocabulary. One table for the whole format.
+# Rule: a value with a physical dimension is written as number + unit, with no
+# space: 100ms, 2.4GHz, 80%. The unit decides the quantity. Unit names are
+# case-sensitive and each unit belongs to exactly one quantity.
+# "bare" names the single unit that a bare number means. Only data-rate has one.
+format: 1
+kind: units
+quantities:
+  time: { base: s, units: { ns: 0.000000001, us: 0.000001, ms: 0.001, s: 1, min: 60, h: 3600 } }
+  frequency: { base: Hz, units: { Hz: 1, kHz: 1000, MHz: 1000000, GHz: 1000000000 } }
+  data-rate: { base: bit/s, bare: bit/s, units: { bit/s: 1, kbit/s: 1000, Mbit/s: 1000000, Gbit/s: 1000000000 } }
+  data-size: { base: B, units: { B: 1, kB: 1000, MB: 1000000, GB: 1000000000, KiB: 1024, MiB: 1048576, GiB: 1073741824 } }
+  length: { base: m, units: { mm: 0.001, cm: 0.01, m: 1, km: 1000 } }
+  angle: { base: deg, units: { deg: 1, rad: 57.29577951308232 } }
+  speed: { base: m/s, units: { m/s: 1, mm/s: 0.001, km/h: 0.2777777777777778 } }
+  angular-speed: { base: deg/s, units: { deg/s: 1, rad/s: 57.29577951308232, rpm: 6 } }
+  angular-acceleration: { base: deg/s2, units: { deg/s2: 1, rad/s2: 57.29577951308232 } }
+  pressure: { base: Pa, units: { Pa: 1, hPa: 100, kPa: 1000, bar: 100000 } }
+  voltage: { base: V, units: { mV: 0.001, V: 1 } }
+  current: { base: A, units: { mA: 0.001, A: 1 } }
+  power: { base: W, units: { mW: 0.001, W: 1 } }
+  power-level: { base: dBm, units: { dBm: 1 } }
+  gain: { base: dB, units: { dB: 1, dBi: 1 } }
+  ratio: { base: "%", units: { "%": 1, ppm: 0.0001 } }
+  temperature: { base: degC, units: { degC: 1 } }
+  mass: { base: kg, units: { g: 0.001, kg: 1 } }
+  force: { base: "N", units: { "N": 1 } }
+  acceleration: { base: m/s2, units: { m/s2: 1 } }
+  torque: { base: Nm, units: { Nm: 1 } }
+  magnetic-field: { base: T, units: { T: 1, mT: 0.001, uT: 0.000001, nT: 0.000000001, gauss: 0.0001 } }
+  charge: { base: Ah, units: { mAh: 0.001, Ah: 1 } }

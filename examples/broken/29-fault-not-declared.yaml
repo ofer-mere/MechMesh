@@ -1,0 +1,13 @@
+# expect: unknown-condition
+# Broken on purpose: a link type has only the faults it declares. An I2C bus has no loss.
+format: 1
+kind: project
+name: broken
+libraries: { lib: ../../library }
+world: { start: "2026-06-01T10:00:00Z", seed: 1 }
+bodies: { box: { motion: fixed } }
+components:
+  computer: { type: lib/linux-computer, run: { image: "debian:12" } }
+  imu: { type: lib/imu-i2c, body: box }
+links:
+  sensor_bus: { bus: lib/i2c-bus, ports: [computer.i2c1, imu.i2c], loss: 10% }

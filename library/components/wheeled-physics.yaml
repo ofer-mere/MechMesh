@@ -1,0 +1,19 @@
+# One of these moves every wheeled robot of a project. The robot itself says what it is
+# made of: its body gives the mass, the size, and for each wheel joint the place, the axis
+# and the radius. The wheel with the larger "left" value is the left one.
+format: 1
+kind: component
+id: wheeled-physics
+name: Two-wheel drive physics
+summary: Moves robots from the torque of a left and a right wheel
+placeholder_values: true
+ports: {}
+settings:
+  step_rate: { type: frequency, default: 1kHz, min: 1Hz, fixed_in_run: true, help: The engine's own steps per second }
+  steps_per_exchange: { type: whole, default: 10, min: 1, fixed_in_run: true, help: It exchanges data with MechMesh every so many steps }
+reads: [joint_torque]
+default_way: simple
+ways:
+  simple: { kind: model, behaviour: differential-drive, moves: many-bodies, modelled: behaviour, checked: not-checked, not_modelled: [wheel slip, friction in the bearings, contact between bodies] }
+  gazebo: { kind: stepped, adapter: gazebo, moves: many-bodies, modelled: behaviour, checked: not-checked }
+

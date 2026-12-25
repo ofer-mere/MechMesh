@@ -1,0 +1,13 @@
+# expect: power-current
+# Broken on purpose: 40 W at 5 V is 8 A, and the regulator gives 6 A.
+format: 1
+kind: project
+name: broken
+libraries: { lib: ../../library }
+world: { start: "2026-06-01T10:00:00Z", seed: 1 }
+bodies: { box: { motion: fixed } }
+components:
+  battery: { type: lib/battery, body: box }
+  load: { type: unknown, body: box, has_ports: { power: { type: power-dc, role: sink, voltage: [4.5V, 5.5V], power_draw: 40W } } }
+links:
+  wires: { bus: lib/power-wiring, ports: [battery.regulated, load.power] }

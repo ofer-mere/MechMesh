@@ -1,0 +1,19 @@
+# A bridge: two different kinds of port, nothing else special about it.
+format: 1
+kind: component
+id: serial-to-ethernet
+name: Serial to Ethernet adapter
+summary: Makes a serial port reachable over TCP or UDP
+placeholder_values: true
+ports:
+  serial: { type: uart, level: 3.3V, baud: 115200 }
+  eth: { type: 100base-tx, address: 192.168.0.7/24 }
+settings:
+  mode: { type: choice, choices: [tcp-server, tcp-client, udp], default: tcp-server }
+  local_port: { type: whole, default: 20108, min: 1, max: 65535 }
+  remote: { type: text, default: "", help: "Address and port to connect to, for tcp-client and udp" }
+default_way: model
+ways:
+  model: { kind: model, behaviour: serial-ip-bridge, modelled: behaviour, checked: not-checked }
+  real: { kind: real, host_ports: { eth: network-interface } }
+

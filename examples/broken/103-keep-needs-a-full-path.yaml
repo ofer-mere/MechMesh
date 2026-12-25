@@ -1,0 +1,9 @@
+# expect: schema
+# Broken on purpose: the folder to keep must be the full path on the device.
+format: 1
+kind: project
+name: broken
+libraries: { lib: ../../library }
+world: { start: "2026-06-01T10:00:00Z", seed: 1 }
+components:
+  computer: { type: lib/linux-computer, run: { image: "debian:12", keep: [results] } }

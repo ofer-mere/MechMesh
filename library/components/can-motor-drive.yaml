@@ -1,0 +1,29 @@
+format: 1
+kind: component
+id: can-motor-drive
+name: CAN motor drive
+summary: Motor controller on a CAN bus with an encoder
+placeholder_values: true
+ports:
+  can: { type: can, bitrate: 500000, terminator: false, protocols: [canopen] }
+  power: { type: power-dc, role: sink, voltage: [12V, 56V], current: 10A }
+settings:
+  node_id: { type: whole, min: 1, max: 127, must_differ_on: [can] }
+  max_torque: { type: torque, default: 5Nm, min: 0Nm }
+  gear_ratio: { type: number, default: 1.0, fixed_in_run: true }
+  command_timeout: { type: time, default: 200ms, help: Stops the motor when no command arrives for this long }
+messages:
+  drive: { over: [can], protocol: canopen, file: messages/motor-drive-invented.dbc, form: dbc, accepts: [Command], sends: { State: 100Hz } }
+reads: [joint_position, joint_velocity]
+writes: [joint_torque]
+faults:
+  stalled: { help: The shaft cannot turn }
+  over_temperature: { help: Switches off and reports an error }
+outputs:
+  position: { type: angle }
+  velocity: { type: angular-speed }
+  enabled: { type: switch }
+default_way: model
+ways:
+  model: { kind: model, behaviour: motor-drive, modelled: behaviour, checked: not-checked }
+

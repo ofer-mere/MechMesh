@@ -1,0 +1,19 @@
+format: 1
+kind: component
+id: battery
+name: Battery with regulators
+summary: Main battery output and one regulated 5 V output
+placeholder_values: true
+ports:
+  main: { type: power-dc, role: source, voltage: [21V, 25.2V], current: 60A }
+  regulated: { type: power-dc, role: source, voltage: [5V, 5.2V], current: 6A }
+settings:
+  capacity: { type: charge, default: 5Ah, min: 0Ah }
+  charge: { type: ratio, default: 100%, min: 0%, max: 100% }
+outputs:
+  voltage: { type: voltage }
+  remaining: { type: ratio }
+default_way: model
+ways:
+  model: { kind: model, behaviour: battery, modelled: placeholder, checked: not-checked, not_modelled: ["emptying: power is only checked, no current flows"] }
+

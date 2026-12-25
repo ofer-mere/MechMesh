@@ -1,0 +1,248 @@
+# Port type vocabulary. One name stands for several facts.
+# A definition writes one type name. The name fixes class, medium, level and
+# possible roles, and sometimes the rate. The port itself adds its role, its
+# speed, its protocols and its plug ("connector").
+#   class  = what the engine carries (six transfer classes).
+#   type   = the concrete electrical or physical standard the checker compares.
+#   medium = what the signal physically is. A link type says which media it joins.
+#   needs  = facts that every port of this type must give, or list under "unknown".
+#            The signal voltage ("level") is one: it is a value of the port, not a
+#            part of the type name, because many voltages exist and often nobody knows.
+#   level  = a fixed variant, for types whose standard leaves no choice.
+#   rate   = the speed that the name of the standard stands for, if it has one.
+#            "unknown" means: the socket is known, its speed is not.
+#   pins   = how many pins of a pin pool one port of this type uses.
+# All rules here are data, so that the checker and the canvas can use the same ones.
+# The compatibility entries are DESIGN PLACEHOLDERS. Each one needs a source
+# before it is trusted.
+format: 1
+kind: port-types
+
+classes:
+  bytes: "A byte stream with a speed (UART, RS-232, RS-485, USB serial)"
+  frames: "Whole frames (Ethernet, CAN)"
+  transaction: "Request and reply (I2C, SPI)"
+  signal: "A level or pulse on one wire (GPIO, PWM, a switch contact)"
+  air: "A transmission through an antenna"
+  power: "Electrical supply, checked by rules"
+
+# Values that can be set on a port. "rule" is what the checker demands of all
+# ports on one link: match (all equal) or differ (all different).
+# On an "air" link "match" is weaker: several groups may share the air, so each radio
+# only needs one partner that matches it in everything.
+port_settings:
+  baud: { type: data-rate, rule: match }
+  bitrate: { type: data-rate, rule: match }
+  data_bitrate: { type: data-rate, rule: match }
+  protocol: { type: text, rule: match }
+  address: { type: address, rule: differ }
+  mac: { type: text, rule: differ, fixed_in_run: true }
+  gateway: { type: text }
+  speed: { type: data-rate }
+  level: { type: voltage, fixed_in_run: true }   # signal voltage. Compared with level_rules
+  accepts_level: { type: voltages, fixed_in_run: true }   # an input: lowest and highest signal voltage it may get
+  pull: { type: choice, choices: [up, down], fixed_in_run: true }   # what an open wire reads as
+  select: { type: whole, min: 0, rule: differ }   # SPI target: which select line of the controller
+  clock: { type: frequency }           # what an I2C or SPI controller uses
+  max_clock: { type: frequency }       # the highest clock this part can follow
+  device: { type: text, fixed_in_run: true }
+  frequency: { type: frequency, rule: match }   # the middle of the channel
+  bandwidth: { type: frequency }       # how wide the channel is. Two channels overlap if the middles are closer than half of both widths
+  tx_power: { type: power-level }
+  gain: { type: gain }                 # nobody wrote it: 0 dB
+  sensitivity: { type: power-level }   # the weakest signal this radio can still read
+  # Line format of a serial port. Separate keys, because the usual short form 8E1
+  # is a number for a YAML parser. "if_missing" is what the checker assumes when
+  # nobody writes the value. It is a common habit, not a fact about one device.
+  data_bits: { type: whole, min: 5, max: 9, rule: match, if_missing: 8 }
+  parity: { type: choice, choices: [none, even, odd], rule: match, if_missing: none }
+  stop_bits: { type: number, min: 1, max: 2, rule: match, if_missing: 1 }
+  flow_control: { type: choice, choices: [none, rts-cts, xon-xoff], rule: match, if_missing: none }
+  # Waiting lines, timers and wires at the end belong to the port, not to the link.
+  send_queue: { type: data-size }
+  receive_buffer: { type: data-size }
+  timeout: { type: time }              # this side gives up after that time
+  answer_delay: { type: time }         # this side needs that time before it answers. It starts when the part knows that
+                                       # the question is complete: after the pause, if a pause ends a message
+  answer_spread: { type: time }        # the real delay lies up to this much later. The seed decides
+  message_pause: { type: time }        # the silence that ends a message, if this part has its own value
+  latency_timer: { type: time }        # some USB serial adapters hold bytes for that time
+  # A simulated wire hands bytes over in small pieces. This is the longest time one
+  # piece may cover. A receiver that looks for pauses between bytes needs a short one.
+  # The shortest value on the link counts. Nobody needs to write it: without it, it is the
+  # smaller of 1 ms and half of the pause that ends a message, and never less than one byte.
+  max_chunk: { type: time }
+  terminator: { type: switch }         # the resistor that belongs at both ends of a bus
+  sends: { type: data-rate }           # usual amount of data this part sends, for the checker
+
+types:
+  uart: { class: bytes, medium: uart, needs: [level], pins: 2, settings: [level, max_chunk, baud, protocol, device, data_bits, parity, stop_bits, flow_control, send_queue, receive_buffer, sends, address, timeout, answer_delay, answer_spread, message_pause, accepts_level] }
+  rs232: { class: bytes, medium: rs232, level: rs232, settings: [max_chunk, baud, protocol, device, data_bits, parity, stop_bits, flow_control, send_queue, receive_buffer, sends, timeout, answer_delay, answer_spread, message_pause] }
+  rs422: { class: bytes, medium: rs422, level: differential, settings: [max_chunk, baud, protocol, device, data_bits, parity, stop_bits, flow_control, send_queue, receive_buffer, sends, timeout, answer_delay, answer_spread, message_pause] }
+  rs485: { class: bytes, medium: rs485, level: differential, settings: [max_chunk, baud, protocol, address, device, data_bits, parity, stop_bits, flow_control, send_queue, receive_buffer, sends, timeout, answer_delay, answer_spread, message_pause, terminator] }
+  usb-host: { class: [bytes, frames], medium: usb, self: false, settings: [device, address] }
+  usb-otg: { class: [bytes, frames], medium: usb, self: false, settings: [device, address] }
+  usb-serial: { class: bytes, medium: usb, self: false, settings: [protocol, latency_timer, send_queue, receive_buffer, sends] }
+  usb-ethernet: { class: frames, medium: usb, self: false, settings: [address, mac, send_queue, receive_buffer, sends] }
+  usb-device: { class: frames, medium: usb, self: false, settings: [protocol, send_queue, receive_buffer, sends] }
+  # One data wire for both directions, used by some servo buses.
+  uart-half-duplex: { class: bytes, medium: uart-half-duplex, needs: [level], pins: 1, settings: [level, max_chunk, baud, protocol, device, data_bits, parity, stop_bits, flow_control, send_queue, receive_buffer, sends, address, timeout, answer_delay, answer_spread, message_pause] }
+  # CAN signals before the transceiver chip. Needs a transceiver part to join a bus.
+  can-logic: { class: frames, medium: can-logic, needs: [level], pins: 2, settings: [level, bitrate, protocol, device, send_queue, receive_buffer, sends] }
+  can: { class: frames, medium: can, level: classic, settings: [bitrate, protocol, device, send_queue, receive_buffer, sends, terminator] }
+  can-fd: { class: frames, medium: can, level: fd, settings: [bitrate, data_bitrate, protocol, device, send_queue, receive_buffer, sends, terminator] }
+  10base-t: { class: frames, rate: 10Mbit/s, medium: ethernet, settings: [speed, address, mac, gateway, protocol, device, send_queue, receive_buffer, sends] }
+  100base-tx: { class: frames, rate: 100Mbit/s, medium: ethernet, settings: [speed, address, mac, gateway, protocol, device, send_queue, receive_buffer, sends] }
+  1000base-t: { class: frames, rate: 1Gbit/s, medium: ethernet, settings: [speed, address, mac, gateway, protocol, device, send_queue, receive_buffer, sends] }
+  2.5gbase-t: { class: frames, rate: 2.5Gbit/s, medium: ethernet, settings: [speed, address, mac, gateway, protocol, device, send_queue, receive_buffer, sends] }
+  10gbase-t: { class: frames, rate: 10Gbit/s, medium: ethernet, settings: [speed, address, mac, gateway, protocol, device, send_queue, receive_buffer, sends] }
+  # A copper Ethernet socket whose speed nobody could find.
+  ethernet: { class: frames, rate: unknown, medium: ethernet, settings: [speed, address, mac, gateway, protocol, device, send_queue, receive_buffer, sends] }
+  100base-t1: { class: frames, rate: 100Mbit/s, medium: ethernet-t1, settings: [speed, address, mac, gateway, protocol, device, send_queue, receive_buffer, sends] }
+  1000base-sx: { class: frames, rate: 1Gbit/s, medium: ethernet-fiber, settings: [address, mac, gateway, protocol, device, send_queue, receive_buffer, sends] }
+  i2c: { class: transaction, medium: i2c, needs: [level], pins: 2, roles: [controller, target], settings: [level, address, clock, max_clock, device, timeout, answer_delay] }
+  spi: { class: transaction, medium: spi, needs: [level], pins: 4, roles: [controller, target], settings: [level, select, clock, max_clock, device, timeout, answer_delay] }
+  gpio: { class: signal, medium: signal, needs: [level], pins: 1, roles: [output, input, both], settings: [level, accepts_level, pull, device] }
+  pwm: { class: signal, medium: signal, needs: [level], pins: 1, roles: [output, input], settings: [level, accepts_level] }
+  # The level of an analog port is the highest voltage it gives or can measure.
+  analog: { class: signal, medium: analog, needs: [level], pins: 1, roles: [output, input], settings: [level, accepts_level] }
+  dry-contact: { class: signal, medium: signal, roles: [output, input] }
+  rf-antenna: { class: air, medium: rf, settings: [frequency, bandwidth, tx_power, sensitivity, protocol, address, mac, gateway, device, gain, send_queue, receive_buffer, sends] }
+  gnss-antenna: { class: air, medium: gnss, settings: [gain] }
+  satcom-antenna: { class: air, medium: satcom, settings: [gain] }
+  # Radio-control receivers: S.Bus, PPM, DSM. "protocols" says which.
+  rc-signal: { class: signal, medium: rc-signal, needs: [level], pins: 1, roles: [output, input], settings: [level, accepts_level, protocol] }
+  # Position sensors of motors: ABI, hall, SPI. "protocols" says which.
+  encoder: { class: signal, medium: encoder, needs: [level], roles: [output, input], settings: [level, accepts_level, protocol] }
+  video-out: { class: frames, medium: video, self: false }
+  # A socket that we cannot say more about (M.2, PCIe, debug). It can be drawn, but
+  # no link type joins it.
+  other: { class: bytes, medium: other, self: false }
+  camera-csi: { class: frames, medium: camera-csi, settings: [device] }
+  internet: { class: frames, medium: internet, settings: [address] }
+  service-feed: { class: frames, medium: service-feed }
+  power-dc: { class: power, medium: power, roles: [source, sink] }
+
+# Two ports of one type may share a link unless the type says "self: false".
+# Other pairs need an entry here. No entry means the checker reports an error.
+compatible:
+  - { a: 10base-t, b: 100base-tx, result: ok, note: "Runs at the lower speed. Placeholder rule." }
+  - { a: 10base-t, b: 1000base-t, result: ok, note: "Runs at the lower speed. Placeholder rule." }
+  - { a: 10base-t, b: 2.5gbase-t, result: ok, note: "Runs at the lower speed. Placeholder rule." }
+  - { a: 100base-tx, b: 1000base-t, result: ok, note: "Runs at the lower speed. Placeholder rule." }
+  - { a: 100base-tx, b: 2.5gbase-t, result: ok, note: "Runs at the lower speed. Placeholder rule." }
+  - { a: 1000base-t, b: 2.5gbase-t, result: ok, note: "Runs at the lower speed. Placeholder rule." }
+  - { a: 10base-t, b: 10gbase-t, result: warning, note: "Many 10 Gbit/s sockets do not go down to 10 Mbit/s. Placeholder rule." }
+  - { a: 100base-tx, b: 10gbase-t, result: ok, note: "Runs at the lower speed. Placeholder rule." }
+  - { a: 1000base-t, b: 10gbase-t, result: ok, note: "Runs at the lower speed. Placeholder rule." }
+  - { a: 2.5gbase-t, b: 10gbase-t, result: ok, note: "Runs at the lower speed. Placeholder rule." }
+  - { a: 10gbase-t, b: ethernet, result: ok, note: "One speed is unknown." }
+  - { a: 10base-t, b: ethernet, result: ok, note: "One speed is unknown." }
+  - { a: 100base-tx, b: ethernet, result: ok, note: "One speed is unknown." }
+  - { a: 1000base-t, b: ethernet, result: ok, note: "One speed is unknown." }
+  - { a: 2.5gbase-t, b: ethernet, result: ok, note: "One speed is unknown." }
+  - { a: can, b: can-fd, result: ok, error_if_set: data_bitrate, note: "Works only while nobody sends FD frames. Placeholder rule." }
+  - { a: usb-host, b: usb-serial, result: ok, note: "The host port carries bytes." }
+  - { a: usb-host, b: usb-ethernet, result: ok, note: "The host port carries frames." }
+  - { a: usb-host, b: usb-device, result: ok, note: "The host port carries frames." }
+  - { a: usb-otg, b: usb-host, result: ok, note: "The other side is the host." }
+  - { a: usb-otg, b: usb-serial, result: ok, note: "This port is the host." }
+  - { a: usb-otg, b: usb-ethernet, result: ok, note: "This port is the host." }
+  - { a: usb-otg, b: usb-device, result: ok, note: "This port is the host." }
+  - { a: gpio, b: pwm, result: ok, note: "Placeholder rule." }
+  - { a: gpio, b: dry-contact, result: ok, note: "Placeholder rule." }
+  # The next three pair a customer port with the provider side of a service.
+  - { a: satcom-antenna, b: service-feed, result: ok, note: "Two sides of a satellite service." }
+  - { a: internet, b: 1000base-t, result: ok, note: "A router socket on an Internet connection." }
+  - { a: internet, b: 100base-tx, result: ok, note: "A router socket on an Internet connection." }
+  - { a: internet, b: 2.5gbase-t, result: ok, note: "A router socket on an Internet connection." }
+  - { a: internet, b: 10gbase-t, result: ok, note: "A router socket on an Internet connection." }
+  - { a: internet, b: ethernet, result: ok, note: "A router socket on an Internet connection." }
+
+# Two ports on one wire with different signal voltages. Equal voltages fit. For a pair
+# that is not listed, or if one voltage is unknown, the answer is "not checked".
+level_rules:
+  - { a: 1.8V, b: 3.3V, result: error, note: "A 1.8 V input can be damaged by 3.3 V. Placeholder rule." }
+  - { a: 1.8V, b: 5V, result: error, note: "A 1.8 V input can be damaged by 5 V. Placeholder rule." }
+  - { a: 3.3V, b: 5V, result: warning, note: "Works only if the 3.3 V input stands 5 V. Placeholder rule." }
+  - { a: 1.8V, b: 24V, result: error, note: "24 V destroys a 1.8 V input. Placeholder rule." }
+  - { a: 3.3V, b: 24V, result: error, note: "24 V destroys a 3.3 V input. Placeholder rule." }
+  - { a: 5V, b: 24V, result: error, note: "24 V destroys a 5 V input. Placeholder rule." }
+
+# What every port can report, for tests: uart.dropped, p1.open.
+port_outputs:
+  open: { type: switch }               # a program or model has opened it, and it is connected
+  sent: { type: whole }
+  received: { type: whole }
+  dropped: { type: whole }             # lost here because a waiting line was full
+  errors: { type: whole }              # arrived damaged
+
+# What every link can report. A link type may add more.
+link_outputs:
+  sent: { type: whole }
+  delivered: { type: whole }
+  lost: { type: whole }
+  delivered_ratio: { type: ratio }
+  delay_mean: { type: time }
+  delay_max: { type: time }
+  up: { type: switch }
+
+# Faults with a common name and unit. A link type lists the ones it has and says
+# what they mean there. Only "cut" exists on every link, without being listed.
+conditions:
+  delay: { type: time }
+  jitter: { type: time }
+  loss: { type: ratio }
+  corrupt: { type: ratio }
+  rate_limit: { type: data-rate }
+  queue: { type: data-size }           # how much can wait inside. Only for a service
+  cut: { type: switch }
+
+# What a component may read from, or write to, the world. "type" is a unit table or
+# "text": the kind of number. "at the part" means at the place of the part on its body.
+world:
+  reads:
+    position: { type: length, help: "Place of the part. East, north, up from the origin" }
+    height: { type: length, help: "Above the origin, at the part. The same as up" }
+    altitude: { type: length, help: "Above mean sea level, at the part. Origin altitude plus height" }
+    place: { type: text, help: "Latitude and longitude in deg and altitude in m, at the part. Needs world.origin" }
+    utc_time: { type: text, help: "Date and time in UTC: world.start plus the simulated time" }
+    velocity: { type: speed, help: "East, north, up, at the part" }
+    acceleration: { type: acceleration, help: "East, north, up, at the part. Without gravity" }
+    gravity: { type: acceleration, help: "East, north, up" }
+    attitude: { type: angle, help: "Yaw, pitch, roll of the part. Yaw 0 is east and grows counter-clockwise, pitch grows nose down, roll grows left side up" }
+    angular_rate: { type: angular-speed, help: "Around forward, left, up of the body" }
+    angular_acceleration: { type: angular-acceleration, help: "The same axes" }
+    joint_position: { type: angle, help: "Of the joint named in the project. A length for a sliding joint" }
+    joint_velocity: { type: angular-speed, help: "The same joint. A speed for a sliding joint" }
+    joint_torque: { type: torque, help: "The same joint. A force for a sliding joint" }
+    contact_force: { type: force, help: "On the frame of the body that the part sits on" }
+    thrust: { type: force, help: "Of the propellers on the body. For physics parts" }
+    pressure: { type: pressure, help: "Of the air, at the part" }
+    temperature: { type: temperature, help: "Of the air, at the part" }
+    wind: { type: speed, help: "East, north, up, at the part" }
+    magnetic_field: { type: magnetic-field, help: "East, north, up, at the part. world.magnetic_field, or a model of the Earth's field by place and date" }
+    satellites: { type: text, help: "Positioning satellites: where they are now" }
+    sky_view: { type: text, help: "Which directions of the sky are free, at the part" }
+    surroundings: { type: text, help: "Shapes and images around the part" }
+    distance: { type: length, help: "To another part on the same link" }
+  writes:
+    thrust: { type: force, help: "Along the axis of the propeller" }
+    joint_torque: { type: torque, help: "On the joint named in the project" }
+    joint_velocity: { type: angular-speed, help: "The joint turns at this speed, whatever it costs. For a part whose torque nobody knows" }
+    joint_position: { type: angle, help: "The joint goes to this place, whatever it costs. A length for a sliding joint" }
+
+# What a scenario can change about a body. It is a fact of the world, so it reaches
+# every part on that body: a blocked sky hits all satellite links at once.
+body_faults:
+  sky_blocked: { type: switch }
+
+# What a test can ask about a body. Not x, y, z: a bare y is a boolean in
+# some YAML parsers.
+body_outputs:
+  east: { type: length }
+  north: { type: length }
+  height: { type: length }             # above the origin, as everywhere
+  altitude: { type: length }           # above mean sea level
+  speed: { type: speed }
+  moved: { type: length }

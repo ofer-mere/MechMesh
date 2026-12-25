@@ -1,0 +1,16 @@
+format: 1
+kind: component
+id: ethernet-switch
+name: Ethernet switch
+summary: Forwards Ethernet frames between its ports
+placeholder_values: true
+ports:
+  p: { type: 1000base-t, count: 8, send_queue: 128KiB }
+  power: { type: power-dc, role: sink, voltage: [5V, 60V], current: 500mA }
+one_network: [p]
+outputs:
+  dropped: { type: whole, help: Frames lost at all ports together because a waiting line was full }
+default_way: model
+ways:
+  model: { kind: model, behaviour: ethernet-switch, modelled: behaviour, checked: not-checked }
+

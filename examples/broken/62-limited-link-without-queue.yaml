@@ -1,0 +1,12 @@
+# expect-not-checked: queue
+# Broken on purpose: the cable is slowed down, but nobody says how much can wait in the computers.
+format: 1
+kind: project
+name: broken
+libraries: { lib: ../../library }
+world: { start: "2026-06-01T10:00:00Z", seed: 1 }
+components:
+  a: { type: lib/linux-computer, run: { image: "debian:12" } }
+  b: { type: lib/linux-computer, run: { image: "debian:12" } }
+links:
+  wire: { cable: lib/ethernet-cable, ports: [a.eth0, b.eth0], rate_limit: 1Mbit/s }

@@ -1,0 +1,16 @@
+# expect: registers
+# Broken on purpose: the pressure covers addresses 4 to 6, and another register sits on 5.
+format: 1
+kind: component
+id: 94-registers-overlap
+name: Some part
+summary: Made up for a test
+placeholder_values: true
+ports: { bus: { type: i2c, level: 3.3V, role: target, address: 0x40 } }
+registers:
+  over: [bus]
+  style: chip
+  byte_order: low-byte-first
+  map:
+    pressure: { address: 0x04, size: 3, access: read }
+    mode: { address: 0x05, access: read-write }

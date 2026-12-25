@@ -1,0 +1,161 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://mechmesh.invalid/schema/1/project.schema.json",
+  "title": "MechMesh project file, format 1",
+  "type": "object", "additionalProperties": false,
+  "required": ["format", "kind", "name", "libraries", "world", "components"],
+  "patternProperties": { "^x-": {} },
+  "properties": {
+    "format": { "const": 1 },
+    "kind": { "const": "project" },
+    "name": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$" },
+    "description": { "$ref": "common.schema.json#/$defs/text" },
+    "libraries": {
+      "description": "Short name: folder, or published library with a version. core: the library that comes with MechMesh",
+      "type": "object", "minProperties": 1,
+      "propertyNames": { "pattern": "^[a-z][a-z0-9-]*$" },
+      "additionalProperties": { "type": "string", "pattern": "^(core|\\.{1,2}/.*|[a-z0-9-]+/[a-z0-9-]+@[0-9]+(\\.[0-9]+){0,2})$" }
+    },
+    "world": {
+      "type": "object", "additionalProperties": false, "required": ["start", "seed"],
+      "patternProperties": { "^x-": {} },
+      "properties": {
+        "start": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?Z$", "description": "Simulated date and time in UTC, in quotes" },
+        "seed": { "type": "integer", "minimum": 0 },
+        "origin": {
+          "type": "object", "additionalProperties": false, "required": ["latitude", "longitude"],
+          "properties": { "latitude": { "$ref": "common.schema.json#/$defs/quantity" }, "longitude": { "$ref": "common.schema.json#/$defs/quantity" }, "altitude": { "$ref": "common.schema.json#/$defs/quantity" } }
+        },
+        "sky": {
+          "description": "Files with the positions of satellites. Stored with the project, never downloaded in a run",
+          "type": "object", "additionalProperties": false, "minProperties": 1,
+          "properties": {
+            "positioning": { "$ref": "common.schema.json#/$defs/text", "description": "Navigation data of GPS and similar systems" },
+            "communication": { "$ref": "common.schema.json#/$defs/text", "description": "Orbit elements in the OMM format" },
+            "leap_seconds": { "$ref": "common.schema.json#/$defs/text" }
+          }
+        },
+        "radio_region": { "$ref": "common.schema.json#/$defs/text", "description": "Whose radio rules apply. For the checker" },
+        "surroundings": { "$ref": "common.schema.json#/$defs/text" },
+        "wind": { "type": "array", "items": { "$ref": "common.schema.json#/$defs/quantity" }, "minItems": 3, "maxItems": 3 },
+        "temperature": { "$ref": "common.schema.json#/$defs/quantity" },
+        "magnetic_field": { "type": "array", "items": { "$ref": "common.schema.json#/$defs/quantity" }, "minItems": 3, "maxItems": 3, "description": "East, north, up. Without it, a model of the Earth's field gives it from the origin and the date" },
+        "pressure": { "$ref": "common.schema.json#/$defs/quantity", "description": "Of the air, at the origin" },
+        "obstacles": {
+          "description": "Simple boxes that stop radio waves or the view of the sky",
+          "type": "object", "minProperties": 1, "propertyNames": { "$ref": "common.schema.json#/$defs/name" },
+          "additionalProperties": {
+            "type": "object", "additionalProperties": false, "required": ["at", "size"], "anyOf": [ { "required": ["radio_loss"] }, { "required": ["blocks_sky"] } ],
+            "properties": {
+              "at": { "$ref": "common.schema.json#/$defs/position", "description": "Centre of the box" }, "size": { "$ref": "common.schema.json#/$defs/position", "description": "Three edge lengths" },
+              "facing": { "$ref": "common.schema.json#/$defs/facing" },
+              "radio_loss": { "$ref": "common.schema.json#/$defs/quantity", "description": "How much weaker a radio signal is behind it" },
+              "blocks_sky": { "const": true, "description": "Satellites behind it are not visible" }
+            }
+          }
+        }
+      }
+    },
+    "time": {
+      "description": "How simulated time runs against real time",
+      "type": "object", "additionalProperties": false, "minProperties": 1,
+      "properties": {
+        "mode": { "enum": ["fast", "paced", "real"], "default": "fast" },
+        "pace": { "type": "number", "exclusiveMinimum": 0, "description": "Mode paced: 1 is real time, 2 is twice as fast" },
+        "max_lag": { "$ref": "common.schema.json#/$defs/quantity", "description": "Mode real: further behind than this makes the run invalid" },
+        "start_offset": { "$ref": "common.schema.json#/$defs/quantity", "description": "For every part without its own start_offset. 0ms: all start together" },
+        "freeze_limit": { "$ref": "common.schema.json#/$defs/quantity", "description": "Stop the run when a part gives no answer for this long, in real time" }
+      }
+    },
+    "bodies": { "$ref": "common.schema.json#/$defs/bodies" },
+    "components": { "$ref": "common.schema.json#/$defs/components" },
+    "links": { "$ref": "common.schema.json#/$defs/links" },
+    "flows": {
+      "description": "Which data must get from where to where. For the checker",
+      "type": "object", "propertyNames": { "$ref": "common.schema.json#/$defs/name" },
+      "additionalProperties": {
+        "type": "object", "additionalProperties": false, "required": ["from", "to"],
+        "properties": {
+          "from": { "$ref": "common.schema.json#/$defs/path" }, "to": { "$ref": "common.schema.json#/$defs/path" },
+          "rate": { "$ref": "common.schema.json#/$defs/quantityOrRate" }, "protocol": { "$ref": "common.schema.json#/$defs/text" },
+          "over": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "common.schema.json#/$defs/path" }, "description": "The links this data uses" }
+        }
+      }
+    },
+    "accepted": {
+      "description": "Findings of the checker that you know about and accept",
+      "type": "array",
+      "items": {
+        "type": "object", "additionalProperties": false, "required": ["rule", "at", "reason"],
+        "properties": { "rule": { "$ref": "common.schema.json#/$defs/text" }, "at": { "$ref": "common.schema.json#/$defs/text" }, "reason": { "$ref": "common.schema.json#/$defs/text" } }
+      }
+    },
+    "variants": { "type": "object", "propertyNames": { "$ref": "common.schema.json#/$defs/name" }, "additionalProperties": { "$ref": "common.schema.json#/$defs/overrides" } },
+    "scenarios": {
+      "type": "object", "propertyNames": { "$ref": "common.schema.json#/$defs/name" },
+      "additionalProperties": {
+        "type": "object", "additionalProperties": false, "required": ["duration"],
+        "patternProperties": { "^x-": {} },
+        "properties": {
+          "description": { "$ref": "common.schema.json#/$defs/text" },
+          "duration": { "$ref": "common.schema.json#/$defs/quantity" },
+          "expect_crash": { "type": "array", "minItems": 1, "items": { "$ref": "common.schema.json#/$defs/path" }, "description": "Programs or components that may crash without making the run fail" },
+          "events": { "type": "array", "items": { "$ref": "#/$defs/event" } },
+          "tests": { "$ref": "#/$defs/tests" },
+          "script": { "$ref": "common.schema.json#/$defs/text", "description": "Python file for events that need logic" }
+        }
+      }
+    },
+    "tests": { "$ref": "#/$defs/tests", "description": "Must hold in every scenario" }
+  },
+  "$defs": {
+    "event": {
+      "type": "object", "additionalProperties": false, "required": ["at"],
+      "properties": {
+        "at": { "$ref": "common.schema.json#/$defs/quantity" },
+        "set": { "$ref": "common.schema.json#/$defs/path" },
+        "to": { "$ref": "common.schema.json#/$defs/value" },
+        "over": { "$ref": "common.schema.json#/$defs/quantity", "description": "Change gradually during this time, in 100 equal steps" },
+        "for": { "$ref": "common.schema.json#/$defs/quantity", "description": "Undo after this time" },
+        "cut": { "$ref": "common.schema.json#/$defs/path" },
+        "restore": { "$ref": "common.schema.json#/$defs/path" },
+        "power_off": { "$ref": "common.schema.json#/$defs/path" },
+        "power_on": { "$ref": "common.schema.json#/$defs/path" },
+        "stop": { "$ref": "common.schema.json#/$defs/path", "description": "Kill a program: computer.run.name" },
+        "start": { "$ref": "common.schema.json#/$defs/path" },
+        "restart": { "$ref": "common.schema.json#/$defs/path" },
+        "as": { "enum": ["cold", "warm", "hot", "factory"], "description": "Kind of restart. factory: stored settings are lost too" },
+        "unplug": { "$ref": "common.schema.json#/$defs/portPath", "description": "Pull this plug: component.port" },
+        "plug_in": { "$ref": "common.schema.json#/$defs/portPath" },
+        "note": { "$ref": "common.schema.json#/$defs/text", "description": "A mark in the recording" }
+      },
+      "oneOf": [
+        { "required": ["set", "to"] }, { "required": ["cut"] }, { "required": ["restore"] }, { "required": ["power_off"] },
+        { "required": ["power_on"] }, { "required": ["stop"] }, { "required": ["start"] }, { "required": ["note"] }, { "required": ["restart"] }, { "required": ["unplug"] }, { "required": ["plug_in"] }
+      ],
+      "dependentRequired": { "to": ["set"], "over": ["set"], "as": ["restart"] },
+      "if": { "required": ["for"] }, "then": { "anyOf": [ { "required": ["set"] }, { "required": ["cut"] }, { "required": ["power_off"] }, { "required": ["unplug"] } ] }
+    },
+    "tests": { "type": "object", "propertyNames": { "$ref": "common.schema.json#/$defs/name" }, "additionalProperties": { "$ref": "#/$defs/test" } },
+    "test": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "check": { "$ref": "common.schema.json#/$defs/path" },
+        "equals": { "$ref": "common.schema.json#/$defs/scalar" }, "not": { "$ref": "common.schema.json#/$defs/scalar" },
+        "above": { "$ref": "common.schema.json#/$defs/scalar" }, "below": { "$ref": "common.schema.json#/$defs/scalar" },
+        "at_least": { "$ref": "common.schema.json#/$defs/scalar" }, "at_most": { "$ref": "common.schema.json#/$defs/scalar" },
+        "between": { "type": "array", "items": { "$ref": "common.schema.json#/$defs/scalar" }, "minItems": 2, "maxItems": 2 },
+        "during": { "type": "array", "items": { "$ref": "common.schema.json#/$defs/quantity" }, "minItems": 2, "maxItems": 2 },
+        "must": { "enum": ["always", "eventually", "at_end"], "default": "always" },
+        "script": { "$ref": "common.schema.json#/$defs/text", "description": "Python file for a test that needs logic" }
+      },
+      "oneOf": [
+        { "required": ["script"], "maxProperties": 1 },
+        {
+          "required": ["check"],
+          "oneOf": [ { "required": ["equals"] }, { "required": ["not"] }, { "required": ["above"] }, { "required": ["below"] }, { "required": ["at_least"] }, { "required": ["at_most"] }, { "required": ["between"] } ]
+        }
+      ]
+    }
+  }
+}

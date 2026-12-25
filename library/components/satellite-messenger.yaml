@@ -1,0 +1,22 @@
+format: 1
+kind: component
+id: satellite-messenger
+name: Satellite messenger
+summary: Low-speed modem that sends short messages when it sees a satellite
+placeholder_values: true
+ports:
+  uart: { type: uart, level: 3.3V, baud: 19200, protocols: [at-commands] }
+  antenna: { type: satcom-antenna }
+  power: { type: power-dc, role: sink, voltage: [4.5V, 5.4V], current: 500mA }
+settings:
+  max_send: { type: data-size, default: 340B }
+  max_receive: { type: data-size, default: 270B }
+reads: [position, attitude, sky_view]
+outputs:
+  messages_sent: { type: whole }
+  waiting: { type: switch, help: A message is in the send buffer }
+default_way: model
+ways:
+  model: { kind: model, behaviour: short-burst-modem, modelled: behaviour, checked: not-checked }
+  real: { kind: real, host_ports: { uart: serial-device } }
+

@@ -1,0 +1,50 @@
+# One robot, used five times by examples/team/project.yaml.
+# "settings" are the parameters. "ports" are the ports the outside can see.
+format: 1
+kind: assembly
+id: field-robot
+name: Field robot
+summary: Small wheeled robot with a computer, a GPS, two drives and a mesh radio
+placeholder_values: true
+
+settings:
+  number: { type: whole, min: 1, max: 99, help: Robot number. Used in addresses and names }
+  start: { type: position, default: [0m, 0m, 0m], help: Where the robot stands at the start }
+  code: { type: file, help: Folder with the robot program }
+
+ports:
+  radio: radio.antenna
+
+bodies:
+  base:
+    at: $(start)
+    motion: free                       # the project names the physics, so that robots can push each other
+    mass: 25kg
+    size: [0.5m, 0.4m, 0.3m]
+    joints:
+      wheel1: { at: [0m, 0.2m, 0.1m], axis: left, radius: 0.1m }
+      wheel2: { at: [0m, -0.2m, 0.1m], axis: left, radius: 0.1m }
+
+components:
+  computer:
+    type: this/linux-computer
+    body: base
+    run:
+      image: python:3.12-slim
+      env: { ROBOT_NUMBER: $(number) }
+      files: { /app: $(code) }
+      programs:
+        agent: python3 /app/agent.py
+    ports:
+      eth0: { address: 10.0.0.$(number)/24 }
+      can0: { bitrate: 500000 }
+      uart0: { baud: 38400 }
+  gps: { type: this/gps-holybro-m8n, body: base, at: [0m, 0m, 0.4m] }
+  wheel: { type: this/can-motor-drive, body: base, count: 2, settings: { node_id: $(index) }, joint: wheel$(index) }
+  radio: { type: this/mesh-radio, body: base, at: [-0.1m, 0m, 0.5m], settings: { mesh_name: field-team } }
+
+links:
+  gps_cable: { cable: this/serial-cable, ports: [gps.uart, computer.uart0] }
+  drive_can: { bus: this/can-bus, ports: [computer.can0, wheel.can] }
+  radio_cable: { cable: this/ethernet-cable, ports: [computer.eth0, radio.eth] }
+

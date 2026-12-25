@@ -1,0 +1,13 @@
+# expect: channels
+# Broken on purpose: the frequency of this radio follows from its channel, so nobody can write it a second time.
+format: 1
+kind: project
+name: broken
+libraries: { lib: ../../library }
+world: { start: "2026-06-01T10:00:00Z", seed: 1 }
+bodies: { a: { motion: fixed }, b: { motion: fixed, at: [100m, 0m, 0m] } }
+components:
+  one: { type: lib/ebyte-e22-400t22s, body: a, settings: { channel: 23 } }
+  two: { type: lib/ebyte-e22-400t22s, body: b, ports: { antenna: { frequency: 433.125MHz } } }
+links:
+  air: { air: lib/radio-channel, ports: [one.antenna, two.antenna] }

@@ -1,0 +1,14 @@
+# expect: source-copy
+# Broken on purpose: the copy on this PC is not the file that the author read.
+format: 1
+kind: component
+id: 89-another-edition
+name: Some part
+summary: Made up for a test
+placeholder_values: false
+ports: { data: { type: uart, level: 3.3V, baud: 9600 } }
+sources:
+  sheet: { url: "https://example.com/made-up", opened: "2026-12-25", file: made-up-datasheet.txt, sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa }
+evidence:
+  - { for: [ports.data, ports.data.level], source: sheet, line: 5, quote: "Signal level 3.3 V" }
+  - { for: ports.data.baud, source: sheet, line: 4, quote: "Baud rate 9600" }

@@ -1,0 +1,12 @@
+# expect: port-role
+# Broken on purpose: a port that can be controller or target, and nobody chose.
+format: 1
+kind: project
+name: broken
+libraries: { lib: ../../library, mine: ../outside-library }
+world: { start: "2026-06-01T10:00:00Z", seed: 1 }
+components:
+  board: { type: mine/any-pin-board, run: { files: { firmware: ./a.elf } } }
+  other: { type: unknown, has_ports: { bus: { type: i2c, level: 3.3V, role: controller } } }
+links:
+  wire: { bus: lib/i2c-bus, ports: [board.expansion, other.bus] }

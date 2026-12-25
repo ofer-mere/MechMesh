@@ -1,0 +1,18 @@
+format: 1
+kind: component
+id: network-router
+name: Internet router
+summary: Joins a local network to the Internet and hides local addresses behind one address
+placeholder_values: true
+ports:
+  lan: { type: 1000base-t, count: 4 }
+  wan: { type: 1000base-t }
+one_network: [lan]
+settings:
+  lan_address: { type: text, default: 192.168.1.1/24 }
+  idle_timeout: { type: time, optional: true, min: 0s, help: An unused path through the address translation closes after this time }
+  gives_addresses: { type: switch, default: true, help: Runs a DHCP server on the local side }
+default_way: model
+ways:
+  model: { kind: model, behaviour: nat-router, modelled: behaviour, checked: not-checked }
+

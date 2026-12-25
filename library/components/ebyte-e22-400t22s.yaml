@@ -1,0 +1,76 @@
+# WORKED EXAMPLE 3: a radio. Bytes go in at one end and come out at another radio.
+# Definition only: ports, frequency, power, sensitivity, the settings both ends must share.
+# Needs behaviour code: cutting the byte stream into packets and the time on air of each
+# packet. A radio computes its own time on air; the air link only finds overlaps.
+# That code does not exist yet, so this part cannot run today.
+format: 1
+kind: component
+id: ebyte-e22-400t22s
+name: EByte E22-400T22S LoRa module
+summary: Long range radio that carries a serial stream over the air
+based_on: this/serial-radio-base
+placeholder_values: false
+
+ports:
+  uart: { type: uart, level: 3.3V, baud: 9600, speeds: [1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200], protocols: [transparent-serial], receive_buffer: 1000B }
+  antenna:
+    type: rf-antenna
+    tx_power: 22dBm
+    sensitivity: -131dBm
+    protocols: [ebyte-e22]
+    channels: { setting: channel, first: 410.125MHz, step: 1MHz }
+  m0: { type: gpio, level: 3.3V, role: input }
+  m1: { type: gpio, level: 3.3V, role: input }
+  aux: { type: gpio, level: 3.3V, role: output }
+  power: { type: power-dc, role: sink, voltage: [2.6V, 5.5V], current: 140mA }
+
+settings:
+  channel: { type: whole, default: 23, min: 0, max: 83, help: "The frequency follows from it, so it is written nowhere else" }
+  air_rate: { type: data-rate, default: 2.4kbit/s, min: 2.4kbit/s, max: 62.5kbit/s, must_match_on: [antenna] }
+  network_id: { type: whole, default: 0, min: 0, max: 255, must_match_on: [antenna] }
+  packet: { type: choice, choices: [240, 128, 64, 32], default: 240, help: Most bytes in one packet }
+  gap: { type: whole, default: 3, min: 1, help: A pause of so many byte times ends a packet }
+
+left_out:
+  - "Bandwidth, coding rate and preamble of the radio signal: the manual gives only the air rate, so the time on air is a guess"
+  - "Setting it up while it runs: M0 and M1 switch it into that mode, then it takes commands"
+  - "Sleeping, relaying and listening before sending"
+  - "Below 3.3 V it works, but the maker does not promise the full output power"
+
+default_way: model
+ways:
+  model:
+    kind: model
+    behaviour: transparent-serial-radio
+    modelled: { conversation: none, content: traffic, timing: placeholder }
+    checked: not-checked
+    not_modelled: [M0 M1 and AUX pins, header and preamble time, fading]
+
+sources:
+  manual:
+    url: https://www.cdebyte.com/pdf-down.aspx?id=4217
+    opened: "2026-12-25"
+    file: author-test/lora-e22-400t22s-manual.txt
+    sha256: 7619b5d4f7196e56a6f83ba35d8d8bbe9dd56096238466dc74f58ce22a559d68
+
+evidence:
+  - { for: [ports.uart, ports.uart.level], source: manual, line: 126, quote: "TTL-level output, it is compatible with 3.3V I/O port voltage" }
+  - { for: ports.uart.baud, source: manual, line: 1415, quote: "2.4kbps 9600 8N1 22dbm" }
+  - { for: ports.uart.speeds, how: derived, source: manual, line: 1199, quote: "0 0 0 Serial port baud rate: 1200", by: list, why: "One line of the table for each speed", also: [{ line: 1200, quote: "Serial port baud rate: 2400" }, { line: 1201, quote: "Serial port baud rate: 4800" }, { line: 1202, quote: "Serial port baud rate: 9600" }, { line: 1205, quote: "Serial port baud rate: 19200" }, { line: 1206, quote: "Serial port baud rate: 38400" }, { line: 1207, quote: "Serial port baud rate: 57600" }, { line: 1208, quote: "Serial port baud rate: 115200" }] }
+  - { for: ports.uart.protocols, how: choice, why: "Our name for bytes that go through unchanged" }
+  - { for: ports.uart.receive_buffer, how: derived, source: manual, line: 879, quote: "1000 Byte", why: "Chapter on timing: capacity of the serial buffer" }
+  - { for: [ports.antenna, ports.antenna.channels], how: derived, source: manual, line: 1647, quote: "410.125 MHz + channel", why: "One channel is 1 MHz" }
+  - { for: [ports.antenna.tx_power, settings.air_rate], source: manual, line: 1415, quote: "2.4kbps 9600 8N1 22dbm" }
+  - { for: ports.antenna.sensitivity, source: manual, line: 299, quote: "-131dBm, air data rate 2.4kbps@SF11" }
+  - { for: ports.antenna.protocols, how: choice, why: "Our name for the way these modules talk over the air" }
+  - { for: [ports.m0, ports.m1], source: manual, line: 558, quote: "The module has four operating modes, set via pins M1 and M0" }
+  - { for: [ports.m0.level, ports.m1.level, ports.aux.level], source: manual, line: 126, quote: "it is compatible with 3.3V I/O port voltage" }
+  - { for: ports.aux, source: manual, line: 436, quote: "AUX Output" }
+  - { for: [ports.power, ports.power.voltage], source: manual, line: 310, quote: "2.6–5.5V, 30dBm output module ≥5V, 22dBm output module ≥3.3V ensures output power" }
+  - { for: ports.power.current, source: manual, line: 315, quote: "100–140mA, instantaneous power consumption @22dBm" }
+  - { for: settings.channel, how: derived, source: manual, line: 1415, quote: "433.125MHz 0x0000 0x17 2.4kbps", why: "0x17 is 23" }
+  - { for: settings.channel, how: derived, source: manual, line: 1312, quote: "0-83 represents a total of 84 channels", why: "Lowest and highest channel" }
+  - { for: settings.air_rate, how: derived, source: manual, line: 1243, quote: "Air Rate 62.5k", why: "The highest rate. The default is in the entry above" }
+  - { for: settings.network_id, source: manual, line: 1194, quote: "NETID（Default 0）" }
+  - { for: settings.packet, source: manual, line: 1709, quote: "240 bytes (default)", also: [{ line: 1711, quote: "128 bytes" }, { line: 1713, quote: "64 bytes" }, { line: 1714, quote: "32 bytes" }] }
+  - { for: settings.gap, source: manual, line: 893, quote: "with a default frame break time of 3 bytes" }

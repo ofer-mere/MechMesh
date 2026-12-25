@@ -1,0 +1,12 @@
+# expect: signal-level
+# Broken on purpose: the maker says that this input stands 3.0 V to 3.6 V, and it gets 5 V.
+format: 1
+kind: project
+name: broken
+libraries: { lib: ../../library }
+world: { start: "2026-06-01T10:00:00Z", seed: 1 }
+components:
+  one: { type: unknown, has_ports: { data: { type: uart, level: 5V, baud: 9600 } } }
+  two: { type: unknown, has_ports: { data: { type: uart, level: 3.3V, accepts_level: [3.0V, 3.6V], baud: 9600 } } }
+links:
+  wire: { cable: lib/serial-cable, ports: [one.data, two.data] }

@@ -1,0 +1,9 @@
+# expect: real-time
+# Broken on purpose: a real board cannot wait, so the project must say that this run uses real time.
+format: 1
+kind: project
+name: broken
+libraries: { lib: ../../library }
+world: { start: "2026-06-01T10:00:00Z", seed: 1 }
+components:
+  computer: { type: lib/linux-computer, way: real, run: { image: "debian:12" } }

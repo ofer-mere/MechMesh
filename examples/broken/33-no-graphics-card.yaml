@@ -1,0 +1,9 @@
+# expect: payload
+# Broken on purpose: a board with its own kernel has no graphics card.
+format: 1
+kind: project
+name: broken
+libraries: { lib: ../../library }
+world: { start: "2026-06-01T10:00:00Z", seed: 1 }
+components:
+  computer: { type: lib/linux-computer, way: own_kernel, run: { image: "debian:12", gpu: true } }

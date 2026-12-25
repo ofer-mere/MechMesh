@@ -1,0 +1,12 @@
+# expect: unknown-medium
+# Broken on purpose: "any-kan" names a medium that does not exist.
+format: 1
+kind: component
+id: 69-unknown-medium
+name: Part with a wrong medium
+summary: A setting that must differ on a medium nobody knows
+placeholder_values: true
+ports:
+  can: { type: can }
+settings:
+  node_id: { type: whole, default: 1, must_differ_on: [any-kan] }

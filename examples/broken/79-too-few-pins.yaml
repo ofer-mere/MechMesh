@@ -1,0 +1,12 @@
+# expect: pin-pool
+# Broken on purpose: the project makes four serial ports, but the board can only have three.
+format: 1
+kind: project
+name: broken
+libraries: { mine: ../outside-library }
+world: { start: "2026-06-01T10:00:00Z", seed: 1 }
+components:
+  board:
+    type: mine/any-pin-board
+    run: { files: { firmware: ./a.elf } }
+    has_ports: { data: { type: uart, count: 4, baud: 9600 } }

@@ -1,0 +1,14 @@
+# expect-not-checked: source-copy
+# Broken on purpose: nobody has the text here, so the checker cannot say that the quote is right.
+format: 1
+kind: component
+id: 88-no-copy-of-the-source
+name: Some part
+summary: Made up for a test
+placeholder_values: false
+ports: { data: { type: uart, level: 3.3V, baud: 9600 } }
+sources:
+  sheet: { url: "https://example.com/made-up", opened: "2026-12-25" }
+evidence:
+  - { for: [ports.data, ports.data.level], source: sheet, line: 5, quote: "Signal level 3.3 V" }
+  - { for: ports.data.baud, source: sheet, line: 4, quote: "Baud rate 9600" }

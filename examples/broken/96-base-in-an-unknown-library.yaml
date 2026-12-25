@@ -1,0 +1,9 @@
+# expect: based-on
+# Broken on purpose: library.yaml does not name a library called 'friends'.
+format: 1
+kind: component
+id: 96-base-in-an-unknown-library
+name: Some part
+summary: Made up for a test
+placeholder_values: true
+based_on: friends/gripper-rs485

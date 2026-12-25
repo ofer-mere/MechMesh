@@ -1,0 +1,11 @@
+# expect-not-checked: message-content
+# Broken on purpose: its model speaks CANopen, and nobody says which messages. A program could receive anything.
+format: 1
+kind: component
+id: 112-messages-not-said
+name: Some part
+summary: Made up for a test
+placeholder_values: true
+ports: { can: { type: can, bitrate: 500000, protocols: [canopen] } }
+default_way: model
+ways: { model: { kind: model, behaviour: motor-drive, modelled: behaviour, checked: not-checked } }

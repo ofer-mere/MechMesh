@@ -1,0 +1,18 @@
+format: 1
+kind: component
+id: wifi-access-point
+name: Wi-Fi access point
+summary: Joins a wired network and a Wi-Fi network into one
+placeholder_values: true
+ports:
+  eth: { type: 1000base-t }
+  antenna: { type: rf-antenna, protocols: [wifi], frequency: 5.18GHz, bandwidth: 20MHz, tx_power: 20dBm }
+  power: { type: power-dc, role: sink, voltage: [9V, 30V], current: 1A }
+one_network: [eth, antenna]
+settings:
+  network_name: { type: text, default: robot, must_match_on: [antenna] }
+reads: [position, attitude]
+default_way: model
+ways:
+  model: { kind: model, behaviour: wifi-station, modelled: traffic, checked: not-checked }
+

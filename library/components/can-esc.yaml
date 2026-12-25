@@ -1,0 +1,25 @@
+format: 1
+kind: component
+id: can-esc
+name: CAN motor controller for propellers
+summary: DroneCAN speed controller with its motor and propeller
+placeholder_values: true
+ports:
+  can: { type: can, bitrate: 1000000, terminator: false, protocols: [dronecan] }
+settings:
+  node_id: { type: whole, min: 1, max: 127, must_differ_on: [can] }
+  output_number: { type: whole, min: 1, max: 32, help: Which autopilot output it listens to }
+  max_thrust: { type: force, default: 12N, min: 0N }
+  spin: { type: choice, choices: [clockwise, anticlockwise], default: clockwise }
+writes: [thrust]
+messages:
+  drive: { over: [can], protocol: dronecan, accepts: [uavcan.equipment.esc.RawCommand], sends: { uavcan.equipment.esc.Status: 10Hz } }
+faults:
+  stopped: { help: The motor stops and stays off }
+outputs:
+  speed: { type: angular-speed }
+  thrust: { type: force }
+default_way: model
+ways:
+  model: { kind: model, behaviour: propeller-drive, modelled: behaviour, checked: not-checked }
+

@@ -1,0 +1,26 @@
+format: 1
+kind: component
+id: telemetry-radio
+name: Telemetry radio
+summary: Carries a serial stream over the air
+placeholder_values: true
+ports:
+  uart: { type: uart, level: 3.3V, baud: 57600, receive_buffer: 2KiB }
+  usb: { type: usb-serial }
+  antenna: { type: rf-antenna, frequency: 433MHz, tx_power: 20dBm, protocols: [sik] }
+settings:
+  air_rate: { type: data-rate, default: 64kbit/s, must_match_on: [antenna] }
+  network_id: { type: whole, default: 25, min: 0, max: 499, must_match_on: [antenna] }
+setup:
+  over: [uart, usb]
+  language: radio-commands
+  can_change: [air_rate, network_id, uart.baud]
+  keeps: after-save
+reads: [position, attitude]
+outputs:
+  signal: { type: power-level }
+default_way: model
+ways:
+  model: { kind: model, behaviour: framed-telemetry-radio, modelled: traffic, checked: not-checked }
+  real: { kind: real, host_ports: { usb: serial-device } }
+

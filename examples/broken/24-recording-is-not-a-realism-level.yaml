@@ -1,0 +1,12 @@
+# expect: schema
+# Broken on purpose: a recording is a way to run. It has no realism labels.
+format: 1
+kind: component
+id: 24-recording-is-not-a-realism-level
+name: Some GPS
+summary: Puts realism labels on a recording
+placeholder_values: true
+ports: { antenna: { type: gnss-antenna } }
+default_way: replay
+ways:
+  replay: { kind: replay, behaviour: port-replay, modelled: behaviour, checked: recordings }

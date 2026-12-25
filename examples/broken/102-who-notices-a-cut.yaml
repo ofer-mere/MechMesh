@@ -1,0 +1,14 @@
+# expect: schema
+# Broken on purpose: nobody says whether the ends notice when this link is cut.
+format: 1
+kind: link
+id: 102-who-notices-a-cut
+name: Some link
+summary: Made up for a test
+placeholder_values: true
+shape: cable
+joins: [ethernet]
+smallest_delay: 1ms
+default_way: model
+ways:
+  model: { kind: model, behaviour: ip-cloud, modelled: traffic, checked: not-checked }

@@ -1,0 +1,9 @@
+# expect: missing-value
+# Broken on purpose: a serial port without its signal voltage. If nobody knows it, the file must say that.
+format: 1
+kind: component
+id: 73-voltage-not-written
+name: Some part
+summary: Made up for a test
+placeholder_values: true
+ports: { data: { type: uart, baud: 9600 } }

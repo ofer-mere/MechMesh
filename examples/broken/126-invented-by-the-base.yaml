@@ -1,0 +1,12 @@
+# expect-placeholder: invented-values
+# Broken on purpose: the file itself is clean, but its base brings settings that somebody invented. They reach the run, so they must be visible.
+format: 1
+kind: component
+id: 126-invented-by-the-base
+name: Some part
+summary: Made up for a test
+placeholder_values: false
+based_on: this/microcontroller-base
+ports: { data: { type: uart, unknown: [level] } }
+evidence:
+  - { for: ports.data, how: choice, why: Made up }

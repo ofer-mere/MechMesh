@@ -1,0 +1,59 @@
+format: 1
+kind: component
+id: gps-receiver
+name: GPS receiver
+summary: Satellite positioning receiver with a serial port
+placeholder_values: true
+
+ports:
+  uart: { type: uart, level: 3.3V, baud: 38400, speeds: [9600, 38400, 57600, 115200, 230400, 460800], protocols: [ubx, nmea] }
+  antenna: { type: gnss-antenna }
+  power: { type: power-dc, role: sink, voltage: [4.7V, 5.5V], current: 200mA }
+
+settings:
+  rate: { type: frequency, default: 5Hz, min: 1Hz, max: 25Hz }
+  accuracy: { type: length, default: 1.5m, min: 0m, help: Size of the slow error with a clear sky }
+  drift_time: { type: time, default: 15min, min: 1s, help: How slowly the error wanders }
+  cold_start: { type: time, default: 25s, min: 0s, help: Time to the first position when it knows nothing }
+  warm_start: { type: time, default: 20s, min: 0s, help: The same when it knows roughly where and when it is }
+  hot_start: { type: time, default: 1s, min: 0s, help: The same after a short break }
+
+# How a program changes the receiver while it runs. The values above and at the
+# ports are the FACTORY state. A project can change them: that is what somebody
+# stored in the device before the run.
+setup:
+  over: [uart]
+  language: ubx
+  can_change: [rate, uart.baud]
+  keeps: after-save
+starts: [cold, warm, hot]
+
+reads: [place, utc_time, velocity, satellites, sky_view]
+
+# Names from the public standards. Which ones a real receiver sends without being asked
+# is a fact of that product: write them in its own file.
+messages:
+  positions: { over: [uart], protocol: ubx, sends: { UBX-NAV-PVT: settings.rate }, accepts: [UBX-CFG-RATE, UBX-CFG-PRT] }
+  text: { over: [uart], protocol: nmea, sends: { GGA: settings.rate, RMC: settings.rate } }
+
+
+faults:
+  no_fix: { help: Reports that it has no position }
+  jammed: { help: Receives noise in place of satellites }
+  wrong_position: { type: length, help: Reported position is this far off }
+
+outputs:
+  has_fix: { type: switch }
+  satellites_used: { type: whole }
+  position_error: { type: length, help: Distance between the reported and the true position }
+
+payload:
+  files:
+    recording: { needed_by: [replay], help: Bytes recorded from a real receiver }
+
+default_way: model
+ways:
+  model: { kind: model, behaviour: gnss-receiver, modelled: behaviour, checked: not-checked }
+  replay: { kind: replay, behaviour: port-replay }
+  real: { kind: real, host_ports: { uart: serial-device } }
+

@@ -1,0 +1,11 @@
+# expect: bad-path
+# Broken on purpose: the program that may crash does not exist.
+format: 1
+kind: project
+name: broken
+libraries: { lib: ../../library }
+world: { start: "2026-06-01T10:00:00Z", seed: 1 }
+components:
+  computer: { type: lib/linux-computer, run: { image: "debian:12", programs: { logger: python3 /app/logger.py } } }
+scenarios:
+  one: { duration: 10s, expect_crash: [computer.run.loger] }

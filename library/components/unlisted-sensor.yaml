@@ -1,0 +1,12 @@
+# An unknown device: only ports, no "ways". It can be drawn and checked. In a
+# run it is silent, and the run report says so.
+format: 1
+kind: component
+id: unlisted-sensor
+name: Force sensor (not modelled yet)
+summary: Placeholder box for a part that nobody has described
+placeholder_values: true
+ports:
+  eth: { type: 100base-tx, address: 192.168.10.30/24 }
+  power: { type: power-dc, role: sink, voltage: [12V, 24V], current: 200mA }
+

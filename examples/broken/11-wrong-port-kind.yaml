@@ -1,0 +1,13 @@
+# expect: wrong-port-kind
+# Broken on purpose: an Ethernet cable does not fit a serial port.
+format: 1
+kind: project
+name: broken
+libraries: { lib: ../../library }
+world: { start: "2026-06-01T10:00:00Z", seed: 1, origin: { latitude: 47.0deg, longitude: 8.0deg } }
+bodies: { box: { motion: fixed } }
+components:
+  gps: { type: lib/gps-receiver, body: box }
+  switch: { type: lib/ethernet-switch }
+links:
+  wire: { cable: lib/ethernet-cable, ports: [gps.uart, switch.p1] }

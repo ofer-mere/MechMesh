@@ -1,0 +1,15 @@
+# expect: zero-delay
+# Broken on purpose: a link without any delay could make two parts answer each other for ever at one instant.
+format: 1
+kind: link
+id: 27-zero-delay
+name: Some wire
+summary: No delay at all
+placeholder_values: true
+shape: cable
+joins: [signal]
+smallest_delay: 0s
+ports_notice_cut: false
+default_way: model
+ways:
+  model: { kind: model, behaviour: signal-wire, modelled: behaviour, checked: not-checked }

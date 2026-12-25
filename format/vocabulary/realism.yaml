@@ -1,0 +1,26 @@
+# The two realism labels (if draft 5 is approved).
+# "modelled" says how much is modelled. "checked" says how that was checked.
+# A recording and a real device are ways to run, not realism levels.
+# The words are proposals. Draft 4 says one shared table of levels is still open.
+format: 1
+kind: realism
+
+levels:                                # from low to high
+  none: "Not modelled at all"
+  placeholder: "Exists so that the system runs. Values mean nothing"
+  traffic: "Right messages, sizes and timing. The content is simple"
+  behaviour: "Also reacts as the real thing does"
+
+# "modelled" may be one word for everything, or one word for each of these.
+aspects:
+  timing: "When things happen: speeds, delays, time slots"
+  content: "What the data says"
+  conversation: "How it answers settings and commands"
+  sharing: "Who may send, who hears it, collisions"
+  faults: "What happens when something goes wrong"
+
+checks:                                # from low to high
+  not-checked: "Nobody compared it with anything"
+  documentation: "Compared with a data sheet, standard or source code"
+  recordings: "Compared with recordings of the real thing. Differences are written down"
+  real-device: "Compared side by side with the real device"

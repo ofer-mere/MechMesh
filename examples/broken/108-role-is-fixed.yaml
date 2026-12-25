@@ -1,0 +1,10 @@
+# expect: port-role
+# Broken on purpose: the sensor is always a target. A project cannot change that.
+format: 1
+kind: project
+name: broken
+libraries: { lib: ../../library }
+world: { start: "2026-06-01T10:00:00Z", seed: 1 }
+bodies: { box: { motion: fixed } }
+components:
+  imu: { type: lib/imu-i2c, body: box, ports: { i2c: { role: controller } } }

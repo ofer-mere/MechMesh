@@ -1,0 +1,14 @@
+# expect: quote
+# Broken on purpose: the quoted lines do not hold 57600.
+format: 1
+kind: component
+id: 122-derived-by-list-wrong
+name: Some part
+summary: Made up for a test
+placeholder_values: false
+ports: { data: { type: uart, unknown: [level], speeds: [9600, 19200, 57600] } }
+sources:
+  sheet: { url: "https://example.com/made-up", opened: "2026-12-25", file: made-up-datasheet-2.txt, sha256: 756a0846f3a26d219aee8d5105c936232eff71775a5c9d9a17eea2f09e6282c3 }
+evidence:
+  - { for: ports.data, how: choice, why: Made up }
+  - { for: ports.data.speeds, how: derived, by: list, source: sheet, line: 6, quote: "Baud rate 9600", also: [ { line: 7, quote: "19200" }, { line: 8, quote: "38400" } ], why: One line for each speed }

@@ -1,0 +1,11 @@
+# expect-not-checked: answer-delay
+# Broken on purpose: nobody says how long this Modbus device needs to answer, so it answers at once. No real one does.
+format: 1
+kind: component
+id: 131-answer-without-a-delay
+name: Some part
+summary: Made up for a test
+placeholder_values: true
+ports: { bus: { type: rs485, address: 5, protocols: [modbus-rtu] } }
+default_way: model
+ways: { model: { kind: model, behaviour: modbus-device, modelled: traffic, checked: not-checked } }

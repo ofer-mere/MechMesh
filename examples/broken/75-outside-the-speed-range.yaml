@@ -1,0 +1,9 @@
+# expect: bad-value
+# Broken on purpose: the port can do 600 to 460800 baud, but it is set to 921600.
+format: 1
+kind: component
+id: 75-outside-the-speed-range
+name: Some part
+summary: Made up for a test
+placeholder_values: true
+ports: { data: { type: uart, level: 3.3V, baud: 921600, speed_range: [600, 460800] } }

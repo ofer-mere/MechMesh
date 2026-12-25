@@ -1,0 +1,10 @@
+# expect: unknown-port-setting
+# Broken on purpose: "unknown" may only name facts that this kind of port can have.
+format: 1
+kind: component
+id: 58-unknown-parity-of-can
+name: Part with a wrong unknown
+summary: Says that the parity of a CAN port is unknown
+placeholder_values: true
+ports:
+  can: { type: can, unknown: [parity] }

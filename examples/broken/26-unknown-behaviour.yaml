@@ -1,0 +1,12 @@
+# expect: unknown-behaviour
+# Broken on purpose: a typing mistake in the name of the code.
+format: 1
+kind: component
+id: 26-unknown-behaviour
+name: Some GPS
+summary: Names code that the library does not have
+placeholder_values: true
+ports: { antenna: { type: gnss-antenna } }
+default_way: model
+ways:
+  model: { kind: model, behaviour: gnss-reciever, modelled: behaviour, checked: not-checked }

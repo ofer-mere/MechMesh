@@ -1,0 +1,11 @@
+# expect: assembly-motion
+# Broken on purpose: each of these robots would bring its own physics, so two of them could never push each other.
+format: 1
+kind: assembly
+id: 117-assembly-with-its-own-physics
+name: Some part
+summary: Made up for a test
+placeholder_values: true
+bodies: { base: { motion: { by: physics }, mass: 20kg } }
+components:
+  physics: { type: this/wheeled-physics }

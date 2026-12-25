@@ -1,0 +1,14 @@
+# expect: registers
+# Broken on purpose: the register takes its value from a setting that does not exist.
+format: 1
+kind: component
+id: 95-register-from-nowhere
+name: Some part
+summary: Made up for a test
+placeholder_values: true
+ports: { bus: { type: i2c, level: 3.3V, role: target, address: 0x40 } }
+registers:
+  over: [bus]
+  style: chip
+  map:
+    limit: { address: 0x04, access: read, from: settings.limit }

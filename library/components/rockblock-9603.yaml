@@ -1,0 +1,85 @@
+# A real product. Every value has an evidence entry with the line and the text it came
+# from. The On/Off pin changed with revision F, so there are two versions.
+format: 1
+kind: component
+id: rockblock-9603
+name: RockBLOCK 9603
+summary: Iridium short burst data modem
+based_on: this/satellite-messenger
+placeholder_values: false
+ports:
+  uart: { type: uart, level: 3.3V, baud: 19200, speeds: [19200], protocols: [at-commands], connector: Molex PicoBlade 1.25mm 10-pin, label: "RXD (pin 1), TXD (pin 6)" }
+  net_available: { type: gpio, level: 3.3V, role: output, label: NetAv (pin 4) }
+  ring: { type: gpio, level: 3.3V, role: output, label: RI (pin 5) }
+  onoff: { type: gpio, role: input, label: OnOff (pin 7), unknown: [level] }
+  antenna: { type: satcom-antenna }
+  power: { type: power-dc, role: sink, voltage: [3V, 5.4V], current: 470mA, label: 5v In (pin 8) }
+settings:
+  max_send: { default: 340B }
+  max_receive: { default: 270B }
+
+versions:
+  before_rev_f:
+    help: Boards older than revision 3.F
+    ports: { onoff: { level: 3.3V } }
+  rev_f:
+    help: Revision 3.F and later
+    ports: { power: { current: 500mA } }
+    left_out: ["The On/Off pin must be driven at the supply voltage of the board. The format cannot say 'as the supply', so its level stays unknown"]
+
+sources:
+  wiring:
+    url: https://docs.groundcontrol.com/iot/rockblock/specification/connectors-wiring
+    opened: "2026-12-25"
+    file: verify-components/rockblock-9603__S1.html.txt
+    sha256: d8b9133b855cdb31310c408ba94f76fd5ffef495d7d413995cb750dbe6413297
+  supply:
+    url: https://docs.groundcontrol.com/iot/rockblock/electrical/power-supply
+    opened: "2026-12-25"
+    file: verify-components/rockblock-9603__S2.html.txt
+    sha256: 38b8cb509b8e75944ad4071cbe8c3ff3ce71b1d45b5f3b12f505dd7d2225f72e
+  serial:
+    url: https://docs.groundcontrol.com/iot/rockblock/electrical/serial-interface
+    opened: "2026-12-25"
+    file: verify-components/rockblock-9603__S3.html.txt
+    sha256: 6ad08f018a36883cb109209625636cf8cbb10e77db8b0b0e6ba67fe5cdd8f897
+  antenna:
+    url: https://docs.groundcontrol.com/iot/rockblock/electrical/rf-specification
+    opened: "2026-12-25"
+    file: verify-components/rockblock-9603__S4.html.txt
+    sha256: 857d5f554ff6160667cad8b711a63d5341d2a214207b5f77023ba167db48183e
+  pins:
+    url: https://docs.groundcontrol.com/iot/rockblock/electrical/network-availability
+    opened: "2026-12-25"
+    file: verify-components/rockblock-9603__S5.html.txt
+    sha256: bb7ea370100b6ca9aaa04970248248e8e9fa3ce8d99b416733941304db05fb08
+  commands:
+    url: https://docs.groundcontrol.com/iot/rockblock/user-manual/at-commands
+    opened: "2026-12-25"
+    file: verify-components/rockblock-9603__S7.html.txt
+    sha256: cdeea96abdf32d1c00b909cc9e6b624a0d30f91e9ad96fcf7d67b5e927df22c7
+  iridium:
+    url: https://docs.groundcontrol.com/iot/rockblock/iridium
+    opened: "2026-12-25"
+    file: verify-components/rockblock-9603__S10.html.txt
+    sha256: 2c8b243d46941e5debe92979af194b016a98a4b94b7d76b8352500df546b9a72
+
+evidence:
+  - { for: ports.uart, source: wiring, line: 27, quote: "1RXDIridium 9603N RX (output from RockBLOCK)" }
+  - { for: ports.uart.level, source: serial, line: 28, quote: "RockBLOCK 9602/9603 use LVTTL UART logic levels (3.3 V, 5 V tolerant)." }
+  - { for: [ports.uart.baud, ports.uart.speeds], source: serial, line: 57, quote: "Baud Rate19200Data Bits8ParityNone (N)Stop Bits1" }
+  - { for: ports.uart.protocols, source: serial, line: 61, quote: "The flow control setting can be set by AT commands." }
+  - { for: ports.uart.connector, source: wiring, line: 26, quote: "The RockBLOCK 9603's header connector is a Molex PicoBlade 1.25mm pitch." }
+  - { for: ports.net_available, source: pins, line: 28, quote: "The Network Available Indicator is an output" }
+  - { for: ports.net_available.level, how: derived, source: pins, line: 29, quote: "RockBLOCK 9602/9603>2.4v<0.5v", why: "Limits of 3.3 V logic. The serial port of the same board is 3.3 V" }
+  - { for: ports.ring, source: pins, line: 38, quote: "The Ring Alert Indicator is an output" }
+  - { for: ports.ring.level, how: derived, source: pins, line: 44, quote: "RockBLOCK 9602/9603<0.5v>2.4v", why: "Limits of 3.3 V logic. The serial port of the same board is 3.3 V" }
+  - { for: ports.onoff, source: wiring, line: 27, quote: "7OnOffSleep control (pull to ground to switch off)" }
+  - { for: versions.before_rev_f.ports.onoff.level, how: derived, source: supply, about: before_rev_f, line: 65, quote: "RockBLOCK 9602/9603 (pre-v3.F)< 2.0> 2.4Standard logic", why: "Off below 2.0 V and on above 2.4 V fits 3.3 V logic" }
+  - { for: ports.antenna, source: antenna, line: 26, quote: "Frequency Range1616 MHz to 1626.5 MHz" }
+  - { for: ports.power, source: wiring, line: 27, quote: "85v In5V power supply (450mA limit)" }
+  - { for: [ports.power.voltage, ports.power.current], how: derived, source: supply, line: 32, quote: "RockBLOCK 9603 (5V input)3.05.4470", why: "The columns of the table run together in the text copy: 3.0 V, 5.4 V, 470 mA. No rule of the checker can read that" }
+  - { for: versions.rev_f.ports.power.current, source: supply, about: rev_f, line: 35, quote: "Rev F has a fixed current limit of ~500mA" }
+  - { for: ports.power.current, disagrees: true, source: wiring, line: 27, quote: "85v In5V power supply (450mA limit)" }
+  - { for: settings.max_send, source: commands, line: 188, quote: "The maximum mobile originated SBD message length is 340 bytes." }
+  - { for: settings.max_receive, source: iridium, line: 32, quote: "while receiving packets of 270 bytes" }

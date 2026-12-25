@@ -1,0 +1,13 @@
+# expect: messages
+# Broken on purpose: the maker's list of messages has no 'Temperature'.
+format: 1
+kind: component
+id: 111-message-not-in-the-list
+name: Some part
+summary: Made up for a test
+placeholder_values: true
+ports: { can: { type: can, bitrate: 500000, protocols: [canopen] } }
+messages:
+  drive: { over: [can], protocol: canopen, file: messages/motor-drive-invented.dbc, form: dbc, sends: { State: 100Hz, Temperature: 1Hz } }
+default_way: model
+ways: { model: { kind: model, behaviour: motor-drive, modelled: behaviour, checked: not-checked } }

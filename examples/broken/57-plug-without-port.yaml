@@ -1,0 +1,12 @@
+# expect: unknown-port
+# Broken on purpose: the socket lists a port that the part does not have.
+format: 1
+kind: component
+id: 57-plug-without-port
+name: Part with a wrong plug
+summary: A socket that names a port nobody defined
+placeholder_values: true
+ports:
+  data: { type: uart, level: 3.3V, baud: 9600 }
+plugs:
+  main: { label: MAIN, ports: [data, i2c] }

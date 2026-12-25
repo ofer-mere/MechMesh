@@ -1,0 +1,12 @@
+# expect-not-checked: signal-level
+# Broken on purpose: both serial ports have an unknown voltage.
+format: 1
+kind: project
+name: broken
+libraries: { lib: ../../library }
+world: { start: "2026-06-01T10:00:00Z", seed: 1 }
+components:
+  a: { type: unknown, has_ports: { data: { type: uart, unknown: [level], baud: 9600 } } }
+  b: { type: unknown, has_ports: { data: { type: uart, unknown: [level], baud: 9600 } } }
+links:
+  wire: { cable: lib/serial-cable, ports: [a.data, b.data] }

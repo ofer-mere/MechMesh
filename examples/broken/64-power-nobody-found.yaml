@@ -1,0 +1,14 @@
+# expect-not-checked: power
+# Broken on purpose: nobody found the voltage range of this input.
+format: 1
+kind: project
+name: broken
+libraries: { lib: ../../library }
+world: { start: "2026-06-01T10:00:00Z", seed: 1 }
+time: { mode: real }
+bodies: { box: { motion: fixed } }
+components:
+  fc: { type: lib/holybro-pixhawk-6x, body: box, way: real }
+  battery: { type: lib/battery, body: box }
+links:
+  five_volts: { bus: lib/power-wiring, ports: [battery.regulated, fc.power1] }

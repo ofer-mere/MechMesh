@@ -1,0 +1,26 @@
+# A small computer that runs the user's own Linux programs, unchanged.
+# Port names are generic. A real board does not start from this file, because it
+# would inherit ports that it does not have. It starts from this/linux-board.
+format: 1
+kind: component
+id: linux-computer
+name: Linux computer
+summary: Runs the user's own programs on normal Linux ports
+based_on: this/linux-board
+placeholder_values: true
+
+ports:
+  eth0: { type: 1000base-t, device: eth0 }
+  wlan0: { type: rf-antenna, device: wlan0, protocols: [wifi], bandwidth: 20MHz, tx_power: 20dBm, radio: wifi-station }
+  uart0: { type: uart, level: 3.3V, device: /dev/ttyAMA0, baud: 115200 }
+  uart1: { type: uart, level: 3.3V, device: /dev/ttyAMA1, baud: 115200 }
+  rs485: { type: rs485, device: /dev/ttyRS485, baud: 115200 }
+  can0: { type: can-fd, device: can0 }
+  can1: { type: can-fd, device: can1 }
+  i2c1: { type: i2c, level: 3.3V, role: controller, device: /dev/i2c-1, clock: 400kHz }
+  gpio: { type: gpio, level: 3.3V, role: both, count: 8 }
+  usb: { type: usb-host, count: 4 }
+  power: { type: power-dc, role: sink, voltage: [4.75V, 5.25V], current: 3A }
+
+ways:
+  real: { kind: real, host_ports: { eth0: network-interface } }

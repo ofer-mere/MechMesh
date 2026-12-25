@@ -1,0 +1,21 @@
+# A made-up board with common ports.
+format: 1
+kind: component
+id: microcontroller-board
+name: Microcontroller board
+summary: A small board without Linux that runs a firmware file made by the user
+based_on: this/microcontroller-base
+placeholder_values: true
+
+ports:
+  uart0: { type: uart, level: 3.3V, baud: 115200 }
+  uart1: { type: uart, level: 3.3V, baud: 115200 }
+  can: { type: can, bitrate: 500000 }
+  i2c: { type: i2c, level: 3.3V, role: controller, clock: 400kHz }
+  gpio: { type: gpio, level: 3.3V, role: both, count: 12 }
+  usb: { type: usb-serial }
+  power: { type: power-dc, role: sink, voltage: [4.75V, 5.25V], current: 250mA }
+
+ways:
+  real: { kind: real, host_ports: { usb: serial-device } }
+

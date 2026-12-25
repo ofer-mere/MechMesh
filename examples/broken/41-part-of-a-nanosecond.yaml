@@ -1,0 +1,14 @@
+# expect: bad-value
+# Broken on purpose: simulated time is a whole number of nanoseconds.
+format: 1
+kind: project
+name: broken
+libraries: { lib: ../../library }
+world: { start: "2026-06-01T10:00:00Z", seed: 1 }
+components:
+  a: { type: lib/ethernet-switch }
+scenarios:
+  one:
+    duration: 1s
+    events:
+      - { at: 0.5ns, power_off: a }

@@ -1,0 +1,22 @@
+format: 1
+kind: link
+id: rs485-bus
+name: RS-485 bus
+summary: Serial bus where only one device may talk at a time
+placeholder_values: true
+shape: bus
+joins: [rs485]
+who_sends: first-to-start
+smallest_delay: 1us
+ports_notice_cut: false
+conditions:
+  delay: { help: Bytes arrive later }
+  corrupt: { help: Share of bytes that arrive changed }
+  loss: { help: Share of bytes that never arrive }
+settings:
+  length: { type: length, default: 2m, min: 0m, max: 1200m }
+outputs:
+  collisions: { type: whole }
+default_way: model
+ways:
+  model: { kind: model, behaviour: rs485-bus, modelled: behaviour, checked: not-checked }

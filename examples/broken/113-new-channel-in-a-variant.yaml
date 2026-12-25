@@ -1,0 +1,15 @@
+# expect: must-match
+# Broken on purpose: both radios start on channel 23. The variant moves only one of them, and its frequency moves with it.
+format: 1
+kind: project
+name: broken
+libraries: { lib: ../../library }
+world: { start: "2026-06-01T10:00:00Z", seed: 1 }
+bodies: { a: { motion: fixed }, b: { motion: fixed, at: [100m, 0m, 0m] } }
+components:
+  one: { type: lib/ebyte-e22-400t22s, body: a, settings: { channel: 23 } }
+  two: { type: lib/ebyte-e22-400t22s, body: b, settings: { channel: 23 } }
+links:
+  air: { air: lib/radio-channel, ports: [one.antenna, two.antenna] }
+variants:
+  other_channel: { two.channel: 24 }

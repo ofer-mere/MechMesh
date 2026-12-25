@@ -1,0 +1,14 @@
+format: 1
+kind: component
+id: emergency-stop
+name: Emergency stop button
+summary: A contact that opens when the button is pressed
+placeholder_values: true
+ports:
+  contact: { type: dry-contact, role: output }
+settings:
+  pressed: { type: switch, default: false }
+default_way: model
+ways:
+  model: { kind: model, behaviour: contact, modelled: behaviour, checked: not-checked }
+

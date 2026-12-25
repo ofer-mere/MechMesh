@@ -1,0 +1,35 @@
+# A made-up board with common ports. For a real one see holybro-pixhawk-6x.yaml.
+format: 1
+kind: component
+id: flight-controller
+name: Flight controller
+summary: Autopilot board that runs the user's autopilot firmware
+based_on: this/autopilot-board
+placeholder_values: true
+
+ports:
+  telem1: { type: uart, level: 3.3V, label: TELEM1, baud: 57600, protocols: [mavlink] }
+  telem2: { type: uart, level: 3.3V, label: TELEM2, baud: 921600, protocols: [mavlink] }
+  gps1: { type: uart, level: 3.3V, label: GPS 1, baud: 115200, protocols: [ubx, nmea] }
+  gps2: { type: uart, level: 3.3V, label: GPS 2, baud: 115200, protocols: [ubx, nmea] }
+  uart4: { type: uart, level: 3.3V, label: UART4 & I2C, baud: 57600 }
+  can1: { type: can, label: CAN1, bitrate: 1000000, terminator: true, protocols: [dronecan] }
+  can2: { type: can, label: CAN2, bitrate: 1000000, terminator: true, protocols: [dronecan] }
+  eth: { type: 100base-tx, label: ETH }
+  i2c: { type: i2c, level: 3.3V, role: controller, label: I2C, clock: 400kHz }
+  pwm: { type: pwm, level: 3.3V, role: output, label: PWM OUT, count: 8 }
+  usb: { type: usb-serial, label: USB }
+  power: { type: power-dc, role: sink, label: POWER1, voltage: [4.9V, 5.5V], current: 1A }
+
+setup:
+  over: [telem1, telem2]
+  language: mavlink
+  can_change: [node_id, telem1.baud, telem2.baud, gps1.baud, gps2.baud]
+  keeps: always
+
+ways:
+  real:
+    kind: real
+    moves: nothing
+    host_ports: { telem1: serial-device, telem2: serial-device, gps1: serial-device, eth: network-interface, can1: can-interface }
+

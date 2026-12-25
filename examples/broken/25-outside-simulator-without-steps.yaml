@@ -1,0 +1,12 @@
+# expect: stepped-settings
+# Broken on purpose: an outside simulator must say how fast it steps and how often it exchanges data.
+format: 1
+kind: component
+id: 25-outside-simulator-without-steps
+name: Some physics
+summary: No step settings
+placeholder_values: true
+ports: {}
+default_way: gazebo
+ways:
+  gazebo: { kind: stepped, adapter: gazebo, moves: one-body, modelled: behaviour, checked: not-checked }

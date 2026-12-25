@@ -1,0 +1,16 @@
+# expect: usual-link
+# Broken on purpose: it wants to be the usual link for CAN, but it does not join CAN.
+format: 1
+kind: link
+id: 101-usual-link-of-a-stranger
+name: Some link
+summary: Made up for a test
+placeholder_values: true
+shape: cable
+joins: [ethernet]
+usual_for: [can]
+smallest_delay: 1ms
+ports_notice_cut: false
+default_way: model
+ways:
+  model: { kind: model, behaviour: ip-cloud, modelled: traffic, checked: not-checked }

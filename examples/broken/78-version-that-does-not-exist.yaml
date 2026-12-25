@@ -1,0 +1,10 @@
+# expect: version
+# Broken on purpose: there is no revision Z.
+format: 1
+kind: project
+name: broken
+libraries: { lib: ../../library }
+world: { start: "2026-06-01T10:00:00Z", seed: 1 }
+bodies: { box: { motion: fixed } }
+components:
+  modem: { type: lib/rockblock-9603, version: rev_z, body: box }

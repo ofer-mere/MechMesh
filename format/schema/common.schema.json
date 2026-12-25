@@ -1,0 +1,252 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://mechmesh.invalid/schema/1/common.schema.json",
+  "title": "Pieces shared by the MechMesh file formats",
+  "$defs": {
+    "name": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$", "description": "Lowercase letters, digits and underscores. Starts with a letter" },
+    "typeId": { "type": "string", "pattern": "^[a-z][a-z0-9-]*/[a-z0-9][a-z0-9-]*$", "description": "library/part, for example lib/gps-receiver" },
+    "path": { "type": "string", "pattern": "^([a-z][a-z0-9_]*/)*[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*$", "description": "assembly/component.member" },
+    "portPath": { "type": "string", "pattern": "^([a-z][a-z0-9_]*/)*[a-z][a-z0-9_]*\\.[a-z][a-z0-9_]*$", "description": "component.port" },
+    "quantity": { "type": "string", "pattern": "^-?(0|[1-9][0-9]*)(\\.[0-9]+)?(%|[A-Za-z][A-Za-z0-9/]*)$", "description": "Number and unit without a space, for example 100ms" },
+    "substitution": { "type": "string", "pattern": "^\\$\\([a-z][a-z0-9_]*\\)$" },
+    "quantityOrRate": { "anyOf": [ { "$ref": "#/$defs/quantity" }, { "type": "integer", "minimum": 0 }, { "$ref": "#/$defs/substitution" } ] },
+    "scalar": { "type": ["string", "integer", "number", "boolean"] },
+    "value": { "anyOf": [ { "$ref": "#/$defs/scalar" }, { "type": "array", "items": { "$ref": "#/$defs/scalar" } } ] },
+    "text": { "type": "string", "minLength": 1 },
+    "position": {
+      "description": "Forward/east, left/north, up. Each with a unit",
+      "anyOf": [
+        { "type": "array", "items": { "$ref": "#/$defs/quantity" }, "minItems": 3, "maxItems": 3 },
+        { "$ref": "#/$defs/substitution" }
+      ]
+    },
+    "facing": {
+      "type": "object", "additionalProperties": false, "minProperties": 1,
+      "properties": { "yaw": { "$ref": "#/$defs/quantity" }, "pitch": { "$ref": "#/$defs/quantity" }, "roll": { "$ref": "#/$defs/quantity" } }
+    },
+    "motion": {
+      "description": "fixed, or the component that moves this body. free: only in an assembly, the project then says who moves it",
+      "oneOf": [
+        { "enum": ["fixed", "free"] },
+        { "type": "object", "additionalProperties": false, "required": ["by"], "properties": { "by": { "$ref": "#/$defs/name" } } }
+      ]
+    },
+    "body": {
+      "type": "object", "additionalProperties": false, "required": ["motion"],
+      "patternProperties": { "^x-": {} },
+      "properties": {
+        "motion": { "$ref": "#/$defs/motion" },
+        "at": { "$ref": "#/$defs/position" },
+        "facing": { "$ref": "#/$defs/facing" },
+        "attached_to": { "$ref": "#/$defs/name", "description": "Another body that carries this one. at and facing are then relative to it" },
+        "model": { "$ref": "#/$defs/text", "description": "A URDF, SDF or 3D file with the shape" },
+        "mass": { "$ref": "#/$defs/quantity", "description": "If there is no model file, or to change what it says" },
+        "size": { "$ref": "#/$defs/position", "description": "Three edge lengths of a box around it, for a body without a model file" },
+        "joints": {
+          "description": "Names only, if the model file says the rest. Or for each joint where it is",
+          "anyOf": [
+            { "type": "array", "items": { "$ref": "#/$defs/name" }, "uniqueItems": true },
+            { "type": "object", "propertyNames": { "$ref": "#/$defs/name" }, "additionalProperties": {
+              "type": "object", "additionalProperties": false, "required": ["at", "axis"],
+              "properties": {
+                "at": { "$ref": "#/$defs/position" },
+                "axis": { "enum": ["forward", "left", "up"], "description": "The line it turns around or slides along. Positive turns are counter-clockwise when you look against the axis" },
+                "kind": { "enum": ["turning", "sliding"], "default": "turning" },
+                "radius": { "$ref": "#/$defs/quantity", "description": "A wheel of this radius sits on the joint" }
+              } } }
+          ]
+        },
+        "frames": {
+          "description": "Names only, if the model file says the rest. Or for each frame where it is",
+          "anyOf": [
+            { "type": "array", "items": { "$ref": "#/$defs/name" }, "uniqueItems": true },
+            { "type": "object", "propertyNames": { "$ref": "#/$defs/name" }, "additionalProperties": {
+              "type": "object", "additionalProperties": false, "required": ["at"],
+              "properties": { "at": { "$ref": "#/$defs/position" }, "facing": { "$ref": "#/$defs/facing" }, "joint": { "$ref": "#/$defs/name", "description": "It moves with this joint" } } } }
+          ]
+        },
+        "sky_blocked": { "type": "boolean", "description": "No part on this body sees a satellite. A scenario can change it" }
+      }
+    },
+    "bodies": { "type": "object", "propertyNames": { "$ref": "#/$defs/name" }, "additionalProperties": { "$ref": "#/$defs/body" } },
+    "settings": { "type": "object", "propertyNames": { "$ref": "#/$defs/name" }, "additionalProperties": { "$ref": "#/$defs/value" } },
+    "portKeys": {
+      "description": "Values of one port. Which ones a port accepts depends on its type, see vocabulary/port-types.yaml",
+      "type": "object",
+      "patternProperties": { "^x-": {} },
+      "properties": {
+        "role": { "enum": ["controller", "target", "source", "sink", "output", "input", "both"] },
+        "level": { "$ref": "#/$defs/quantity" },
+        "accepts_level": { "type": "array", "items": { "$ref": "#/$defs/quantity" }, "minItems": 2, "maxItems": 2, "description": "Signal voltages an input may get: lowest and highest" },
+        "pull": { "enum": ["up", "down"] },
+        "select": { "type": "integer", "minimum": 0 },
+        "baud": { "$ref": "#/$defs/quantityOrRate" },
+        "bitrate": { "$ref": "#/$defs/quantityOrRate" },
+        "data_bitrate": { "$ref": "#/$defs/quantityOrRate" },
+        "speed": { "$ref": "#/$defs/quantityOrRate" },
+        "clock": { "$ref": "#/$defs/quantityOrRate" },
+        "max_clock": { "$ref": "#/$defs/quantityOrRate" },
+        "frequency": { "$ref": "#/$defs/quantityOrRate" },
+        "bandwidth": { "$ref": "#/$defs/quantity" },
+        "tx_power": { "$ref": "#/$defs/quantity" },
+        "sensitivity": { "$ref": "#/$defs/quantity" },
+        "gain": { "$ref": "#/$defs/quantity", "description": "Antenna gain in its best direction" },
+        "protocol": { "$ref": "#/$defs/text" },
+        "address": { "type": ["string", "integer"] },
+        "gateway": { "$ref": "#/$defs/text" },
+        "mac": { "$ref": "#/$defs/text" },
+        "device": { "$ref": "#/$defs/text" },
+        "data_bits": { "type": "integer" },
+        "parity": { "type": "string" },
+        "stop_bits": { "type": "number" },
+        "flow_control": { "type": "string" },
+        "send_queue": { "$ref": "#/$defs/quantity" },
+        "receive_buffer": { "$ref": "#/$defs/quantity" },
+        "timeout": { "$ref": "#/$defs/quantity" },
+        "answer_delay": { "$ref": "#/$defs/quantity" },
+        "answer_spread": { "$ref": "#/$defs/quantity" },
+        "message_pause": { "$ref": "#/$defs/quantity" },
+        "latency_timer": { "$ref": "#/$defs/quantity" },
+        "max_chunk": { "$ref": "#/$defs/quantity" },
+        "terminator": { "type": "boolean" },
+        "sends": { "$ref": "#/$defs/quantityOrRate" },
+        "at": { "$ref": "#/$defs/position" },
+        "facing": { "$ref": "#/$defs/facing" }
+      }
+    },
+    "portValues": {
+      "type": "object", "propertyNames": { "$ref": "#/$defs/name" },
+      "additionalProperties": { "$ref": "#/$defs/portKeys", "minProperties": 1, "unevaluatedProperties": false }
+    },
+    "direction": {
+      "type": "object", "additionalProperties": false, "minProperties": 1,
+      "properties": {
+        "delay": { "$ref": "#/$defs/quantity" }, "jitter": { "$ref": "#/$defs/quantity" },
+        "loss": { "$ref": "#/$defs/quantity" }, "corrupt": { "$ref": "#/$defs/quantity" },
+        "rate_limit": { "$ref": "#/$defs/quantityOrRate" }, "queue": { "$ref": "#/$defs/quantity" }, "cut": { "type": "boolean" }
+      }
+    },
+    "program": {
+      "anyOf": [
+        { "$ref": "#/$defs/text" },
+        {
+          "type": "object", "additionalProperties": false, "required": ["command"],
+          "patternProperties": { "^x-": {} },
+          "properties": {
+            "command": { "$ref": "#/$defs/text" },
+            "folder": { "$ref": "#/$defs/text", "description": "Working folder on the device" },
+            "user": { "$ref": "#/$defs/text" },
+            "start_after": { "$ref": "#/$defs/quantity", "description": "Wait this long after boot" },
+            "restart": { "enum": ["never", "on-failure", "always"], "default": "never" }
+          }
+        }
+      ]
+    },
+    "run": {
+      "description": "The payload: what the user loads into a component that runs code",
+      "type": "object", "additionalProperties": false, "minProperties": 1,
+      "patternProperties": { "^x-": {} },
+      "properties": {
+        "image": { "$ref": "#/$defs/text", "description": "Operating system image" },
+        "settings_files": {
+          "description": "The user's own settings files, and the importer that can read each one",
+          "type": "object", "minProperties": 1, "additionalProperties": { "$ref": "#/$defs/text" }
+        },
+        "gpu": { "const": true, "description": "The programs need a graphics card" },
+        "programs": { "type": "object", "propertyNames": { "$ref": "#/$defs/name" }, "additionalProperties": { "$ref": "#/$defs/program" }, "minProperties": 1 },
+        "env": { "type": "object", "propertyNames": { "pattern": "^[A-Za-z_][A-Za-z0-9_]*$" }, "additionalProperties": { "$ref": "#/$defs/scalar" } },
+        "files": {
+          "type": "object", "minProperties": 1,
+          "propertyNames": { "pattern": "^(/.*|[a-z][a-z0-9_]*)$" },
+          "additionalProperties": { "$ref": "#/$defs/text" }
+        },
+        "keep": {
+          "description": "Folders or files on the device to copy into the results of the run. Everything else a program writes is lost",
+          "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string", "pattern": "^/." }
+        }
+      }
+    },
+    "overrides": {
+      "description": "path: new value",
+      "type": "object", "propertyNames": { "$ref": "#/$defs/path" }, "minProperties": 1,
+      "additionalProperties": { "anyOf": [ { "$ref": "#/$defs/value" }, { "$ref": "#/$defs/motion" } ] }
+    },
+    "copy": {
+      "type": "object", "additionalProperties": false, "minProperties": 1,
+      "properties": {
+        "body": { "$ref": "#/$defs/name" }, "at": { "$ref": "#/$defs/position" }, "facing": { "$ref": "#/$defs/facing" },
+        "way": { "$ref": "#/$defs/name" }, "start_offset": { "$ref": "#/$defs/quantity" },
+        "settings": { "$ref": "#/$defs/settings" }, "ports": { "$ref": "#/$defs/portValues" }, "set": { "$ref": "#/$defs/overrides" }
+      }
+    },
+    "inlinePort": {
+      "$ref": "#/$defs/portKeys", "unevaluatedProperties": false, "required": ["type"],
+      "properties": {
+        "type": { "$ref": "#/$defs/text" }, "count": { "type": "integer", "minimum": 1 }, "label": { "$ref": "#/$defs/text" },
+        "voltage": { "type": "array", "items": { "$ref": "#/$defs/quantity" }, "minItems": 2, "maxItems": 2 }, "current": { "$ref": "#/$defs/quantity" }, "nominal": { "$ref": "#/$defs/quantity" }, "power_draw": { "$ref": "#/$defs/quantity" }, "supply_needed": { "$ref": "#/$defs/quantity" },
+        "unknown": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "#/$defs/name" } }
+      }
+    },
+    "component": {
+      "type": "object", "additionalProperties": false, "required": ["type"],
+      "patternProperties": { "^x-": {} },
+      "properties": {
+        "type": { "anyOf": [ { "$ref": "#/$defs/typeId" }, { "const": "unknown" } ] },
+        "version": { "$ref": "#/$defs/name", "description": "Which version of the product, if its definition has versions" },
+        "label": { "$ref": "#/$defs/text", "description": "Free text shown on the canvas" },
+        "body": { "$ref": "#/$defs/name", "description": "The body that carries this component" },
+        "at": { "$ref": "#/$defs/position" },
+        "facing": { "$ref": "#/$defs/facing" },
+        "frame": { "$ref": "#/$defs/name", "description": "A moving frame of the body, for example the tip of an arm" },
+        "joint": { "type": "string", "description": "The joint of the body that this part drives or measures. none: it is not mounted on a joint" },
+        "way": { "$ref": "#/$defs/name", "description": "Which way to run it. Default: the default_way of the type" },
+        "start": { "enum": ["cold", "warm", "hot"], "description": "How it starts at the beginning of the run" },
+        "powered": { "const": false, "description": "Off at the beginning of the run. A scenario switches it on" },
+        "start_offset": { "$ref": "#/$defs/quantity", "description": "Its programs or its rhythm start this long after 0. Without it, the seed gives a small one" },
+        "motion": { "$ref": "#/$defs/motion", "description": "Only for an assembly: who moves its free bodies" },
+        "settings": { "$ref": "#/$defs/settings" },
+        "ports": { "$ref": "#/$defs/portValues" },
+        "run": { "$ref": "#/$defs/run" },
+        "count": { "type": "integer", "minimum": 1, "maximum": 1000 },
+        "copies": { "type": "object", "propertyNames": { "$ref": "#/$defs/name" }, "additionalProperties": { "$ref": "#/$defs/copy" } },
+        "set": { "$ref": "#/$defs/overrides", "description": "Only for an assembly: changes to parts inside it" },
+        "has_ports": { "type": "object", "propertyNames": { "$ref": "#/$defs/name" }, "additionalProperties": { "$ref": "#/$defs/inlinePort" }, "description": "The ports of a part of type unknown, or the ports made from a pin pool" }
+      },
+      "allOf": [
+        { "if": { "properties": { "type": { "const": "unknown" } } }, "then": { "required": ["has_ports"], "not": { "anyOf": [ { "required": ["way"] }, { "required": ["run"] }, { "required": ["settings"] } ] } } },
+        { "if": { "required": ["copies"] }, "then": { "required": ["count"] } }
+      ]
+    },
+    "components": { "type": "object", "propertyNames": { "$ref": "#/$defs/name" }, "additionalProperties": { "$ref": "#/$defs/component" } },
+    "portList": { "type": "array", "items": { "$ref": "#/$defs/portPath" }, "minItems": 1, "uniqueItems": true },
+    "link": {
+      "type": "object", "additionalProperties": false, "required": ["ports"],
+      "patternProperties": { "^x-": {} },
+      "properties": {
+        "cable": { "$ref": "#/$defs/typeId" }, "bus": { "$ref": "#/$defs/typeId" }, "air": { "$ref": "#/$defs/typeId" }, "service": { "$ref": "#/$defs/typeId" },
+        "ports": {},
+        "way": { "$ref": "#/$defs/name", "description": "Which way to run it. Default: the default_way of the type" },
+        "label": { "$ref": "#/$defs/text" },
+        "settings": { "$ref": "#/$defs/settings" },
+        "delay": { "$ref": "#/$defs/quantity" }, "jitter": { "$ref": "#/$defs/quantity" },
+        "loss": { "$ref": "#/$defs/quantity" }, "corrupt": { "$ref": "#/$defs/quantity" },
+        "rate_limit": { "$ref": "#/$defs/quantityOrRate" }, "queue": { "$ref": "#/$defs/quantity" }, "cut": { "type": "boolean" },
+        "from": { "description": "Values for one direction: what this port or side sends", "type": "object", "minProperties": 1, "additionalProperties": { "$ref": "#/$defs/direction" } },
+        "intended": {
+          "description": "Bus only: the values you meant. Only the checker uses them",
+          "type": "object", "additionalProperties": false, "minProperties": 1,
+          "properties": { "baud": { "$ref": "#/$defs/quantityOrRate" }, "bitrate": { "$ref": "#/$defs/quantityOrRate" }, "data_bitrate": { "$ref": "#/$defs/quantityOrRate" }, "parity": { "type": "string" }, "protocol": { "$ref": "#/$defs/text" } }
+        },
+        "ports_in_order": { "const": true, "description": "Bus only: 'ports' lists them in the order along the wire" }
+      },
+      "dependentSchemas": { "intended": { "required": ["bus"] }, "ports_in_order": { "required": ["bus"] } },
+      "oneOf": [
+        { "required": ["cable"], "properties": { "ports": { "$ref": "#/$defs/portList", "minItems": 2, "maxItems": 2 } } },
+        { "required": ["bus"], "properties": { "ports": { "$ref": "#/$defs/portList" } } },
+        { "required": ["air"], "properties": { "ports": { "$ref": "#/$defs/portList" } } },
+        { "required": ["service"], "properties": { "ports": { "type": "object", "minProperties": 1, "propertyNames": { "$ref": "#/$defs/name" }, "additionalProperties": { "$ref": "#/$defs/portList" } } } }
+      ]
+    },
+    "links": { "type": "object", "propertyNames": { "$ref": "#/$defs/name" }, "additionalProperties": { "$ref": "#/$defs/link" } }
+  }
+}

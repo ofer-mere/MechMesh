@@ -1,0 +1,344 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://mechmesh.invalid/schema/1/definition.schema.json",
+  "title": "MechMesh definition file (component, link or assembly), format 1",
+  "type": "object",
+  "required": ["format", "kind", "id", "name", "summary", "placeholder_values"],
+  "patternProperties": { "^x-": {} },
+  "properties": {
+    "format": { "const": 1 },
+    "kind": { "enum": ["component", "link", "assembly"] },
+    "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$", "description": "Must equal the file name without .yaml" },
+    "name": { "$ref": "common.schema.json#/$defs/text" },
+    "summary": { "$ref": "common.schema.json#/$defs/text" },
+    "placeholder_values": { "type": "boolean", "description": "true: some values are guesses. false: every value in this file has an evidence entry" },
+    "sources": {
+      "description": "Every source that the evidence names",
+      "type": "object", "minProperties": 1, "propertyNames": { "pattern": "^[a-z][a-z0-9-]*$" },
+      "additionalProperties": {
+        "type": "object", "additionalProperties": false, "required": ["url", "opened"],
+        "dependentRequired": { "file": ["sha256"], "sha256": ["file"] },
+        "properties": {
+          "url": { "type": "string", "pattern": "^(https?://|\\./)" },
+          "opened": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+          "file": { "type": "string", "pattern": "^[^/\\\\].*$", "description": "Text copy, below a 'sources' folder. The line numbers count in this file" },
+          "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$", "description": "Fingerprint of that file" },
+          "about": { "$ref": "common.schema.json#/$defs/text", "description": "The model, variant or revision that this source speaks of. The words of 'describes', or a name from 'versions'" },
+          "note": { "$ref": "common.schema.json#/$defs/text" }
+        }
+      }
+    },
+    "describes": { "$ref": "common.schema.json#/$defs/text", "description": "Exactly which model, variant and revision this file is about, if the product has several" },
+    "evidence": {
+      "description": "Where each value comes from",
+      "type": "array",
+      "items": {
+        "type": "object", "additionalProperties": false, "required": ["for"],
+        "allOf": [
+          { "if": { "properties": { "how": { "enum": ["quote", "derived"] } } }, "then": { "required": ["source", "line", "quote"] }, "else": { "not": { "anyOf": [ { "required": ["quote"] }, { "required": ["line"] } ] } } },
+          { "if": { "required": ["how"], "properties": { "how": { "enum": ["derived", "guess", "choice"] } } }, "then": { "required": ["why"] } },
+          { "if": { "not": { "required": ["how"], "properties": { "how": { "const": "derived" } } } }, "then": { "not": { "required": ["by"] } } },
+          { "if": { "required": ["unit"] }, "then": { "required": ["by"], "properties": { "by": { "const": "unit" } } } },
+          { "if": { "required": ["how"], "properties": { "how": { "enum": ["picture", "second-hand"] } } }, "then": { "required": ["source", "says"] } },
+          { "if": { "required": ["how"], "properties": { "how": { "enum": ["guess", "choice"] } } }, "then": { "not": { "required": ["source"] } } }
+        ],
+        "properties": {
+          "for": { "anyOf": [ { "$ref": "common.schema.json#/$defs/path" }, { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "common.schema.json#/$defs/path" } } ] },
+          "how": { "enum": ["quote", "derived", "picture", "second-hand", "guess", "choice"], "default": "quote", "description": "quote: the line says it. derived: it follows from the line, see why. picture: read by eye from a drawing. second-hand: another person's note says so. guess: nobody knows. choice: MechMesh decides it, for example a step rate" },
+          "source": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$", "description": "A name from 'sources'" },
+          "line": { "type": "integer", "minimum": 1 },
+          "quote": { "$ref": "common.schema.json#/$defs/text", "description": "The exact text on that line. It may go on in the next lines" },
+          "says": { "$ref": "common.schema.json#/$defs/text" }, "why": { "$ref": "common.schema.json#/$defs/text" },
+          "by": { "enum": ["unit", "range", "list", "hex"], "description": "derived only: the rule by which the value follows. The checker applies it" },
+          "unit": { "$ref": "common.schema.json#/$defs/quantity", "description": "by unit: what one counted unit is worth, for example 2us" },
+          "also": {
+            "description": "More lines of the same source that belong to this value", "type": "array", "minItems": 1,
+            "items": { "type": "object", "additionalProperties": false, "required": ["line", "quote"], "properties": { "line": { "type": "integer", "minimum": 1 }, "quote": { "$ref": "common.schema.json#/$defs/text" } } }
+          },
+          "about": { "$ref": "common.schema.json#/$defs/text", "description": "The same as at the source, if this line speaks of another variant" },
+          "disagrees": { "const": true, "description": "This source says something else than the value in this file" }
+        }
+      }
+    },
+    "settings": { "type": "object", "propertyNames": { "$ref": "common.schema.json#/$defs/name" }, "additionalProperties": { "$ref": "#/$defs/member" } }
+  },
+  "allOf": [
+    { "if": { "properties": { "kind": { "const": "component" } } }, "then": {
+      "properties": {
+        "based_on": { "$ref": "common.schema.json#/$defs/typeId", "description": "Start from this definition and change only what is written here" },
+        "ports": { "type": "object", "propertyNames": { "$ref": "common.schema.json#/$defs/name" }, "additionalProperties": { "$ref": "#/$defs/port" } },
+        "registers": { "$ref": "#/$defs/registers" },
+        "pin_pool": {
+          "description": "Pins that can take any function. The project makes the ports it needs with has_ports",
+          "type": "object", "additionalProperties": false, "required": ["pins", "types"],
+          "properties": {
+            "pins": { "type": "integer", "minimum": 1 },
+            "types": { "description": "Port type: how many of them can exist at one time", "type": "object", "minProperties": 1, "additionalProperties": { "type": "integer", "minimum": 1 } },
+            "level": { "$ref": "common.schema.json#/$defs/quantity", "description": "Signal voltage of every port made here" },
+            "help": { "$ref": "common.schema.json#/$defs/text" }
+          }
+        },
+        "versions": {
+          "description": "Versions of one product. Each one adds or changes values. The project must choose",
+          "type": "object", "minProperties": 2, "propertyNames": { "$ref": "common.schema.json#/$defs/name" },
+          "additionalProperties": {
+            "type": "object", "additionalProperties": false, "required": ["help"],
+            "properties": {
+              "help": { "$ref": "common.schema.json#/$defs/text" },
+              "ports": { "type": "object", "propertyNames": { "$ref": "common.schema.json#/$defs/name" }, "additionalProperties": { "$ref": "#/$defs/port" } },
+              "settings": { "type": "object", "propertyNames": { "$ref": "common.schema.json#/$defs/name" }, "additionalProperties": { "$ref": "#/$defs/member" } },
+              "left_out": { "type": "array", "minItems": 1, "items": { "$ref": "common.schema.json#/$defs/text" } }
+            }
+          }
+        },
+        "passes_on": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "$ref": "common.schema.json#/$defs/name" }, "description": "Two ports: a frame that enters one leaves at the other, changed on the way" },
+        "one_network": { "type": "array", "items": { "$ref": "common.schema.json#/$defs/name" }, "description": "Network ports that pass frames to each other" },
+        "reads": { "$ref": "#/$defs/world" }, "writes": { "$ref": "#/$defs/world" },
+        "faults": { "$ref": "#/$defs/members" }, "outputs": { "$ref": "#/$defs/members" },
+        "takes_value": { "enum": ["question-understood", "answer-start", "own-rhythm"], "default": "question-understood", "description": "When this device takes the value that it answers with. own-rhythm: it returns its last finished measurement" },
+        "messages": {
+          "description": "What a model says in a protocol: which messages, and how often",
+          "type": "object", "minProperties": 1, "propertyNames": { "$ref": "common.schema.json#/$defs/name" },
+          "additionalProperties": {
+            "type": "object", "additionalProperties": false, "required": ["over", "protocol"],
+            "anyOf": [ { "required": ["sends"] }, { "required": ["accepts"] } ],
+            "dependentRequired": { "file": ["form"], "form": ["file"] },
+            "properties": {
+              "over": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "common.schema.json#/$defs/name" } },
+              "protocol": { "$ref": "common.schema.json#/$defs/text" },
+              "sends": { "description": "Message: how often. A frequency, settings.<name of a frequency>, on-request or on-change", "type": "object", "minProperties": 1, "additionalProperties": { "anyOf": [ { "$ref": "common.schema.json#/$defs/quantity" }, { "type": "string", "pattern": "^settings\\.[a-z][a-z0-9_]*$" }, { "enum": ["on-request", "on-change"] } ] } },
+              "accepts": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "common.schema.json#/$defs/text" } },
+              "file": { "type": "string", "pattern": "^[a-z]", "description": "The maker's list of messages, inside the library folder" },
+              "form": { "enum": ["dbc", "eds", "text"], "description": "What kind of file it is" },
+              "tcp_server": { "type": "integer", "minimum": 1, "maximum": 65535, "description": "Network port number on which this part waits" },
+              "udp_listen": { "type": "integer", "minimum": 1, "maximum": 65535 },
+              "udp_to": { "type": "integer", "minimum": 1, "maximum": 65535, "description": "Network port number to which it sends" },
+              "help": { "$ref": "common.schema.json#/$defs/text" }
+            }
+          }
+        },
+        "permissions": {
+          "description": "What the code of this part asks of the user's PC. Only the user can grant it, outside the project",
+          "type": "array", "minItems": 1, "uniqueItems": true, "items": { "enum": ["network", "host_files", "host_devices", "subprocess", "gpu", "real_time_clock"] }
+        },
+        "payload": {
+          "type": "object", "additionalProperties": false,
+          "properties": {
+            "image": { "enum": ["required", "optional"] }, "programs": { "type": "boolean" }, "files_anywhere": { "type": "boolean" },
+            "files": {
+              "type": "object", "propertyNames": { "$ref": "common.schema.json#/$defs/name" },
+              "additionalProperties": { "type": "object", "additionalProperties": false, "properties": { "needed_by": { "type": "array", "items": { "$ref": "common.schema.json#/$defs/name" } }, "importer": { "$ref": "common.schema.json#/$defs/text", "description": "Reads the settings in this file, for the checker" }, "help": { "$ref": "common.schema.json#/$defs/text" } } }
+            }
+          }
+        },
+        "plugs": {
+          "description": "Sockets that hold more than one port",
+          "type": "object", "propertyNames": { "$ref": "common.schema.json#/$defs/name" },
+          "additionalProperties": {
+            "type": "object", "additionalProperties": false, "required": ["ports"],
+            "properties": { "label": { "$ref": "common.schema.json#/$defs/text" }, "connector": { "$ref": "common.schema.json#/$defs/text" }, "ports": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "common.schema.json#/$defs/name" } } }
+          }
+        },
+        "only_one_of": {
+          "description": "Ports that share pins. Only one of each group can be used",
+          "type": "array", "minItems": 1,
+          "items": { "type": "object", "additionalProperties": false, "required": ["ports", "why"], "properties": { "ports": { "type": "array", "minItems": 2, "uniqueItems": true, "items": { "$ref": "common.schema.json#/$defs/name" } }, "why": { "$ref": "common.schema.json#/$defs/text" } } }
+        },
+        "left_out": { "type": "array", "minItems": 1, "items": { "$ref": "common.schema.json#/$defs/text" }, "description": "What the real part has and this file does not say" },
+        "base_only": { "const": true, "description": "Only for based_on. It cannot be placed in a project" },
+        "setup": {
+          "description": "The conversation by which a program changes this device while it runs",
+          "type": "object", "additionalProperties": false, "required": ["over", "language", "can_change", "keeps"],
+          "properties": {
+            "over": { "type": "array", "minItems": 1, "items": { "$ref": "common.schema.json#/$defs/name" } },
+            "language": { "$ref": "common.schema.json#/$defs/text" },
+            "can_change": { "type": "array", "minItems": 1, "items": { "$ref": "common.schema.json#/$defs/path" } },
+            "keeps": { "enum": ["nothing", "after-save", "always"], "description": "What survives a restart" }
+          }
+        },
+        "starts": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "enum": ["cold", "warm", "hot"] }, "description": "How it can start. The first one is used at the beginning of a run" },
+        "default_way": { "$ref": "common.schema.json#/$defs/name" },
+        "ways": { "type": "object", "minProperties": 1, "propertyNames": { "$ref": "common.schema.json#/$defs/name" } }
+      },
+      "allOf": [ {
+        "description": "With based_on, only the changes are written. The checker looks at the merged result again, with the full rules",
+        "if": { "required": ["based_on"] },
+        "then": { "properties": { "ways": { "additionalProperties": { "$ref": "#/$defs/wayKeys" } } } },
+        "else": { "properties": { "ways": { "additionalProperties": { "$ref": "#/$defs/way" } }, "ports": { "additionalProperties": { "required": ["type"] } } , "registers": { "required": ["over", "style", "map"],
+          "if": { "properties": { "style": { "const": "chip" } } }, "then": { "not": { "anyOf": [ { "required": ["functions"] }, { "required": ["on_error"] } ] } }, "else": { "required": ["functions"], "not": { "anyOf": [ { "required": ["writes"] }, { "required": ["bytes_per_address"] } ] } } } } }
+      } ],
+      "if": { "required": ["ways"], "not": { "required": ["based_on"] } }, "then": { "required": ["default_way"] },
+      "anyOf": [ { "required": ["ports"] }, { "required": ["based_on"] }, { "required": ["base_only"] }, { "required": ["pin_pool"] } ]
+    } },
+    { "if": { "properties": { "kind": { "const": "link" } } }, "then": {
+      "properties": {
+        "shape": { "enum": ["cable", "bus", "air", "service"] },
+        "joins": { "$ref": "#/$defs/families" },
+        "sides": { "type": "object", "minProperties": 1, "propertyNames": { "$ref": "common.schema.json#/$defs/name" }, "additionalProperties": { "type": "object", "additionalProperties": false, "required": ["joins"], "properties": { "joins": { "$ref": "#/$defs/families" }, "help": { "$ref": "common.schema.json#/$defs/text" } } } },
+        "conditions": {
+          "description": "The common faults this type has, and what each one means here. cut is built in and is not listed",
+          "type": "object", "propertyNames": { "enum": ["delay", "jitter", "loss", "corrupt", "rate_limit", "queue"] },
+          "additionalProperties": { "type": "object", "additionalProperties": false, "required": ["help"], "properties": { "default": { "$ref": "common.schema.json#/$defs/value" }, "help": { "$ref": "common.schema.json#/$defs/text" } } }
+        },
+        "ports_notice_cut": { "type": "boolean", "description": "true: the parts at the ends see at once that the link is cut, as with a network cable. false: they only notice that nothing arrives" },
+        "usual_for": { "$ref": "#/$defs/families", "description": "If several link types join the same ports, a tool offers this one first" },
+        "simulated": { "const": false, "description": "Only the checker uses this type. No data travels on it" },
+        "smallest_delay": { "$ref": "common.schema.json#/$defs/quantity", "description": "The delay every link of this type always has. More than zero" },
+        "who_sends": { "enum": ["lowest-identifier", "first-to-start", "controller-asks"], "description": "How a bus decides who goes first" },
+        "keeps_order": { "type": "boolean", "description": "true: nothing overtakes. Needed if the type has jitter" },
+        "tight_chain": { "const": true, "description": "The engine runs the parts that pass frames on it as one participant" },
+        "reads": { "$ref": "#/$defs/world" },
+        "faults": { "$ref": "#/$defs/members" }, "outputs": { "$ref": "#/$defs/members" },
+        "default_way": { "$ref": "common.schema.json#/$defs/name" },
+        "ways": { "type": "object", "minProperties": 1, "propertyNames": { "$ref": "common.schema.json#/$defs/name" }, "additionalProperties": { "allOf": [ { "$ref": "#/$defs/way" }, { "properties": { "kind": { "enum": ["model", "stepped"] } } } ] } }
+      },
+      "required": ["shape"],
+      "allOf": [
+        { "if": { "properties": { "shape": { "const": "service" } } },
+          "then": { "required": ["sides"], "not": { "required": ["joins"] } },
+          "else": { "required": ["joins"], "not": { "required": ["sides"] } } },
+        { "if": { "required": ["simulated"] },
+          "then": { "not": { "anyOf": [ { "required": ["ways"] }, { "required": ["smallest_delay"] }, { "required": ["who_sends"] }, { "required": ["conditions"] } ] } },
+          "else": { "required": ["smallest_delay", "ways", "default_way", "ports_notice_cut"],
+            "if": { "properties": { "shape": { "const": "bus" } } }, "then": { "required": ["who_sends"] }, "else": { "not": { "required": ["who_sends"] } } } }
+      ]
+    } },
+    { "if": { "properties": { "kind": { "const": "assembly" } } }, "then": {
+      "properties": {
+        "ports": { "type": "object", "propertyNames": { "$ref": "common.schema.json#/$defs/name" }, "additionalProperties": { "$ref": "common.schema.json#/$defs/portPath" }, "description": "Outside name: port inside" },
+        "bodies": { "$ref": "common.schema.json#/$defs/bodies" },
+        "components": { "$ref": "common.schema.json#/$defs/components" },
+        "links": { "$ref": "common.schema.json#/$defs/links" }
+      },
+      "required": ["components"]
+    } }
+  ],
+  "unevaluatedProperties": false,
+  "$defs": {
+    "registers": {
+      "description": "The registers of a chip (I2C, SPI) or of a Modbus device, as data",
+      "type": "object", "additionalProperties": false, "minProperties": 1,
+      "properties": {
+        "over": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "common.schema.json#/$defs/name" }, "description": "The ports that reach them" },
+        "style": { "enum": ["chip", "modbus"], "description": "chip: a register chip on I2C or SPI. modbus: 16 bits for each address" },
+        "bytes_per_address": { "enum": [1, 2, 3, 4], "default": 1, "description": "chip only: how many bytes stand behind one address" },
+        "byte_order": { "enum": ["low-byte-first", "high-byte-first"], "description": "For values longer than one address" },
+        "reads": { "enum": ["one", "next"], "description": "next: one read goes on with the following addresses" },
+        "writes": { "enum": ["one", "next", "pairs"], "description": "pairs: each byte needs its own address in front" },
+        "functions": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "integer", "minimum": 1, "maximum": 127 }, "description": "modbus: the function codes it answers" },
+        "on_error": { "enum": ["exception", "silence"], "default": "exception", "description": "modbus: what it does with a question it cannot answer" },
+        "unmapped": { "enum": ["zero", "refuse"], "default": "refuse", "description": "An address that is not in the map: gives 0, or no acknowledge (modbus: see on_error)" },
+        "map": { "type": "object", "minProperties": 1, "propertyNames": { "$ref": "common.schema.json#/$defs/name" }, "additionalProperties": { "$ref": "#/$defs/register" } }
+      }
+    },
+    "register": {
+      "type": "object", "additionalProperties": false, "required": ["address", "access"],
+      "properties": {
+        "address": { "type": "integer", "minimum": 0 },
+        "size": { "type": "integer", "minimum": 1, "default": 1, "description": "How many addresses it covers" },
+        "signed": { "const": true },
+        "table": {
+          "description": "modbus: which of its four tables. A list, if the same register is in both",
+          "anyOf": [ { "enum": ["holding", "input", "coil", "discrete"] }, { "type": "array", "minItems": 2, "uniqueItems": true, "items": { "enum": ["holding", "input"] } } ]
+        },
+        "access": { "enum": ["read", "write", "read-write"] },
+        "reset": { "type": "integer", "minimum": 0, "description": "Value after power-up" },
+        "from": { "type": "string", "pattern": "^(settings|files)\\.[a-z][a-z0-9_]*$|^code$", "description": "Who gives the value: a setting, a file of the user, or the behaviour code. Nothing: it stays as it was written or reset" },
+        "scale": { "type": "number", "exclusiveMinimum": 0, "description": "Value in the unit of the setting = number in the register x scale. Settings count in base units" },
+        "clear_on_read": { "const": true },
+        "fields": {
+          "type": "object", "minProperties": 1, "propertyNames": { "$ref": "common.schema.json#/$defs/name" },
+          "additionalProperties": { "type": "object", "additionalProperties": false, "required": ["bits"], "properties": { "bits": { "type": "array", "minItems": 1, "maxItems": 2, "items": { "type": "integer", "minimum": 0 }, "description": "One bit, or lowest and highest. 0 is the lowest bit" }, "help": { "$ref": "common.schema.json#/$defs/text" } } }
+        },
+        "commands": { "type": "object", "minProperties": 1, "propertyNames": { "$ref": "common.schema.json#/$defs/name" }, "description": "Values that make the part do something when they are written. does: reset is known to the engine, any other effect is in the code",
+          "additionalProperties": { "anyOf": [ { "type": "integer", "minimum": 0 }, { "type": "object", "additionalProperties": false, "required": ["value", "does"], "properties": { "value": { "type": "integer", "minimum": 0 }, "does": { "const": "reset" } } } ] } },
+        "help": { "$ref": "common.schema.json#/$defs/text" }
+      }
+    },
+    "level": { "enum": ["none", "placeholder", "traffic", "behaviour"] },
+    "modelled": {
+      "description": "Realism label 1: how much is modelled. One word, or one word for each aspect",
+      "anyOf": [ { "$ref": "#/$defs/level" },
+        { "type": "object", "minProperties": 1, "propertyNames": { "enum": ["timing", "content", "conversation", "sharing", "faults"] }, "additionalProperties": { "$ref": "#/$defs/level" } } ]
+    },
+    "families": { "type": "array", "minItems": 1, "items": { "$ref": "common.schema.json#/$defs/text" } },
+    "world": { "type": "array", "uniqueItems": true, "items": { "$ref": "common.schema.json#/$defs/name" } },
+    "members": { "type": "object", "propertyNames": { "$ref": "common.schema.json#/$defs/name" }, "additionalProperties": { "type": "object", "additionalProperties": false, "properties": { "type": { "$ref": "common.schema.json#/$defs/text" }, "help": { "$ref": "common.schema.json#/$defs/text" } } } },
+    "member": {
+      "type": "object", "additionalProperties": false, "minProperties": 1,
+      "properties": {
+        "type": { "$ref": "common.schema.json#/$defs/text", "description": "whole, number, text, switch, choice, file, position, or a quantity from units.yaml" },
+        "default": { "$ref": "common.schema.json#/$defs/value" }, "min": { "$ref": "common.schema.json#/$defs/value" }, "max": { "$ref": "common.schema.json#/$defs/value" },
+        "choices": { "type": "array", "minItems": 1, "items": { "$ref": "common.schema.json#/$defs/scalar" } },
+        "fixed_in_run": { "const": true, "description": "Cannot change during a run" },
+        "unknown": { "const": true, "description": "Somebody looked for the value and did not find it" },
+        "optional": { "const": true, "description": "May stay without a value" },
+        "must_differ_on": { "type": "array", "minItems": 1, "items": { "type": "string", "pattern": "^([a-z][a-z0-9_]*|any-[a-z0-9-]+)$" } },
+        "must_match_on": { "type": "array", "minItems": 1, "items": { "type": "string", "pattern": "^([a-z][a-z0-9_]*|any-[a-z0-9-]+)$" } },
+        "help": { "$ref": "common.schema.json#/$defs/text" }
+      }
+    },
+    "port": {
+      "$ref": "common.schema.json#/$defs/portKeys", "unevaluatedProperties": false, "minProperties": 1,
+      "properties": {
+        "type": { "$ref": "common.schema.json#/$defs/text" },
+        "roles": { "type": "array", "minItems": 2, "uniqueItems": true, "items": { "enum": ["controller", "target", "source", "sink", "output", "input", "both"] }, "description": "This port can have one of these roles. The project chooses with role" },
+        "sockets": { "type": "integer", "minimum": 2, "description": "The same port comes out on so many sockets, for daisy chains" },
+        "antennas": { "type": "integer", "minimum": 2, "description": "One radio with so many antenna sockets" },
+        "count": { "type": "integer", "minimum": 1 },
+        "label": { "$ref": "common.schema.json#/$defs/text", "description": "The text printed on the case" },
+        "connector": { "$ref": "common.schema.json#/$defs/text" },
+        "protocols": { "type": "array", "items": { "$ref": "common.schema.json#/$defs/text" } },
+        "speeds": { "type": "array", "items": { "$ref": "common.schema.json#/$defs/quantityOrRate" }, "description": "Allowed values of baud or bitrate" },
+        "speed_range": { "type": "array", "items": { "$ref": "common.schema.json#/$defs/quantityOrRate" }, "minItems": 2, "maxItems": 2, "description": "Lowest and highest baud or bitrate, if every value between them is allowed" },
+        "channels": { "description": "The frequency follows from the number in a setting: first + (number - first_channel) x step", "type": "object", "additionalProperties": false, "required": ["setting", "first", "step"], "properties": { "setting": { "$ref": "common.schema.json#/$defs/name" }, "first": { "$ref": "common.schema.json#/$defs/quantity" }, "step": { "$ref": "common.schema.json#/$defs/quantity" }, "first_channel": { "type": "integer", "minimum": 0, "default": 0, "description": "The number of the channel that has the frequency first" } } },
+        "addresses": { "type": "array", "items": { "type": ["string", "integer"] } },
+        "voltage": { "type": "array", "items": { "$ref": "common.schema.json#/$defs/quantity" }, "minItems": 2, "maxItems": 2, "description": "sink: accepted range. source: range it gives" },
+        "current": { "$ref": "common.schema.json#/$defs/quantity", "description": "sink: the highest current it draws itself. source: the highest it can deliver" },
+        "rated_current": { "$ref": "common.schema.json#/$defs/quantity", "description": "What a drive or a switch can pass on to its load. Not its own draw, so it is not compared" },
+        "nominal": { "$ref": "common.schema.json#/$defs/quantity", "description": "The voltage this part is made for" },
+        "power_draw": { "$ref": "common.schema.json#/$defs/quantity", "description": "sink: highest draw in watts, when the maker gives no current" },
+        "typical_current": { "$ref": "common.schema.json#/$defs/quantity", "description": "sink: a usual draw. Not the highest, so nothing is compared with it" },
+        "supply_needed": { "$ref": "common.schema.json#/$defs/quantity", "description": "sink: the supply current that the maker asks for" },
+        "names": { "description": "What software calls this port, for example { ardupilot: SERIAL1 }", "type": "object", "minProperties": 1, "propertyNames": { "pattern": "^[a-z][a-z0-9-]*$" }, "additionalProperties": { "$ref": "common.schema.json#/$defs/text" } },
+        "unknown": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "common.schema.json#/$defs/name" }, "description": "Facts somebody looked for and did not find" },
+        "radio": { "$ref": "common.schema.json#/$defs/text", "description": "The behaviour of the radio behind a built-in antenna" }
+      }
+    },
+    "wayKeys": {
+      "type": "object", "minProperties": 1,
+      "properties": {
+        "kind": { "enum": ["model", "program", "stepped", "replay", "real"] },
+        "behaviour": { "$ref": "common.schema.json#/$defs/text" },
+        "code": { "type": "string", "pattern": "^[a-z][A-Za-z0-9_/.-]*$", "description": "A small file inside the library folder, with what only this product does" },
+        "can_use": { "description": "The kinds of port (media) that reach the user's programs in this way. Without it: all", "$ref": "#/$defs/families" },
+        "runs_on": { "enum": ["own-kernel", "pc-kernel", "program-layer"], "description": "Where the user's Linux programs run" },
+        "gpu": { "const": true, "description": "Programs can use the graphics card of this PC" },
+        "adapter": { "$ref": "common.schema.json#/$defs/text" },
+        "modelled": { "$ref": "#/$defs/modelled" },
+        "checked": { "enum": ["not-checked", "documentation", "recordings", "real-device"], "description": "Realism label 2: how it was checked" },
+        "not_modelled": { "type": "array", "minItems": 1, "items": { "$ref": "common.schema.json#/$defs/text" }, "description": "What this way leaves out. Shown in the run report" },
+        "moves": { "enum": ["nothing", "one-body", "many-bodies"], "description": "Whether this way is a motion source" },
+        "reads": { "$ref": "#/$defs/world" }, "writes": { "$ref": "#/$defs/world" },
+        "devices": { "description": "Names a program sees, when they depend on the way", "type": "object", "minProperties": 1, "propertyNames": { "$ref": "common.schema.json#/$defs/name" }, "additionalProperties": { "$ref": "common.schema.json#/$defs/text" } },
+        "host_ports": { "type": "object", "propertyNames": { "$ref": "common.schema.json#/$defs/name" }, "additionalProperties": { "enum": ["serial-device", "network-interface", "can-interface"] } }
+      },
+      "additionalProperties": false
+    },
+    "way": {
+      "$ref": "#/$defs/wayKeys", "required": ["kind"],
+      "allOf": [
+        { "if": { "properties": { "kind": { "enum": ["model", "replay"] } } }, "then": { "required": ["behaviour"] } },
+        { "if": { "required": ["code"] }, "then": { "properties": { "kind": { "const": "model" } } } },
+        { "if": { "required": ["can_use"] }, "then": { "properties": { "kind": { "const": "program" } } } },
+        { "if": { "properties": { "kind": { "const": "stepped" } } }, "then": { "required": ["adapter"] } },
+        { "if": { "properties": { "kind": { "const": "program" } } }, "then": { "required": ["runs_on"] }, "else": { "not": { "anyOf": [ { "required": ["runs_on"] }, { "required": ["gpu"] } ] } } },
+        { "if": { "required": ["gpu"] }, "then": { "properties": { "runs_on": { "const": "pc-kernel" } } } },
+        { "if": { "properties": { "kind": { "enum": ["model", "program", "stepped"] } } },
+          "then": { "required": ["modelled", "checked"] },
+          "else": { "not": { "anyOf": [ { "required": ["modelled"] }, { "required": ["checked"] } ] } } },
+        { "if": { "properties": { "kind": { "const": "real" } } }, "then": { "required": ["host_ports"] }, "else": { "not": { "required": ["host_ports"] } } }
+      ]
+    }
+  }
+}

@@ -1,0 +1,42 @@
+format: 1
+kind: component
+id: gps-can
+name: CAN GPS
+summary: Satellite positioning receiver and compass on a DroneCAN bus
+placeholder_values: true
+
+ports:
+  can: { type: can, bitrate: 1000000, terminator: false, protocols: [dronecan] }
+  antenna: { type: gnss-antenna }
+
+settings:
+  node_id: { type: whole, min: 1, max: 127, must_differ_on: [can], help: DroneCAN node number }
+  rate: { type: frequency, default: 5Hz, min: 1Hz, max: 25Hz }
+  accuracy: { type: length, default: 1.5m, min: 0m, help: Size of the slow error with a clear sky }
+  drift_time: { type: time, default: 15min, min: 1s, help: How slowly the error wanders }
+
+setup:
+  over: [can]
+  language: dronecan
+  can_change: [rate, node_id]
+  keeps: after-save
+starts: [cold, warm, hot]
+
+reads: [place, utc_time, velocity, satellites, sky_view, magnetic_field, attitude]
+
+messages:
+  positions: { over: [can], protocol: dronecan, sends: { uavcan.equipment.gnss.Fix2: settings.rate, uavcan.equipment.ahrs.MagneticFieldStrength: 10Hz } }
+
+faults:
+  no_fix: { help: Reports that it has no position }
+  jammed: { help: Receives noise in place of satellites }
+  wrong_position: { type: length }
+
+outputs:
+  has_fix: { type: switch }
+  position_error: { type: length }
+
+default_way: model
+ways:
+  model: { kind: model, behaviour: gnss-receiver, modelled: behaviour, checked: not-checked }
+

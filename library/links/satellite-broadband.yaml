@@ -1,0 +1,27 @@
+# The waiting line is inside a network we do not model, so here it belongs to
+# the link. The address translation is in the gateway component.
+format: 1
+kind: link
+id: satellite-broadband
+name: Broadband satellite service
+summary: Carries IP packets between terminals and a ground gateway
+placeholder_values: true
+shape: service
+sides:
+  space: { joins: [satcom], help: Terminals }
+  ground: { joins: [service-feed], help: The provider's gateway }
+smallest_delay: 1ms
+keeps_order: true
+ports_notice_cut: false
+conditions:
+  delay: { help: Packets arrive later }
+  jitter: { help: Random extra delay }
+  loss: { help: Packets disappear }
+  rate_limit: { help: Packets wait inside the service }
+  queue: { default: 1MB, help: Waiting line inside the service. Each direction can have its own }
+settings:
+  trace: { type: file, optional: true, help: Recorded delay and loss over time. Check its licence before you share it }
+reads: [position, sky_view]
+default_way: model
+ways:
+  model: { kind: model, behaviour: leo-broadband, modelled: traffic, checked: not-checked, not_modelled: [satellite passes, planned outages] }

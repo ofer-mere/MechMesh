@@ -1,0 +1,14 @@
+# expect-not-checked: unknown-value
+# Broken on purpose: no source gives the clock of this I2C port. That must never count as fine.
+format: 1
+kind: project
+name: broken
+libraries: { lib: ../../library }
+world: { start: "2026-06-01T10:00:00Z", seed: 1 }
+time: { mode: real }
+bodies: { box: { motion: fixed } }
+components:
+  fc: { type: lib/holybro-pixhawk-6x, body: box, way: real }
+  imu: { type: lib/imu-i2c, body: box }
+links:
+  sensors: { bus: lib/i2c-bus, ports: [fc.i2c3, imu.i2c] }

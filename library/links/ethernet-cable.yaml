@@ -1,0 +1,22 @@
+# The speed limit is here, because it describes the wire. The frames that wait
+# for it are in the sending port (port value "send_queue").
+format: 1
+kind: link
+id: ethernet-cable
+name: Ethernet cable
+summary: Copper network cable
+placeholder_values: true
+shape: cable
+joins: [ethernet]
+smallest_delay: 1us
+ports_notice_cut: true
+usual_for: [ethernet]
+conditions:
+  delay: { help: Every frame arrives later }
+  loss: { help: The frame is dropped. Nobody sends it again }
+  rate_limit: { help: Frames leave more slowly and wait in the sending port }
+settings:
+  length: { type: length, default: 1m, min: 0m, max: 100m }
+default_way: model
+ways:
+  model: { kind: model, behaviour: ethernet-wire, modelled: behaviour, checked: not-checked, not_modelled: [agreeing on a speed] }

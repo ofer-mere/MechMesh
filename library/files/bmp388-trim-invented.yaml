@@ -1,0 +1,25 @@
+# Factory trim of ONE pressure sensor. ALL NUMBERS ARE INVENTED: every chip has its own
+# and the data sheet gives none. To use your chip, read registers 0x31 to 0x45 of it and
+# write the bytes here, in the order of their addresses.
+trim:
+  - 0x78    # T1 = 27000, 2 bytes, low byte first
+  - 0x69
+  - 0x50    # T2 = 18000, 2 bytes, low byte first
+  - 0x46
+  - 0xF6    # T3 = -10, 1 byte
+  - 0x0C    # P1 = -500, 2 bytes, low byte first
+  - 0xFE
+  - 0x18    # P2 = -1000, 2 bytes, low byte first
+  - 0xFC
+  - 0x0A    # P3 = 10, 1 byte
+  - 0x01    # P4 = 1, 1 byte
+  - 0xA8    # P5 = 25000, 2 bytes, low byte first
+  - 0x61
+  - 0xB8    # P6 = 3000, 2 bytes, low byte first
+  - 0x0B
+  - 0xFA    # P7 = -6, 1 byte
+  - 0xF6    # P8 = -10, 1 byte
+  - 0xE8    # P9 = 1000, 2 bytes, low byte first
+  - 0x03
+  - 0x0A    # P10 = 10, 1 byte
+  - 0xF6    # P11 = -10, 1 byte

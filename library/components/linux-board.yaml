@@ -1,0 +1,45 @@
+# What all Linux boards share, and no ports. A real board (Raspberry Pi, Jetson)
+# starts from this with "based_on: this/linux-board" and writes its own ports.
+#
+# The same "run" block of a project works with every way below.
+# own_kernel is the default if draft 5 is approved (owner question D8).
+format: 1
+kind: component
+id: linux-board
+name: Linux board (base)
+summary: The shared part of every board that runs the user's own Linux programs
+placeholder_values: true
+base_only: true
+
+settings:
+  boot_time: { type: time, default: 20s, min: 0s, fixed_in_run: true, help: Time from power on until programs start }
+  clock_offset: { type: time, default: 0s, help: How wrong this computer's clock is at the start }
+  clock_drift: { type: ratio, default: 0ppm, help: How much too fast this computer's clock runs }
+
+payload:
+  image: required
+  programs: true
+  files_anywhere: true               # any path that starts with "/"
+
+default_way: own_kernel
+ways:
+  own_kernel:                        # controlled time
+    kind: program
+    runs_on: own-kernel
+    modelled: behaviour
+    checked: not-checked
+    not_modelled: [speed of the processor, more than one processor, programs built for ARM, graphics card]
+  pc_kernel:                         # real time only
+    kind: program
+    runs_on: pc-kernel
+    gpu: true
+    modelled: behaviour
+    checked: not-checked
+    not_modelled: [speed of the processor, programs built for ARM]
+  program_layer:                     # controlled time, fallback
+    kind: program
+    runs_on: program-layer
+    can_use: [uart, rs232, rs422, rs485, uart-half-duplex, i2c]      # no CAN, no network, no pins
+    modelled: behaviour
+    checked: not-checked
+    not_modelled: ["run.image, user, restart and start_after of a program", speed of the processor, more than one processor, programs built for ARM, graphics card]

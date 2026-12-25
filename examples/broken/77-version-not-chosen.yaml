@@ -1,0 +1,10 @@
+# expect: version
+# Broken on purpose: this modem exists in two versions with different pins, and the project does not say which one it has.
+format: 1
+kind: project
+name: broken
+libraries: { lib: ../../library }
+world: { start: "2026-06-01T10:00:00Z", seed: 1 }
+bodies: { box: { motion: fixed } }
+components:
+  modem: { type: lib/rockblock-9603, body: box }

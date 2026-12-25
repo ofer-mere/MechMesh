@@ -1,0 +1,11 @@
+# expect: library-file
+# Broken on purpose: this code is outside the folder of the library, so nobody else could use the part.
+format: 1
+kind: component
+id: 110-code-outside-the-library
+name: Some part
+summary: Made up for a test
+placeholder_values: true
+ports: { data: { type: uart, level: 3.3V } }
+default_way: model
+ways: { model: { kind: model, behaviour: motor-drive, code: parts/../../secret.py, modelled: behaviour, checked: not-checked } }

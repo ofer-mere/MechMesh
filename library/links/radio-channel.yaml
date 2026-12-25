@@ -1,0 +1,39 @@
+# Only the air. Time slots, repeats, pairing, status messages and data rate
+# belong to the radios, which are components.
+# Time on air: the SENDING RADIO works it out once, from its own data rate, and hands
+# it over with the transmission. This link adds the travel time and finds out which
+# transmissions overlap. So the channel has no data rate, and nobody computes it twice.
+# There are two ways to say who hears whom. Simple: "range". Better: write
+# path_loss_exponent here, and tx_power, gain and sensitivity on the antennas.
+format: 1
+kind: link
+id: radio-channel
+name: Radio channel
+summary: The air between the antennas of radios that can hear each other
+placeholder_values: true
+shape: air
+joins: [rf]
+smallest_delay: 1us
+keeps_order: true
+ports_notice_cut: false
+conditions:
+  delay: { help: Transmissions arrive later }
+  jitter: { help: "Random extra delay. The transmissions of one radio keep their order" }
+  loss: { help: A receiver misses the transmission. Its radio decides what happens then }
+  corrupt: { help: The transmission arrives with wrong bits }
+settings:
+  range: { type: length, default: 2km, min: 0m, help: Beyond this distance nothing arrives. Not used when path_loss_exponent is given }
+  path_loss_exponent: { type: number, optional: true, min: 1, max: 6, help: "How fast the signal gets weaker with distance. 2 is empty space" }
+  capture: { type: gain, optional: true, min: 0dB, help: Of two overlapping signals the stronger one survives if it is stronger by this much. Without a value both are lost }
+  wave_speed: { type: speed, optional: true, min: 1m/s, help: "Only for other media, for example sound in water. Without a value it is the speed of light" }
+reads: [distance]
+outputs:
+  airtime: { type: ratio, help: Share of time the channel is busy }
+default_way: model
+ways:
+  model:
+    kind: model
+    behaviour: distance-and-airtime
+    modelled: { timing: traffic, sharing: traffic, faults: placeholder }
+    checked: not-checked
+    not_modelled: [terrain, antenna gain, other users of the band]

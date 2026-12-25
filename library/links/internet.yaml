@@ -1,0 +1,22 @@
+format: 1
+kind: link
+id: internet
+name: The Internet
+summary: Any host can reach any other host, with delay
+placeholder_values: true
+shape: service
+sides:
+  hosts: { joins: [internet, ethernet] }
+smallest_delay: 1ms
+keeps_order: false
+ports_notice_cut: false
+usual_for: [internet]
+conditions:
+  delay: { help: Packets arrive later }
+  jitter: { help: Random extra delay. Packets may overtake each other }
+  loss: { help: Packets disappear. TCP sends them again and UDP does not }
+  rate_limit: { help: Packets wait inside the service }
+  queue: { default: 1MB, help: Waiting line inside the service. Each direction can have its own }
+default_way: model
+ways:
+  model: { kind: model, behaviour: ip-cloud, modelled: traffic, checked: not-checked }

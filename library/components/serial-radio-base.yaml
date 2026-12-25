@@ -1,0 +1,15 @@
+# What all radios share that carry bytes from a serial port over the air, and no ports.
+# A real radio starts from this with "based_on: this/serial-radio-base", or from another
+# library with "based_on: core/serial-radio-base".
+format: 1
+kind: component
+id: serial-radio-base
+name: Serial radio (base)
+summary: The shared part of every radio that carries a serial stream over the air
+placeholder_values: true
+base_only: true
+settings:
+  output_delay: { type: time, optional: true, min: 0s, help: From the end of a transmission until the first byte leaves the serial port }
+reads: [position, attitude]
+outputs:
+  signal: { type: power-level, help: Strength of the last transmission that arrived }

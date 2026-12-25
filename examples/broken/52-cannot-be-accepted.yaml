@@ -1,0 +1,11 @@
+# expect: not-acceptable
+# Broken on purpose: a finding can be accepted when things do not fit, not when the file makes no sense.
+format: 1
+kind: project
+name: broken
+libraries: { lib: ../../library }
+world: { start: "2026-06-01T10:00:00Z", seed: 1 }
+components:
+  switch: { type: lib/ethernet-switch }
+accepted:
+  - { rule: unknown-type, at: switch, reason: I like it this way }

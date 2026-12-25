@@ -1,0 +1,15 @@
+# A board whose pins can take any function. The project says which ports it makes.
+format: 1
+kind: component
+id: any-pin-board
+name: Board with free pins
+summary: Example of a pin pool, from which a project makes its own ports
+based_on: core/microcontroller-base
+placeholder_values: true
+ports:
+  usb: { type: usb-serial }
+  expansion: { type: i2c, level: 3.3V, roles: [controller, target], label: EXP }    # the program decides
+pin_pool:
+  pins: 20
+  types: { uart: 3, i2c: 2, spi: 2, gpio: 20, pwm: 8, analog: 6 }
+  level: 3.3V

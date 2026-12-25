@@ -1,0 +1,16 @@
+# expect: shared-pins
+# Broken on purpose: this pin of the Pixhawk 6X is S.Bus out or RSSI in. It cannot be both at once.
+format: 1
+kind: project
+name: broken
+libraries: { lib: ../../library }
+world: { start: "2026-06-01T10:00:00Z", seed: 1 }
+bodies: { box: { motion: { by: fc } } }
+components:
+  fc: { type: lib/holybro-pixhawk-6x, body: box, way: sitl_own_physics, run: { files: { simulator_build: ./ardupilot } } }
+  servo:
+    type: unknown
+    has_ports: { sbus: { type: rc-signal, level: 3.3V, role: input }, level: { type: analog, level: 3.3V, role: output } }
+links:
+  sbus: { cable: lib/signal-wire, ports: [fc.sbus_out, servo.sbus] }
+  rssi: { cable: lib/signal-wire, ports: [servo.level, fc.rssi_in] }

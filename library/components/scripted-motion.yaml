@@ -1,0 +1,15 @@
+# Moves one body along a path that you write down, without any physics. For testing a
+# sensor or a radio: "climb 10 m in 60 s". Nothing on the body can change the motion.
+format: 1
+kind: component
+id: scripted-motion
+name: Scripted motion
+summary: Moves one body along a path from a file, without physics
+placeholder_values: true
+ports: {}
+payload:
+  files:
+    path: { needed_by: [model], help: "A CSV file with time in s, then east, north and up in m, then yaw, pitch and roll in deg. Between two lines it moves in a straight line at a constant speed" }
+default_way: model
+ways:
+  model: { kind: model, behaviour: path-from-file, moves: one-body, modelled: placeholder, checked: not-checked, not_modelled: [forces, contact] }

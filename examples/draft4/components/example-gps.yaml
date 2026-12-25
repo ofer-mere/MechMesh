@@ -1,0 +1,23 @@
+format: 1
+kind: component
+id: example-gps
+name: Example GPS receiver
+summary: Satellite receiver with one serial port
+placeholder_values: true             # the numbers below are not sourced yet
+ports:
+  uart: { type: uart, level: 3.3V, baud: 38400, speeds: [9600, 38400, 115200], protocols: [ubx, nmea] }
+  antenna: { type: gnss-antenna }
+settings:
+  accuracy: { type: length, default: 1.5m, min: 0m }     # size of the slow error
+  drift_time: { type: time, default: 15min }             # how slowly the error wanders
+reads: [position, velocity, satellites]
+faults:
+  no_fix: { help: Reports that it has no position }
+payload:
+  files:
+    recording: { needed_by: [replay], help: Bytes recorded from a real receiver }
+default_way: model
+ways:
+  model: { kind: model, behaviour: gnss-receiver, modelled: behaviour, checked: not-checked }
+  replay: { kind: replay, behaviour: port-replay }
+  real: { kind: real, host_ports: { uart: serial-device } }

@@ -1,0 +1,121 @@
+# A ROS 2 ground robot. No autopilot anywhere.
+format: 1
+kind: project
+name: warehouse-robot
+
+libraries:
+  lib: core                          # the library that comes with MechMesh
+
+world:
+  start: "2026-06-01T10:00:00Z"
+  seed: 7
+  origin: { latitude: 52.0deg, longitude: 5.0deg, altitude: 2m }
+  surroundings: ./maps/warehouse.glb
+  temperature: 18degC
+  pressure: 1008hPa
+  obstacles:
+    steel_rack: { at: [6m, 0m, 2m], size: [1m, 12m, 4m], radio_loss: 15dB, blocks_sky: true }
+
+bodies:
+  robot:
+    motion: { by: physics }
+    mass: 45kg
+    size: [0.7m, 0.5m, 0.4m]
+    joints:
+      wheel_left: { at: [0m, 0.25m, 0.1m], axis: left, radius: 98mm }
+      wheel_right: { at: [0m, -0.25m, 0.1m], axis: left, radius: 98mm }
+  operator: { motion: fixed, at: [12m, 0m, 0m] }
+
+components:
+  physics: { type: lib/wheeled-physics }
+  computer:
+    type: lib/linux-computer
+    body: robot
+    run:
+      image: ros:jazzy
+      files: { /ws: ./robot_ws }
+      env: { ROS_DOMAIN_ID: 5, RMW_IMPLEMENTATION: rmw_cyclonedds_cpp }
+      programs:
+        bringup: { command: ros2 launch my_robot bringup.launch.py, folder: /ws, restart: on-failure }
+        can_setup: { command: ip link set can0 up type can bitrate 500000, user: root }
+    ports:
+      eth0: { address: 192.168.1.100/24 }
+      can0: { bitrate: 500000 }
+      i2c1: { clock: 400kHz }
+  switch: { type: lib/ethernet-switch, body: robot }
+  lidar:
+    type: lib/ethernet-lidar
+    body: robot
+    at: [0.2m, 0m, 0.35m]
+    facing: { yaw: 0deg, pitch: 2deg }
+    settings: { send_to: "192.168.1.100:7502" }
+  camera: { type: lib/usb-camera, body: robot, at: [0.25m, 0m, 0.2m], settings: { width: 1280, height: 720, frame_rate: 15Hz } }
+  imu: { type: lib/imu-i2c, body: robot }
+  barometer: { type: lib/bosch-bmp388, body: robot, ports: { i2c: { level: 3.3V } } }    # our board runs it at 3.3 V
+  drive_left: { type: lib/can-motor-drive, body: robot, joint: wheel_left, settings: { node_id: 11 } }
+  drive_right: { type: lib/can-motor-drive, body: robot, joint: wheel_right, settings: { node_id: 12 } }
+  gps: { type: lib/gps-receiver, body: robot, at: [-0.1m, 0m, 0.5m], start: hot, ports: { uart: { baud: 115200 } } }
+  gps_bridge: { type: lib/serial-to-ethernet, body: robot, ports: { eth: { address: 192.168.1.7/24 } } }
+  wifi: { type: lib/wifi-access-point, body: robot, at: [0m, 0.1m, 0.4m], ports: { eth: { address: 192.168.1.2/24 } } }
+  battery: { type: lib/battery, body: robot }
+  safety_board:                       # the maker's own board, with the maker's firmware
+    type: lib/microcontroller-board
+    body: robot
+    run: { files: { firmware: ./safety/build/safety.elf } }
+    ports: { uart1: { baud: 9600 } }
+  # A second way to stop the robot when the Wi-Fi is gone. Both modules use the same channel.
+  stop_radio: { type: lib/ebyte-e22-400t22s, body: robot, at: [0m, 0m, 0.5m], settings: { channel: 30 } }
+  hand_radio: { type: lib/ebyte-e22-400t22s, body: operator, settings: { channel: 30 } }
+  bumper: { type: lib/emergency-stop, body: robot, at: [0.3m, 0m, 0.05m] }
+  laptop:
+    type: lib/linux-computer
+    body: operator
+    run:
+      image: ros:jazzy
+      files: { /app: ./operator }
+      env: { ROS_DOMAIN_ID: 5, RMW_IMPLEMENTATION: rmw_cyclonedds_cpp }
+      programs: { teleop: python3 /app/teleop.py }
+    ports:
+      wlan0: { address: 192.168.1.50/24, frequency: 5.18GHz }
+      uart0: { baud: 9600 }
+
+links:
+  computer_eth: { cable: lib/ethernet-cable, ports: [computer.eth0, switch.p1] }
+  lidar_eth: { cable: lib/ethernet-cable, ports: [lidar.eth, switch.p2] }
+  gps_eth: { cable: lib/ethernet-cable, ports: [gps_bridge.eth, switch.p3] }
+  wifi_eth: { cable: lib/ethernet-cable, ports: [wifi.eth, switch.p4] }
+  gps_cable: { cable: lib/serial-cable, ports: [gps.uart, gps_bridge.serial] }
+  camera_usb: { cable: lib/usb-cable, ports: [computer.usb1, camera.usb] }
+  sensor_i2c: { bus: lib/i2c-bus, ports: [computer.i2c1, imu.i2c, barometer.i2c] }
+  stop_radio_cable: { cable: lib/serial-cable, ports: [safety_board.uart1, stop_radio.uart] }
+  hand_radio_cable: { cable: lib/serial-cable, ports: [laptop.uart0, hand_radio.uart] }
+  stop_air: { air: lib/radio-channel, ports: [stop_radio.antenna, hand_radio.antenna], settings: { path_loss_exponent: 2.7, capture: 6dB } }
+  drive_can: { bus: lib/can-bus, intended: { bitrate: 500000 }, ports: [computer.can0, drive_left.can, drive_right.can, safety_board.can] }
+  bumper_wire: { cable: lib/signal-wire, ports: [bumper.contact, safety_board.gpio1] }
+  power_24v: { bus: lib/power-wiring, ports: [battery.main, lidar.power, wifi.power, drive_left.power, drive_right.power, switch.power] }
+  power_5v: { bus: lib/power-wiring, ports: [battery.regulated, computer.power, safety_board.power] }
+  wifi_air: { air: lib/radio-channel, ports: [wifi.antenna, laptop.wlan0], settings: { range: 60m }, delay: 3ms, jitter: 2ms }
+
+scenarios:
+  bad_wifi:
+    duration: 3min
+    events:
+      - { at: 60s, set: wifi_air.loss, to: 80%, for: 30s }
+      - { at: 100s, cut: gps_cable }
+      - { at: 120s, set: bumper.pressed, to: true }
+      - { at: 150s, power_off: laptop, for: 10s }
+    tests:
+      moves: { check: bodies.robot.moved, above: 5m, must: eventually, during: [0s, 60s] }
+      stops_on_bumper: { check: bodies.robot.speed, below: 0.05m/s, during: [122s, 180s] }
+      gps_silent: { check: gps_cable.up, equals: false, must: at_end }
+
+  long_drive:
+    duration: 20min
+    tests:
+      no_drops: { check: switch.dropped, equals: 0 }
+      gps_not_late: { check: gps_bridge.serial.dropped, equals: 0 }
+
+tests:
+  bringup_alive: { check: computer.run.bringup.running, equals: true, must: at_end }
+  bus_ok: { check: drive_can.load, between: [0%, 70%] }
+

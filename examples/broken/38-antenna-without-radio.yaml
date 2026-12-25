@@ -1,0 +1,10 @@
+# expect: radio-behaviour
+# Broken on purpose: a computer has a Wi-Fi antenna, but nothing says which radio is behind it.
+format: 1
+kind: component
+id: 38-antenna-without-radio
+name: Some computer
+summary: An antenna and no radio
+based_on: this/linux-board
+placeholder_values: true
+ports: { wlan0: { type: rf-antenna, device: wlan0, protocols: [wifi] } }

@@ -1,0 +1,12 @@
+# expect: schema
+# Broken on purpose: a way that runs Linux programs must say on which kernel.
+format: 1
+kind: component
+id: 40-program-runs-where
+name: Some computer
+summary: Does not say where the programs run
+placeholder_values: true
+ports: {}
+default_way: program
+ways:
+  program: { kind: program, modelled: behaviour, checked: not-checked }
