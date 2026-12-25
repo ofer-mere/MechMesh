@@ -1,0 +1,4 @@
+placeholder[generic-parts] examples/broken/135-code-does-not-exist-yet.yaml: 1 parts are generic. All their values are invented: button
+notice[cannot-run-yet] examples/broken/135-code-does-not-exist-yet.yaml: can be checked, but not run: the code of 1 parts does not exist yet (contact)
+0 errors, 0 warnings, 0 not checked, 1 about invented values, 1 to know
+exit 0

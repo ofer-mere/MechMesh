@@ -1,0 +1,322 @@
+//! "Does it all fit together?": the order of all checks, and the rules for one part at a time.
+//!
+//! The order of the checks is the order of the findings, so it must stay as it is.
+
+use crate::model::{Model, Part};
+use crate::ports::POWER_KEYS;
+use crate::report::{Level, Report};
+use crate::wording::{names, names_or_none, show_or_none};
+use indexmap::IndexMap;
+use mm_types::{Map, Value};
+use std::collections::{HashMap, HashSet};
+
+/// Which link a port is on, by the names of its part and itself.
+type Used<'m> = HashMap<(&'m str, &'m str), &'m str>;
+
+impl Model<'_> {
+    /// All checks of the flat system.
+    pub(crate) fn check(&self, report: &mut Report) {
+        self.tell_guesses(report);
+        let mut used = Used::new();
+        for (path, link) in &self.links {
+            for end in &link.ends {
+                let place = format!("{}.{}", end.part, end.port);
+                let port = &self.parts[&end.part].ports[&end.port];
+                let first = used.insert((end.part.as_str(), end.port.as_str()), path.as_str());
+                if let Some(first) = first.filter(|_| self.type_of(port).str("class") != Some("air")) {
+                    self.error(report, "port-used-twice", &place, format!("is on both {first} and {path}"));
+                }
+                for key in port.strings("unknown") {
+                    // The signal voltage and power have remarks of their own.
+                    if !port.has(key) && !matches!(key, "connector" | "label" | "level") && !POWER_KEYS.contains(&key) {
+                        self.note(report, "unknown-value", &place, format!("nobody found its {key}, so it was not compared"));
+                    }
+                }
+            }
+            self.check_link(path, link, report);
+        }
+        for (path, part) in &self.parts {
+            self.check_shared_pins(path, part, &used, report);
+            self.check_part(path, part, report);
+        }
+        self.check_bodies(report);
+        self.check_chains(report);
+        self.check_time(report);
+        self.check_world(report);
+        self.check_flows(report);
+        self.check_networks(report);
+    }
+
+    /// Parts and links whose values are invented as a whole. One finding for all of them.
+    fn tell_guesses(&self, report: &mut Report) {
+        if !self.placeholders.is_empty() {
+            let message = format!("{} parts are generic. All their values are invented: {}", self.placeholders.len(), self.placeholders.join(", "));
+            report.add(Level::Placeholder, "generic-parts", &self.at, message);
+        }
+        let has_default = |facts: &Map| facts.values().any(|x| x.has("default"));
+        let guessed: Vec<String> = self
+            .links
+            .iter()
+            .filter(|(_, l)| l.def.flag("placeholder_values") && (has_default(l.def.map("settings")) || has_default(l.def.map("conditions"))))
+            .map(|(path, l)| format!("{path} ({})", l.def.text("id")))
+            .collect();
+        if !guessed.is_empty() {
+            report.notice("generic-links", &self.at, format!("{} links have a type with invented default values: {}", guessed.len(), guessed.join(", ")));
+        }
+    }
+
+    /// What the user should know before a run. Once for each project.
+    pub(crate) fn tell(&self, report: &mut Report) {
+        let mut planned: IndexMap<&str, usize> = IndexMap::new();
+        for (path, part) in &self.parts {
+            let way = part.way_facts();
+            for (key, table) in [("behaviour", "behaviours"), ("adapter", "adapters")] {
+                if let (Some(name), Some(library)) = (way.str(key), &part.library) {
+                    if library.code(table, name).is_some_and(|how| how.flag("planned")) {
+                        *planned.entry(name).or_default() += 1;
+                    }
+                }
+            }
+            let asks = part.def.strings("permissions");
+            if !asks.is_empty() {
+                let message = format!("{} asks for: {}. Nobody has granted it. You grant it on your PC, not in this file", part.def.text("id"), asks.join(", "));
+                self.add_finding(report, Level::Notice, "asks-permission", path, message);
+            }
+        }
+        if !planned.is_empty() {
+            let sum: usize = planned.values().sum();
+            planned.sort_keys();
+            let message = format!("can be checked, but not run: the code of {sum} parts does not exist yet ({})", names(planned.keys()));
+            report.notice("cannot-run-yet", &self.at, message);
+        }
+        let silent: Vec<&str> = self.parts.iter().filter(|(_, part)| self.sends_untold_messages(part)).map(|(path, _)| path.as_str()).collect();
+        if !silent.is_empty() {
+            report.notice("message-content", &self.at, format!("nobody says which messages these models send: {}", silent.join(", ")));
+        }
+    }
+
+    /// Is this a model with a protocol that has a list of messages, and nobody says which of them it sends?
+    fn sends_untold_messages(&self, part: &Part) -> bool {
+        let told: HashSet<&str> = part.def.map("messages").values().map(|m| m.text("protocol")).collect();
+        let has_messages = |protocol: &str| self.checker.protocols.get(protocol).is_some_and(|p| p.has("messages"));
+        part.way_facts().str("kind") == Some("model") && part.ports.values().flat_map(|p| p.strings("protocols")).any(|p| has_messages(p) && !told.contains(p))
+    }
+
+    /// Ports that share pins inside the part: only one of them can be used.
+    fn check_shared_pins(&self, path: &str, part: &Part, used: &Used, report: &mut Report) {
+        for group in part.def.list("only_one_of") {
+            let members = group.strings("ports");
+            let is_member = |name: &str, port: &Value| members.contains(&name) || members.contains(&port.text("base"));
+            let both: Vec<&str> =
+                part.ports.iter().filter(|(name, port)| is_member(name, port) && used.contains_key(&(path, name.as_str()))).map(|(name, _)| name.as_str()).collect();
+            if both.len() > 1 {
+                self.error(report, "shared-pins", path, format!("{} cannot be used together: {}", both.join(" and "), group.text("why")));
+            }
+        }
+    }
+
+    /// The way to run a part, and what the user loads into it.
+    fn check_part(&self, path: &str, part: &Part, report: &mut Report) {
+        let (d, id) = (&part.def, part.def.text("id"));
+        let ways = d.map("ways");
+        if ways.is_empty() {
+            self.warning(report, "silent", path, "has no way to run yet. It will be silent in a run");
+        } else if part.is_off() {
+            return;
+        } else if !part.way.as_ref().is_some_and(|w| ways.contains_key(w)) {
+            self.error(report, "unknown-way", path, format!("{id} has no way '{}'. It has: {}", way_name(&part.way), names(ways.keys())));
+            return;
+        }
+        self.check_payload(path, part, report);
+        let usable = part.way_facts().strings("can_use");
+        if usable.is_empty() {
+            return;
+        }
+        for (link_path, link) in &self.links {
+            for end in link.ends.iter().filter(|e| e.part == path) {
+                let type_ = self.type_of(&part.ports[&end.port]);
+                if type_.str("class") != Some("power") && !usable.contains(&type_.text("medium")) {
+                    let message = format!(
+                        "{} is on {link_path}, but with way '{}' a program cannot use a port of this kind. It can use: {}",
+                        end.port,
+                        way_name(&part.way),
+                        usable.join(", ")
+                    );
+                    self.error(report, "port-not-reachable", path, message);
+                }
+            }
+        }
+    }
+
+    /// Files, programs and images: is there a place for each, and is everything there that is needed?
+    fn check_payload(&self, path: &str, part: &Part, report: &mut Report) {
+        let nothing = Value::new_map();
+        let (d, id, run) = (&part.def, part.def.text("id"), &part.run);
+        let (ways, way) = (d.map("ways"), way_name(&part.way));
+        let payload = d.get("payload").unwrap_or(&nothing);
+        let kind = part.way_facts().str("kind");
+        let (slots, given) = (payload.map("files"), run.map("files"));
+        for file in given.keys() {
+            let has_place = if file.starts_with('/') { payload.flag("files_anywhere") } else { slots.contains_key(file) };
+            if !has_place {
+                self.error(report, "payload", path, format!("{id} has no place for the file '{file}'. It takes: {}", names_or_none(slots.keys())));
+            }
+        }
+        for (file, slot) in slots {
+            if part.way.as_deref().is_some_and(|w| slot.strings("needed_by").contains(&w)) && !given.contains_key(file) {
+                self.error(report, "payload", path, format!("way '{way}' needs run.files.{file}: {}", slot.text("help")));
+            }
+        }
+        if run.flag("gpu") && kind == Some("program") && !part.way_facts().flag("gpu") {
+            let with_one = names_or_none(ways.iter().filter(|(_, w)| w.flag("gpu")).map(|(n, _)| n));
+            self.error(report, "payload", path, format!("run.gpu: way '{way}' has no graphics card. Ways with one: {with_one}"));
+        }
+        let mut importers: IndexMap<&str, String> =
+            slots.iter().filter(|(file, _)| given.contains_key(*file)).filter_map(|(file, slot)| Some((file.as_str(), slot.str("importer")?.to_string()))).collect();
+        importers.extend(run.map("settings_files").iter().map(|(file, importer)| (file.as_str(), importer.show())));
+        for (file, importer) in importers {
+            if self.libraries.values().any(|library| library.code("importers", &importer).is_some()) {
+                self.note(report, "settings-file", path, format!("'{file}' was not read. This prototype has no importers"));
+            } else {
+                let message = format!("run.settings_files: importer '{importer}' is not listed in library.yaml under importers");
+                self.error(report, "unknown-behaviour", path, message);
+            }
+        }
+        if run.has("programs") && !payload.flag("programs") || run.has("image") && !payload.has("image") {
+            self.error(report, "payload", path, format!("{id} does not run Linux programs"));
+        }
+        if payload.str("image") == Some("required") && kind == Some("program") {
+            if !run.truthy() {
+                self.warning(report, "silent", path, "has no 'run', so it runs nothing");
+            } else if !run.has("image") {
+                self.error(report, "payload", path, "run.image is needed");
+            }
+        }
+    }
+
+    /// Parts that read the world: does the project say enough about it?
+    fn check_world(&self, report: &mut Report) {
+        let world = &self.world;
+        let sky = world.map("sky");
+        for (path, part) in &self.parts {
+            let way = part.way_facts();
+            if matches!(way.str("kind"), Some("replay" | "real")) || part.is_off() {
+                continue;
+            }
+            let reads: HashSet<&str> = part.def.strings("reads").into_iter().chain(way.strings("reads")).collect();
+            let has_origin = world.has("origin");
+            if reads.contains("satellites") {
+                if !has_origin {
+                    self.error(report, "needs-origin", path, "receives positioning satellites, so world.origin must say where on Earth the world is");
+                }
+                if !sky.contains_key("positioning") {
+                    self.note(report, "sky", path, "world.sky.positioning is not given, so nobody knows which satellites it will see");
+                }
+            }
+            for word in ["place", "altitude"] {
+                if reads.contains(word) && !has_origin {
+                    self.error(report, "needs-origin", path, format!("reads its {word} on Earth, so world.origin must say where the world is"));
+                }
+            }
+            if reads.contains("magnetic_field") && !has_origin && !world.has("magnetic_field") {
+                self.note(report, "world-value", path, "measures the magnetic field, but neither world.origin nor world.magnetic_field is given");
+            }
+            for word in ["pressure", "temperature"] {
+                if reads.contains(word) && !world.has(word) {
+                    self.note(report, "world-value", path, format!("measures {word} of the air, but world.{word} is not given"));
+                }
+            }
+            if reads.contains("sky_view") && !reads.contains("satellites") && !sky.contains_key("communication") {
+                self.note(report, "sky", path, "world.sky.communication is not given, so nobody knows which satellites it will see");
+            }
+        }
+        if world.has("radio_region") {
+            self.note(report, "radio-region", "world", "there are no radio rules in the library yet, so frequencies and powers were not compared with them");
+        }
+    }
+
+    /// Parts that cannot wait need real time, and the project must say so openly.
+    fn check_time(&self, report: &mut Report) {
+        if self.time.get("mode").and_then(Value::as_str) == Some("real") {
+            return;
+        }
+        for (path, part) in &self.parts {
+            let way = part.way_facts();
+            let why = if way.str("kind") == Some("real") {
+                "is a real device"
+            } else if way.str("runs_on") == Some("pc-kernel") {
+                "runs on this PC's own Linux"
+            } else {
+                continue;
+            };
+            let message = format!("{why} (way '{}'), so it cannot wait for simulated time. Set time.mode to real. The run will then not repeat exactly", way_name(&part.way));
+            self.error(report, "real-time", path, message);
+        }
+    }
+
+    /// Frames that pass through parts: only on tight chains, and only through models.
+    fn check_chains(&self, report: &mut Report) {
+        for (path, link) in &self.links {
+            let is_tight = link.def.flag("tight_chain");
+            let passes = |part: &Part, port: &str| part.def.strings("passes_on").contains(&part.ports[port].text("base"));
+            let passing: Vec<&str> = link.ends.iter().filter(|e| passes(&self.parts[&e.part], &e.port)).map(|e| e.part.as_str()).collect();
+            if is_tight && passing.is_empty() {
+                self.error(report, "tight-chain", path, format!("{} is for parts that pass frames on, and neither end does", link.def.text("name")));
+            }
+            if !is_tight && passing.len() == 2 {
+                let message = format!("{} pass frames on within a very short time. Join them with a link type that is a tight chain", passing.join(" and "));
+                self.error(report, "tight-chain", path, message);
+            }
+            for part in passing.into_iter().filter(|_| is_tight) {
+                if let Some(kind) = self.parts[part].way_facts().str("kind").filter(|k| *k != "model") {
+                    let message = format!("runs as '{kind}', but the parts of a tight chain run together, so each must be a model");
+                    self.error(report, "tight-chain", part, message);
+                }
+            }
+        }
+    }
+}
+
+/// The name of a way for a message.
+pub(crate) fn way_name(way: &Option<String>) -> String {
+    way.clone().unwrap_or_else(|| show_or_none(None))
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::testing::project;
+
+    #[test]
+    fn what_a_program_needs() {
+        let board = |more: &str| project(&format!("components: {{ a: {{ type: lib/board, version: a, {more} }} }}"));
+        assert!(board("run: { image: x, files: { params: ./x } }").is_empty());
+        assert_eq!(
+            board("run: { gpu: true, files: { other: ./x, /app: ./y } }"),
+            [
+                "error[payload] p a: board has no place for the file 'other'. It takes: params",
+                "error[payload] p a: board has no place for the file '/app'. It takes: params",
+                "error[payload] p a: way 'linux' needs run.files.params: The settings",
+                "error[payload] p a: run.gpu: way 'linux' has no graphics card. Ways with one: none",
+                "error[payload] p a: run.image is needed",
+            ]
+        );
+        assert_eq!(board("way: x"), ["error[unknown-way] p a: board has no way 'x'. It has: linux, bench"]);
+        assert_eq!(
+            board("way: bench"),
+            ["error[real-time] p a: is a real device (way 'bench'), so it cannot wait for simulated time. Set time.mode to real. The run will then not repeat exactly"]
+        );
+    }
+
+    #[test]
+    fn what_a_part_reads_from_the_world() {
+        let gps = |world: &str| project(&format!("world: {world}\nbodies: {{ b: {{ motion: fixed }} }}\ncomponents: {{ g: {{ type: lib/gps, body: b }} }}"));
+        assert_eq!(
+            gps("{ seed: 1 }"),
+            [
+                "error[needs-origin] p g: receives positioning satellites, so world.origin must say where on Earth the world is",
+                "not-checked[sky] p g: world.sky.positioning is not given, so nobody knows which satellites it will see",
+            ]
+        );
+        assert!(gps("{ origin: { latitude: 1deg }, sky: { positioning: ./x } }").is_empty());
+    }
+}

@@ -1,0 +1,4 @@
+error[assembly-motion] examples/broken/117-assembly-with-its-own-physics.yaml base: an assembly cannot bring its own physics: two robots could then never push each other. Write motion: free. The project names the physics
+placeholder[generic-parts] examples/broken/117-assembly-with-its-own-physics.yaml: 1 parts are generic. All their values are invented: physics
+1 errors, 0 warnings, 0 not checked, 1 about invented values, 0 to know
+exit 1

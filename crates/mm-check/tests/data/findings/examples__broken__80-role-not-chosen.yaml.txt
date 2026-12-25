@@ -1,0 +1,6 @@
+placeholder[generic-parts] examples/broken/80-role-not-chosen.yaml: 1 parts are generic. All their values are invented: board
+error[port-role] examples/broken/80-role-not-chosen.yaml wire: board.expansion can be controller or target. The project must choose with 'role'
+warning[silent] examples/broken/80-role-not-chosen.yaml other: has no way to run yet. It will be silent in a run
+notice[cannot-run-yet] examples/broken/80-role-not-chosen.yaml: can be checked, but not run: the code of 1 parts does not exist yet (renode)
+1 errors, 1 warnings, 0 not checked, 1 about invented values, 1 to know
+exit 1

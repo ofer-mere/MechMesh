@@ -1,0 +1,6 @@
+not-checked[source-copy] bosch-bmp388: source 'datasheet': no copy of author-test/bst-bmp388-ds001.txt on this PC, so its quotes were not compared
+not-checked[weak-evidence] bosch-bmp388: registers.pressure: 4 is not in the quote, and no rule ('by') says how it follows
+not-checked[weak-evidence] bosch-bmp388: registers.temperature: 7 is not in the quote, and no rule ('by') says how it follows
+placeholder[invented-values] bosch-bmp388: a real part, but these values are invented: settings.factory_trim
+0 errors, 0 warnings, 3 not checked, 1 about invented values, 0 to know
+exit 0

@@ -1,0 +1,3 @@
+error[based-on] 96-base-in-an-unknown-library: friends/gripper-rs485: library.yaml does not name a library 'friends'
+1 errors, 0 warnings, 0 not checked, 0 about invented values, 0 to know
+exit 1

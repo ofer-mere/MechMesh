@@ -1,0 +1,30 @@
+[workspace]
+resolver = "3"
+members = ["crates/mm-types", "crates/mm-format", "crates/mm-check", "crates/mechmesh"]
+
+[workspace.package]
+version = "0.0.1"
+edition = "2024"
+license = "Apache-2.0"
+repository = "https://github.com/ofer-mere/MechMesh"
+rust-version = "1.85"
+
+[workspace.dependencies]
+mm-types = { path = "crates/mm-types" }
+mm-format = { path = "crates/mm-format" }
+mm-check = { path = "crates/mm-check" }
+clap = { version = "4", features = ["derive"] }
+sha2 = "0.10"
+indexmap = "2"
+regex = "1"
+rust_decimal = { version = "1", default-features = false, features = ["std"] }
+saphyr-parser = "0.4"
+serde_json = { version = "1", features = ["preserve_order", "arbitrary_precision"] }
+
+# Our own code stays easy to debug. The packages we use are built fast, because the
+# reading of text, patterns and fingerprints would make the tests slow otherwise.
+[profile.dev.package."*"]
+opt-level = 3
+
+[profile.dev]
+opt-level = 1

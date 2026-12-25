@@ -1,0 +1,7 @@
+placeholder[generic-parts] examples/broken/106-voltages-without-a-rule.yaml: 1 parts are generic. All their values are invented: board
+notice[generic-links] examples/broken/106-voltages-without-a-rule.yaml: 1 links have a type with invented default values: wire (serial-cable)
+not-checked[signal-level] examples/broken/106-voltages-without-a-rule.yaml wire: sensor.data uses 2.8V, board.uart0 uses 3.3V. There is no rule for these two voltages
+warning[silent] examples/broken/106-voltages-without-a-rule.yaml sensor: has no way to run yet. It will be silent in a run
+notice[cannot-run-yet] examples/broken/106-voltages-without-a-rule.yaml: can be checked, but not run: the code of 1 parts does not exist yet (renode)
+0 errors, 1 warnings, 1 not checked, 1 about invented values, 2 to know
+exit 0

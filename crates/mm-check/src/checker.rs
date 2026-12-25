@@ -1,0 +1,151 @@
+//! The checker: its vocabulary, how it reads a file, and where a check starts.
+//!
+//! The rules follow the reference checker (`tools/validate.py` of the format work),
+//! function by function, so that both can be compared finding by finding.
+//! `docs/checker/differences-from-the-reference.md` lists every place where this
+//! checker differs on purpose.
+
+use crate::folders::{MAX_YAML, NotRead, read_file};
+use crate::library::Loading;
+use crate::report::Report;
+use mm_format::{Lines, Schemas, Step, load};
+use mm_types::{Map, Units, Value};
+use std::collections::HashMap;
+use std::path::{Component, Path, PathBuf};
+
+/// The kinds of file, and the schema file that describes each.
+pub const SCHEMA_FOR: [(&str, &str); 8] = [
+    ("project", "project"),
+    ("component", "definition"),
+    ("link", "definition"),
+    ("assembly", "definition"),
+    ("layout", "helper-files"),
+    ("lock", "helper-files"),
+    ("local", "helper-files"),
+    ("library", "helper-files"),
+];
+
+const PORT_TYPES: &str = include_str!("../../../format/vocabulary/port-types.yaml");
+const PROTOCOLS: &str = include_str!("../../../format/vocabulary/protocols.yaml");
+const UNITS: &str = include_str!("../../../format/vocabulary/units.yaml");
+
+/// Where the checker finds things on this PC.
+#[derive(Clone, Debug)]
+pub struct Places {
+    /// Paths in findings are shown from this folder on. Usually the folder in which the command runs.
+    pub root: PathBuf,
+    /// The folder of the core library (`libraries: { lib: core }`).
+    pub core: PathBuf,
+    /// A folder with stored copies of makers' documents, for the comparison of quotes. May not exist.
+    pub sources: Option<PathBuf>,
+}
+
+/// One checker. It reads files, and it never starts code.
+pub struct Checker {
+    pub schemas: Schemas,
+    /// `format/vocabulary/port-types.yaml`: port types, world items, conditions.
+    pub vocab: Value,
+    /// Known protocol names. A library can add its own in `library.yaml`.
+    pub protocols: Map,
+    /// Protocol names that mean more than one thing, with what to write in their place.
+    pub unclear: Value,
+    /// The `quantities` map of `units.yaml`, as data.
+    pub quantities: Value,
+    pub units: Units,
+    pub places: Places,
+    /// The libraries that were read, by their folder.
+    pub(crate) libraries: HashMap<PathBuf, Loading>,
+    /// About how many bytes their definitions take.
+    pub(crate) memory: usize,
+}
+
+/// An absolute path without `.` and `..`. Links are followed if the path exists.
+pub fn resolve(path: &Path) -> PathBuf {
+    if let Ok(real) = path.canonicalize() {
+        return real;
+    }
+    let absolute = if path.is_absolute() { path.to_path_buf() } else { std::env::current_dir().unwrap_or_default().join(path) };
+    let mut out = PathBuf::new();
+    for part in absolute.components() {
+        match part {
+            Component::ParentDir => {
+                out.pop();
+            }
+            Component::CurDir => {}
+            other => out.push(other),
+        }
+    }
+    out
+}
+
+impl Checker {
+    pub fn new(places: Places) -> Checker {
+        let read = |text: &str, what: &str| load(text).unwrap_or_else(|e| panic!("the built-in vocabulary file {what} cannot be read: {e}")).0;
+        let vocab = read(PORT_TYPES, "port-types.yaml");
+        let words = read(PROTOCOLS, "protocols.yaml");
+        let quantities = read(UNITS, "units.yaml").get("quantities").cloned().unwrap_or_else(Value::new_map);
+        let units = Units::from_value(&quantities).unwrap_or_else(|e| panic!("the built-in vocabulary file units.yaml is wrong: {e}"));
+        let places = Places { root: resolve(&places.root), core: resolve(&places.core), sources: places.sources };
+        Checker {
+            schemas: Schemas::built_in(),
+            vocab,
+            protocols: words.map("protocols").clone(),
+            unclear: words.get("unclear").cloned().unwrap_or_else(Value::new_map),
+            quantities,
+            units,
+            places,
+            libraries: HashMap::new(),
+            memory: 0,
+        }
+    }
+
+    /// A path for a finding: from the root folder on, with `/`. A path outside the root is shown in full.
+    pub fn show(&self, path: &Path) -> String {
+        match path.strip_prefix(&self.places.root) {
+            Ok(inside) => inside.to_string_lossy().replace('\\', "/"),
+            Err(_) => path.to_string_lossy().into_owned(),
+        }
+    }
+
+    /// Strict reading and the shape check. Returns the data and its lines, or nothing after reporting why.
+    pub fn read(&self, path: &Path, report: &mut Report) -> Option<(Value, Lines)> {
+        let at = self.show(path);
+        let (rule, why) = match read_file(path, MAX_YAML).map(String::from_utf8) {
+            Ok(Ok(text)) => return self.read_text(&at, &text, report),
+            Ok(Err(_)) => ("yaml", "the file cannot be read as UTF-8 text: stream did not contain valid UTF-8".to_string()),
+            Err(NotRead::Unreadable(why)) => ("yaml", format!("the file cannot be read as UTF-8 text: {why}")),
+            Err(NotRead::TooLarge(why)) => ("too-large", why),
+        };
+        report.error(rule, format!("{at}:0"), why);
+        None
+    }
+
+    fn read_text(&self, at: &str, text: &str, report: &mut Report) -> Option<(Value, Lines)> {
+        let (data, lines) = match load(text) {
+            Ok(read) => read,
+            Err(e) => {
+                report.error("yaml", format!("{at}:{}", e.line), e.message);
+                return None;
+            }
+        };
+        let kind = data.str("kind").unwrap_or("");
+        if !SCHEMA_FOR.iter().any(|(k, _)| *k == kind) {
+            let kinds: Vec<&str> = SCHEMA_FOR.iter().map(|(k, _)| *k).collect();
+            report.error("schema", format!("{at}:1"), format!("'kind' must be one of {}", kinds.join(", ")));
+            return None;
+        }
+        self.check_schema(&data, kind, report, at, Some(&lines)).then_some((data, lines))
+    }
+
+    /// The shape check. `lines` is nothing for a definition that was put together from two files.
+    pub fn check_schema(&self, data: &Value, kind: &str, report: &mut Report, at: &str, lines: Option<&Lines>) -> bool {
+        let schema = SCHEMA_FOR.iter().find(|(k, _)| *k == kind).map(|(_, s)| *s).expect("a kind without a schema");
+        let found = self.schemas.findings(schema, data);
+        for (path, message) in &found {
+            let line = lines.map(|l| l.nearest(path).to_string()).unwrap_or_else(|| "merged".to_string());
+            let place = if path.is_empty() { "file".to_string() } else { path.iter().map(Step::to_string).collect::<Vec<_>>().join(".") };
+            report.error("schema", format!("{at}:{line}"), format!("{place}: {message}"));
+        }
+        found.is_empty()
+    }
+}

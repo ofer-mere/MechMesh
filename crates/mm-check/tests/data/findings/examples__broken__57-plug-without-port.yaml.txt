@@ -1,0 +1,3 @@
+error[unknown-port] 57-plug-without-port: plugs.main names 'i2c', which is not a port
+1 errors, 0 warnings, 0 not checked, 0 about invented values, 0 to know
+exit 1

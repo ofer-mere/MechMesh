@@ -1,0 +1,3 @@
+placeholder[invented-values] examples/broken/71-real-part-invented-settings.yaml fc: holybro-pixhawk-6x is a real part, but these values are invented: settings.step_rate, settings.step_rate.min, settings.steps_per_exchange, settings.steps_per_exchange.min, settings.node_id, settings.node_id.min, settings.node_id.max, settings.frame
+0 errors, 0 warnings, 0 not checked, 1 about invented values, 0 to know
+exit 0

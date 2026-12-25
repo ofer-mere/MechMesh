@@ -1,0 +1,5 @@
+placeholder[generic-parts] examples/broken/13-missing-payload.yaml: 1 parts are generic. All their values are invented: board
+error[payload] examples/broken/13-missing-payload.yaml board: way 'emulated' needs run.files.firmware: The .elf file built for this board
+notice[cannot-run-yet] examples/broken/13-missing-payload.yaml: can be checked, but not run: the code of 1 parts does not exist yet (renode)
+1 errors, 0 warnings, 0 not checked, 1 about invented values, 1 to know
+exit 1

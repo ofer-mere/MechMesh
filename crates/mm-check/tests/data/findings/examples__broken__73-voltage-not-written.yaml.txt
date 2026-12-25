@@ -1,0 +1,3 @@
+error[missing-value] 73-voltage-not-written.data: a uart port needs 'level', for example level: 3.3V. If nobody knows it, write unknown: [level]
+1 errors, 0 warnings, 0 not checked, 0 about invented values, 0 to know
+exit 1

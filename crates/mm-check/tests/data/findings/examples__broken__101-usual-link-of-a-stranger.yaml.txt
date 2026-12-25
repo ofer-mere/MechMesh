@@ -1,0 +1,3 @@
+error[usual-link] 101-usual-link-of-a-stranger: usual_for names 'can', which this link does not join
+1 errors, 0 warnings, 0 not checked, 0 about invented values, 0 to know
+exit 1

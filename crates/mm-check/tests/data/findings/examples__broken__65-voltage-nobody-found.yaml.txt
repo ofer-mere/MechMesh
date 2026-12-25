@@ -1,0 +1,6 @@
+notice[generic-links] examples/broken/65-voltage-nobody-found.yaml: 1 links have a type with invented default values: wire (serial-cable)
+not-checked[signal-level] examples/broken/65-voltage-nobody-found.yaml wire: nobody knows the signal voltage of a.data and b.data
+warning[silent] examples/broken/65-voltage-nobody-found.yaml a: has no way to run yet. It will be silent in a run
+warning[silent] examples/broken/65-voltage-nobody-found.yaml b: has no way to run yet. It will be silent in a run
+0 errors, 2 warnings, 1 not checked, 0 about invented values, 1 to know
+exit 0

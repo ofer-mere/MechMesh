@@ -1,0 +1,437 @@
+//! Libraries: folders with definitions, how they are read, and definitions that start from another one.
+
+use crate::checker::{Checker, resolve};
+use crate::evidence::{guesses, needs_evidence};
+use crate::folders::{NoPath, contained, inside, outside_library, yaml_files};
+use crate::quotes::numbers_in;
+use crate::report::{Level, Report};
+use crate::values::{overlay, weight};
+use indexmap::IndexMap;
+use mm_types::{Map, Value};
+use std::collections::HashSet;
+use std::ffi::OsStr;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+/// The folders of a library that hold definitions, in the order in which they are read.
+/// Only these three, so that a project can be kept inside a library.
+pub(crate) const PARTS: [&str; 3] = ["assemblies", "components", "links"];
+/// So many libraries may use each other in a row.
+const MAX_CHAIN: usize = 16;
+
+/// All definitions that one check reads can take so many bytes in memory, with every `based_on` written out.
+const MAX_DEFINITIONS: usize = 1024 * 1024 * 1024;
+
+/// The finding when they take more.
+fn too_many_definitions(at: String, report: &mut Report) {
+    let message = format!("up to here all definitions together need more than {} MiB of memory. The rest was not read", MAX_DEFINITIONS / 1024 / 1024);
+    report.error("too-large", at, message);
+}
+
+/// One library: a folder with a `library.yaml` and definitions.
+#[derive(Debug)]
+pub struct Library {
+    pub folder: PathBuf,
+    /// The definitions by their id, ready to use: `based_on` is written out.
+    /// A definition whose `based_on` is wrong is not here.
+    pub defs: IndexMap<String, Arc<Value>>,
+    /// The content of `library.yaml`. An empty map if the file is not there or wrong.
+    pub manifest: Value,
+    /// The definitions by their id, as their files say.
+    pub raw: IndexMap<String, Value>,
+    /// The libraries that this one uses, by the name that it gives them.
+    pub others: IndexMap<String, Arc<Library>>,
+}
+
+/// What the checker knows about a library folder.
+pub(crate) enum Loading {
+    /// It is being read now. A library that needs it uses itself in a circle.
+    Started,
+    /// It was read, with these findings.
+    Done(Arc<Library>, Report),
+}
+
+impl Library {
+    /// A library without any content, for a folder that cannot be used.
+    pub fn empty(folder: &Path) -> Library {
+        Library { folder: folder.to_path_buf(), defs: IndexMap::new(), manifest: Value::new_map(), raw: IndexMap::new(), others: IndexMap::new() }
+    }
+
+    /// The behaviour, adapter or importer (`table`) called `name` that a definition in this library may use.
+    /// An entry of this library replaces those of the libraries that it uses. Among those, the last one counts.
+    pub fn code(&self, table: &str, name: &str) -> Option<&Value> {
+        // Two libraries can use the same third one. Without a list of those that were seen, a chain of
+        // such pairs would double the work at each step.
+        let mut seen: HashSet<*const Library> = HashSet::new();
+        let mut todo = vec![self];
+        while let Some(library) = todo.pop() {
+            if !seen.insert(library) {
+                continue;
+            }
+            if let Some(found) = library.manifest.map(table).get(name) {
+                return Some(found);
+            }
+            todo.extend(library.others.values().map(Arc::as_ref));
+        }
+        None
+    }
+}
+
+/// Can this checker read the library `source` under the name `alias`?
+/// It reads folders and the core library. `this` always means the library itself.
+pub fn is_readable_library(alias: &str, source: &str) -> bool {
+    alias != "this" && (source == "core" || source.starts_with('.'))
+}
+
+/// The files that this definition itself names: product code, lists of messages, default files.
+pub(crate) fn check_files(d: &Value, folder: &Path, report: &mut Report) {
+    let mut named: Vec<(String, &str)> = Vec::new();
+    named.extend(d.map("ways").iter().filter_map(|(n, w)| Some((format!("ways.{n}.code"), w.str("code")?))));
+    named.extend(d.map("messages").iter().filter_map(|(n, m)| Some((format!("messages.{n}.file"), m.str("file")?))));
+    named.extend(d.map("settings").iter().filter(|(_, s)| s.str("type") == Some("file")).filter_map(|(n, s)| Some((format!("settings.{n}"), s.str("default")?))));
+    for (path, name) in named {
+        if let Err(e) = inside(folder, name) {
+            report.error("library-file", d.text("id"), format!("{path}: {e}"));
+        }
+    }
+}
+
+impl Checker {
+    /// The library in `folder`. It is read once. Its errors and warnings go into every report that asks for it;
+    /// the rest is about sources and not about the system, and stays in [`Checker::library_report`].
+    ///
+    /// `folder` must come from [`Checker::library_folder`] or [`resolve`], so that one folder has one name.
+    pub fn library(&mut self, folder: &Path, report: &mut Report) -> Arc<Library> {
+        if !self.libraries.contains_key(folder) {
+            let open = self.libraries.values().filter(|l| matches!(l, Loading::Started)).count();
+            if open >= MAX_CHAIN {
+                report.error("too-large", self.show(folder), format!("more than {MAX_CHAIN} libraries that use each other in a row"));
+                return Arc::new(Library::empty(folder));
+            }
+            self.libraries.insert(folder.to_path_buf(), Loading::Started);
+            let mut own = Report::new();
+            let library = Arc::new(self.read_library(folder, &mut own));
+            self.libraries.insert(folder.to_path_buf(), Loading::Done(library, own));
+        }
+        match &self.libraries[folder] {
+            Loading::Started => {
+                report.error("library", self.show(folder), "two libraries use each other in a circle");
+                Arc::new(Library::empty(folder))
+            }
+            Loading::Done(library, own) => {
+                for item in own.items().iter().filter(|i| matches!(i.level, Level::Error | Level::Warning)) {
+                    report.push(item.clone());
+                }
+                Arc::clone(library)
+            }
+        }
+    }
+
+    /// All findings about a library that was read with [`Checker::library`].
+    pub fn library_report(&self, folder: &Path) -> Option<&Report> {
+        match self.libraries.get(folder) {
+            Some(Loading::Done(_, own)) => Some(own),
+            _ => None,
+        }
+    }
+
+    /// The folder that a `libraries` entry means. `beside` is the folder of the file that holds the entry.
+    pub fn library_folder(&self, source: &str, beside: &Path) -> PathBuf {
+        if source == "core" { self.places.core.clone() } else { resolve(&beside.join(source)) }
+    }
+
+    /// Read a library folder: `library.yaml`, the libraries that it uses, and all definitions.
+    fn read_library(&mut self, folder: &Path, report: &mut Report) -> Library {
+        let mut library = Library::empty(folder);
+        let file = folder.join("library.yaml");
+        let shown = self.show(&file);
+        match contained(folder, "library.yaml") {
+            Ok(_) => {
+                if let Some((manifest, _)) = self.read(&file, report).filter(|(data, _)| self.has_kind_of_its_name(&file, data, report)) {
+                    library.manifest = manifest;
+                }
+            }
+            Err(NoPath::Missing) => report.error("library", self.show(folder), "folder has no library.yaml"),
+            Err(NoPath::Outside) => report.error("library-file", &shown, outside_library("library.yaml")),
+            Err(NoPath::Unreadable(why)) => report.error("library", &shown, format!("the file cannot be read: {why}")),
+        }
+        self.protocols.extend(library.manifest.map("protocols").clone());
+        if folder != self.places.core {
+            for table in ["behaviours", "adapters", "importers"] {
+                for (name, how) in library.manifest.map(table) {
+                    if how.has("builtin") {
+                        report.error("library", &shown, format!("{table}.{name}: only the core library can name code that the engine contains"));
+                    }
+                }
+            }
+        }
+        for (alias, source) in library.manifest.map("libraries") {
+            let source = source.as_str().unwrap_or("");
+            if is_readable_library(alias, source) {
+                let other = self.library_folder(source, folder);
+                library.others.insert(alias.clone(), self.library(&other, report));
+            } else {
+                report.error("library", &shown, format!("'{alias}': this prototype can only read folders and core, and 'this' is reserved"));
+            }
+        }
+        let mut memory = self.memory;
+        self.read_definitions(&mut library, &mut memory, report);
+        self.check_definitions(&mut library, &mut memory, report);
+        self.memory = memory;
+        library
+    }
+
+    /// Fill `library.raw` with the definitions as their files say. `memory` counts the bytes that all definitions take.
+    fn read_definitions(&self, library: &mut Library, memory: &mut usize, report: &mut Report) {
+        let mut names = Vec::new();
+        for part in PARTS {
+            match yaml_files(&library.folder, part) {
+                Ok(files) => names.extend(files),
+                Err(why) => report.error("library-file", self.show(&library.folder.join(part)), why),
+            }
+        }
+        for name in names {
+            let path = library.folder.join(&name);
+            let shown = self.show(&path);
+            if contained(&library.folder, &name) == Err(NoPath::Outside) {
+                report.error("library-file", shown, outside_library(&name.to_string_lossy()));
+                continue;
+            }
+            let Some((d, _)) = self.read(&path, report) else {
+                continue;
+            };
+            if !matches!(d.text("kind"), "component" | "link" | "assembly") {
+                report.error("schema", format!("{shown}:1"), "'kind' must be component, link or assembly in this folder of a library");
+                continue;
+            }
+            *memory += weight(&d);
+            if *memory > MAX_DEFINITIONS {
+                too_many_definitions(shown, report);
+                return;
+            }
+            let id = d.text("id").to_string();
+            let name = |of: Option<&OsStr>| of.unwrap_or_default().to_string_lossy().into_owned();
+            if id != name(path.file_stem()) {
+                report.error("id-is-file-name", &shown, format!("id is '{id}' but the file is called {}", name(path.file_name())));
+            }
+            if library.raw.contains_key(&id) {
+                report.error("duplicate-id", &shown, format!("'{id}' is defined twice"));
+            }
+            library.raw.insert(id, d);
+        }
+    }
+
+    /// Check all definitions of a library, and fill `library.defs`.
+    fn check_definitions(&self, library: &mut Library, memory: &mut usize, report: &mut Report) {
+        let Library { folder, raw, .. } = library;
+        for d in raw.values_mut() {
+            // This also writes down which values have weak evidence. A definition that is based on this one needs to know it.
+            self.check_evidence(d, report, folder);
+            check_files(d, folder, report);
+        }
+        let mut defs = IndexMap::new();
+        for (id, d) in &library.raw {
+            // Many small definitions can start from one large one, so the sum is not the size on the disk.
+            *memory += weight(d) + self.base_of(d, library).map_or(0, weight);
+            if *memory > MAX_DEFINITIONS {
+                too_many_definitions(self.show(&library.folder), report);
+                break;
+            }
+            let whole = if d.has("based_on") { self.extend(d, library, report) } else { Some(d.clone()) };
+            if let Some(whole) = whole {
+                defs.insert(id.clone(), Arc::new(whole));
+            }
+        }
+        library.defs = defs;
+        for d in library.defs.values() {
+            self.check_definition(d, report, library);
+            self.marks(d, report);
+        }
+        let mut usual: IndexMap<&str, &str> = IndexMap::new();
+        for d in library.defs.values() {
+            let id = d.text("id");
+            for medium in d.strings("usual_for") {
+                if let Some(first) = usual.insert(medium, id) {
+                    report.error("usual-link", id, format!("'{first}' already says that it is the usual link for {medium}. Only one can be"));
+                }
+            }
+        }
+    }
+
+    /// The definition that `d` starts from, if it is there.
+    fn base_of<'l>(&self, d: &Value, library: &'l Library) -> Option<&'l Value> {
+        let (alias, id) = d.text("based_on").split_once('/')?;
+        let source = if alias == "this" { library } else { library.others.get(alias)? };
+        source.raw.get(id)
+    }
+
+    /// Write out a definition that starts from another one. Nothing if that does not work; the report then says why.
+    ///
+    /// The result says in `x-invented` and `x-weak` which values come from guesses or weak evidence of the base.
+    pub fn extend(&self, d: &Value, library: &Library, report: &mut Report) -> Option<Value> {
+        let (id, based_on) = (d.text("id"), d.text("based_on"));
+        let (alias, base_id) = based_on.split_once('/').unwrap_or((based_on, ""));
+        let source = if alias == "this" { Some(library) } else { library.others.get(alias).map(Arc::as_ref) };
+        let base = source.and_then(|s| s.raw.get(base_id));
+        let usable = match (source, base) {
+            (None, _) => Err(format!("library.yaml does not name a library '{alias}'")),
+            (_, None) => Err(format!("there is no '{base_id}' in it")),
+            (_, Some(base)) if base.has("based_on") => Err("that part uses based_on itself, and one step is the limit".to_string()),
+            (_, Some(base)) => Ok(base),
+        };
+        let base = match usable {
+            Ok(base) => base,
+            Err(why) => {
+                report.error("based-on", id, format!("{based_on}: {why}"));
+                return None;
+            }
+        };
+        let without =
+            |of: &Value, keys: &[&str]| -> Map { of.as_map().into_iter().flatten().filter(|(k, _)| !keys.contains(&k.as_str())).map(|(k, v)| (k.clone(), v.clone())).collect() };
+        let mut out = Value::Map(overlay(&without(base, &["base_only", "evidence", "sources"]), &without(d, &["based_on"])));
+        if !self.check_schema(&out, d.text("kind"), report, &format!("{id} with {based_on}"), None) {
+            return None;
+        }
+        let (invented, weak) = if base.flag("placeholder_values") {
+            let ports = inherited_port_facts(base, d, &out);
+            if !d.flag("placeholder_values") && !ports.is_empty() {
+                report.error(
+                    "inherited-placeholder",
+                    id,
+                    format!(
+                        "{}: invented in {based_on}, but this file says that it has no invented values. Write a value with a source, or put the word in 'unknown' of that port",
+                        ports.join(", ")
+                    ),
+                );
+            }
+            (self.inherited_inventions(base, d, &out), None)
+        } else {
+            // A base of a real part can hold guesses too.
+            let written = needs_evidence(d);
+            let inherited = |paths: Vec<String>| paths.into_iter().filter(|p| !written.contains(p)).collect::<Vec<_>>();
+            let of_base = base.strings("x-weak").into_iter().map(str::to_string).collect();
+            let mut weak: Vec<String> = d.strings("x-weak").into_iter().map(str::to_string).collect();
+            weak.extend(inherited(of_base));
+            (inherited(guesses(base)), Some(weak))
+        };
+        let as_list = |paths: Vec<String>| Value::List(paths.into_iter().map(Value::from).collect());
+        if let Some(map) = out.as_map_mut() {
+            map.insert("x-invented".to_string(), as_list(invented));
+            if let Some(weak) = weak {
+                map.insert("x-weak".to_string(), as_list(weak));
+            }
+        }
+        Some(out)
+    }
+
+    /// The messages and settings that `d` takes from a base with invented values.
+    fn inherited_inventions(&self, base: &Value, d: &Value, out: &Value) -> Vec<String> {
+        let mut paths: Vec<String> = base.map("messages").keys().filter(|n| !d.map("messages").contains_key(*n)).map(|n| format!("messages.{n}")).collect();
+        for (name, setting) in base.map("settings") {
+            for key in ["default", "min", "max"] {
+                let has = |of: &Value| of.map("settings").get(name).is_some_and(|s| s.has(key));
+                let Some(value) = setting.get(key) else { continue };
+                // A lowest value of 0 is no fact about the part.
+                let is_fact = key == "default" || numbers_in(&self.units, value).iter().any(|n| !n.is_zero());
+                if has(out) && !has(d) && is_fact {
+                    paths.push(if key == "default" { format!("settings.{name}") } else { format!("settings.{name}.{key}") });
+                }
+            }
+        }
+        paths
+    }
+}
+
+/// The port facts that `d` takes from its base without writing them itself.
+fn inherited_port_facts(base: &Value, d: &Value, out: &Value) -> Vec<String> {
+    let mut paths = Vec::new();
+    for (name, port) in base.map("ports") {
+        let has = |of: &Value, key: &str| of.map("ports").get(name).is_some_and(|p| p.has(key));
+        for key in port.as_map().into_iter().flat_map(Map::keys) {
+            if key != "unknown" && has(out, key) && !has(d, key) {
+                paths.push(format!("ports.{name}.{key}"));
+            }
+        }
+    }
+    paths
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::testing::{checker, data, folder, lines};
+    use std::fs;
+
+    fn write(folder: &Path, name: &str, text: &str) {
+        let path = folder.join(name);
+        fs::create_dir_all(path.parent().expect("a folder")).expect("the folder can be made");
+        fs::write(path, text).expect("the file can be written");
+    }
+
+    fn manifest(libraries: &str) -> String {
+        format!("format: 1\nkind: library\nname: test/one\nversion: 0.1.0\nlicense: Apache-2.0\n{libraries}")
+    }
+
+    fn part(id: &str, rest: &str) -> String {
+        format!("format: 1\nkind: component\nid: {id}\nname: A part\nsummary: For a test\n{rest}")
+    }
+
+    #[test]
+    fn libraries_in_a_circle_are_found_once() {
+        let top = folder("circle");
+        write(&top, "a/library.yaml", &manifest("libraries: { b: ../b }\n"));
+        write(&top, "b/library.yaml", &manifest("libraries: { a: ../a }\n"));
+        let mut c = checker();
+        let mut report = Report::new();
+        c.library(&top.join("a"), &mut report);
+        let circles = lines(&report).iter().filter(|l| l.contains("two libraries use each other in a circle")).count();
+        assert_eq!(circles, 1, "{:?}", lines(&report));
+        fs::remove_dir_all(top).expect("the folder can be removed");
+    }
+
+    #[test]
+    fn a_part_starts_from_another_one() {
+        let top = folder("based-on");
+        write(&top, "library.yaml", &manifest(""));
+        write(
+            &top,
+            "components/base.yaml",
+            &part("base", "placeholder_values: true\nports:\n  a: { type: uart, level: 3.3V }\nsettings:\n  s: { type: whole, default: 1, min: 0, max: 9 }\n"),
+        );
+        write(&top, "components/child.yaml", &part("child", "placeholder_values: true\nbased_on: this/base\nports:\n  a: { unknown: [level] }\n"));
+        write(&top, "components/lost.yaml", &part("lost", "placeholder_values: true\nbased_on: this/nothing\n"));
+        let mut c = checker();
+        let mut report = Report::new();
+        let library = c.library(&top, &mut report);
+        assert_eq!(lines(&report), ["error[based-on] lost: this/nothing: there is no 'nothing' in it"]);
+        assert_eq!(library.defs.keys().collect::<Vec<_>>(), ["base", "child"]);
+        assert_eq!(library.raw.len(), 3);
+        let child = &library.defs["child"];
+        assert_eq!(child.map("ports")["a"].show(), "{'type': 'uart', 'unknown': ['level']}");
+        assert_eq!(child.strings("x-invented"), ["settings.s", "settings.s.max"]);
+        fs::remove_dir_all(top).expect("the folder can be removed");
+    }
+
+    #[test]
+    fn a_project_among_the_definitions_is_an_error() {
+        let top = folder("wrong-kind");
+        write(&top, "library.yaml", &manifest(""));
+        write(&top, "components/other.yaml", &manifest(""));
+        let mut report = Report::new();
+        checker().library(&top, &mut report);
+        assert_eq!(report.items().len(), 1);
+        assert!(report.items()[0].message.starts_with("'kind' must be component, link or assembly"));
+        fs::remove_dir_all(top).expect("the folder can be removed");
+    }
+
+    #[test]
+    fn own_code_replaces_the_code_of_others() {
+        let other = Library { manifest: data("behaviours: { a: { planned: true }, b: { planned: true } }"), ..Library::empty(Path::new("")) };
+        let own =
+            Library { manifest: data("behaviours: { b: { launch: x } }"), others: [("o".to_string(), Arc::new(other))].into_iter().collect(), ..Library::empty(Path::new("")) };
+        let found = |name: &str| own.code("behaviours", name).map(Value::show);
+        assert_eq!(found("a").as_deref(), Some("{'planned': True}"));
+        assert_eq!(found("b").as_deref(), Some("{'launch': 'x'}"));
+        assert_eq!(found("c"), None);
+    }
+}

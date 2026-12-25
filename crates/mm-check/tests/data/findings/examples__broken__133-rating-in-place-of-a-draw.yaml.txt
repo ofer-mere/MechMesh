@@ -1,0 +1,3 @@
+error[bad-value] 133-rating-in-place-of-a-draw.power: a power port needs voltage, and current or power_draw. If nobody knows them, put the words in 'unknown'
+1 errors, 0 warnings, 0 not checked, 0 about invented values, 0 to know
+exit 1

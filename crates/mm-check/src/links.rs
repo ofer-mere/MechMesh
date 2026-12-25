@@ -1,0 +1,413 @@
+//! One link: do the ports at its ends understand each other?
+
+use crate::fit::way_name;
+use crate::model::{Link, Model, Part};
+use crate::report::{Level, Report};
+use crate::wording::{float, general_with, names};
+use indexmap::{IndexMap, IndexSet};
+use mm_types::{Decimal, Value};
+
+/// One end of a link, with everything that the rules ask about it.
+#[derive(Clone, Copy)]
+pub(crate) struct Joined<'m> {
+    /// The full name of the part.
+    pub part_name: &'m str,
+    /// The part itself.
+    pub part: &'m Part,
+    /// Its port.
+    pub port: &'m Value,
+    /// Only for a service: the side that it joins.
+    pub side: Option<&'m str>,
+    /// `part.port`, for messages.
+    pub name: &'m str,
+}
+
+/// Names with the value that each one has, for messages.
+fn who_has<'v>(have: impl IntoIterator<Item = (&'v str, &'v Value)>) -> String {
+    names(have.into_iter().map(|(name, value)| format!("{name} has {}", value.show())))
+}
+
+/// The protocols of a port: the chosen one, or all that it can speak. Nothing if it does not say.
+pub(crate) fn protocols_of(port: &Value) -> Option<Vec<&str>> {
+    port.str("protocol").map(|p| vec![p]).or_else(|| port.has("protocols").then(|| port.strings("protocols")))
+}
+
+impl Model<'_> {
+    /// Everything about one link: do the ports at its ends fit together?
+    pub(crate) fn check_link(&self, path: &str, link: &Link, report: &mut Report) {
+        let ways = link.def.map("ways");
+        if !ways.is_empty() && !link.way.as_ref().is_some_and(|w| ways.contains_key(w)) {
+            let message = format!("{} has no way '{}'. It has: {}", link.def.text("id"), way_name(&link.way), names(ways.keys()));
+            self.error(report, "unknown-way", path, message);
+        }
+        let shown: Vec<String> = link.ends.iter().map(|e| format!("{}.{}", e.part, e.port)).collect();
+        let ends: Vec<Joined> = link
+            .ends
+            .iter()
+            .zip(&shown)
+            .map(|(e, name)| {
+                let part = &self.parts[&e.part];
+                Joined { part_name: &e.part, part, port: &part.ports[&e.port], side: e.side.as_deref(), name }
+            })
+            .collect();
+        self.check_types(path, link, &ends, report);
+        self.check_port_settings(path, link, &ends, report);
+        for end in &ends {
+            if self.type_of(end.port).str("rate") == Some("unknown") && !end.port.has("speed") {
+                self.note(report, "unknown-speed", path, format!("nobody knows how fast the Ethernet of {} is", end.name));
+            }
+        }
+        self.check_clocks(path, &ends, report);
+        self.check_pauses(path, &ends, report);
+        if let Some(protocol) = link.intended.get("protocol") {
+            self.checker.check_protocol(&protocol.show(), &format!("{} {path} intended", self.at), report);
+        }
+        self.check_common_protocol(path, link, &ends, report);
+        self.check_part_settings(path, link, &ends, report);
+        if link.shape == "air" {
+            self.check_air(path, link, &ends, report);
+        }
+        self.check_roles(path, &ends, report);
+        self.check_terminators(path, link, &ends, report);
+        let is_limited = link.conditions.contains_key("rate_limit") || link.from.values().any(|direction| direction.has("rate_limit"));
+        if is_limited && matches!(link.shape, "cable" | "bus") {
+            for end in ends.iter().filter(|e| !e.port.has("send_queue")) {
+                self.note(report, "queue", path, format!("{} has no send_queue, so nobody knows how much can wait for the limited link", end.name));
+            }
+        }
+    }
+
+    /// Each pair of ports: do their types fit, and their signal voltages?
+    fn check_types(&self, path: &str, link: &Link, ends: &[Joined], report: &mut Report) {
+        let table = self.checker.vocab.list("compatible");
+        for (i, a) in ends.iter().enumerate() {
+            for b in &ends[i + 1..] {
+                let (type_a, type_b) = (a.port.text("type"), b.port.text("type"));
+                if link.shape == "service" && a.side == b.side && type_a == type_b {
+                    continue;
+                }
+                let is_pair = |x: &&Value| matches!((x.text("a"), x.text("b")), (p, q) if (p, q) == (type_a, type_b) || (q, p) == (type_a, type_b));
+                let entry = table.iter().rev().find(is_pair);
+                let is_set = |key: &str| a.port.has(key) || b.port.has(key);
+                let level = if type_a == type_b {
+                    // "self: false": two hosts on one USB cable do not work.
+                    (self.type_of(a.port).get("self").and_then(Value::as_bool) == Some(false)).then_some(Level::Error)
+                } else {
+                    match entry {
+                        None => Some(Level::Error),
+                        Some(x) if x.str("error_if_set").is_some_and(is_set) => Some(Level::Error),
+                        // "ok" is no level, so this is nothing for a pair that fits.
+                        Some(x) => Level::from_name(x.text("result")),
+                    }
+                };
+                match level {
+                    None => self.check_levels(path, a, b, report),
+                    Some(level) => {
+                        let why = entry.and_then(|x| x.str("note")).unwrap_or("They do not fit together.");
+                        self.add_finding(report, level, "port-types-differ", path, format!("{} is {type_a}, {} is {type_b}. {why}", a.name, b.name));
+                    }
+                }
+            }
+        }
+    }
+
+    /// Settings of the ports: which must be equal, and which must differ. The rules are data in `port-types.yaml`.
+    fn check_port_settings(&self, path: &str, link: &Link, ends: &[Joined], report: &mut Report) {
+        for (key, spec) in self.checker.vocab.map("port_settings") {
+            // A value that cannot be read was reported at its port. It takes no part in the comparison.
+            let read = |value: &Value| self.checker.check_value(value, spec.text("type"), Some(spec));
+            let have: Vec<(&str, &Value)> = ends.iter().filter_map(|e| Some((e.name, e.port.get(key)?))).collect();
+            if let Some(intended) = link.intended.get(key) {
+                match read(intended) {
+                    Ok(wanted) => self.check_intended(path, key, intended, &wanted, ends, spec, report),
+                    Err(e) => self.error(report, "bad-value", path, format!("intended.{key}: {e}")),
+                }
+                continue;
+            }
+            let good: Vec<(&str, &Value, Value)> = have.iter().filter_map(|(name, value)| Some((*name, *value, read(value).ok()?))).collect();
+            let all_equal = good.iter().all(|(_, _, v)| *v == good[0].2);
+            let lacks = |e: &&Joined| !e.port.has(key) && self.has_setting(e.port, key);
+            if let (Some(usual), Some((first, written, value)), true) = (spec.get("if_missing"), good.first(), all_equal) {
+                let silent: Vec<&str> = ends.iter().filter(lacks).filter(|e| !e.port.strings("unknown").contains(&key.as_str())).map(|e| e.name).collect();
+                if !silent.is_empty() && read(usual).is_ok_and(|usual| usual != *value) {
+                    let message = format!(
+                        "{first} has {key} {}, but {} has no {key}. The usual value is {}, and they would not understand each other",
+                        written.show(),
+                        silent.join(", "),
+                        usual.show()
+                    );
+                    self.warning(report, "not-set", path, message);
+                }
+            }
+            match spec.str("rule") {
+                _ if key == "protocol" => {}
+                Some("match") if link.shape != "air" => {
+                    if !all_equal {
+                        let message = format!("{key} must be the same everywhere: {}", who_has(good.iter().map(|(name, value, _)| (*name, *value))));
+                        self.error(report, "must-match", path, message);
+                    }
+                    if let (Some((_, value)), "baud" | "bitrate") = (have.first(), key.as_str()) {
+                        for end in ends.iter().filter(lacks) {
+                            self.warning(report, "not-set", path, format!("{} has no {key}. The others use {}", end.name, value.show()));
+                        }
+                    }
+                }
+                // Addresses that are text belong to networks. `check_networks` compares them.
+                Some("differ") if key != "address" || have.iter().any(|(_, v)| v.as_int().is_some()) => self.differ(path, key, &have, report),
+                _ => {}
+            }
+        }
+    }
+
+    /// The ports of a bus against the value that the user meant it to have.
+    #[allow(clippy::too_many_arguments)] // only `check_port_settings` calls it
+    fn check_intended(&self, path: &str, key: &str, intended: &Value, wanted: &Value, ends: &[Joined], spec: &Value, report: &mut Report) {
+        for end in ends {
+            match end.port.get(key) {
+                Some(value) => {
+                    if self.checker.check_value(value, spec.text("type"), Some(spec)).is_ok_and(|v| v != *wanted) {
+                        let message = format!("{} has {key} {}, but this bus is meant to use {}", end.name, value.show(), intended.show());
+                        self.error(report, "must-match", path, message);
+                    }
+                }
+                None if self.has_setting(end.port, key) => {
+                    self.warning(report, "not-set", path, format!("{} has no {key}. This bus is meant to use {}", end.name, intended.show()));
+                }
+                None => {}
+            }
+        }
+    }
+
+    /// The clock of a controller against what the other parts can follow.
+    fn check_clocks(&self, path: &str, ends: &[Joined], report: &mut Report) {
+        for controller in ends {
+            let Some(clock) = self.number(controller.port.get("clock"), "frequency") else { continue };
+            for target in ends.iter().filter(|t| t.name != controller.name) {
+                if self.number(target.port.get("max_clock"), "frequency").is_some_and(|most| clock > most) {
+                    let shown = |port: &Value, key: &str| port.get(key).map_or_else(String::new, Value::show);
+                    let message = format!("{} uses {}, but {} can only follow {}", controller.name, shown(controller.port, "clock"), target.name, shown(target.port, "max_clock"));
+                    self.error(report, "clock-too-fast", path, message);
+                }
+            }
+        }
+    }
+
+    /// Is there a protocol that everybody on the link can speak? On the air each radio only needs a partner.
+    fn check_common_protocol(&self, path: &str, link: &Link, ends: &[Joined], report: &mut Report) {
+        let speak: Vec<(&str, Vec<&str>)> = ends.iter().filter_map(|e| Some((e.name, protocols_of(e.port)?))).collect();
+        let Some((_, first)) = speak.first().filter(|_| speak.len() > 1 && link.shape != "air") else {
+            return;
+        };
+        if !first.iter().any(|p| speak.iter().all(|(_, s)| s.contains(p))) {
+            let message = format!("no common protocol: {}", names(speak.iter().map(|(name, s)| format!("{name} speaks {}", s.join("/")))));
+            self.error(report, "must-match", path, message);
+        }
+    }
+
+    /// Settings of whole parts that must be equal or different on one link, such as the node number on a CAN bus.
+    fn check_part_settings(&self, path: &str, link: &Link, ends: &[Joined], report: &mut Report) {
+        let mut found: IndexMap<(&str, &str), Vec<(&str, &Value)>> = IndexMap::new();
+        for end in ends {
+            for (setting, spec) in end.part.def.map("settings") {
+                for word in ["must_differ_on", "must_match_on"] {
+                    if let Some(value) = end.part.settings.get(setting).filter(|_| self.counts_on(end.port, spec, word)) {
+                        found.entry((word, setting)).or_default().push((end.part_name, value));
+                    }
+                }
+            }
+        }
+        for ((word, setting), have) in found {
+            if word == "must_differ_on" {
+                self.differ(path, setting, &have, report);
+            } else if link.shape != "air" && have.iter().any(|(_, v)| v.show() != have[0].1.show()) {
+                self.error(report, "must-match", path, format!("{setting} must be the same everywhere: {}", who_has(have)));
+            }
+        }
+    }
+
+    /// Does the rule `word` of a setting count on this port? It names ports, or a medium: `any-can`.
+    pub(crate) fn counts_on(&self, port: &Value, spec: &Value, word: &str) -> bool {
+        let any = format!("any-{}", self.type_of(port).text("medium"));
+        spec.strings(word).into_iter().any(|name| name == port.text("base") || name == any)
+    }
+
+    fn differ(&self, path: &str, key: &str, have: &[(&str, &Value)], report: &mut Report) {
+        for (n, (name, value)) in have.iter().enumerate() {
+            if let Some((first, _)) = have[..n].iter().find(|(_, v)| v == value) {
+                self.error(report, "must-differ", path, format!("{first} and {name} both use {key} {}", value.show()));
+            }
+        }
+    }
+
+    /// Some protocols end a message with a pause. If bytes arrive in big pieces, the pause is lost.
+    ///
+    /// The pause follows from a division, so it is not exact by nature. This rule uses binary fractions
+    /// and leaves a small room for them, as the reference does.
+    fn check_pauses(&self, path: &str, ends: &[Joined], report: &mut Report) {
+        let mut spoken: Vec<&str> = ends
+            .iter()
+            .filter_map(|e| match (e.port.str("protocol").filter(|p| !p.is_empty()), &e.port.strings("protocols")[..]) {
+                (Some(chosen), _) => Some(chosen),
+                (None, [only]) => Some(*only),
+                _ => None,
+            })
+            .collect();
+        spoken.sort_unstable();
+        let ends_with = spoken.into_iter().find_map(|name| Some((name, self.checker.protocols.get(name)?.get("pause_ends_message")?)));
+        let serial: Vec<&Joined> = ends.iter().filter(|e| self.has_setting(e.port, "max_chunk")).collect();
+        let numbers = |key: &str, quantity: &str| -> Vec<f64> { serial.iter().filter_map(|e| self.number(e.port.get(key), quantity)).map(float).collect() };
+        let (mut rates, own) = (numbers("baud", "data-rate"), numbers("message_pause", "time"));
+        // At speed 0 nothing ever arrives, and no pause has a length. The rest of the check leaves this speed out.
+        for end in serial.iter().filter(|e| self.number(e.port.get("baud"), "data-rate") == Some(Decimal::ZERO)) {
+            self.error(report, "bad-value", path, format!("{}: baud is 0, so no data can ever pass", end.name));
+        }
+        rates.retain(|rate| *rate != 0.0);
+        let least = |of: &[f64]| of.iter().copied().fold(f64::INFINITY, f64::min);
+        let pause = if own.is_empty() { ends_with.map(|(name, rule)| (name, self.pause(rule, rates.first().copied()))) } else { Some(("", Some(least(&own)))) };
+        if let (Some((protocol, None)), false) = (pause, serial.is_empty()) {
+            let missing = if rates.is_empty() { "the speed" } else { "how many characters that takes" };
+            self.note(report, "max-chunk", path, format!("{protocol} ends a message with a pause, but nobody says {missing}, so nobody knows how long it is"));
+            if rates.is_empty() {
+                return;
+            }
+        }
+        let (mut limit, mut why) = (0.001, "1 ms".to_string());
+        if let Some((_, Some(pause))) = pause {
+            if pause / 2.0 < limit {
+                limit = pause / 2.0;
+                why = format!("half of the pause that ends a message ({} ms)", general_with(pause * 1000.0, 3));
+            }
+        }
+        if !rates.is_empty() {
+            // Never less than one byte.
+            limit = f64::max(limit, 12.0 / least(&rates));
+        }
+        for end in &serial {
+            let Some(chunk) = self.number(end.port.get("max_chunk"), "time") else { continue };
+            if float(chunk) > limit * (1.0 + 1e-9) {
+                let written = end.port.get("max_chunk").map_or_else(String::new, Value::show);
+                let message =
+                    format!("{}: max_chunk {written} is longer than {why}. A receiver could join two messages. Leave it out, and the engine takes a fitting one", end.name);
+                self.error(report, "max-chunk", path, message);
+            }
+        }
+        for end in ends.iter().filter(|_| ends_with.is_some()) {
+            if end.part.way_facts().str("kind") == Some("model") && end.port.has("address") && !end.port.has("answer_delay") {
+                let message = format!("nobody says how long {} needs to answer (answer_delay). It will answer at once", end.name);
+                self.note(report, "answer-delay", path, message);
+            }
+        }
+    }
+
+    /// How long the pause of a protocol is, in seconds, at this speed. Nothing if nobody says it.
+    fn pause(&self, rule: &Value, rate: Option<f64>) -> Option<f64> {
+        let rate = rate?;
+        if rate <= 19200.0 {
+            // One character is 10 bits on the wire.
+            rule.get("characters").and_then(Value::as_decimal).map(|characters| float(characters) * 10.0 / rate)
+        } else {
+            self.number(rule.get("above_19200"), "time").map(float)
+        }
+    }
+
+    /// A bus needs a terminator at each end. The severity follows rule CAN-02 of the checker notes.
+    fn check_terminators(&self, path: &str, link: &Link, ends: &[Joined], report: &mut Report) {
+        let ends: Vec<&Joined> = ends.iter().filter(|e| self.has_setting(e.port, "terminator")).collect();
+        let ([first, .., last], "bus") = (&ends[..], link.shape) else {
+            return;
+        };
+        let outer: IndexSet<&str> = [first.name, last.name].into_iter().collect();
+        let unknown: Vec<&str> = ends.iter().filter(|e| !e.port.has("terminator")).map(|e| e.name).collect();
+        let on: Vec<&str> = ends.iter().filter(|e| e.port.flag("terminator")).map(|e| e.name).collect();
+        let rule = "termination";
+        if on.len() > 2 || on.is_empty() && unknown.is_empty() {
+            let where_on = if on.is_empty() { "none".to_string() } else { on.join(", ") };
+            self.error(report, rule, path, format!("{} terminators ({where_on}). A bus needs two, one at each end", on.len()));
+        } else if !unknown.is_empty() {
+            self.note(report, rule, path, format!("nobody says whether {} has a terminator", unknown.join(", ")));
+        } else if on.len() < 2 || link.in_order && on.iter().copied().collect::<IndexSet<&str>>() != outer {
+            let which = if link.in_order { format!(" ({} and {})", first.name, last.name) } else { String::new() };
+            self.warning(report, rule, path, format!("terminators at {}. A bus needs two, one at each end{which}", on.join(", ")));
+        } else if !link.in_order {
+            self.note(report, rule, path, "two terminators, but without 'ports_in_order' nobody knows whether they are at the ends");
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::testing::project;
+
+    fn bus(a: &str, b: &str, link: &str) -> Vec<String> {
+        project(&format!(
+            "components: {{ a: {{ type: unknown, has_ports: {{ p: {{ type: rs485, {a} }} }} }}, b: {{ type: unknown, has_ports: {{ p: {{ type: rs485, {b} }} }} }} }}
+links: {{ l: {{ bus: lib/rs485, ports: [a.p, b.p], ports_in_order: true{link} }} }}"
+        ))
+    }
+
+    const ENDS: &str = "terminator: true";
+
+    #[test]
+    fn values_that_must_be_equal() {
+        assert_eq!(bus("terminator: true, baud: 9600, stop_bits: 1", "terminator: true, baud: 9.6kbit/s, stop_bits: 1.0", ""), [""; 0]);
+        assert_eq!(bus("terminator: true, baud: 9600", ENDS, ""), ["warning[not-set] p l: b.p has no baud. The others use 9600"]);
+        assert_eq!(
+            bus("terminator: true, parity: even", ENDS, ""),
+            ["warning[not-set] p l: a.p has parity even, but b.p has no parity. The usual value is none, and they would not understand each other"]
+        );
+        assert_eq!(bus("terminator: true, address: 5", "terminator: true, address: 5", ""), ["error[must-differ] p l: a.p and b.p both use address 5"]);
+        assert_eq!(
+            bus("terminator: true, protocols: [ubx, nmea]", "terminator: true, protocol: mavlink", ""),
+            ["error[must-match] p l: no common protocol: a.p speaks ubx/nmea, b.p speaks mavlink"]
+        );
+    }
+
+    #[test]
+    fn values_that_the_user_meant() {
+        assert_eq!(
+            bus("terminator: true, baud: 9600, parity: odd", ENDS, ", intended: { baud: 19200, parity: odd }"),
+            [
+                "error[must-match] p l: a.p has baud 9600, but this bus is meant to use 19200",
+                "warning[not-set] p l: b.p has no baud. This bus is meant to use 19200",
+                "warning[not-set] p l: b.p has no parity. This bus is meant to use odd",
+            ]
+        );
+        assert_eq!(bus(ENDS, ENDS, ", intended: { baud: 5V }"), ["error[bad-value] p l: intended.baud: '5V' is a voltage, but a data-rate is needed"]);
+    }
+
+    #[test]
+    fn terminators() {
+        assert_eq!(bus("terminator: false", "terminator: false", ""), ["error[termination] p l: 0 terminators (none). A bus needs two, one at each end"]);
+        assert_eq!(bus(ENDS, "terminator: false", ""), ["warning[termination] p l: terminators at a.p. A bus needs two, one at each end (a.p and b.p)"]);
+        assert_eq!(bus(ENDS, "unknown: [terminator]", "")[1], "not-checked[termination] p l: nobody says whether b.p has a terminator");
+    }
+
+    #[test]
+    fn a_speed_of_zero() {
+        assert_eq!(
+            bus("terminator: true, baud: 0, max_chunk: 1ms", "terminator: true, baud: 0", ""),
+            ["error[bad-value] p l: a.p: baud is 0, so no data can ever pass", "error[bad-value] p l: b.p: baud is 0, so no data can ever pass"]
+        );
+    }
+
+    /// At 9600 bit/s the pause of Modbus is 3.5 characters of 10 bits. Above 19200 bit/s it is 1.75 ms.
+    #[test]
+    fn a_piece_must_be_shorter_than_half_of_the_pause() {
+        let with = |baud: u32, chunk: &str| {
+            let port = format!("terminator: true, protocol: modbus-rtu, baud: {baud}");
+            bus(&format!("{port}, max_chunk: {chunk}"), &port, "")
+        };
+        assert!(with(9600, "1ms").is_empty());
+        assert_eq!(
+            with(9600, "2ms"),
+            ["error[max-chunk] p l: a.p: max_chunk 2ms is longer than 1 ms. A receiver could join two messages. Leave it out, and the engine takes a fitting one"]
+        );
+        assert!(with(115_200, "0.875ms").is_empty());
+        assert_eq!(
+            with(115_200, "0.9ms"),
+            [
+                "error[max-chunk] p l: a.p: max_chunk 0.9ms is longer than half of the pause that ends a message (1.75 ms). A receiver could join two messages. Leave it out, and the engine takes a fitting one"
+            ]
+        );
+    }
+}

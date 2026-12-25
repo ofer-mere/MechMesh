@@ -1,0 +1,7 @@
+placeholder[generic-parts] examples/broken/74-ethernet-speed-nobody-found.yaml: 1 parts are generic. All their values are invented: switch
+notice[generic-links] examples/broken/74-ethernet-speed-nobody-found.yaml: 1 links have a type with invented default values: wire (ethernet-cable)
+not-checked[unknown-speed] examples/broken/74-ethernet-speed-nobody-found.yaml wire: nobody knows how fast the Ethernet of camera.eth is
+warning[silent] examples/broken/74-ethernet-speed-nobody-found.yaml camera: has no way to run yet. It will be silent in a run
+notice[cannot-run-yet] examples/broken/74-ethernet-speed-nobody-found.yaml: can be checked, but not run: the code of 1 parts does not exist yet (ethernet-switch)
+0 errors, 1 warnings, 1 not checked, 1 about invented values, 2 to know
+exit 0

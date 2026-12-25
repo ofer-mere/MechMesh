@@ -1,0 +1,4 @@
+placeholder[generic-parts] examples/broken/32-real-device-in-simulated-time.yaml: 1 parts are generic. All their values are invented: computer
+error[real-time] examples/broken/32-real-device-in-simulated-time.yaml computer: is a real device (way 'real'), so it cannot wait for simulated time. Set time.mode to real. The run will then not repeat exactly
+1 errors, 0 warnings, 0 not checked, 1 about invented values, 0 to know
+exit 1

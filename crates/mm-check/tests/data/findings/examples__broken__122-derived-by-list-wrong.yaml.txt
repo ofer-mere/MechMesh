@@ -1,0 +1,3 @@
+error[quote] 122-derived-by-list-wrong: ports.data.speeds is [9600, 19200, 57600], but by list: the quotes do not hold 57600. Give more lines with 'also'
+1 errors, 0 warnings, 0 not checked, 0 about invented values, 0 to know
+exit 1

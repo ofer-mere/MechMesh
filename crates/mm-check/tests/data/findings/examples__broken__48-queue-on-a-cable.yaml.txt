@@ -1,0 +1,6 @@
+error[unknown-setting] examples/broken/48-queue-on-a-cable.yaml wire: ethernet-cable has no setting 'queue'. It has: length
+placeholder[generic-parts] examples/broken/48-queue-on-a-cable.yaml: 2 parts are generic. All their values are invented: a, b
+notice[generic-links] examples/broken/48-queue-on-a-cable.yaml: 1 links have a type with invented default values: wire (ethernet-cable)
+notice[cannot-run-yet] examples/broken/48-queue-on-a-cable.yaml: can be checked, but not run: the code of 2 parts does not exist yet (ethernet-switch)
+1 errors, 0 warnings, 0 not checked, 1 about invented values, 2 to know
+exit 1

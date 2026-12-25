@@ -1,0 +1,37 @@
+//! MechMesh: the rules of the checker and its findings.
+//!
+//! The checker answers "does it all fit together?" before anything runs.
+//! It reads files. It never starts code.
+
+pub mod addresses;
+mod air;
+mod bodies;
+pub mod checker;
+pub mod definition;
+pub mod evidence;
+pub mod files;
+mod fit;
+mod flows;
+mod folders;
+pub mod library;
+mod links;
+pub mod model;
+mod networks;
+mod paths;
+mod placing;
+pub mod ports;
+mod power;
+mod project;
+pub mod quotes;
+mod registers;
+pub mod report;
+mod scenarios;
+#[cfg(test)]
+mod testing;
+pub mod values;
+mod wiring;
+pub mod wording;
+
+pub use checker::{Checker, Places, resolve};
+pub use library::Library;
+pub use report::{Finding, Level, Report};

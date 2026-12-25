@@ -1,0 +1,12 @@
+[package]
+name = "mm-types"
+description = "MechMesh: values, numbers and units. Knows nothing about files, processes or parts."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+indexmap.workspace = true
+rust_decimal.workspace = true

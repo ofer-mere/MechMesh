@@ -1,0 +1,6 @@
+placeholder[generic-parts] examples/broken/115-two-pairs-in-one-air.yaml: 4 parts are generic. All their values are invented: one, two, three, four
+notice[generic-links] examples/broken/115-two-pairs-in-one-air.yaml: 1 links have a type with invented default values: air (radio-channel)
+not-checked[channel-overlap] examples/broken/115-two-pairs-in-one-air.yaml air: parts on this link use different frequencies, but one.antenna, two.antenna, three.antenna, four.antenna has no bandwidth, so nobody knows whether they disturb each other
+notice[cannot-run-yet] examples/broken/115-two-pairs-in-one-air.yaml: can be checked, but not run: the code of 4 parts does not exist yet (framed-telemetry-radio)
+0 errors, 0 warnings, 1 not checked, 1 about invented values, 2 to know
+exit 0

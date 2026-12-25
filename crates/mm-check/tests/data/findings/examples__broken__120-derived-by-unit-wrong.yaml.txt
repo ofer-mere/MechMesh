@@ -1,0 +1,3 @@
+error[quote] 120-derived-by-unit-wrong: ports.bus.answer_delay is 600us, but by unit: no number in the quote gives 600us with a unit of 2us
+1 errors, 0 warnings, 0 not checked, 0 about invented values, 0 to know
+exit 1

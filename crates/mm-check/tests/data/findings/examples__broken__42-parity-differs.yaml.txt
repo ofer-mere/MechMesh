@@ -1,0 +1,8 @@
+placeholder[generic-parts] examples/broken/42-parity-differs.yaml: 3 parts are generic. All their values are invented: physics, gripper, computer
+notice[generic-links] examples/broken/42-parity-differs.yaml: 1 links have a type with invented default values: tool_bus (rs485-bus)
+error[must-match] examples/broken/42-parity-differs.yaml tool_bus: parity must be the same everywhere: computer.rs485 has none, gripper.bus has even
+not-checked[termination] examples/broken/42-parity-differs.yaml tool_bus: nobody says whether computer.rs485, gripper.bus has a terminator
+not-checked[body-mass] examples/broken/42-parity-differs.yaml arm: has no 'mass' and no 'model', so physics must invent how heavy it is
+notice[cannot-run-yet] examples/broken/42-parity-differs.yaml: can be checked, but not run: the code of 2 parts does not exist yet (gripper, mujoco)
+1 errors, 0 warnings, 2 not checked, 1 about invented values, 2 to know
+exit 1

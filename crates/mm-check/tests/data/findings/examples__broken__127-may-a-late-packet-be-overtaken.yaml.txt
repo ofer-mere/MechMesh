@@ -1,0 +1,3 @@
+error[keeps-order] 127-may-a-late-packet-be-overtaken: it has jitter, so 'keeps_order' must say whether a late packet can be overtaken
+1 errors, 0 warnings, 0 not checked, 0 about invented values, 0 to know
+exit 1

@@ -1,0 +1,5 @@
+error[pin-pool] examples/broken/79-too-few-pins.yaml board: 4 ports of type uart, but any-pin-board can only have 3
+placeholder[generic-parts] examples/broken/79-too-few-pins.yaml: 1 parts are generic. All their values are invented: board
+notice[cannot-run-yet] examples/broken/79-too-few-pins.yaml: can be checked, but not run: the code of 1 parts does not exist yet (renode)
+1 errors, 0 warnings, 0 not checked, 1 about invented values, 1 to know
+exit 1

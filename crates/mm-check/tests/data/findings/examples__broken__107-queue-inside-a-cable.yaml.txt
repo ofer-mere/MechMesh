@@ -1,0 +1,3 @@
+error[unknown-condition] 107-queue-inside-a-cable: only a service has a waiting line of its own. For other links it is in the sending port (send_queue)
+1 errors, 0 warnings, 0 not checked, 0 about invented values, 0 to know
+exit 1

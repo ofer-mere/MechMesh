@@ -1,0 +1,7 @@
+placeholder[generic-parts] examples/broken/12-motion-source.yaml: 1 parts are generic. All their values are invented: fc
+error[motion-source] examples/broken/12-motion-source.yaml drone: is moved by fc, but flight-controller with way 'sitl' does not compute motion
+not-checked[world-value] examples/broken/12-motion-source.yaml fc: measures the magnetic field, but neither world.origin nor world.magnetic_field is given
+not-checked[world-value] examples/broken/12-motion-source.yaml fc: measures pressure of the air, but world.pressure is not given
+notice[cannot-run-yet] examples/broken/12-motion-source.yaml: can be checked, but not run: the code of 1 parts does not exist yet (ardupilot-json)
+1 errors, 0 warnings, 2 not checked, 1 about invented values, 1 to know
+exit 1

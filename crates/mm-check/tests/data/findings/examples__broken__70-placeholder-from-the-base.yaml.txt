@@ -1,0 +1,4 @@
+error[inherited-placeholder] 70-placeholder-from-the-base: ports.power.type, ports.power.role, ports.power.voltage, ports.power.current: invented in this/satellite-messenger, but this file says that it has no invented values. Write a value with a source, or put the word in 'unknown' of that port
+placeholder[invented-values] 70-placeholder-from-the-base: a real part, but these values are invented: settings.max_send, settings.max_receive, ports.uart, ports.uart.level, ports.uart.baud, ports.uart.protocols, ports.antenna
+1 errors, 0 warnings, 0 not checked, 1 about invented values, 0 to know
+exit 1

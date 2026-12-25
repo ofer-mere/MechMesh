@@ -1,0 +1,195 @@
+//! Flows: can the data get to where it must go, and can the links carry that much?
+
+use crate::model::{Link, Model};
+use crate::report::Report;
+use crate::wording::{float, general};
+use indexmap::IndexMap;
+use mm_types::{Decimal, Value};
+use std::collections::{HashMap, HashSet};
+
+/// The data of one flow on a link: where it starts, and how much it is in bit/s.
+type Load<'m> = (&'m str, Decimal);
+
+fn sum(rates: impl Iterator<Item = Decimal>) -> Decimal {
+    rates.fold(Decimal::ZERO, |sum, rate| sum.saturating_add(rate))
+}
+
+/// The links at each part, with their names. Links that are not simulated carry no data.
+struct Roads<'m>(HashMap<&'m str, Vec<(&'m str, &'m Link)>>);
+
+impl<'m> Roads<'m> {
+    fn new(model: &'m Model) -> Roads<'m> {
+        let mut on: HashMap<&str, Vec<(&str, &Link)>> = HashMap::new();
+        for (path, link) in &model.links {
+            if link.def.get("simulated").is_none_or(Value::truthy) {
+                for end in &link.ends {
+                    on.entry(&end.part).or_default().push((path, link));
+                }
+            }
+        }
+        Roads(on)
+    }
+
+    /// Every part that data can get to from `start`, if all parts on the way pass it on. `without` is a link that is left out.
+    fn reach(&self, start: &'m str, without: Option<&'m str>) -> HashSet<&'m str> {
+        let mut seen: HashSet<&str> = [start].into_iter().collect();
+        // Each link is walked once. On a bus with many parts it would else be walked once for each of them.
+        let mut walked: HashSet<&str> = without.into_iter().collect();
+        let mut todo = vec![start];
+        while let Some(part) = todo.pop() {
+            for (path, link) in self.0.get(part).into_iter().flatten() {
+                if walked.insert(path) {
+                    todo.extend(link.ends.iter().map(|end| end.part.as_str()).filter(|part| seen.insert(part)));
+                }
+            }
+        }
+        seen
+    }
+}
+
+impl Model<'_> {
+    /// What a link can carry in bit/s of user data. Nothing if nobody says it.
+    /// The frames around the data are not counted, so the truth is lower.
+    fn capacity(&self, link: &Link) -> Option<Decimal> {
+        let limits = std::iter::once(link.conditions.get("rate_limit")).chain(link.from.values().map(|direction| direction.get("rate_limit")));
+        let mut rates: Vec<Option<Decimal>> = limits.map(|limit| self.number(limit, "data-rate")).collect();
+        for end in &link.ends {
+            let port = &self.parts[&end.part].ports[&end.port];
+            rates.push(self.serial_rate(port));
+            rates.extend(["bitrate", "speed"].map(|key| self.number(port.get(key), "data-rate")));
+            // "unknown" is no number, so a type with an unknown rate adds nothing.
+            rates.push(self.number(self.type_of(port).get("rate"), "data-rate"));
+        }
+        rates.into_iter().flatten().min()
+    }
+
+    /// The user data of a serial port: its speed without the start, parity and stop bits around each character.
+    fn serial_rate(&self, port: &Value) -> Option<Decimal> {
+        let baud = self.number(port.get("baud"), "data-rate")?;
+        let usual = |key: &str| port.get(key).or_else(|| self.checker.vocab.map("port_settings").get(key)?.get("if_missing"));
+        let data_bits = usual("data_bits")?.as_decimal()?;
+        let parity = if usual("parity")?.as_str() == Some("none") { Decimal::ZERO } else { Decimal::ONE };
+        let frame = [data_bits, parity, usual("stop_bits")?.as_decimal()?].into_iter().fold(Decimal::ONE, Decimal::saturating_add);
+        baud.checked_mul(data_bits)?.checked_div(frame)
+    }
+
+    /// Does all data that the user expects find a way, and does it fit through each link?
+    pub(crate) fn check_flows(&self, report: &mut Report) {
+        let mut over: IndexMap<&str, Vec<Load>> = IndexMap::new();
+        let roads = Roads::new(self);
+        for (name, flow) in &self.flows {
+            self.check_flow(name, flow, &roads, &mut over, report);
+        }
+        for (path, link) in &self.links {
+            self.check_load(path, link, &roads, over.get(path.as_str()).map_or(&[], Vec::as_slice), report);
+        }
+    }
+
+    /// One flow: do its ends exist, and is there a way between them? Its data is added to `over` for the links that it uses.
+    fn check_flow<'m>(&'m self, name: &str, flow: &'m Value, roads: &Roads<'m>, over: &mut IndexMap<&'m str, Vec<Load<'m>>>, report: &mut Report) {
+        let place = format!("flows.{name}");
+        if let Some(protocol) = flow.str("protocol") {
+            self.checker.check_protocol(protocol, &format!("{} {place}", self.at), report);
+        }
+        let (from, to) = (flow.text("from"), flow.text("to"));
+        for (key, part) in [("from", from), ("to", to)] {
+            if !self.parts.contains_key(part) {
+                self.error(report, "bad-path", &place, format!("{key}: there is no component '{part}'"));
+            }
+        }
+        if !self.parts.contains_key(from) || !self.parts.contains_key(to) {
+            return;
+        }
+        if !roads.reach(from, None).contains(to) {
+            self.error(report, "no-route", &place, format!("no links lead from {from} to {to}"));
+            return;
+        }
+        let rate = match flow.get("rate").map(|rate| self.checker.units.parse(rate, "data-rate")).transpose() {
+            Ok(rate) => rate,
+            Err(e) => {
+                self.error(report, "bad-value", &place, format!("rate: {e}"));
+                return;
+            }
+        };
+        for path in flow.strings("over") {
+            if !self.links.contains_key(path) {
+                self.error(report, "bad-path", &place, format!("over: there is no link '{path}'"));
+            } else if let Some(rate) = rate {
+                over.entry(path).or_default().push((from, rate));
+            }
+        }
+        if rate.is_none() || !flow.has("over") {
+            self.note(report, "bandwidth", &place, "needs both 'rate' and 'over' before the amount of data can be compared");
+        }
+    }
+
+    /// The data on one link against what it can carry.
+    fn check_load<'m>(&'m self, path: &'m str, link: &'m Link, roads: &Roads<'m>, flows: &[Load], report: &mut Report) {
+        // A part with two ports on the link counts with the last one, as in the reference.
+        let mut sends: IndexMap<&str, Decimal> = IndexMap::new();
+        for end in &link.ends {
+            if let Some(rate) = self.number(self.parts[&end.part].ports[&end.port].get("sends"), "data-rate") {
+                sends.insert(&end.part, rate);
+            }
+        }
+        if sends.is_empty() && flows.is_empty() {
+            return;
+        }
+        let mut load: IndexMap<&str, Decimal> = IndexMap::new();
+        if let ("cable", [a, b]) = (link.shape, &link.ends[..]) {
+            // Both directions have the full speed. A flow belongs to the side on which it starts.
+            for end in [a, b] {
+                let behind = roads.reach(&end.part, Some(path));
+                let of_flows = sum(flows.iter().filter(|(start, _)| behind.contains(start)).map(|(_, rate)| *rate));
+                load.insert(&end.part, of_flows.max(sends.get(end.part.as_str()).copied().unwrap_or_default()));
+            }
+        } else {
+            // Everybody shares it.
+            load.insert("all together", sum(sends.into_values()).max(sum(flows.iter().map(|(_, rate)| *rate))));
+        }
+        let Some(limit) = self.capacity(link) else {
+            self.note(report, "bandwidth", path, "nobody says how much this link can carry");
+            return;
+        };
+        for (who, need) in load.into_iter().filter(|(_, need)| *need > limit) {
+            let message = format!("{who}: {} bit/s of data, but at most {} bit/s fit", general(float(need)), general(float(limit)));
+            self.error(report, "bandwidth", path, message);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::testing::project;
+
+    #[test]
+    fn data_against_the_speed_of_a_wire() {
+        let system = |rate: &str, more: &str| {
+            let part = |name: &str| format!("{name}: {{ type: unknown, has_ports: {{ u: {{ type: uart, level: 5V, baud: 9600{more} }} }} }}");
+            project(&format!(
+                "components: {{ {}, {}, c: {{ type: lib/switch }} }}\nlinks: {{ w: {{ cable: lib/wire, ports: [a.u, b.u] }} }}
+flows: {{ there: {{ from: a, to: b, rate: {rate}, over: [w] }}, back: {{ from: b, to: a, rate: 100, over: [w] }} }}",
+                part("a"),
+                part("b")
+            ))
+        };
+        // 10 bits on the wire carry 8 bits of data. Both directions have the full speed.
+        assert!(system("7.68kbit/s", "").is_empty());
+        assert_eq!(system("7681", ""), ["error[bandwidth] p w: a: 7681 bit/s of data, but at most 7680 bit/s fit"]);
+        assert_eq!(system("7000", ", parity: even"), ["error[bandwidth] p w: a: 7000 bit/s of data, but at most 6981.82 bit/s fit"]);
+    }
+
+    #[test]
+    fn flows_without_a_way() {
+        assert_eq!(
+            project(
+                "components: { a: { type: lib/switch }, b: { type: lib/switch } }\nflows: { f: { from: a, to: b, rate: 1 }, g: { from: a, to: x }, h: { from: a, to: a, over: [q], rate: 5V } }"
+            ),
+            [
+                "error[no-route] p flows.f: no links lead from a to b",
+                "error[bad-path] p flows.g: to: there is no component 'x'",
+                "error[bad-value] p flows.h: rate: '5V' is a voltage, but a data-rate is needed",
+            ]
+        );
+    }
+}

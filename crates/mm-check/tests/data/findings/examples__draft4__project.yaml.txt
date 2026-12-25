@@ -1,0 +1,7 @@
+placeholder[generic-parts] examples/draft4/project.yaml: 6 parts are generic. All their values are invented: physics, computer, drive_left, drive_right, gps, laptop
+notice[generic-links] examples/draft4/project.yaml: 3 links have a type with invented default values: gps_cable (serial-cable), drive_can (can-bus), wifi_air (radio-channel)
+not-checked[termination] examples/draft4/project.yaml drive_can: nobody says whether computer.can0 has a terminator
+not-checked[sky] examples/draft4/project.yaml gps: world.sky.positioning is not given, so nobody knows which satellites it will see
+notice[cannot-run-yet] examples/draft4/project.yaml: can be checked, but not run: the code of 4 parts does not exist yet (differential-drive, gnss-receiver, motor-drive)
+0 errors, 0 warnings, 2 not checked, 1 about invented values, 2 to know
+exit 0

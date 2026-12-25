@@ -1,0 +1,21 @@
+not-checked[source-copy] rockblock-9603: source 'wiring': no copy of verify-components/rockblock-9603__S1.html.txt on this PC, so its quotes were not compared
+not-checked[source-copy] rockblock-9603: source 'supply': no copy of verify-components/rockblock-9603__S2.html.txt on this PC, so its quotes were not compared
+not-checked[source-copy] rockblock-9603: source 'serial': no copy of verify-components/rockblock-9603__S3.html.txt on this PC, so its quotes were not compared
+not-checked[source-copy] rockblock-9603: source 'antenna': no copy of verify-components/rockblock-9603__S4.html.txt on this PC, so its quotes were not compared
+not-checked[source-copy] rockblock-9603: source 'pins': no copy of verify-components/rockblock-9603__S5.html.txt on this PC, so its quotes were not compared
+not-checked[source-copy] rockblock-9603: source 'commands': no copy of verify-components/rockblock-9603__S7.html.txt on this PC, so its quotes were not compared
+not-checked[source-copy] rockblock-9603: source 'iridium': no copy of verify-components/rockblock-9603__S10.html.txt on this PC, so its quotes were not compared
+not-checked[source-variant] rockblock-9603: this product has several variants, and source 'antenna' does not say which one it speaks of ('about')
+not-checked[source-variant] rockblock-9603: this product has several variants, and source 'commands' does not say which one it speaks of ('about')
+not-checked[source-variant] rockblock-9603: this product has several variants, and source 'iridium' does not say which one it speaks of ('about')
+not-checked[source-variant] rockblock-9603: this product has several variants, and source 'pins' does not say which one it speaks of ('about')
+not-checked[source-variant] rockblock-9603: this product has several variants, and source 'serial' does not say which one it speaks of ('about')
+not-checked[source-variant] rockblock-9603: this product has several variants, and source 'supply' does not say which one it speaks of ('about')
+not-checked[source-variant] rockblock-9603: this product has several variants, and source 'wiring' does not say which one it speaks of ('about')
+not-checked[weak-evidence] rockblock-9603: ports.net_available.level: 3.3 is not in the quote, and no rule ('by') says how it follows
+not-checked[weak-evidence] rockblock-9603: ports.ring.level: 3.3 is not in the quote, and no rule ('by') says how it follows
+not-checked[weak-evidence] rockblock-9603: versions.before_rev_f.ports.onoff.level: 3.3 is not in the quote, and no rule ('by') says how it follows
+not-checked[weak-evidence] rockblock-9603: ports.power.voltage: 3 is not in the quote, and no rule ('by') says how it follows
+not-checked[weak-evidence] rockblock-9603: ports.power.current: 470 is not in the quote, and no rule ('by') says how it follows
+0 errors, 0 warnings, 19 not checked, 0 about invented values, 0 to know
+exit 0

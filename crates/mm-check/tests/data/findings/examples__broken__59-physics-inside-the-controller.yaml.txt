@@ -1,0 +1,7 @@
+placeholder[generic-parts] examples/broken/59-physics-inside-the-controller.yaml: 1 parts are generic. All their values are invented: fc
+warning[built-in-physics] examples/broken/59-physics-inside-the-controller.yaml fc: moves its body with physics inside its own program. A fault in a motor, battery or bus on the canvas will not change the motion
+not-checked[world-value] examples/broken/59-physics-inside-the-controller.yaml fc: measures the magnetic field, but neither world.origin nor world.magnetic_field is given
+not-checked[world-value] examples/broken/59-physics-inside-the-controller.yaml fc: measures pressure of the air, but world.pressure is not given
+notice[cannot-run-yet] examples/broken/59-physics-inside-the-controller.yaml: can be checked, but not run: the code of 1 parts does not exist yet (ardupilot-sitl)
+0 errors, 1 warnings, 2 not checked, 1 about invented values, 1 to know
+exit 0

@@ -1,0 +1,7 @@
+placeholder[generic-parts] examples/broken/19-joined-bodies.yaml: 2 parts are generic. All their values are invented: rover_physics, arm_physics
+not-checked[body-mass] examples/broken/19-joined-bodies.yaml rover: has no 'mass' and no 'model', so rover_physics must invent how heavy it is
+not-checked[body-mass] examples/broken/19-joined-bodies.yaml arm: has no 'mass' and no 'model', so arm_physics must invent how heavy it is
+error[joined-bodies] examples/broken/19-joined-bodies.yaml arm: is moved by arm_physics, but it rides on rover, which is moved by rover_physics. Joined bodies push on each other, so one physics part must move both
+notice[cannot-run-yet] examples/broken/19-joined-bodies.yaml: can be checked, but not run: the code of 2 parts does not exist yet (differential-drive, mujoco)
+1 errors, 0 warnings, 2 not checked, 1 about invented values, 1 to know
+exit 1

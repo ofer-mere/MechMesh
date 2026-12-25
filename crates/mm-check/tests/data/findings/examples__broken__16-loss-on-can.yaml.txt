@@ -1,0 +1,7 @@
+placeholder[generic-parts] examples/broken/16-loss-on-can.yaml: 2 parts are generic. All their values are invented: one, two
+notice[generic-links] examples/broken/16-loss-on-can.yaml: 1 links have a type with invented default values: bus (can-bus)
+not-checked[termination] examples/broken/16-loss-on-can.yaml bus: nobody says whether one.can, two.can has a terminator
+error[bad-path] examples/broken/16-loss-on-can.yaml scenarios.noise.events[1]: 'bus.loss' does not exist
+notice[cannot-run-yet] examples/broken/16-loss-on-can.yaml: can be checked, but not run: the code of 2 parts does not exist yet (renode)
+1 errors, 0 warnings, 1 not checked, 1 about invented values, 2 to know
+exit 1

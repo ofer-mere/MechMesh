@@ -1,0 +1,684 @@
+//! The whole system, with every assembly and every count written out.
+//!
+//! A project names assemblies, and `count` stands for several parts. The rules about what fits
+//! together need the flat picture: each part, link and body once, with its final values.
+//! This file builds that picture. `placing.rs` prepares one part,
+//! `wiring.rs` adds the links, `paths.rs` changes single values,
+//! and the other files check the result. Building needs `&mut self`; the checks only read.
+
+use crate::checker::Checker;
+use crate::library::Library;
+use crate::placing::part_of_unknown_type;
+use crate::report::{Level, Report};
+use crate::values::{SUB, map_weight, merge, weight};
+use crate::wording::names_or_none;
+use indexmap::{IndexMap, IndexSet};
+use mm_types::{Decimal, Map, Value};
+use std::cell::Cell;
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::{Arc, LazyLock};
+
+/// The libraries that a file can use, by the names that it gives them.
+pub type Libraries = IndexMap<String, Arc<Library>>;
+
+/// So many parts and links can be in a system after every assembly and every count is written out. Assemblies count too.
+const MAX_SYSTEM: usize = 100_000;
+/// The values of the written out system can take about so many bytes.
+const MAX_MEMORY: usize = 512 * 1024 * 1024;
+/// So many assemblies can be inside each other.
+const MAX_ASSEMBLIES: usize = 16;
+
+/// Names with a meaning of their own at the top of a project.
+const RESERVED_TOP: [&str; 3] = ["world", "bodies", "time"];
+
+static NOTHING: LazyLock<Value> = LazyLock::new(Value::new_map);
+
+/// Who moves a body.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Motion {
+    /// Nobody. It stands still, or rides on the body that it is attached to.
+    Fixed,
+    /// Only inside an assembly: the project says who.
+    Free,
+    /// The part with this name.
+    By(String),
+}
+
+impl Motion {
+    /// `fixed`, `free` or `{ by: name }`.
+    pub(crate) fn read(value: &Value) -> Option<Motion> {
+        match (value.as_str(), value.str("by")) {
+            (Some("fixed"), _) => Some(Motion::Fixed),
+            (Some("free"), _) => Some(Motion::Free),
+            (_, Some(name)) => Some(Motion::By(name.to_string())),
+            _ => None,
+        }
+    }
+}
+
+/// One component of the flat system.
+#[derive(Clone, Debug)]
+pub struct Part {
+    /// Its definition, with the chosen version and the ports of the pin pool.
+    pub def: Arc<Value>,
+    /// Its settings, with the defaults of the definition.
+    pub settings: Map,
+    /// All ports by name, with the values of the project laid over those of the definition.
+    /// `base` is the name under which the definition has the port.
+    pub ports: Map,
+    /// The name of the way to run it. `none` switches it off.
+    pub way: Option<String>,
+    /// What the user loads into it.
+    pub run: Value,
+    /// The full name of the body that carries it.
+    pub body: Option<String>,
+    /// The joint of that body that it drives or measures.
+    pub joint: Option<String>,
+    /// The named place on that body where it sits.
+    pub frame: Option<String>,
+    /// The library of its definition. Nothing for a part of type `unknown`.
+    pub library: Option<Arc<Library>>,
+}
+
+impl Part {
+    /// The facts about the way in which this part runs. An empty map if there is no such way.
+    pub fn way_facts(&self) -> &Value {
+        self.way.as_ref().and_then(|way| self.def.map("ways").get(way)).unwrap_or(&NOTHING)
+    }
+
+    /// Whether this part computes motion: `nothing`, `one-body` or `many-bodies`.
+    pub fn moves(&self) -> &str {
+        self.way_facts().str("moves").unwrap_or("nothing")
+    }
+
+    /// Is it switched off in this project?
+    pub fn is_off(&self) -> bool {
+        self.way.as_deref() == Some("none")
+    }
+}
+
+/// One port at the end of a link.
+#[derive(Clone, Debug)]
+pub struct End {
+    /// The full name of the part.
+    pub part: String,
+    /// The name of its port.
+    pub port: String,
+    /// Only for a service: the side that this port joins.
+    pub side: Option<String>,
+}
+
+/// One link of the flat system.
+#[derive(Clone, Debug)]
+pub struct Link {
+    /// Its definition.
+    pub def: Arc<Value>,
+    /// `cable`, `bus`, `air` or `service`.
+    pub shape: &'static str,
+    /// The ports that it joins, in the order of the file.
+    pub ends: Vec<End>,
+    /// Common faults that hold for both directions, such as `loss`.
+    pub conditions: Map,
+    /// Its settings, with the defaults of the definition.
+    pub settings: Map,
+    /// The name of the way to run it.
+    pub way: Option<String>,
+    /// Common faults for single directions, by the sender.
+    pub from: Map,
+    /// The names that `from` may use.
+    pub senders: Vec<String>,
+    /// What the user meant the bus to use. Only for the checker.
+    pub intended: Map,
+    /// Do the ends stand in the order along the wire?
+    pub in_order: bool,
+}
+
+/// One body of the flat system.
+#[derive(Clone, Debug)]
+pub struct Body {
+    /// Its facts as the file gives them.
+    pub facts: Value,
+    /// Who moves it, as the file says. A free body gets its answer from `moved_by`.
+    pub motion: Motion,
+    /// The assembly that it is in, with `/` at the end. Empty for the project itself.
+    pub prefix: String,
+}
+
+/// The flat system.
+pub struct Model<'a> {
+    /// Units, vocabulary and libraries.
+    pub(crate) checker: &'a Checker,
+    /// The place for findings: the file, and the variant.
+    pub(crate) at: String,
+    /// The libraries of the project, by the name that it gives them.
+    pub(crate) libraries: Libraries,
+    /// All parts by full name.
+    pub parts: IndexMap<String, Part>,
+    /// All links by full name.
+    pub links: IndexMap<String, Link>,
+    /// All bodies by full name.
+    pub bodies: IndexMap<String, Body>,
+    /// The names behind a name with a `count`.
+    pub groups: IndexMap<String, Vec<String>>,
+    /// The full names of the assemblies.
+    pub assemblies: IndexSet<String>,
+    /// The port of an assembly to the port inside it.
+    pub(crate) exposed: IndexMap<String, String>,
+    /// The settings of the clock.
+    pub time: Map,
+    /// The surroundings: place on Earth, sky, wind.
+    pub world: Value,
+    /// The data that the user expects to pass.
+    pub flows: Map,
+    /// Parts whose values are all invented.
+    pub(crate) placeholders: Vec<String>,
+    /// Who moves the free bodies of an assembly, by its prefix. Nothing if the file does not say it.
+    pub(crate) moved_by: IndexMap<String, Option<Motion>>,
+    /// The assemblies that are being written out now, from the outside in.
+    open: Vec<(PathBuf, String)>,
+    /// The definitions with a version chosen, by the definition and the name of the version.
+    pub(crate) versions: HashMap<(*const Value, String), Arc<Value>>,
+    /// How many parts, assemblies and links there are, also those that are not written out yet.
+    size: usize,
+    /// About how many bytes the values take.
+    memory: Cell<usize>,
+    /// The system is too large. The report says so, and nothing more is written out.
+    is_too_large: Cell<bool>,
+}
+
+/// What an inner call needs to know about the place that it writes out.
+#[derive(Clone, Copy)]
+struct Scope<'s> {
+    prefix: &'s str,
+    libraries: &'s Libraries,
+    is_assembly: bool,
+}
+
+impl<'a> Model<'a> {
+    /// An empty system. `at` is the place for findings, and `libraries` are those of the project.
+    pub fn new(checker: &'a Checker, at: String, libraries: Libraries) -> Model<'a> {
+        Model {
+            checker,
+            at,
+            libraries,
+            parts: IndexMap::new(),
+            links: IndexMap::new(),
+            bodies: IndexMap::new(),
+            groups: IndexMap::new(),
+            assemblies: IndexSet::new(),
+            exposed: IndexMap::new(),
+            time: Map::new(),
+            world: Value::new_map(),
+            flows: Map::new(),
+            placeholders: Vec::new(),
+            moved_by: IndexMap::new(),
+            open: Vec::new(),
+            versions: HashMap::new(),
+            size: 0,
+            memory: Cell::new(0),
+            is_too_large: Cell::new(false),
+        }
+    }
+
+    // ---- findings
+
+    /// Report something about the thing called `name`.
+    pub(crate) fn add_finding(&self, report: &mut Report, level: Level, rule: &str, name: &str, message: impl Into<String>) {
+        report.add(level, rule, format!("{} {name}", self.at), message);
+    }
+
+    /// The system is wrong here.
+    pub(crate) fn error(&self, report: &mut Report, rule: &str, name: &str, message: impl Into<String>) {
+        self.add_finding(report, Level::Error, rule, name, message);
+    }
+
+    /// Probably a mistake, but it could be meant so.
+    pub(crate) fn warning(&self, report: &mut Report, rule: &str, name: &str, message: impl Into<String>) {
+        self.add_finding(report, Level::Warning, rule, name, message);
+    }
+
+    /// Something could not be checked, because a fact is missing. Never counted as passed.
+    pub(crate) fn note(&self, report: &mut Report, rule: &str, name: &str, message: impl Into<String>) {
+        self.add_finding(report, Level::NotChecked, rule, name, message);
+    }
+
+    // ---- limits
+
+    /// Is the system so large that it was not written out to its end? Then no rule can look at it.
+    pub(crate) fn is_too_large(&self) -> bool {
+        self.is_too_large.get()
+    }
+
+    /// How many parts, assemblies and links the system has.
+    pub(crate) fn size(&self) -> usize {
+        self.size
+    }
+
+    /// Say once that the system is too large, and write out nothing more.
+    pub(crate) fn stop(&self, report: &mut Report, name: &str, message: impl Into<String>) {
+        if !self.is_too_large.replace(true) {
+            self.error(report, "too-large", name, message);
+        }
+    }
+
+    /// Count the memory for something that will be written out. If there is too much, the system stops growing.
+    pub(crate) fn charge(&self, report: &mut Report, name: &str, bytes: usize) {
+        self.memory.set(self.memory.get().saturating_add(bytes));
+        if self.memory.get() > MAX_MEMORY {
+            let message = format!("up to here the system needs more than {} MiB of memory when every assembly and every count is written out", MAX_MEMORY / 1024 / 1024);
+            self.stop(report, name, message);
+        }
+    }
+
+    // ---- values
+
+    /// A quantity in base units, for a comparison.
+    ///
+    /// Nothing if it cannot be read. Such a value was reported where it is written, so the
+    /// comparison leaves it out and the check goes on.
+    pub(crate) fn number(&self, value: Option<&Value>, quantity: &str) -> Option<Decimal> {
+        self.checker.units.parse(value?, quantity).ok()
+    }
+
+    /// Two quantities, the lowest and the highest.
+    pub(crate) fn range(&self, value: Option<&Value>, quantity: &str) -> Option<(Decimal, Decimal)> {
+        match value?.as_list()? {
+            [low, high] => Some((self.number(Some(low), quantity)?, self.number(Some(high), quantity)?)),
+            _ => None,
+        }
+    }
+
+    /// The vocabulary entry for the type of a port.
+    pub(crate) fn type_of(&self, port: &Value) -> &'a Value {
+        self.checker.port_type(port.text("type")).unwrap_or(&NOTHING)
+    }
+
+    /// Can a port of this type have the setting `key`?
+    pub(crate) fn has_setting(&self, port: &Value, key: &str) -> bool {
+        self.type_of(port).strings("settings").contains(&key)
+    }
+
+    /// Check one value against its type and limits. `what` names it in the message.
+    pub(crate) fn check_quantity(&self, report: &mut Report, name: &str, what: &str, value: &Value, type_: &str, spec: Option<&Value>) {
+        if let Err(e) = self.checker.check_value(value, type_, spec) {
+            self.error(report, "bad-value", name, format!("{what}: {e}"));
+        }
+    }
+
+    // ---- building
+
+    /// The definition that `library/part` means.
+    pub(crate) fn find<'l>(&self, reference: &str, libraries: &'l Libraries, name: &str, report: &mut Report) -> Option<(&'l Arc<Value>, &'l Arc<Library>)> {
+        let (alias, id) = reference.split_once('/').unwrap_or((reference, ""));
+        let Some(library) = libraries.get(alias) else {
+            self.error(report, "unknown-library", name, format!("'{alias}' is not in libraries"));
+            return None;
+        };
+        let Some(d) = library.defs.get(id) else {
+            self.error(report, "unknown-type", name, format!("library '{alias}' has no '{id}'"));
+            return None;
+        };
+        Some((d, library))
+    }
+
+    /// Put values in the place of `$(name)`. A text that is only `$(name)` becomes the value itself, also if that is no text.
+    ///
+    /// A short text can ask for a long value many times. So the memory is counted before each value is copied,
+    /// and the result is empty once there is too much.
+    fn substitute(&self, value: &Value, values: &Map, name: &str, report: &mut Report) -> Value {
+        self.charge(report, name, weight(&Value::Bool(true)) + value.as_str().map_or(0, str::len));
+        if self.is_too_large() {
+            return Value::from("");
+        }
+        match value {
+            Value::Map(m) => Value::Map(m.iter().map(|(k, v)| (k.clone(), self.substitute(v, values, name, report))).collect()),
+            Value::List(l) => Value::List(l.iter().map(|v| self.substitute(v, values, name, report)).collect()),
+            Value::Text(text) if text.contains("$(") => {
+                let mut get = |wanted: &str| {
+                    if let Some(value) = values.get(wanted) {
+                        self.charge(report, name, weight(value));
+                    }
+                    if self.is_too_large() {
+                        return Value::from("");
+                    }
+                    values.get(wanted).cloned().unwrap_or_else(|| {
+                        self.error(report, "unknown-substitution", name, format!("$({wanted}) is not known here. Known: {}", names_or_none(values.keys())));
+                        Value::from("")
+                    })
+                };
+                match SUB.captures(text) {
+                    Some(whole) if whole[0].len() == text.len() => get(&whole[1]),
+                    _ => Value::Text(SUB.replace_all(text, |m: &regex::Captures| get(&m[1]).show()).into_owned()),
+                }
+            }
+            _ => value.clone(),
+        }
+    }
+
+    /// Write out an assembly file on its own.
+    pub(crate) fn add_assembly_file(&mut self, d: &Value, folder: PathBuf, values: &Map, report: &mut Report) {
+        let libraries = self.libraries.clone();
+        self.open.push((folder, d.text("id").to_string()));
+        self.add(d, "", &libraries, values, report);
+        self.open.pop();
+    }
+
+    /// Write out a project or an assembly definition. `prefix` is the path to it, with `/` at the end.
+    pub(crate) fn add(&mut self, definition: &Value, prefix: &str, libraries: &Libraries, values: &Map, report: &mut Report) {
+        let scope = Scope { prefix, libraries, is_assembly: definition.text("kind") == "assembly" };
+        if !self.make_room(definition, prefix, report) {
+            return;
+        }
+        let owners = self.claim_names(definition, prefix, report);
+        self.add_bodies(definition, scope, values, report);
+        for (name, c) in definition.map("components") {
+            let count = c.get("count").and_then(Value::as_int);
+            let copies: Vec<(String, Option<i128>)> = count.map_or_else(|| vec![(name.clone(), None)], |n| (1..=n).map(|i| (format!("{name}{i}"), Some(i))).collect());
+            let changes = c.map("copies");
+            for unknown in changes.keys().filter(|k| !copies.iter().any(|(copy, _)| copy == *k)) {
+                let (first, last) = (&copies[0].0, &copies[copies.len() - 1].0);
+                self.error(report, "unknown-copy", &format!("{prefix}{name}"), format!("copies names '{unknown}', but the copies are {first} to {last}"));
+            }
+            let mut common = c.as_map().cloned().unwrap_or_default();
+            common.shift_remove("count");
+            common.shift_remove("copies");
+            let mut known = values.clone();
+            for (copy, index) in &copies {
+                if self.is_too_large() {
+                    return;
+                }
+                // The first one with a name has it. A second one would replace the first, and a link could then lead to a port that is gone.
+                if owners.get(copy) != Some(&name) {
+                    continue;
+                }
+                let one = changes.get(copy).and_then(Value::as_map).map_or_else(|| common.clone(), |own| merge(&common, own));
+                known.insert("name".to_string(), Value::from(copy.as_str()));
+                if let Some(index) = index {
+                    known.insert("index".to_string(), Value::Int(*index));
+                }
+                let one = self.substitute(&Value::Map(one), &known, &format!("{prefix}{copy}"), report);
+                self.add_component(scope, copy, &one, report);
+            }
+        }
+        for (name, link) in definition.map("links") {
+            if self.is_too_large() {
+                return;
+            }
+            let link = self.substitute(link, values, &format!("{prefix}{name}"), report);
+            self.add_link(prefix, name, &link, libraries, report);
+        }
+    }
+
+    /// Count what this definition adds, before any of it is written out. Returns whether there is room for it.
+    fn make_room(&mut self, definition: &Value, prefix: &str, report: &mut Report) -> bool {
+        let mut names = 0usize;
+        let links = definition.map("links").keys().map(|name| (name, 1));
+        let count = |c: &Value| c.get("count").and_then(Value::as_int).map_or(1, |n| usize::try_from(n).unwrap_or(usize::MAX));
+        for (name, count) in definition.map("components").iter().map(|(name, c)| (name, count(c))).chain(links) {
+            self.size = self.size.saturating_add(count);
+            // A name is kept in about four places, for example in the list of parts and in the list of copies.
+            names = names.saturating_add(count.saturating_mul(4 * (prefix.len() + name.len() + 32)));
+        }
+        let place = prefix.strip_suffix('/').unwrap_or("components");
+        if self.size > MAX_SYSTEM {
+            self.stop(report, place, format!("the system has more than {MAX_SYSTEM} parts and links when every assembly and every count is written out"));
+        } else {
+            self.charge(report, place, names);
+        }
+        !self.is_too_large()
+    }
+
+    /// Each name is used once, also the names of copies.
+    /// Returns for each name the component that has it: the first one in the file.
+    fn claim_names<'d>(&mut self, definition: &'d Value, prefix: &str, report: &mut Report) -> HashMap<String, &'d String> {
+        let mut owners: HashMap<String, &String> = HashMap::new();
+        let mut taken: IndexSet<String> = IndexSet::new();
+        for group in ["components", "links"] {
+            for (name, entry) in definition.map(group) {
+                let mut made = vec![name.clone()];
+                if let Some(count) = entry.get("count").and_then(Value::as_int).filter(|_| group == "components") {
+                    if name.ends_with(|c: char| c.is_ascii_digit()) {
+                        self.error(report, "name-clash", &format!("{prefix}{name}"), "a name with a count must not end in a digit");
+                    }
+                    let copies: Vec<String> = (1..=count).map(|i| format!("{name}{i}")).collect();
+                    self.groups.insert(format!("{prefix}{name}"), copies.iter().map(|copy| format!("{prefix}{copy}")).collect());
+                    made.extend(copies);
+                }
+                for one in made {
+                    if let Some(first) = owners.get(&one).filter(|_| group == "components") {
+                        let who = |owner: &String| if *owner == one { format!("the component '{owner}'") } else { format!("a copy of '{owner}'") };
+                        let message = format!("two components have this name: {} and {}. Only the first one is checked", who(first), who(name));
+                        self.error(report, "name-clash", &format!("{prefix}{one}"), message);
+                    } else if taken.contains(&one) || RESERVED_TOP.contains(&one.as_str()) {
+                        self.error(report, "name-clash", &format!("{prefix}{one}"), "this name is used twice, or is reserved");
+                    }
+                    if group == "components" {
+                        owners.entry(one.clone()).or_insert(name);
+                    }
+                    taken.insert(one);
+                }
+            }
+        }
+        owners
+    }
+
+    fn add_bodies(&mut self, definition: &Value, scope: Scope, values: &Map, report: &mut Report) {
+        for (name, body) in definition.map("bodies") {
+            let path = format!("{}{name}", scope.prefix);
+            // The shape check allows nothing else, so a body without a readable motion cannot come here.
+            let motion = body.get("motion").and_then(Motion::read).unwrap_or(Motion::Fixed);
+            if motion == Motion::Free && !scope.is_assembly {
+                self.error(report, "motion-source", &path, "'free' is only for an assembly. Here write fixed, or by: the part that moves it");
+            }
+            if matches!(motion, Motion::By(_)) && scope.is_assembly {
+                let message = "an assembly cannot bring its own physics: two robots could then never push each other. Write motion: free. The project names the physics";
+                self.error(report, "assembly-motion", &path, message);
+            }
+            let facts = self.substitute(body, values, &path, report);
+            self.bodies.insert(path, Body { facts, motion, prefix: scope.prefix.to_string() });
+        }
+    }
+
+    fn add_component(&mut self, scope: Scope, name: &str, c: &Value, report: &mut Report) {
+        let path = format!("{}{name}", scope.prefix);
+        let type_ = c.text("type");
+        let is_unknown = type_ == "unknown";
+        let (mut d, home) = if is_unknown {
+            for (port_name, port) in c.map("has_ports") {
+                self.checker.check_port(&format!("{} {path}.{port_name}", self.at), port, report);
+            }
+            (Arc::new(part_of_unknown_type(c)), None)
+        } else {
+            let Some((d, home)) = self.find(type_, scope.libraries, &path, report) else {
+                return;
+            };
+            (Arc::clone(d), Some(home.clone()))
+        };
+        let kind = d.text("kind").to_string();
+        let motion = c.get("motion").and_then(Motion::read);
+        if motion.is_some() && kind != "assembly" {
+            self.error(report, "wrong-kind", &path, "'motion' belongs to a body. Only an assembly has it, for its free bodies");
+        } else if motion == Some(Motion::Free) && scope.prefix.is_empty() {
+            self.error(report, "motion-source", &path, "'free' is only for an assembly inside an assembly");
+        }
+        if kind == "component" {
+            match self.version(&path, c, d, report) {
+                Some(chosen) => d = chosen,
+                None => return,
+            }
+        }
+        if kind == "link" {
+            self.error(report, "wrong-kind", &path, format!("{type_} is a link type, not a component"));
+            return;
+        }
+        if d.flag("base_only") {
+            self.error(report, "base-only", &path, format!("{type_} is only a base for other definitions. It cannot be placed"));
+            return;
+        }
+        if let Some(start) = c.str("start") {
+            let starts = if d.has("starts") { d.strings("starts") } else { vec!["cold"] };
+            if !starts.contains(&start) {
+                self.error(report, "bad-value", &path, format!("start: {} can start {}, not {start}", d.text("id"), starts.join(", ")));
+            }
+        }
+        let settings = self.settings(&path, c.map("settings"), &d, report);
+        self.charge(report, &path, map_weight(&settings));
+        if c.has("has_ports") && !is_unknown {
+            self.charge(report, &path, weight(&d));
+            d = Arc::new(self.pool(&path, c.map("has_ports"), Value::clone(&d), report));
+        }
+        if self.is_too_large() {
+            return;
+        }
+        if let (true, Some(home)) = (kind == "assembly", &home) {
+            self.add_assembly(scope, &path, c, &d, home, &settings, motion, report);
+            return;
+        }
+        if c.has("set") {
+            self.error(report, "wrong-kind", &path, "'set' is only for assemblies. Use settings and ports");
+        }
+        let Some(ports) = self.ports(&path, c, &d, report) else {
+            return;
+        };
+        self.charge(report, &path, map_weight(&ports));
+        self.tell_invented(&path, c, &d, report);
+        if let Some(offset) = c.get("start_offset") {
+            let not_before_zero = Value::Map([("min".to_string(), Value::from("0s"))].into_iter().collect());
+            self.check_quantity(report, &path, "start_offset", offset, "time", Some(&not_before_zero));
+        }
+        let shown = |key: &str| c.get(key).filter(|v| v.truthy()).map(Value::show);
+        let mut part = Part {
+            way: c.get("way").or_else(|| d.get("default_way")).map(Value::show),
+            def: d,
+            settings,
+            ports,
+            run: c.get("run").cloned().unwrap_or_else(Value::new_map),
+            body: shown("body").map(|body| format!("{}{body}", scope.prefix)),
+            joint: shown("joint"),
+            frame: shown("frame"),
+            library: home,
+        };
+        self.follow(&mut part);
+        self.parts.insert(path, part);
+    }
+
+    /// Write out the parts of an assembly that is placed in the system.
+    #[allow(clippy::too_many_arguments)] // one call from one place; a struct would only move the list
+    fn add_assembly(&mut self, scope: Scope, path: &str, c: &Value, d: &Value, home: &Arc<Library>, settings: &Map, motion: Option<Motion>, report: &mut Report) {
+        let me = (home.folder.clone(), d.text("id").to_string());
+        if self.open.contains(&me) {
+            self.error(report, "assembly-circle", path, format!("the assembly {} contains itself, so it would never end", me.1));
+            return;
+        }
+        if self.open.len() >= MAX_ASSEMBLIES {
+            self.stop(report, path, format!("more than {MAX_ASSEMBLIES} assemblies inside each other"));
+            return;
+        }
+        if matches!(motion, Some(Motion::By(_))) && scope.is_assembly {
+            self.error(report, "assembly-motion", path, "an assembly cannot name the physics. Write motion: free");
+        }
+        let mover = match motion {
+            Some(Motion::Free) => self.moved_by.get(scope.prefix).cloned().unwrap_or(Some(Motion::Free)),
+            Some(Motion::By(name)) => Some(Motion::By(format!("{}{name}", scope.prefix))),
+            fixed_or_nothing => fixed_or_nothing,
+        };
+        let inside = format!("{path}/");
+        self.moved_by.insert(inside.clone(), mover);
+        for key in ["body", "at", "way", "run", "ports", "powered", "version", "start_offset"] {
+            if c.has(key) {
+                self.error(report, "wrong-kind", path, format!("'{key}' has no meaning on an assembly. Use its settings, or 'set'"));
+            }
+        }
+        self.assemblies.insert(path.to_string());
+        let mut libraries = home.others.clone();
+        libraries.insert("this".to_string(), home.clone());
+        self.open.push(me);
+        self.add(d, &inside, &libraries, settings, report);
+        self.open.pop();
+        for (outside, port) in d.map("ports") {
+            self.exposed.insert(format!("{path}.{outside}"), format!("{path}/{}", port.show()));
+        }
+        self.override_values(c.map("set"), &inside, report);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::testing::project;
+
+    #[test]
+    fn counts_and_copies_are_written_out() {
+        let lines = project(
+            "components: { m: { type: lib/drive, count: 3, settings: { node_id: $(index) }, copies: { m2: { settings: { node_id: 1 } }, m7: { way: none } } } }
+links: { bus: { bus: lib/can, ports: [m.can] } }",
+        );
+        assert_eq!(
+            lines,
+            [
+                "error[unknown-copy] p m: copies names 'm7', but the copies are m1 to m3",
+                "error[must-differ] p bus: m1 and m2 both use node_id 1",
+                "not-checked[termination] p bus: nobody says whether m1.can, m2.can, m3.can has a terminator",
+            ]
+        );
+    }
+
+    #[test]
+    fn names_are_used_once() {
+        assert_eq!(
+            project(
+                "components: { world: { type: lib/switch }, a: { type: lib/switch }, m1: { type: lib/switch, count: 1 } }\nlinks: { a: { cable: lib/patch, ports: [world.p1, world.p2] } }"
+            ),
+            [
+                "error[name-clash] p world: this name is used twice, or is reserved",
+                "error[name-clash] p m1: a name with a count must not end in a digit",
+                "error[name-clash] p a: this name is used twice, or is reserved",
+                // `world.p1` and `world.p2` are on one switch, and nothing else is wrong with that.
+            ]
+        );
+    }
+
+    #[test]
+    fn an_assembly_gives_its_settings_to_its_parts() {
+        let lines = project(
+            "components: { one: { type: lib/robot, motion: fixed, settings: { number: 7 } }, two: { type: lib/robot, settings: { number: 300 } } }
+links: { l: { cable: lib/patch, ports: [one.net, two.net] } }",
+        );
+        assert_eq!(
+            lines,
+            [
+                "error[bad-value] p two/computer.eth: address: '10.0.0.300/24' does not appear to be an IPv4 or IPv6 interface",
+                "not-checked[termination] p one/bus: nobody says whether one/wheel1.can, one/wheel2.can has a terminator",
+                "not-checked[termination] p two/bus: nobody says whether two/wheel1.can, two/wheel2.can has a terminator",
+                "error[motion-source] p two: nobody says who moves its body 'two/base'. Write motion: { by: <the physics part> } on this assembly, or motion: fixed",
+            ]
+        );
+    }
+
+    #[test]
+    fn substitution_that_is_not_known() {
+        assert_eq!(
+            project("components: { s: { type: lib/switch, ports: { p1: { address: 10.0.$(x).1 } } } }"),
+            ["error[unknown-substitution] p s: $(x) is not known here. Known: name", "error[bad-value] p s.p1: address: '10.0..1' does not appear to be an IPv4 or IPv6 interface",]
+        );
+    }
+
+    #[test]
+    fn an_assembly_that_contains_itself() {
+        assert_eq!(project("components: { e: { type: lib/endless } }"), ["error[assembly-circle] p e/inside: the assembly endless contains itself, so it would never end"]);
+    }
+
+    #[test]
+    fn wrong_types() {
+        assert_eq!(
+            project("components: { a: { type: x/switch }, b: { type: lib/x }, c: { type: lib/can }, d: { type: lib/switch, start: hot, set: { x: 1 } } }"),
+            [
+                "error[unknown-library] p a: 'x' is not in libraries",
+                "error[unknown-type] p b: library 'lib' has no 'x'",
+                "error[wrong-kind] p c: lib/can is a link type, not a component",
+                "error[bad-value] p d: start: switch can start cold, not hot",
+                "error[wrong-kind] p d: 'set' is only for assemblies. Use settings and ports",
+            ]
+        );
+    }
+}

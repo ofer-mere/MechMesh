@@ -1,0 +1,4 @@
+placeholder[generic-parts] examples/broken/50-no-route.yaml: 2 parts are generic. All their values are invented: a, b
+error[no-route] examples/broken/50-no-route.yaml flows.video: no links lead from a to b
+1 errors, 0 warnings, 0 not checked, 1 about invented values, 0 to know
+exit 1

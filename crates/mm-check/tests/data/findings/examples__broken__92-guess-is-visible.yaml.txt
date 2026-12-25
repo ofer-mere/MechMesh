@@ -1,0 +1,5 @@
+not-checked[weak-evidence] examples/broken/92-guess-is-visible.yaml gripper: robotiq-2f85: the quotes do not show these values. A person must judge them: registers, registers.position_and_current
+placeholder[invented-values] examples/broken/92-guess-is-visible.yaml gripper: robotiq-2f85 is a real part, but these values are invented: ports.bus.answer_delay, settings.activation_time
+notice[cannot-run-yet] examples/broken/92-guess-is-visible.yaml: can be checked, but not run: the code of 1 parts does not exist yet (modbus-device)
+0 errors, 0 warnings, 1 not checked, 1 about invented values, 1 to know
+exit 0

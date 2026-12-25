@@ -1,0 +1,3 @@
+error[yaml] examples/broken/03-anchor.yaml:9: anchors (&shared) are not allowed
+1 errors, 0 warnings, 0 not checked, 0 about invented values, 0 to know
+exit 1

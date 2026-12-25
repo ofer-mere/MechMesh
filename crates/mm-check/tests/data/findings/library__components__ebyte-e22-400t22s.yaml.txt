@@ -1,0 +1,6 @@
+not-checked[source-copy] ebyte-e22-400t22s: source 'manual': no copy of author-test/lora-e22-400t22s-manual.txt on this PC, so its quotes were not compared
+not-checked[weak-evidence] ebyte-e22-400t22s: ports.antenna.channels: 1 is not in the quote, and no rule ('by') says how it follows
+not-checked[weak-evidence] ebyte-e22-400t22s: settings.network_id: the limit or choice 255 is not in its quotes
+not-checked[weak-evidence] ebyte-e22-400t22s: settings.gap: the limit or choice 1 is not in its quotes
+0 errors, 0 warnings, 4 not checked, 0 about invented values, 0 to know
+exit 0

@@ -1,0 +1,5 @@
+error[evidence] 18-definition-without-source: ports.uart has no evidence entry, but placeholder_values is false
+error[evidence] 18-definition-without-source: ports.uart.level has no evidence entry, but placeholder_values is false
+error[evidence] 18-definition-without-source: ports.uart.baud has no evidence entry, but placeholder_values is false
+3 errors, 0 warnings, 0 not checked, 0 about invented values, 0 to know
+exit 1

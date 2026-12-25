@@ -1,0 +1,5 @@
+error[unknown-port-setting] examples/broken/47-parity-on-can.yaml board.can: a can port has no 'parity'
+placeholder[generic-parts] examples/broken/47-parity-on-can.yaml: 1 parts are generic. All their values are invented: board
+notice[cannot-run-yet] examples/broken/47-parity-on-can.yaml: can be checked, but not run: the code of 1 parts does not exist yet (renode)
+1 errors, 0 warnings, 0 not checked, 1 about invented values, 1 to know
+exit 1

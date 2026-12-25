@@ -1,0 +1,3 @@
+error[service-sides] 100-both-sides-join-the-same: two sides join 'ethernet', so nobody can tell from a port on which side it belongs
+1 errors, 0 warnings, 0 not checked, 0 about invented values, 0 to know
+exit 1

@@ -1,0 +1,3 @@
+error[evidence] 23-checked-without-evidence: way 'model' says checked: recordings, but no evidence entry is for ways.model.checked
+1 errors, 0 warnings, 0 not checked, 0 about invented values, 0 to know
+exit 1

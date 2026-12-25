@@ -1,0 +1,286 @@
+//! A whole project: its libraries, its world, all variants, and the files beside it.
+
+use crate::checker::Checker;
+use crate::library::{Library, is_readable_library};
+use crate::model::{Libraries, Model};
+use crate::report::{Finding, Report};
+use crate::wording::names;
+use mm_types::{Map, Value};
+use std::path::Path;
+use std::sync::Arc;
+
+/// Findings about whether things fit. A user may accept these, with a reason. The others mean that
+/// the file cannot be understood, so there is nothing to run. Sorted, because a message lists them.
+const ACCEPTABLE: [&str; 25] = [
+    "answer-delay",
+    "bandwidth",
+    "body-mass",
+    "built-in-physics",
+    "channel-overlap",
+    "clock-too-fast",
+    "ip-address-twice",
+    "ip-networks-differ",
+    "max-chunk",
+    "must-differ",
+    "must-match",
+    "no-route",
+    "not-set",
+    "port-not-reachable",
+    "port-types-differ",
+    "power-current",
+    "power-voltage",
+    "queue",
+    "radio-range",
+    "signal-level",
+    "silent",
+    "termination",
+    "tight-chain",
+    "unknown-speed",
+    "world-value",
+];
+
+/// All variants of a project can have so many parts and links together.
+const MAX_ALL_VARIANTS: usize = 1_000_000;
+
+impl Checker {
+    /// Check a project that was read from `path`, in all its variants.
+    pub(crate) fn check_project(&mut self, path: &Path, project: &Value, report: &mut Report) {
+        let at = self.show(path);
+        let beside = path.parent().unwrap_or(path);
+        let mut libraries = Libraries::new();
+        for (alias, source) in project.map("libraries") {
+            let source = source.as_str().unwrap_or("");
+            if !is_readable_library(alias, source) {
+                report.error("library", &at, format!("'{alias}': this prototype can only read folders, and 'this' is reserved"));
+                return;
+            }
+            let folder = self.library_folder(source, beside);
+            libraries.insert(alias.clone(), self.library(&folder, report));
+        }
+        self.check_world_values(&at, project, report);
+        let Some(base) = self.check_variants(&at, project, &libraries, report) else {
+            return;
+        };
+        base.tell(report);
+        accept(project.list("accepted"), &at, report);
+        self.check_helper_files(path, project, &base, report);
+    }
+
+    /// Write out and check the project and all its variants. Returns the project without a variant.
+    pub(crate) fn check_variants(&self, at: &str, project: &Value, libraries: &Libraries, report: &mut Report) -> Option<Model<'_>> {
+        let nothing = Map::new();
+        let variants = project.map("variants").iter().map(|(name, changes)| (Some(name), changes.as_map().unwrap_or(&nothing)));
+        let mut base = None;
+        let mut written = 0;
+        for (variant, changes) in std::iter::once((None, &nothing)).chain(variants) {
+            let place = variant.map_or_else(|| at.to_string(), |v| format!("{at} [{v}]"));
+            let mut model = Model::new(self, place, libraries.clone());
+            model.time = project.map("time").clone();
+            model.world = project.get("world").cloned().unwrap_or_else(Value::new_map);
+            model.flows = project.map("flows").clone();
+            model.add(project, "", libraries, &Map::new(), report);
+            if model.is_too_large() {
+                // The report says so. Nothing true can be said about half of a system.
+                return None;
+            }
+            model.override_values(changes, "", report);
+            model.check(report);
+            model.check_scenarios(project, report);
+            written += model.size();
+            base.get_or_insert(model);
+            if written > MAX_ALL_VARIANTS {
+                report.error("too-large", at, format!("up to here the variants have more than {MAX_ALL_VARIANTS} parts and links together. The rest was not checked"));
+                break;
+            }
+        }
+        base
+    }
+
+    /// The values of `world` and `time`: units and limits.
+    fn check_world_values(&self, at: &str, project: &Value, report: &mut Report) {
+        let nothing = Value::new_map();
+        let world = project.get("world").unwrap_or(&nothing);
+        let mut values: Vec<(String, &Value, &str)> = Vec::new();
+        let origin = world.map("origin");
+        values.extend(origin.iter().map(|(k, v)| (format!("origin.{k}"), v, if matches!(k.as_str(), "latitude" | "longitude") { "angle" } else { "length" })));
+        values.extend(world.list("wind").iter().map(|v| ("wind".to_string(), v, "speed")));
+        values.extend(["temperature", "pressure"].into_iter().filter_map(|k| Some((k.to_string(), world.get(k)?, k))));
+        values.extend(world.list("magnetic_field").iter().map(|v| ("magnetic_field".to_string(), v, "magnetic-field")));
+        for (name, obstacle) in world.map("obstacles") {
+            let facts = [("at", "position"), ("size", "position"), ("radio_loss", "gain")];
+            values.extend(facts.into_iter().filter_map(|(k, type_)| Some((format!("obstacles.{name}.{k}"), obstacle.get(k)?, type_))));
+        }
+        for (name, value, type_) in values {
+            if let Err(e) = self.check_value(value, type_, None) {
+                report.error("bad-value", format!("{at} world.{name}"), e);
+            }
+        }
+        let more_than_zero = Value::Map([("min".to_string(), Value::from("1ns"))].into_iter().collect());
+        for key in ["max_lag", "freeze_limit"] {
+            if let Some(Err(e)) = project.map("time").get(key).map(|v| self.check_value(v, "time", Some(&more_than_zero))) {
+                report.error("bad-value", format!("{at} time.{key}"), e);
+            }
+        }
+    }
+
+    /// The files beside a project: `project.layout.yaml`, `project.lock.yaml` and `project.local.yaml`.
+    fn check_helper_files(&self, path: &Path, project: &Value, base: &Model, report: &mut Report) {
+        let file_name = path.file_name().unwrap_or_default().to_string_lossy();
+        let Some(name) = file_name.strip_suffix(".yaml") else { return };
+        for kind in ["layout", "lock", "local"] {
+            let helper = path.with_file_name(format!("{name}.{kind}.yaml"));
+            if !helper.exists() {
+                continue;
+            }
+            let Some((data, _)) = self.read(&helper, report) else { continue };
+            let shown = self.show(&helper);
+            if data.text("kind") != kind {
+                report.error("schema", format!("{shown}:1"), format!("'kind' must be {kind} in a file with this name"));
+                continue;
+            }
+            match kind {
+                "layout" => {
+                    let is_part = |n: &String| base.parts.contains_key(n) || base.assemblies.contains(n) || base.groups.contains_key(n);
+                    let parts = data.map("components").keys().filter(|n| !is_part(n));
+                    for name in parts.chain(data.map("links").keys().filter(|n| !base.links.contains_key(*n))) {
+                        report.warning("stale-layout", &shown, format!("'{name}' is not in the project"));
+                    }
+                }
+                "lock" => {
+                    let (locked, used) = (data.map("libraries"), project.map("libraries"));
+                    if locked.len() != used.len() || !locked.keys().all(|n| used.contains_key(n)) {
+                        report.error("lock", &shown, "does not list the same libraries as the project");
+                    }
+                }
+                _ => {
+                    for reference in data.map("real_ports").keys() {
+                        let (part, port) = crate::wiring::split_port(reference);
+                        let can_be_real = base.parts.get(part).is_some_and(|p| p.def.map("ways").values().any(|w| w.map("host_ports").contains_key(port)));
+                        if !can_be_real {
+                            report.error("unknown-port", &shown, format!("{reference} cannot be joined to real hardware"));
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// Check the inside of an assembly file on its own. Settings without a default get an example value.
+    pub(crate) fn check_assembly_inside(&self, at: String, d: &Value, library: &Arc<Library>, report: &mut Report) {
+        let libraries: Libraries = [("this".to_string(), Arc::clone(library))].into_iter().collect();
+        let values = d.map("settings").iter().map(|(name, s)| (name.clone(), s.get("default").cloned().unwrap_or_else(|| self.example_value(s)))).collect();
+        let mut model = Model::new(self, at, libraries);
+        model.add_assembly_file(d, library.folder.clone(), &values, report);
+        if !model.is_too_large() {
+            model.check(report);
+        }
+    }
+
+    /// A value of the right type for an assembly setting without a default, only for checking.
+    fn example_value(&self, setting: &Value) -> Value {
+        let type_ = setting.text("type");
+        let lowest = |or: Value| setting.get("min").cloned().unwrap_or(or);
+        if self.units.is_quantity(type_) {
+            return lowest(Value::Text(format!("1{}", self.units.first_unit(type_))));
+        }
+        match type_ {
+            "whole" => lowest(Value::Int(1)),
+            "number" => lowest(Value::Dec(mm_types::Decimal::ONE)),
+            "switch" => Value::Bool(true),
+            "file" => Value::from("./x"),
+            "position" => Value::List(vec![Value::from("0m"); 3]),
+            "choice" => setting.list("choices").first().cloned().unwrap_or_else(|| Value::from("x")),
+            _ => Value::from("x"),
+        }
+    }
+}
+
+/// Findings that the user accepted, with a reason. They stay visible.
+fn accept(entries: &[Value], at: &str, report: &mut Report) {
+    for entry in entries {
+        let (rule, place) = (entry.text("rule"), entry.text("at"));
+        let name = format!("{at} accepted ({rule}, {place})");
+        if !ACCEPTABLE.contains(&rule) {
+            report.error("not-acceptable", name, format!("only these can be accepted: {}", names(ACCEPTABLE)));
+            continue;
+        }
+        let end = format!(" {place}");
+        let is_meant = |i: &Finding| i.rule == rule && i.at.starts_with(at) && i.at.ends_with(&end);
+        if !report.accept(is_meant, entry.text("reason")) {
+            report.warning("accepted-unused", name, "this finding does not exist any more. Remove the entry");
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::accept;
+    use crate::library::Library;
+    use crate::report::Report;
+    use crate::testing::{checker, data, folder, lines};
+    use std::sync::Arc;
+
+    #[test]
+    fn accepted_findings_stay_visible() {
+        let mut report = Report::new();
+        report.error("must-match", "p l", "they differ");
+        report.error("must-match", "p other", "they differ");
+        let entries = data("[{ rule: must-match, at: l, reason: We know }, { rule: must-match, at: gone, reason: x }, { rule: bad-value, at: l, reason: x }]");
+        accept(entries.as_list().unwrap(), "p", &mut report);
+        let lines = lines(&report);
+        assert_eq!(lines[0], "accepted[must-match] p l: they differ (accepted: We know)");
+        assert_eq!(lines[1], "error[must-match] p other: they differ");
+        assert_eq!(lines[2], "warning[accepted-unused] p accepted (must-match, gone): this finding does not exist any more. Remove the entry");
+        assert!(lines[3].starts_with("error[not-acceptable] p accepted (bad-value, l): only these can be accepted: answer-delay, bandwidth, "));
+    }
+
+    #[test]
+    fn world_values_have_units() {
+        let mut report = Report::new();
+        let project = data("world: { origin: { latitude: 5m, altitude: 5m }, wind: [1m/s, 1m, 0m/s] }\ntime: { max_lag: 0ns }");
+        checker().check_world_values("p", &project, &mut report);
+        assert_eq!(
+            lines(&report),
+            [
+                "error[bad-value] p world.origin.latitude: '5m' is a length, but a angle is needed",
+                "error[bad-value] p world.wind: '1m' is a length, but a speed is needed",
+                "error[bad-value] p time.max_lag: 0ns is below the lowest allowed value 1ns",
+            ]
+        );
+    }
+
+    #[test]
+    fn files_beside_a_project() {
+        let folder = folder("helper-files");
+        let write = |name: &str, text: &str| std::fs::write(folder.join(name), text).unwrap();
+        write("project.yaml", "format: 1\nkind: project\nname: x\nlibraries: { lib: ./lib }\nworld: { start: \"2026-06-01T10:00:00Z\", seed: 1 }\ncomponents: {}\n");
+        write("project.layout.yaml", "format: 1\nkind: layout\ncomponents: { gone: { at: [1, 2] } }\n");
+        write("project.lock.yaml", "format: 1\nkind: layout\n");
+        write("project.local.yaml", "format: 1\nkind: local\nreal_ports: { a.b: /dev/x }\n");
+        std::fs::create_dir(folder.join("lib")).unwrap();
+        write("lib/library.yaml", "format: 1\nkind: library\nname: a/b\nversion: 1.0.0\nlicense: MIT\n");
+        let mut checker = checker();
+        checker.places.root = folder.clone();
+        let mut report = Report::new();
+        checker.check_file(&folder, &mut report);
+        assert_eq!(
+            lines(&report),
+            [
+                "warning[stale-layout] project.layout.yaml: 'gone' is not in the project",
+                "error[schema] project.lock.yaml:1: 'kind' must be lock in a file with this name",
+                "error[unknown-port] project.local.yaml: a.b cannot be joined to real hardware",
+            ]
+        );
+    }
+
+    #[test]
+    fn the_inside_of_an_assembly_file() {
+        let d =
+            data("{ kind: assembly, id: x, settings: { t: { type: time }, w: { type: whole, min: 3 } }, components: { a: { type: this/part, settings: { t: $(t), w: $(w) } } } }");
+        let mut library = Library::empty(std::path::Path::new("/nowhere"));
+        library.defs.insert("part".to_string(), Arc::new(data("{ kind: component, id: part, settings: { t: { type: time, max: 0s }, w: { type: whole, max: 2 } } }")));
+        let mut report = Report::new();
+        checker().check_assembly_inside("x".to_string(), &d, &Arc::new(library), &mut report);
+        assert_eq!(lines(&report)[..2], ["error[bad-value] x a: t: 1ns is above the highest allowed value 0s", "error[bad-value] x a: w: 3 is outside ... to 2"].map(String::from));
+    }
+}

@@ -1,0 +1,5 @@
+error[unknown-condition] examples/broken/29-fault-not-declared.yaml sensor_bus: I2C bus has no 'loss'. It has: cut
+placeholder[generic-parts] examples/broken/29-fault-not-declared.yaml: 2 parts are generic. All their values are invented: computer, imu
+notice[cannot-run-yet] examples/broken/29-fault-not-declared.yaml: can be checked, but not run: the code of 1 parts does not exist yet (imu-registers)
+1 errors, 0 warnings, 0 not checked, 1 about invented values, 1 to know
+exit 1

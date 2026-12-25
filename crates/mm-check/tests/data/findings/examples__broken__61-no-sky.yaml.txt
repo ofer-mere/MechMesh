@@ -1,0 +1,5 @@
+placeholder[generic-parts] examples/broken/61-no-sky.yaml: 1 parts are generic. All their values are invented: gps
+not-checked[sky] examples/broken/61-no-sky.yaml gps: world.sky.positioning is not given, so nobody knows which satellites it will see
+notice[cannot-run-yet] examples/broken/61-no-sky.yaml: can be checked, but not run: the code of 1 parts does not exist yet (gnss-receiver)
+0 errors, 0 warnings, 1 not checked, 1 about invented values, 1 to know
+exit 0

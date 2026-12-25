@@ -1,0 +1,3 @@
+error[quote] 137-derived-by-hex-wrong: registers.speed is [8452], but by hex: the quote does not hold 2104 as a hexadecimal number
+1 errors, 0 warnings, 0 not checked, 0 about invented values, 0 to know
+exit 1

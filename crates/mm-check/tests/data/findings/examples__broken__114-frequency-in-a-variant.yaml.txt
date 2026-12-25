@@ -1,0 +1,6 @@
+not-checked[weak-evidence] examples/broken/114-frequency-in-a-variant.yaml one: ebyte-e22-400t22s: the quotes do not show these values. A person must judge them: ports.antenna.channels, settings.network_id, settings.gap
+not-checked[weak-evidence] examples/broken/114-frequency-in-a-variant.yaml [other] one: ebyte-e22-400t22s: the quotes do not show these values. A person must judge them: ports.antenna.channels, settings.network_id, settings.gap
+error[bad-path] examples/broken/114-frequency-in-a-variant.yaml [other] one.antenna.frequency: the frequency follows from the setting 'channel'. Set that
+notice[cannot-run-yet] examples/broken/114-frequency-in-a-variant.yaml: can be checked, but not run: the code of 1 parts does not exist yet (transparent-serial-radio)
+1 errors, 0 warnings, 2 not checked, 0 about invented values, 1 to know
+exit 1

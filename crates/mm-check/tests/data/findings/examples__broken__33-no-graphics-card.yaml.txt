@@ -1,0 +1,4 @@
+placeholder[generic-parts] examples/broken/33-no-graphics-card.yaml: 1 parts are generic. All their values are invented: computer
+error[payload] examples/broken/33-no-graphics-card.yaml computer: run.gpu: way 'own_kernel' has no graphics card. Ways with one: pc_kernel
+1 errors, 0 warnings, 0 not checked, 1 about invented values, 0 to know
+exit 1

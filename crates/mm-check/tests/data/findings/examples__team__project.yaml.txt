@@ -1,0 +1,16 @@
+placeholder[generic-parts] examples/team/project.yaml: 29 parts are generic. All their values are invented: physics, robot1/computer, robot1/gps, robot1/wheel1, robot1/wheel2, robot1/radio, robot2/computer, robot2/gps, robot2/wheel1, robot2/wheel2, robot2/radio, robot3/computer, robot3/gps, robot3/wheel1, robot3/wheel2, robot3/radio, robot4/computer, robot4/gps, robot4/wheel1, robot4/wheel2, robot4/radio, robot5/computer, robot5/gps, robot5/wheel1, robot5/wheel2, robot5/radio, station_radio, station, jammer
+notice[generic-links] examples/team/project.yaml: 17 links have a type with invented default values: robot1/gps_cable (serial-cable), robot1/drive_can (can-bus), robot1/radio_cable (ethernet-cable), robot2/gps_cable (serial-cable), robot2/drive_can (can-bus), robot2/radio_cable (ethernet-cable), robot3/gps_cable (serial-cable), robot3/drive_can (can-bus), robot3/radio_cable (ethernet-cable), robot4/gps_cable (serial-cable), robot4/drive_can (can-bus), robot4/radio_cable (ethernet-cable), robot5/gps_cable (serial-cable), robot5/drive_can (can-bus), robot5/radio_cable (ethernet-cable), station_eth (ethernet-cable), shared_air (radio-channel)
+not-checked[termination] examples/team/project.yaml robot1/drive_can: nobody says whether robot1/computer.can0 has a terminator
+not-checked[termination] examples/team/project.yaml robot2/drive_can: nobody says whether robot2/computer.can0 has a terminator
+not-checked[termination] examples/team/project.yaml robot3/drive_can: nobody says whether robot3/computer.can0 has a terminator
+not-checked[termination] examples/team/project.yaml robot4/drive_can: nobody says whether robot4/computer.can0 has a terminator
+not-checked[termination] examples/team/project.yaml robot5/drive_can: nobody says whether robot5/computer.can0 has a terminator
+not-checked[sky] examples/team/project.yaml robot1/gps: world.sky.positioning is not given, so nobody knows which satellites it will see
+not-checked[sky] examples/team/project.yaml robot2/gps: world.sky.positioning is not given, so nobody knows which satellites it will see
+not-checked[sky] examples/team/project.yaml robot3/gps: world.sky.positioning is not given, so nobody knows which satellites it will see
+not-checked[sky] examples/team/project.yaml robot4/gps: world.sky.positioning is not given, so nobody knows which satellites it will see
+not-checked[sky] examples/team/project.yaml robot5/gps: world.sky.positioning is not given, so nobody knows which satellites it will see
+not-checked[bandwidth] examples/team/project.yaml shared_air: nobody says how much this link can carry
+notice[cannot-run-yet] examples/team/project.yaml: can be checked, but not run: the code of 23 parts does not exist yet (differential-drive, gnss-receiver, ip-mesh-radio, motor-drive, noise-source)
+0 errors, 0 warnings, 11 not checked, 1 about invented values, 2 to know
+exit 0

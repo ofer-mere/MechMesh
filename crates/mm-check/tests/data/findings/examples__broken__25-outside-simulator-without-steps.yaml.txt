@@ -1,0 +1,4 @@
+error[stepped-settings] 25-outside-simulator-without-steps: way 'gazebo' is an outside simulator, so the part needs the setting 'step_rate'
+error[stepped-settings] 25-outside-simulator-without-steps: way 'gazebo' is an outside simulator, so the part needs the setting 'steps_per_exchange'
+2 errors, 0 warnings, 0 not checked, 0 about invented values, 0 to know
+exit 1

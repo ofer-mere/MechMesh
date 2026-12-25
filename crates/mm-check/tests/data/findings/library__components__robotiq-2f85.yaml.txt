@@ -1,0 +1,6 @@
+not-checked[source-copy] robotiq-2f85: source 'manual': no copy of author-test/robotiq_2F85_2F140_manual_20210623.txt on this PC, so its quotes were not compared
+not-checked[weak-evidence] robotiq-2f85: registers: nothing in it can be compared, so only the sentence in 'why' supports it
+not-checked[weak-evidence] robotiq-2f85: registers.position_and_current: 2002 is not in the quote, and no rule ('by') says how it follows
+placeholder[invented-values] robotiq-2f85: a real part, but these values are invented: ports.bus.answer_delay, settings.activation_time
+0 errors, 0 warnings, 3 not checked, 1 about invented values, 0 to know
+exit 0

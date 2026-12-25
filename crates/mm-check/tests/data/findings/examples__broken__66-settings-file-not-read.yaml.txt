@@ -1,0 +1,4 @@
+placeholder[generic-parts] examples/broken/66-settings-file-not-read.yaml: 1 parts are generic. All their values are invented: a
+not-checked[settings-file] examples/broken/66-settings-file-not-read.yaml a: './router.conf' was not read. This prototype has no importers
+0 errors, 0 warnings, 1 not checked, 1 about invented values, 0 to know
+exit 0

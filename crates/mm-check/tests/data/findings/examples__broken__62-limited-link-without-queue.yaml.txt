@@ -1,0 +1,6 @@
+placeholder[generic-parts] examples/broken/62-limited-link-without-queue.yaml: 2 parts are generic. All their values are invented: a, b
+notice[generic-links] examples/broken/62-limited-link-without-queue.yaml: 1 links have a type with invented default values: wire (ethernet-cable)
+not-checked[queue] examples/broken/62-limited-link-without-queue.yaml wire: a.eth0 has no send_queue, so nobody knows how much can wait for the limited link
+not-checked[queue] examples/broken/62-limited-link-without-queue.yaml wire: b.eth0 has no send_queue, so nobody knows how much can wait for the limited link
+0 errors, 0 warnings, 2 not checked, 1 about invented values, 1 to know
+exit 0

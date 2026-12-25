@@ -1,0 +1,16 @@
+[package]
+name = "mm-check"
+description = "MechMesh: the rules of the checker and its findings. It never starts code."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+mm-types.workspace = true
+mm-format.workspace = true
+indexmap.workspace = true
+regex.workspace = true
+rust_decimal.workspace = true
+sha2.workspace = true

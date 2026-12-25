@@ -1,0 +1,3 @@
+error[bad-value] 129-one-address-for-four-ports.lan: a port with a count means several ports, and they cannot share one address. Leave it out, or write the ports one by one
+1 errors, 0 warnings, 0 not checked, 0 about invented values, 0 to know
+exit 1

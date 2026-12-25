@@ -1,0 +1,5 @@
+placeholder[generic-parts] examples/broken/97-gripper-without-a-joint.yaml: 1 parts are generic. All their values are invented: gripper
+error[needs-joint] examples/broken/97-gripper-without-a-joint.yaml gripper: drives a joint, so it needs 'joint'. On a bench without an arm, write joint: none
+notice[cannot-run-yet] examples/broken/97-gripper-without-a-joint.yaml: can be checked, but not run: the code of 1 parts does not exist yet (gripper)
+1 errors, 0 warnings, 0 not checked, 1 about invented values, 1 to know
+exit 1

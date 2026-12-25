@@ -1,0 +1,7 @@
+error[wrong-port-kind] examples/broken/11-wrong-port-kind.yaml wire: gps.uart is uart. Ethernet cable joins ethernet
+placeholder[generic-parts] examples/broken/11-wrong-port-kind.yaml: 2 parts are generic. All their values are invented: gps, switch
+notice[generic-links] examples/broken/11-wrong-port-kind.yaml: 1 links have a type with invented default values: wire (ethernet-cable)
+not-checked[sky] examples/broken/11-wrong-port-kind.yaml gps: world.sky.positioning is not given, so nobody knows which satellites it will see
+notice[cannot-run-yet] examples/broken/11-wrong-port-kind.yaml: can be checked, but not run: the code of 2 parts does not exist yet (ethernet-switch, gnss-receiver)
+1 errors, 0 warnings, 1 not checked, 1 about invented values, 2 to know
+exit 1

@@ -1,0 +1,6 @@
+notice[generic-links] examples/broken/128-too-much-voltage-for-an-input.yaml: 1 links have a type with invented default values: wire (serial-cable)
+error[signal-level] examples/broken/128-too-much-voltage-for-an-input.yaml wire: one.data uses 5V, but two.data accepts 3.0V to 3.6V
+warning[silent] examples/broken/128-too-much-voltage-for-an-input.yaml one: has no way to run yet. It will be silent in a run
+warning[silent] examples/broken/128-too-much-voltage-for-an-input.yaml two: has no way to run yet. It will be silent in a run
+1 errors, 2 warnings, 0 not checked, 0 about invented values, 1 to know
+exit 1

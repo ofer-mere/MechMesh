@@ -1,0 +1,3 @@
+error[yaml] examples/broken/04-bare-date.yaml:7: '2026-06-01T10:00:00Z' is read as a number, time or date by some parsers. Put it in quotes if it is text, or write a plain decimal number
+1 errors, 0 warnings, 0 not checked, 0 about invented values, 0 to know
+exit 1

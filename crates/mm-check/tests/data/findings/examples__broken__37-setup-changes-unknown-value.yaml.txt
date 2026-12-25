@@ -1,0 +1,3 @@
+error[setup] 37-setup-changes-unknown-value: setup.can_change names 'uart.boud', which is not a setting or a port value
+1 errors, 0 warnings, 0 not checked, 0 about invented values, 0 to know
+exit 1

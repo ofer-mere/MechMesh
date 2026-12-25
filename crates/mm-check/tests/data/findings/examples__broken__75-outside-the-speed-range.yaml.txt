@@ -1,0 +1,3 @@
+error[bad-value] 75-outside-the-speed-range.data: baud: 921600 is outside the speeds of this port (600 to 460800)
+1 errors, 0 warnings, 0 not checked, 0 about invented values, 0 to know
+exit 1

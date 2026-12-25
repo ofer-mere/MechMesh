@@ -1,0 +1,4 @@
+placeholder[generic-parts] examples/broken/54-crash-of-nothing.yaml: 1 parts are generic. All their values are invented: computer
+error[bad-path] examples/broken/54-crash-of-nothing.yaml scenarios.one: expect_crash: 'computer.run.loger' does not exist
+1 errors, 0 warnings, 0 not checked, 1 about invented values, 0 to know
+exit 1
