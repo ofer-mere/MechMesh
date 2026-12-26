@@ -1,0 +1,13 @@
+# The stand-in's own small copy of the first example. Only its answers beside it are used.
+format: 1
+kind: project
+name: first-run
+libraries: { lib: core }
+world: { start: "2026-06-01T10:00:00Z", seed: 1 }
+components:
+  sensor: { type: lib/line-sensor }
+  reader: { type: lib/line-reader }
+links:
+  cable: { cable: lib/serial-cable, ports: [sensor.uart, reader.uart] }
+scenarios:
+  ten_seconds: { duration: 10s }
