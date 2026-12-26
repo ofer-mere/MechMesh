@@ -7,7 +7,8 @@ This file lists every place where they differ on purpose, and every mistake in t
 How to read an entry:
 
 - **Differs**: the Rust checker does something else. The entry says whether a finding can change.
-- **Copied, to fix**: the reference looks wrong here. The Rust checker does the same, so that both can be compared. It should be fixed later, in both.
+- **Fixed in both**: the reference was wrong here, and the Rust checker had copied the mistake on purpose so that both could be compared ("copied, to fix"). Both are changed now. The entry says what the rule is today.
+- **Known and open in both**: both checkers are wrong or weak here in the same way, so no comparison between them shows it. Not fixed yet.
 
 Labels: **[measured]** means that both checkers ran on a file with this case. **[from the code]** means that the case was read in the code and not run.
 
@@ -97,6 +98,8 @@ Libraries and projects come from strangers. The reference was written for its ow
     | Quotes of one definition, counted once for each value | 64 MiB |
     | Findings in one report | 1,000,000, and 128 MiB of text |
 
+    - A port of an assembly that hands on ports counts as all the ends that stand behind it, through every level and every copy, towards the limit of ports on one link.
+    - The protocol names that a library knows are counted in the memory for all definitions, because each library has its own list.
     - The strict reader has limits too; see R7.
     - A system that is too large is not checked further. Nothing true can be said about half of a system.
 24. **A file that a definition names must stay in its folder, or it is not read.** [measured]
@@ -128,23 +131,52 @@ Libraries and projects come from strangers. The reference was written for its ow
 31. **A folder of a library that cannot be read.** [from the code]
     - Rust: `error[library-file]`, "the folder cannot be read: ...". A folder that is not there is no error.
 
-## Copied, to fix
+## Fixed in both checkers (26 December 2026)
 
-16. **A quote supports a value that is wrong by a factor of 1000.** [measured]
-    A number counts as found if the quote holds it multiplied by 0.000000001, 0.000001 and so on up to 1000000000. This is there so that "1 Mbit/s" supports `1000000`.
-    But the quote "5 V" also supports `level: 5mV`. The checker knows the units on both sides and could compare them.
-17. **The digits of a hexadecimal number count as a decimal number too.** [measured]
-    "0x68" holds 104, but also 0 and 68. So `address: 68` is accepted where 104 is right.
-18. **A way with `checked` that comes from a base has no evidence.** [measured]
-    `based_on` does not take the evidence of the base along. If the base says `checked: documentation` and has the evidence for it, the new part still gets `error[evidence]`.
-19. **Limits of a setting are checked only through its default.** [from the code]
-    `min: 5V` for a setting of type `whole` is a mistake, but without a `default` nobody says so. A `min` above `max` is not found either.
-21. **Protocol names of one library count for all.** [from the code]
-    Names that a library adds in `library.yaml` are known in every library that is read after it, also in those that do not use it. So a finding can depend on the order of the files.
-22. **Only `protocols` counts for `answer-delay`.** [from the code]
-    A port that writes `protocol: modbus-rtu` and not `protocols: [modbus-rtu]` does not get this remark, although its model answers at once too.
-23. **Words from the time of the prototype.** [measured]
-    "this prototype can only read folders and core" is not right for a product.
+These seven entries were "copied, to fix": mistakes of the reference that the Rust checker had copied on purpose. Both checkers are now changed. Three helpers did it apart from each other, so that the two agreeing again is a real test:
+
+- one wrote small test files for every entry, each with the finding it must give and a near twin that must stay clean, from the text of the entry alone and before any fix existed (392 files in the end);
+- one changed the reference, one entry at a time, and tied every changed output line to its entry;
+- one changed the Rust checker from the written decisions and those test files, without reading the changed reference.
+
+A fresh reader then attacked the changed rules with hostile inputs, twice. What that found is fixed too, or stands under "Known and open in both checkers" below.
+
+16. **A quote and a value in other units.** Fixed. The rule now:
+    - A number in a quote that is followed by a unit of the quantity of the value counts only if number times unit is the value. "5 V" does not support `5mV`; "3.3 V" supports `3300mV`.
+    - Units are read as makers write them (`Mbps`, `VDC`, `°C`: the list `also_written` in `vocabulary/units.yaml`, each spelling found in a stored source), and with the SI prefixes also where the format has no such unit ("800 µA" is a current, with either of the two micro signs).
+    - A run of numbers shares the unit behind its last number: "3.0 to 3.6 V", "3.0~3.6V", "868/915 MHz", "57.6(default), 115.2 kbps", "-5 to +20 mA".
+    - Each quoted line is read alone. If a line speaks in units of the quantity, a number of that line without such a unit is **unclear**: it cannot be an error by itself, and it does not pass in silence. A value that only such a number supports gets `not-checked[weak-evidence]`, "... this number has no unit of length, but other numbers there have one. A person must judge what it means" ("Size 5 x 7 x 2 mm" for `5mm`). Only a plain data rate counts fully ("2.4kbps 9600 8N1" supports a speed of `9600`). A number that has a unit, the digits of the value and another size stays an error ("+5 V±5%" does not support `5mV`).
+    - If no number of the line has a unit of the quantity, the line counts as before: the number as written, steps of 1000 allowed.
+    - "500 mA/port" is 500 mA. "5 V/µs" is another quantity and no voltage.
+    - Measured before the change: of 499 accepted values in the two libraries, none was accepted through this mistake. After it, one entry of the library of real products had to say `how: derived` (a source that writes "1 Mbits").
+17. **Hexadecimal numbers.** Fixed. The digits inside a token that starts with `0x` or `0X` are no decimal numbers. Such a token starts at the start of a word: "10x45" is a size. A token with `H` at its end (`68H`, `24h`) keeps both readings, because it can mean hours.
+18. **A way that comes from a base.** Fixed. A way that a file takes from its base unchanged is supported by the evidence entry of the base for `ways.<name>.checked`. A file that writes `checked` itself needs its own entry.
+19. **Limits of a setting.** Fixed. `min` and `max` are checked as values of the type of the setting, with or without `default`. `min` above `max` is an error, and so is a limit for a type without an order.
+21. **Protocol names of a library.** Fixed. There is no global list. A library knows the names of the vocabulary, its own, and those of the libraries it names. A project knows the names of its libraries. One name with two different definitions is `error[name-clash]`; texts for people and the order of lists do not count as a difference. A library may not define a name that the vocabulary lists as unclear or as another name of a protocol.
+22. **`answer-delay`** looks at `protocol` and at `protocols`. Fixed.
+23. **Words from the time of the prototype.** Fixed. No message says "prototype", and "a angle" is "an angle".
+
+## Known and open in both checkers
+
+Nobody copied these on purpose. They were found while the entries above were fixed, by the helpers and by the fresh reader. They are the same in both checkers, so no comparison shows them.
+
+O1. **Units that are not read.** [measured] A unit with a raised dot or a raised 2 ("500 mN·m", "5 mm/s²") and a spelling that is not in the vocabulary ("5 Vdc", "5 milliseconds") are not seen as units. The number then counts as a number without a unit, so a value that is wrong by 1000 can still pass there.
+O2. **The minus sign in a quote is ignored.** [measured] "-40 °C" supports `40degC`.
+O3. **"±50 ppm" behind a frequency.** [measured] With `by: range`, "100 MHz ±50 ppm" supports 50 MHz and refuses 100.005 MHz. The unit ppm is dropped.
+O4. **A list with one unit at its end** ("2400, 4800, 115200, 460kbps") is read in that unit. Right values then lose their support and get a remark. [measured on one real part]
+O5. **A plain number whose setting type is written only in the base** or outside the version has no known unit; it counts as before the fix of entry 16. [from the code]
+O6. **A tolerance over two quoted lines** ("9 V" in one, "± 4 V" in the next) is still read together with `by: range`. [measured]
+O7. **Values that can be below 0.** [measured] A mass, a size, a joint radius, the current of a port, the rate of a message; `at`, `for` and `over` of an event; `during` of a test; the duration of a scenario; a temperature below absolute zero. The limits of entry P26 hold only for the values in the tables of the vocabulary and for speeds.
+O8. **Limits are not used for values in tests** (`below: -1ms`). [measured]
+O9. **A wrong unit in `speeds` or `speed_range`** gives a second line that blames `baud`. [measured]
+O10. **The clash message for protocols** names libraries by the name in their `library.yaml`, so two folders with one name read "in t/a and in t/a". [from the code]
+O11. **"The same" protocol definition:** an empty `also_called: []` and no `also_called` count as different, and so does a name that is listed twice. [measured]
+O12. **A handed-on port that does not exist can be reported twice:** once at the assembly, and once at a link that uses it. [measured]
+O13. **`role` cannot be changed by a path** in a variant, a `set` or an event ("does not exist"). So nothing checks such a change, because it cannot be made. [measured]
+O14. **One message still says "is a voltages".** [measured]
+O15. **A run gives its unit to numbers that are no quantities.** [measured] "Pins 1 and 2, 5 V" supports `1V`.
+O16. **The same protocol under another name in two libraries** (one defines `zap`, also called `zip`; another defines `zip`) is not noticed. [measured]
+O17. **Time.** [measured, release build, beside other jobs] The ports of one link are compared pair by pair: 2,000 ports take about 4 s, and 10,000, which the limit allows, about 90 s. Ten links that join the same 2,000 ports take more than 30 s. Ten quotes of about 7 MB each take about 20 s. A message that lists the ports of a part can be long, and many such messages add up. See "Not proven" in the README of this folder.
 
 Open design point: **which folders may a project or library name under `libraries`?** Today it is any relative folder, also `../elsewhere`, in both checkers. A project of a stranger can so make the checker read YAML files elsewhere on the PC, and a message can quote a few words of them. To forbid `..` would be too strict: the folder of a shared library often lies beside the project. The limits above hold for these folders too.
 
@@ -234,23 +266,19 @@ P27. **Two parts with one full name.** [measured]
    - `a: { type: lib/one, count: 1 }` and `a1: ...` both make a part `a1`. The reference reports `name-clash`, lets the second replace the first, and then stops with a Python error (`KeyError`) if a link needs a port of the first.
    - Rust: `error[name-clash]`, "two components have this name: a copy of 'a' and the component 'a1'. Only the first one is checked". Both are named, and the first one in the file stays.
    - Can a finding change? Yes: the words, and the findings of the second part are not shown until the name is changed. For a component and a link with one name, and for reserved names, both checkers say the same.
+   - Because the first one stays, Rust also reports a handed-on port of an assembly that only the second one has.
+P28. **A pin pool that names a port type without pins** (for example `can`). The reference ends with a Python error (`KeyError`). Rust gives its findings and goes on. [measured]
 
-### Copied, to fix
+### Fixed in both checkers (26 December 2026)
 
-P17. **A port of an assembly inside an assembly cannot be handed on.** [measured]
-    `ports: { out: box.out }`, where `box` is an assembly itself, gives "there is no component 'a/box'". The name is looked up only once. Such an assembly is right and should work.
-P18. **An assembly file that uses another library gets a wrong error when it is checked alone.** [measured]
-    Only `this` is known then, not the `libraries` of its `library.yaml`. The result is `unknown-library`.
-P19. **An assembly file alone has an empty world.** [from the code]
-    A satellite receiver in it gives `needs-origin`, although only a project can give the origin.
-P20. **Only the first port with `accepts_level` is checked.** [measured]
-    An output of 3.3 V that accepts 0 V to 5 V is joined to an input that accepts 4 V to 5 V. Nobody notices, because the check stops after the output. This hides a real fault, so it should be fixed first.
-P21. **A variant can set values that the file itself could not.** [measured for `speeds`]
-    `g.uart.baud: 12345` is an error (`speeds`) in the component, but not in `variants`, in `set` or in an event. Only the unit is checked. The same goes for `speed_range` and `roles` [from the code].
-P22. **Some values are never checked.** [measured]
-    `at` and `facing` of parts and bodies, and `time.start_offset`: `at: [5V, 0m, 0m]` gives no finding.
-P23. **A part with two ports on one bus.** [from the code]
-    It clashes with itself for a setting such as `node_id`, and its `sends` counts for its last port only.
-P24. **The example in "Name one, for example ..."** can be wrong if the name also occurs earlier in the path. [from the code]
-P26. **A speed below 0, written as text.** [measured]
-    `baud: -9600bit/s` gives no finding. The shape check refuses only plain numbers below 0.
+These nine entries were "copied, to fix". How they were fixed and tested is said above, under the same heading.
+
+P17. **A port of an assembly inside an assembly** can be handed on, as deep as assemblies may go. Every entry under `ports` of an assembly must lead to a part and a port that exist, also when no link uses it and when the assembly is checked alone. A counted part behind such a port behaves as if it were named directly: a cable needs one copy, a bus joins all.
+P18. **An assembly file that is checked alone** sees the libraries that its `library.yaml` names.
+P19. **An assembly alone has no world and no time.** The checks that need them are not reported. If one of them would have had something to say, there is one line in their place: `not-checked[needs-project]`. This is a new rule name in both checkers.
+P20. **Signal voltages.** Every port that has `accepts_level` is checked against the `level` of each other port that can drive the wire, also when both levels are equal and when the port itself has no `level`. A port with the role `input` drives nothing. The rule for a pair of voltages speaks about the port with the lower voltage; it is skipped when that port has `accepts_level`, and when the port with the higher voltage is an input.
+P21. **A value set by a variant, by `set` or by an event** gets the same port rules as a value written in the part. The finding stands at the place of the change.
+P22. **`at` and `facing`** of parts, bodies, frames, obstacles and ports, and `time.start_offset`, are checked as values. `facing` on an assembly is `wrong-kind`, as `at` is.
+P23. **A part with two ports on one bus** counts once for a setting that must differ or match, and its `sends` counts for each port.
+P24. **The example in "Name one, for example ..."** is built from the parts of the name.
+P26. **Values below 0.** Every value that the shape check refuses below 0 as a plain number is refused below 0 with a unit too. The limits are data in `vocabulary/port-types.yaml` (speeds, clocks, frequencies, queues, buffers, timeouts, delays, pauses, the conditions of a link), and a share cannot be above 100 %. What is not covered: O7 above.
