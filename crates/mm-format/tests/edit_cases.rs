@@ -38,6 +38,8 @@ struct Wanted {
     covers: Vec<String>,
     /// The `old` of every splice that takes something away, if the case fixes it.
     takes: Option<Vec<String>>,
+    /// Every splice, in order, if the case fixes them all.
+    splices: Option<Vec<Splice>>,
 }
 
 fn data_dir() -> PathBuf {
@@ -159,7 +161,7 @@ fn wanted(case: &Case) -> Result<Wanted, String> {
     let json: Json = serde_json::from_str(&case.changes).map_err(|e| format!("changes.json: {e}"))?;
     let strings = |v: &Json| v.as_array().map(|a| a.iter().map(|s| s.as_str().expect("text").to_string()).collect::<Vec<_>>());
     for key in json.as_object().ok_or("changes.json is not a map")?.keys() {
-        if !["order", "changes", "covers", "takes"].contains(&key.as_str()) {
+        if !["order", "changes", "covers", "takes", "splices"].contains(&key.as_str()) {
             return Err(format!("changes.json: unknown key {key}"));
         }
     }
@@ -182,7 +184,15 @@ fn wanted(case: &Case) -> Result<Wanted, String> {
             Ok(change)
         })
         .collect::<Result<Vec<_>, String>>()?;
-    Ok(Wanted { order: strings(&json["order"]).unwrap_or_else(project_order), changes, covers: strings(&json["covers"]).unwrap_or_default(), takes: strings(&json["takes"]) })
+    let text = |v: &Json| v.as_str().expect("text").to_string();
+    let splice = |s: &Json| Splice { at: s[0].as_u64().expect("a byte") as usize, old: text(&s[1]), new: text(&s[2]) };
+    Ok(Wanted {
+        order: strings(&json["order"]).unwrap_or_else(project_order),
+        changes,
+        covers: strings(&json["covers"]).unwrap_or_default(),
+        takes: strings(&json["takes"]),
+        splices: json["splices"].as_array().map(|list| list.iter().map(splice).collect()),
+    })
 }
 
 // ---------------------------------------------------------------- the data, with code of its own
@@ -613,6 +623,11 @@ fn run_case(case: &Case, editor: &Editor, rules: Rules) -> Result<(), String> {
             return Err(format!("the splices take {got:?}, wanted {takes:?}"));
         }
     }
+    if let Some(splices) = &wanted.splices {
+        if *splices != edited.splices {
+            return Err(format!("the splices are {:?}, wanted these splices: {splices:?}", edited.splices));
+        }
+    }
     let back = (editor.take_back)(&edited.text, &edited.splices).map_err(|r| format!("take_back refused: {}", r.why))?;
     if back != case.before {
         return Err(format!("take_back gives {back:?}"));
@@ -770,4 +785,14 @@ fn a_wrong_line_of_a_comment_is_found() {
     let mut case = case_named("03-comment-behind-removed");
     case.comments = "gone 5 the one that broke".into();
     assert!(check_expectations(&case).is_err());
+}
+
+#[test]
+fn the_runner_fails_when_the_two_splices_come_in_the_other_order() {
+    let case = case_named("order-first-entry-two-splices");
+    let right = false_editor(&[("components:", " {}", ""), ("components:\n", "", "  gps: { type: lib/gps-receiver }\n")], &[], &[]);
+    run_false(&case, &right, RULES).unwrap();
+    let swapped = false_editor(&[("components: {}\n", "", "  gps: { type: lib/gps-receiver }\n"), ("components:", " {}", "")], &[], &[]);
+    let why = run_false(&case, &swapped, RULES).unwrap_err();
+    assert!(why.contains("wanted these splices"), "{why}");
 }

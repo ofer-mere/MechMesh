@@ -33,6 +33,7 @@ The name of a folder begins with its row in the table of design 2.3. `22-` cover
 - `order` is optional: without it, the order of `properties` in `project.schema.json` is used.
 - `covers` names rows of the table in 2.2: `put-value`, `new-entry`, `first-entry`, `rename`,
   `remove-block`, `remove-last-of-block`, `remove-inline`, `remove-only`, `remove-own-line`, `remove-dash`.
+- `splices` is optional: every splice as `[at, old, new]`, compared in this order.
 - `takes` is optional: the `old` of every splice that takes something away, in any order.
   A `\n` in it stands for the line end of the file.
 
