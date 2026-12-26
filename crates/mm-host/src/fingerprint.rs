@@ -146,7 +146,8 @@ mod tests {
             assert!(fingerprint(&top.join("code")).unwrap_err().contains("is a link"), "{name}");
             fs::remove_file(top.join(name)).unwrap();
         }
-        let _socket = std::os::unix::net::UnixListener::bind(top.join("code/s")).unwrap();
+        // A named pipe: reading it would wait for ever
+        assert!(std::process::Command::new("mkfifo").arg(top.join("code/s")).status().unwrap().success());
         assert!(fingerprint(&top.join("code")).unwrap_err().contains("not a normal file"));
         fs::remove_dir_all(top).unwrap();
     }

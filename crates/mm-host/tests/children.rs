@@ -78,6 +78,7 @@ fn run_tests(filter: &str) {
         let mut good = std::panic::catch_unwind(test).is_ok();
         if cfg!(target_os = "linux") && !children().is_empty() {
             println!("left behind: {:?}", children());
+            children().iter().for_each(|(pid, _)| kill(*pid));
             good = false;
         }
         failed += u32::from(!good);
@@ -236,12 +237,19 @@ fn alive(pid: u32) -> bool {
     state(pid).is_some_and(|(state, _)| state != 'Z' && state != 'X')
 }
 
-fn wait_until(what: &str, mut ready: impl FnMut() -> bool) {
-    let end = Instant::now() + Duration::from_secs(20);
+fn within(seconds: u64, mut ready: impl FnMut() -> bool) -> bool {
+    let end = Instant::now() + Duration::from_secs(seconds);
     while !ready() {
-        assert!(Instant::now() < end, "it never happened: {what}");
+        if Instant::now() > end {
+            return false;
+        }
         thread::sleep(Duration::from_millis(10));
     }
+    true
+}
+
+fn kill(pid: u32) {
+    let _ = Command::new("sh").args(["-c", &format!("kill -9 {pid}")]).status();
 }
 
 /// The permit for `python3 <file>` in a project of its own, after the user said yes. The file gets this text.
@@ -590,7 +598,7 @@ fn engine_to_be_killed(what: &str, folder: &Path) {
     let mut host = ChildHost::new([(ME, program()), (PartId(4), waits)], Limits { start: Duration::from_secs(100), ..limits() }, folder).unwrap();
     let seen = marker.clone();
     thread::spawn(move || {
-        wait_until("the part loops", || seen.exists());
+        assert!(within(20, || seen.exists()), "the part never began");
         println!("{}", children().iter().map(|(pid, _)| pid.to_string()).collect::<Vec<_>>().join(" "));
         std::io::stdout().flush().unwrap();
     });
@@ -610,8 +618,12 @@ fn a_part_ends_with_its_engine() {
         engine.kill().unwrap();
         engine.wait().unwrap();
         // Control: they were alive as long as the engine was, so it is the end of the engine that ends them
+        let gone = within(20, || !parts.iter().any(|p| alive(*p)));
+        for part in parts.iter().filter(|p| alive(**p)) {
+            kill(*part); // it is a child of nobody now, and would loop for ever
+        }
         assert_eq!(before, [true, true], "{what}");
-        wait_until("the parts end with the engine", || !parts.iter().any(|p| alive(*p)));
+        assert!(gone, "{what}: the parts live on without the engine");
     }
 }
 
@@ -633,7 +645,11 @@ fn the_signal_follows_the_thread() {
     // The control: a child started from a short thread dies with this thread, though the process lives on
     let file = permit.launch().file().to_path_buf();
     let (mut child, _) = thread::spawn(move || by_hand(&file, &[])).join().unwrap();
-    wait_until("the child of a short thread is killed", || child.try_wait().unwrap().is_some());
+    if !within(20, || child.try_wait().unwrap().is_some()) {
+        child.kill().unwrap();
+        child.wait().unwrap();
+        panic!("the child of a short thread lives on");
+    }
     assert_eq!(child.wait().unwrap().to_string(), "signal: 9 (SIGKILL)");
     // A host that was made and used first in a short thread
     let make = move || {
