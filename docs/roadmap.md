@@ -1,6 +1,6 @@
 # MechMesh: the road to version 1
 
-*Written 26 December 2026, corrected the same day after two independent reviews, and then changed by two decisions of the project's owner: the official Linux kernel stays unchanged, and no physics simulator is part of version 1. This page replaces the older "planned order of work".*
+*Written 26 December 2026, corrected the same day after two independent reviews, and then changed twice: the project's owner decided that the official Linux kernel stays unchanged; and no physics simulator is joined in version 1, which is the lead developer's reading of the owner's remark that MechMesh is a network simulator, still to be confirmed. This page replaces the older "planned order of work".*
 
 ## What version 1 is
 
@@ -103,7 +103,7 @@ Each row is one feature. "In version 1" names the representative.
 |---|---|---|
 | **The user's real code runs, unchanged** | Python programs and programs built for a PC, on boards that each run their own copy of the official Linux kernel, unchanged, with their own system image. Ports: serial (also through a USB serial adapter), I2C, Ethernet with IP, CAN, pins. ROS 2 nodes on two boards that talk through the simulated network | [tried 4 to 7, 13, 19, 23]. The gates are listed under milestones 5, 7 and 8 |
 | **Valid data** | A GPS receiver that reports what a real one would from real satellite orbits, in two message formats, that answers set-up requests, and that loses satellites behind a simple sky mask. One inertial sensor on I2C. One motor drive on CAN with real message content | GPS [tried 8], in real time only. Drives [tried 21]. Sensors [tried 22] on serial only; the inertial sensor on I2C [to prove] |
-| **Transparent** | The same port names and the same time calls as on the real computer. Nothing is added to the user's programs | [tried 1, 4, 5, 6]. Four known limits. A program that waits by spinning in a loop, without ever calling Linux, freezes simulated time; the run stops and names the program [tried 4, 7]. ROS 2's default network software (Fast DDS) does exactly that, so ROS 2 needs its other network option, Cyclone DDS, which is one setting [tried 19]. A program that opens its port late still reads old lines [tried 5]. And pins work through Linux's own pin device, so two Raspberry Pi libraries that write to the chip directly (`RPi.GPIO`, `pigpio`) need a replacement library |
+| **Transparent** | The same port names and the same time calls as on the real computer. Nothing is added to the user's programs | [tried 1, 4, 5, 6]. Six known limits, all said on the release pages. (1) A program that waits by spinning in a loop, without ever calling Linux, freezes simulated time; the run stops and names the program [tried 4, 7]. (2) ROS 2's default network software (Fast DDS) does exactly that in every realistic test, though a simple talker and listener work; so ROS 2 needs its other network option, Cyclone DDS, which is one setting [tried 19]. (3) A program that reads the processor's own time counter sees real time; one math library that NumPy can use waits that way [tried 7]. (4) A program that takes random numbers straight from the processor gets real ones [tried 4, 19]. (5) A program that opens its port late still reads old lines [tried 5]. (6) Pins work through Linux's own pin device, so two Raspberry Pi libraries that write to the chip directly (`RPi.GPIO`, `pigpio`) need a replacement library |
 
 ### Growing it
 
@@ -133,13 +133,13 @@ Each row is one feature. "In version 1" names the representative.
 | Code for the graphics card (Jetson) | No way has been tried. One small experiment is done before version 1, so that the project page says the truth | After that experiment |
 | Firmware files in an emulated microcontroller | A second, different outside simulator. Two chip families ran [tried 10] | First candidate after version 1 |
 | Physics simulators joined from outside (MuJoCo, Gazebo) | MechMesh is not a physics simulator. A user who already has one can join it as a part later. MuJoCo followed our clock exactly [tried 16] | By need |
-| Programs that wait by spinning, and ROS 2's default network software | They need small changes to the Linux kernel (about 200 lines exist from the experiments [tried 7, 19]). The owner decided to use the official kernel unchanged | Only if a measured need appears, and the owner is asked first |
+| Programs that wait by spinning, programs that read the processor's own time counter, and ROS 2's default network software | They need small changes to the Linux kernel (about 200 lines exist from the experiments [tried 7, 19]). The owner decided to use the official kernel unchanged | Only if a measured need appears, and the owner is asked first |
 | A fast path for large data: camera images, lidar scans | About 20 times slower than real time today [tried 19] | After version 1 |
 | Real devices on the PC's CAN or network adapter; a whole real computer plugged in | Version 1 has the real-time mode with a serial device only | After version 1 |
 | Parts written in other languages than Python | The contract does not depend on a language, but only the Python helper library is shipped | By need |
 | IP over radio: Wi-Fi, mesh radios | The radio of version 1 carries serial bytes. IP goes through cables and the satellite service | By need |
 | A second controller simulator | More content for machinery that version 1 has | By need |
-| Simple arithmetic for motion by thrust | Left out if the autopilot simulator flies the drone with its own physics. The experiment before milestone 4 decides | See milestone 10 |
+| Flight dynamics of our own | Not needed if the autopilot simulator can fly the drone with its own physics under our clock. The experiment before milestone 4 shows it, and the owner decides | See milestone 10 |
 | RS-485, SPI, EtherCAT, USB devices other than serial adapters | More content of kinds that exist. This is the main work after version 1 | By need |
 | Obstacles for radio, signal strength, terrain, exact range | Realism work, done with evidence for each correction | Goes on for ever |
 | Decoders for more protocols in the app | The export for Wireshark covers them | By need |
@@ -195,7 +195,7 @@ Every milestone ends in something that a person can open in the app and look at.
 
 **Done when:** the same run gives the same recording in one process and in several, and with the parts in reversed order. A part that crashes is reported, never passed. A project that is not marked as trusted starts no code. The archive was unpacked and run on a real Linux desktop; as long as none is at hand, the release page says "not tried on a real Linux desktop".
 
-**Beside it, from the first day:** the work on boards. Its first job is one build of the official Linux kernel, unchanged, as a normal program, and a run of the old board tests on it. At the end of this milestone there is a **written decision** about boards: go on, change the way, or fall back.
+**Beside it, from the first day:** the work on boards. Its first job is one build of the official Linux kernel, unchanged, as a normal program, and a run of the old board tests on it. Its second job is to run the acceptance programs named in milestones 5 to 8 on that kernel, because version 1 now depends on none of them waiting by spinning. At the end of this milestone there is a **written decision** about boards: go on, change the way, or fall back.
 
 ### Milestone 2. Draw it (L, at the same time as milestone 1)
 
@@ -238,8 +238,8 @@ Every milestone ends in something that a person can open in the app and look at.
 | Gate | Passed when | Today |
 |---|---|---|
 | The official kernel, unchanged | One build with our settings; the board tests of the experiments pass on it | Network data with loss and an outage, serial and I2C: 12 of 12 equal runs [tried 4, 13] |
-| A spinning program | The run stops within a set real time and names the program. It never hangs and never "passes" | It freezes the run [tried 4] |
-| No randomness of the PC leaks into a board | Two boards in two kernels give equal runs, 12 of 12, with programs that ask for random numbers | It leaked once, and only a test with two kernels showed it [tried 4]. A cure without a kernel change [to prove] |
+| A spinning program | The run stops within a set real time and names the program. It never hangs and never "passes" | It freezes the run [tried 4]. Naming the spinner from outside works with the unchanged kernel [tried 7] |
+| No randomness of the PC leaks into a board | Two boards in two kernels give equal runs, 12 of 12, with programs that ask Linux for random numbers | It leaked in three ways, and only tests with two kernels showed it [tried 4, 19]. Cured without changing the kernel's source: one build option switched off, the seed given on a channel of its own, and a small library of ours that is loaded beside the kernel and answers with seeded numbers. Open: the licence and the home of that library |
 | Start-up hang | The cause is found, and 0 of 1,000 starts hang | 8 of 280 with controller and kernel on different processor cores, 0 of 380 on the same core. Cause unknown [tried 23] |
 | Equal runs | 12 of 12 equal, idle and under load, on two makes of processor | One PC only [tried 13] |
 | Speed, light traffic | Five boards are not slower than real time | Passed: about 15 times faster [tried 13] |
@@ -266,7 +266,7 @@ Short programs of our own with `pyserial`, `smbus2` and `pymavlink` run beside t
 
 There is no choice "wait and see". A second written decision about boards is made when this milestone is released.
 
-**The Linux kernel is GPL-2.0 software.** It always runs as a separate program. A built kernel is never stored in this repository: a release builds it from the official source with our settings, or fetches it with its fingerprint, and says where the source is. MechMesh adds no code of its own to the kernel.
+**The Linux kernel is GPL-2.0 software.** It always runs as a separate program. A built kernel is never stored in this repository: a release builds it from the official source with our settings, or fetches it with its fingerprint, and says where the source is. MechMesh does not change the kernel's source. One small library of ours is loaded beside the kernel for seeded random numbers; its licence must fit GPL-2.0, and its licence and home are settled before this milestone is released.
 
 **Done when:** the four acceptance programs run, 12 of 12 equal, and all gates are passed for them.
 
@@ -290,7 +290,7 @@ There is no choice "wait and see". A second written decision about boards is mad
 |---|---|---|
 | Bus devices inside the fence | All 18 device tests of the experiment, 12 of 12 | Run without the fence [tried 6]; with it not done |
 | Speed, seven drives at 1 kHz | Not slower than 5 real seconds for 1 simulated second | About 35 to 1, estimated from a short run with a Python controller [tried 6] |
-| 1 kHz timers hold | No gap longer than 2 ms while other programs start | Not passed on the changed kernel of the experiment: gaps up to 9 ms; 5.4 ms remain unexplained with a faster scheduler tick [tried 19]. On the unchanged kernel not measured |
+| 1 kHz timers hold | No gap longer than 2 ms while other programs start | With the unchanged kernel four timer programs together held 1 kHz, worst case 0.15 ms late [tried 19]. Not measured there while other programs start. (The gaps of up to 9 ms in that experiment came with a changed kernel) |
 | A full send queue; the control lines of a serial port | The sender feels the full queue, as on a real chip; a line can start a motor | Not in the board [tried 21, 22] |
 
 **Done when:** all four gates are passed. `candump` and `cansend` from `can-utils`, and a program with `python-can`, work unchanged on a board. Three acceptance programs accept the motor drive. The arm's controller program, unchanged, moves the three joints through CAN; the program reads the stop button on its pin, and the button stops the joints.
@@ -307,8 +307,8 @@ There is no choice "wait and see". A second written decision about boards is mad
 
 | Gate | Passed when | Today |
 |---|---|---|
-| ROS 2 with Cyclone DDS on the unchanged kernel | The larger ROS 2 test runs: services, actions, parameters, launch files, `ros2_control` | [to prove]. Known: Cyclone DDS does not freeze there. The full test was run on a changed kernel only [tried 19] |
-| ROS 2 repeats | That test is equal in content 12 of 12 times, on two makes of processor | On the changed kernel, on one PC: 6 idle and 6 loaded runs equal in every byte [tried 19] |
+| ROS 2 with Cyclone DDS on the unchanged kernel | The larger ROS 2 test runs: services, actions, parameters, launch files, `ros2_control` | The test of all mechanisms and `ros2_control` work there [tried 19]. Navigation and large messages were not run |
+| ROS 2 repeats | That test is equal in content 12 of 12 times, on two makes of processor | With the unchanged kernel [to prove]. With a changed kernel, on one PC: 6 idle and 6 loaded runs equal in every byte [tried 19] |
 | A board behaves like plain Linux | The wheel and arm control task, 10 runs on a board and 10 on plain Linux: the same results inside their spread. Then the same with 1 % loss on the cable | **Never compared with plain Linux.** On boards alone, with a changed kernel, the task repeated in 3 idle and 3 loaded runs. With 1 % loss another task hung in 1 of 3 seeds [tried 19] |
 
 The experiment's navigation task needs a lidar, which is left out of version 1. So the comparison uses the control task.
@@ -327,7 +327,7 @@ The experiment's navigation task needs a lidar, which is left out of version 1. 
 
 **You can:** put a real autopilot simulator on the map as one part. It flies the drone, and its serial ports are wired to the simulated GPS, radio and computer like those of any other part.
 
-**Built:** the adapter for outside simulators, first used by ArduPilot's simulator. Which physics the autopilot uses is decided by the experiment before milestone 4: its own, or simple arithmetic of ours through its interface for an outside physics program. In the second case a small model of motion by thrust becomes part of version 1. **In the app:** the state of the outside simulator.
+**Built:** the adapter for outside simulators, first used by ArduPilot's simulator. **Which physics the autopilot uses is not decided here.** The experiment before milestone 4 finds out whether the simulator's clock can be held while it uses its own flight physics. If only its interface for an outside physics program works, something must supply flight dynamics that are good enough for the autopilot, and that is more than simple arithmetic. The owner then decides between a small flight model of our own, a physics program joined for this one part, and the autopilot in real time. **In the app:** the state of the outside simulator.
 
 **The gates:**
 
