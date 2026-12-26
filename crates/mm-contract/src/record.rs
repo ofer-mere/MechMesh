@@ -238,9 +238,11 @@ pub enum CrashKind {
     Exception(ExceptionName),
 }
 
-/// Letters, digits and `_`, 1 to 64 of them: `A-Z`, `a-z`, `0-9`. **Whoever makes one from the name of a class first turns
-/// every other character into one `_` and then cuts the name after 64 characters.** The reader does not do this: it refuses,
-/// so `a.B` in an answer breaks the contract. `panic` and `ended` are not possible, because these words mean the other cases.
+/// Letters, digits and `_`, 1 to 64 of them. A letter is one of `A-Z` and `a-z`, a digit one of `0-9`.
+///
+/// Whoever makes one takes the class's own short name (`type(e).__name__` in Python), not the qualified one. **Each character
+/// that is not a letter, a digit or `_` becomes `_`; then the name is cut at 64 characters.** Four examples are in
+/// `proto/samples/m1/exception-names.json`. The reader does not do this: it refuses, so `a.B` in an answer breaks the contract. `panic` and `ended` are not possible, because these words mean the other cases.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ExceptionName(String);
 

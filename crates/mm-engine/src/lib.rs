@@ -11,7 +11,7 @@
 
 use mm_contract::{Counters, EndReason, Host, LifeRecord, Link, LinkError, PartId, PortName, Sink, SinkError, System, Value, Verdict};
 use mm_types::{Count, Time};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::marker::PhantomData;
 
@@ -23,9 +23,11 @@ pub struct Engine<S: Sink = Box<dyn Sink>> {
 }
 
 impl<S: Sink> Engine<S> {
-    /// `links` stands in the order of [`System::links`].
+    /// `links` stands in the order of [`System::links`]. A system that does not hold together is refused with
+    /// [`CannotRun::BadSystem`].
     pub fn new(system: &System, links: Vec<Box<dyn Link>>, host: Box<dyn Host>, sink: S, window: WindowFn, order: Order) -> Result<Engine<S>, CannotRun> {
-        let _ = (system, links, host, sink, window, order);
+        connections_agree(system)?;
+        let _ = (links, host, sink, window, order);
         todo!("M1-W2")
     }
 
@@ -37,9 +39,26 @@ impl<S: Sink> Engine<S> {
     /// Works through one instant completely.
     ///
     /// Every error but [`RunError::WrongState`] ends the run: nothing more happens in it, and only [`Engine::counters`] and
-    /// [`Engine::finish`] make sense. If several parts refuse or give no answer in one instant, each gets its `life` record,
-    /// and the error names the first one by name.
-    pub fn step(&mut self) -> Result<Progress, RunError> {
+    /// [`Engine::finish`] make sense. The error carries the [`Progress`] of the unfinished instant.
+    ///
+    /// **Which records of an instant are written if it ends in an error:**
+    ///
+    /// | Error | `rx`, `tie` | `part`, `life` | `no_link`, `tx` |
+    /// |---|---|---|---|
+    /// | [`RunError::Refused`], [`RunError::NoAnswer`] | all | all: see below | none |
+    /// | [`RunError::Link`] | all | all | none |
+    /// | [`RunError::BadHost`] | all | none | none |
+    /// | [`RunError::Sink`] | those before the one that could not be written | the same | the same |
+    ///
+    /// **After a refusal or a missing answer** the `part` and `life` records of every part that did answer in this instant
+    /// are written, and a `life` record for each part that refused or gave no answer, all in the order of the names. Then
+    /// the run ends. What the parts sent in this instant goes to no link and is counted nowhere. All these lives, with
+    /// their texts, and the changed outputs are in the `Progress`; the error itself names the first part, by name, that
+    /// refused or gave no answer.
+    ///
+    /// The records of step 4 are written only when every link has taken its offers, has decided, and wants a later
+    /// moment. So one link that fails leaves no `tx` of that instant, also not of another link.
+    pub fn step(&mut self) -> Result<Progress, Box<StepError>> {
         todo!("M1-W2")
     }
 
@@ -121,6 +140,25 @@ pub fn strict_window(system: &System) -> WindowFn {
     })
 }
 
+/// [`LinkSpec::ends`](mm_contract::LinkSpec::ends) decides who is on a link. Refuses a system in which
+/// [`PortSpec::connected`](mm_contract::PortSpec::connected) says something else, or in which an end is no port.
+fn connections_agree(system: &System) -> Result<(), CannotRun> {
+    let ends: BTreeSet<&PortName> = system.links.iter().flat_map(|l| &l.ends).collect();
+    if let Some(end) = ends.iter().find(|end| system.port(end).is_none()) {
+        return Err(CannotRun::BadSystem(format!("a link ends at {end}, and there is no such port")));
+    }
+    for part in &system.parts {
+        for (name, port) in &part.ports {
+            let on_a_link = ends.iter().any(|end| end.part() == part.name && end.port() == name);
+            if port.connected != on_a_link {
+                let (says, but) = if port.connected { ("connected", "no link ends there") } else { ("not connected", "a link ends there") };
+                return Err(CannotRun::BadSystem(format!("the port {}.{name} is marked as {says}, but {but}", part.name)));
+            }
+        }
+    }
+    Ok(())
+}
+
 /// In which order the engine calls parts, and visits links in steps 2 and 4. It must not change any recording; tests run
 /// the same project in several orders to show it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -131,6 +169,29 @@ pub enum Order {
     Shuffled(u64),
 }
 
+/// An instant that was not finished.
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct StepError {
+    pub error: RunError,
+    /// What happened in this instant until then: a crash beside a part that gave no answer, or every refusal at time 0. After
+    /// [`RunError::WrongState`] there was no instant: it is empty, with the time of the last one.
+    pub progress: Progress,
+}
+
+impl StepError {
+    pub fn new(error: RunError, progress: Progress) -> StepError {
+        StepError { error, progress }
+    }
+}
+
+impl fmt::Display for StepError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.error.fmt(f)
+    }
+}
+impl std::error::Error for StepError {}
+
 /// What happened in one instant, for a client that shows the run. The counters are not here: see [`Engine::counters`].
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
@@ -138,7 +199,7 @@ pub struct Progress {
     pub time: Time,
     /// The outputs that changed: name of the part, name of the output, value.
     pub outputs: BTreeMap<String, BTreeMap<String, Value>>,
-    /// The parts that crashed in this instant.
+    /// The parts that crashed, refused or gave no answer in this instant, in the order of their names.
     pub lives: Vec<Life>,
 }
 
@@ -214,7 +275,8 @@ pub enum CannotRun {
     /// Longer than [`mm_types::LONGEST_RUN`].
     TooLong,
     /// The caller gave a system that does not hold together: parts or links not in the order of their names, another number of
-    /// links, or a name in [`System::expect_crash`] that is no part.
+    /// links, a name in [`System::expect_crash`] that is no part, or a port that is marked as connected and is on no link, or
+    /// the other way round. The text names the port.
     BadSystem(String),
     /// The first line of the recording cannot be written.
     Sink(SinkError),
@@ -286,7 +348,7 @@ impl std::error::Error for RunError {}
 #[cfg(test)]
 mod tests {
     use super::*;
-    use mm_contract::{LifeKind, PartSpec, PortSpec};
+    use mm_contract::{CrashKind, LifeKind, LinkSpec, PartSpec, PortSpec, Record, Reply, ToPart};
     use mm_types::Seed;
 
     #[test]
@@ -313,6 +375,68 @@ mod tests {
         for error in [RunError::Sink(SinkError::CannotWrite(String::new())), RunError::BadHost(String::new()), RunError::WrongState] {
             assert_eq!(error.end_reason(), None);
         }
+    }
+
+    struct Nobody;
+    impl Host for Nobody {
+        fn exchange(&mut self, _: Vec<ToPart>) -> Vec<Reply> {
+            vec![]
+        }
+    }
+    impl Sink for Nobody {
+        fn put(&mut self, _: &Record) -> Result<(), SinkError> {
+            Ok(())
+        }
+        fn flush(&mut self) -> Result<(), SinkError> {
+            Ok(())
+        }
+    }
+
+    /// Two parts with one port each and a link between them. `a` and `b` say whether the ports are marked as connected.
+    fn joined(a: bool, b: bool) -> System {
+        let mut system = System::new("p", Seed::from(1), Time::ZERO);
+        for (name, connected) in [("a", a), ("b", b)] {
+            let mut part = PartSpec::new(name, "core/x", None);
+            part.ports.insert("uart".into(), PortSpec::new("uart", connected, None));
+            system.parts.push(part);
+        }
+        let ends = ["a.uart", "b.uart"].map(|p| PortName::try_from(p.to_string()).unwrap()).to_vec();
+        system.links.push(LinkSpec::new("w", "core/w", "wire", Count::from(1), ends));
+        system
+    }
+
+    #[test]
+    fn the_ends_of_links_and_the_marks_of_ports_agree() {
+        assert_eq!(connections_agree(&joined(true, true)), Ok(()));
+        let mut alone = joined(false, false);
+        alone.links.clear();
+        assert_eq!(connections_agree(&alone), Ok(()));
+        // All three are found by `new`, before anything starts
+        let mut no_link = joined(true, false);
+        no_link.links.clear();
+        let mut no_port = joined(true, true);
+        no_port.parts[1].ports.clear();
+        for (system, port, why) in [(joined(true, false), "b.uart", "marked as not connected"), (no_link, "a.uart", "marked as connected"), (no_port, "b.uart", "no such port")] {
+            let window = strict_window(&system);
+            match Engine::new(&system, vec![], Box::new(Nobody), Nobody, window, Order::ByName) {
+                Err(CannotRun::BadSystem(text)) => assert!(text.contains(port) && text.contains(why), "{text}"),
+                _ => panic!("{port} was not refused"),
+            }
+        }
+    }
+
+    /// One part crashes while two others give no answer. Everything reaches the caller, with its text.
+    #[test]
+    fn an_error_carries_what_else_happened() {
+        let _: fn(&mut Engine) -> Result<Progress, Box<StepError>> = Engine::step;
+        let mut progress = Progress::new(Time::ZERO);
+        for (name, what, text) in [("a", LifeKind::Crashed(CrashKind::Panic), "index"), ("b", LifeKind::NoAnswer, "waits"), ("c", LifeKind::NoAnswer, "sleeps")] {
+            progress.lives.push(Life::new(LifeRecord::new(Time::ZERO, name, what), text));
+        }
+        let hang = RunError::NoAnswer { part: "b".into(), text: "waits".into() };
+        let end = StepError::new(hang.clone(), progress);
+        assert_eq!((&end.error, end.to_string()), (&hang, hang.to_string()));
+        assert_eq!(end.progress.lives.iter().map(|l| l.text.as_str()).collect::<Vec<_>>(), ["index", "waits", "sleeps"]);
     }
 
     /// The rule tests and the session are built against these. The sink comes back in both cases of `finish`.

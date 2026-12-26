@@ -135,6 +135,8 @@ impl MessageSpec {
 pub struct PortSpec {
     /// The kind of port in the project file, `uart`.
     pub class: String,
+    /// Whether a link ends here. [`LinkSpec::ends`] decides this, and the mark repeats it for the part. The engine refuses a
+    /// system in which the two differ.
     pub connected: bool,
     /// What only this kind of port has.
     #[serde(default, deserialize_with = "strict::given", skip_serializing_if = "Option::is_none")]
@@ -265,7 +267,8 @@ pub struct LinkSpec {
     /// `delay`, `loss` and so on, as the project sets them.
     #[serde(deserialize_with = "strict::map")]
     pub conditions: BTreeMap<String, Value>,
-    /// The facts of each port are found with [`System::port`].
+    /// Who is on this link. This list decides it, and [`PortSpec::connected`] must agree: the engine refuses a system in
+    /// which the two differ. The facts of each port are found with [`System::port`].
     pub ends: Vec<PortName>,
     /// Its type, `core/serial-cable`.
     pub kind: String,

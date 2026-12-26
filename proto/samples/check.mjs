@@ -5,7 +5,8 @@
 // The folder of samples is <schema>/<$defs name in small letters>/good|bad/<what it shows>.json, and it may hold
 // numbers.json. Without the argument it is proto/samples/m1. Every good sample must pass, and every bad one must be
 // refused for its reason: reasons.json holds for each bad sample a word of the schema's message, and then, if Rust reads
-// this form too, a word of Rust's message. -v prints why each bad one was refused.
+// this form too, a word of Rust's message. exception-names.json, if it is there, pairs the name of a class with the
+// kind that is recorded. -v prints why each bad one was refused.
 import { readFileSync, readdirSync, existsSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { join, resolve, dirname } from 'node:path'
@@ -76,6 +77,14 @@ if (existsSync(join(folder, 'numbers.json'))) {
   for (const n of numbers.read) if (!form(n.text) || bits(Number(n.text)) !== bits(Number(n.written))) fail(`numbers.json ${n.text}`)
   for (const text of numbers.refused_by_form) if (form(text)) fail(`numbers.json ${JSON.stringify(text)}: it passes`)
   for (const text of numbers.refused_as_not_finite) if (!form(text) || Number.isFinite(Number(text))) fail(`numbers.json ${text}`)
+}
+
+if (existsSync(join(folder, 'exception-names.json'))) {
+  const kind = ajv.getSchema('https://mechmesh.invalid/proto/contract.schema.json#/$defs/CrashKind')
+  for (const e of read(join(folder, 'exception-names.json'))) {
+    const made = [...e.class].map((c) => (/[A-Za-z0-9_]/.test(c) ? c : '_')).slice(0, 64).join('')
+    if (made !== e.kind || !kind(e.kind)) fail(`exception-names.json ${e.class}: the rule gives ${made}`)
+  }
 }
 
 console.log(`${count.good} good and ${count.bad} bad samples, ${wrong} wrong`)

@@ -1,3 +1,4 @@
+use crate::message::ErrorNotAlone;
 use crate::{CrashKind, Done, PartId, Refuse, ToPart};
 
 /// How parts are run: in this process, in a child process, later on a simulated computer. The engine cannot tell the
@@ -9,6 +10,11 @@ pub trait Host: Send {
     /// compute at the same time.
     ///
     /// A part that has crashed or gave no answer gets no more messages.
+    ///
+    /// **The same faulty part gives the same record, however it is run.** A `done` with an error and something beside it breaks
+    /// the contract: the reply is [`ReplyKind::Crashed`] with [`CrashKind::BrokeContract`]. Through a pipe the reader refuses
+    /// such an answer, as it does every other that breaks the contract. A part in the engine's process has no reader, so its
+    /// host turns each answer into a reply with [`ReplyKind::of`], and never with [`ReplyKind::Done`] itself.
     ///
     /// **Dropping a host ends everything that it started.** The engine relies on this when a run ends without `stop`.
     fn exchange(&mut self, batch: Vec<ToPart>) -> Vec<Reply>;
@@ -44,4 +50,14 @@ pub enum ReplyKind {
     NoAnswer {
         text: String,
     },
+}
+
+impl ReplyKind {
+    /// The reply for an answer of a part. An answer with an error and something beside it has broken the contract.
+    pub fn of(done: Done) -> ReplyKind {
+        match done.error() {
+            Some(error) if !done.error_is_alone() => ReplyKind::Crashed { kind: CrashKind::BrokeContract, text: format!("{ErrorNotAlone}\n{}", error.text) },
+            _ => ReplyKind::Done(done),
+        }
+    }
 }

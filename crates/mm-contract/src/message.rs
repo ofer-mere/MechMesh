@@ -165,9 +165,10 @@ pub enum StopReason {
 /// What a part did in one turn. Every entry has its own time (rule 14.6), because a part may run ahead one day.
 /// In milestone 1 each `at` equals the time of the turn.
 ///
-/// **An answer with an error carries nothing else.** A written one that does is refused by the reader, so its part has
-/// broken the contract. In the engine's process [`Done::failed`] is the only way to give an error, and the engine looks at
-/// nothing else in such an answer. Nobody else has to check this.
+/// **An answer with an error carries nothing else:** empty lists, and `only_on_arrival` as `next`. One that carries more
+/// breaks the contract, in the engine's process as well as through a pipe. Its part counts as crashed with the kind
+/// `broke-contract`, not with the kind in its error. The reader refuses such an answer. In the engine's process
+/// [`ReplyKind::of`](crate::ReplyKind::of) finds it, and every host uses that.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(try_from = "DoneAsRead")]
 #[non_exhaustive]
@@ -201,7 +202,7 @@ struct DoneAsRead {
 }
 
 /// An answer with an error and something beside it.
-struct ErrorNotAlone;
+pub(crate) struct ErrorNotAlone;
 
 impl fmt::Display for ErrorNotAlone {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -213,8 +214,8 @@ impl TryFrom<DoneAsRead> for Done {
     type Error = ErrorNotAlone;
     fn try_from(d: DoneAsRead) -> Result<Done, ErrorNotAlone> {
         let DoneAsRead { part, sent, next, outputs, text, notes, error } = d;
-        let quiet = next == Next::OnlyOnArrival && sent.is_empty() && outputs.is_empty() && text.is_empty() && notes.is_empty();
-        if error.is_none() || quiet { Ok(Done { part, sent, next, outputs, text, notes, error }) } else { Err(ErrorNotAlone) }
+        let done = Done { part, sent, next, outputs, text, notes, error };
+        if done.error_is_alone() { Ok(done) } else { Err(ErrorNotAlone) }
     }
 }
 
@@ -227,6 +228,11 @@ impl Done {
     /// The part has crashed.
     pub fn failed(part: PartId, error: PartError) -> Done {
         Done { error: Some(error), ..Done::new(part, Next::OnlyOnArrival) }
+    }
+
+    /// The one place that knows the rule of an answer with an error.
+    pub(crate) fn error_is_alone(&self) -> bool {
+        self.error.is_none() || (self.next == Next::OnlyOnArrival && self.sent.is_empty() && self.outputs.is_empty() && self.text.is_empty() && self.notes.is_empty())
     }
 
     /// Given: the part has crashed and is not called again.

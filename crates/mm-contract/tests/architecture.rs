@@ -44,7 +44,7 @@ const RULES: [Rule; 11] = [
 
 /// Only these read the clock of the PC or wait: limits, pacing and the report.
 const MAY_READ_THE_CLOCK: [&str; 2] = ["mm-host", "mm-session"];
-const CLOCK_AND_WAITING: [&str; 7] = ["Instant", "SystemTime", "UNIX_EPOCH", "Duration", "sleep", "park_timeout", "recv_timeout"];
+const CLOCK_AND_WAITING: [&str; 9] = ["Instant", "SystemTime", "UNIX_EPOCH", "elapsed", "Duration", "sleep", "park_timeout", "recv_timeout", "wait_timeout"];
 /// Only this one starts a process.
 const MAY_START_A_PROCESS: [&str; 1] = ["mm-host"];
 /// The order of a hash map changes from run to run, so no recording may depend on one.
@@ -301,6 +301,8 @@ fn forbidden_source_is_found() {
         ("mm-parts", "std::thread::sleep(pause)", "sleep"),
         ("mm-record", "from.recv_timeout(core::time::Duration::ZERO)", "recv_timeout"),
         ("mm-record", "from.recv_timeout(core::time::Duration::ZERO)", "Duration"),
+        ("mm-engine", "started.elapsed()", "elapsed"),
+        ("mm-record", "ready.wait_timeout(guard, limit)", "wait_timeout"),
         ("mm-links", "std::thread::spawn(work)", "std::thread"),
         ("mm-links", "use std::os::unix::net::UnixStream;", "std::os"),
         ("mm-engine", "std::hash::RandomState::new()", "RandomState"),

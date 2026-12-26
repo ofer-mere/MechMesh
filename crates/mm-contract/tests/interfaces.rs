@@ -42,12 +42,12 @@ impl Host for InProcess {
             let behaviour = &mut self.0[part.0 as usize];
             let what = match m {
                 ToPart::Start(s) => match behaviour.start(&s) {
-                    Ok(Turn::Done(d)) => ReplyKind::Done(d),
+                    Ok(Turn::Done(d)) => ReplyKind::of(d),
                     Err(r) => ReplyKind::Refuse(r),
                 },
                 ToPart::Advance(a) => {
                     let Turn::Done(d) = behaviour.advance(&a);
-                    ReplyKind::Done(d)
+                    ReplyKind::of(d)
                 }
                 ToPart::Stop(_) => {
                     behaviour.stop();
@@ -167,6 +167,7 @@ fn an_error_carries_nothing_else() {
     let read = |done: &Done| serde_json::from_str::<FromPart>(&serde_json::to_string(&FromPart::Done(done.clone())).unwrap()).map_err(|e| e.to_string());
     let alone = Done::failed(PartId(0), PartError::new(t(5), CrashKind::Panic, "text"));
     assert_eq!(read(&alone), Ok(FromPart::Done(alone.clone())));
+    assert_eq!(ReplyKind::of(alone.clone()), ReplyKind::Done(alone.clone()));
     assert!(alone.error().is_some());
     let spoil: [fn(&mut Done); 5] = [
         |d| d.next = Next::Wake(t(9)),
@@ -179,5 +180,9 @@ fn an_error_carries_nothing_else() {
         let mut done = alone.clone();
         change(&mut done);
         assert!(read(&done).unwrap_err().contains("must carry nothing else"), "{done:?}");
+        // The same in the engine's process: broke-contract and not panic, and the report still has the text of the error
+        let ReplyKind::Crashed { kind, text } = ReplyKind::of(done) else { panic!("accepted in the engine's process") };
+        assert_eq!(kind, CrashKind::BrokeContract);
+        assert!(text.contains("must carry nothing else") && text.ends_with("text"), "{text}");
     }
 }

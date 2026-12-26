@@ -198,7 +198,7 @@
       "type": "object", "additionalProperties": false, "required": ["at_ns", "text"],
       "properties": { "at_ns": { "$ref": "#/$defs/Ns" }, "text": { "type": "string" } }
     },
-    "CrashKind": { "type": "string", "pattern": "^(broke-contract|[A-Za-z0-9_]{1,64})$", "description": "panic: a built-in part stopped itself. ended: the process of the part ended. broke-contract: it sent something that is not allowed. Another word: the type of a Python exception, ValueError. In the name of such a type every other character becomes one _, and then it is cut after 64 characters." },
+    "CrashKind": { "type": "string", "pattern": "^(broke-contract|[A-Za-z0-9_]{1,64})$", "description": "panic: a built-in part stopped itself. ended: the process of the part ended. broke-contract: it sent something that is not allowed. Another word: the type of a Python exception, ValueError. It is the class's own short name (type(e).__name__ in Python), not the qualified one. Each character that is not a letter (A-Z, a-z), a digit or _ becomes _; then the name is cut at 64 characters." },
     "PartError": {
       "type": "object", "additionalProperties": false, "required": ["at_ns", "kind", "text"],
       "description": "The part has crashed and is not called again. An answer with an error carries nothing else.",

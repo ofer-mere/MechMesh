@@ -257,6 +257,31 @@ fn how_a_part_crashed_is_one_word() {
     assert!(ExceptionName::try_from("panic".to_string()).is_err());
 }
 
+/// The pairs that the Python helper is tested with. This pins them, and shows that each kind can be read.
+#[test]
+fn names_of_classes_become_kinds() {
+    #[derive(Deserialize)]
+    struct Pair {
+        class: String,
+        kind: String,
+    }
+    let pairs: Vec<Pair> = serde_json::from_str(&fs::read_to_string(samples().join("exception-names.json")).unwrap()).unwrap();
+    let long = "E".repeat(63);
+    let expected = [
+        ("ValueError".to_string(), "ValueError".to_string()),
+        ("my.Error-2".into(), "my_Error_2".into()),
+        // One character, not one byte: each of these letters is two bytes
+        ("Gr\u{f6}\u{df}e_Error".into(), "Gr__e_Error".into()),
+        // First replaced, then cut
+        (format!("{long}\u{df}xyz"), format!("{long}_")),
+    ];
+    assert_eq!(pairs.iter().map(|p| (p.class.clone(), p.kind.clone())).collect::<Vec<_>>(), expected);
+    for p in pairs {
+        assert!(matches!(CrashKind::try_from(p.kind.clone()), Ok(CrashKind::Exception(n)) if n.as_str() == p.kind));
+        assert_eq!(CrashKind::try_from(p.class.clone()).is_ok(), p.class == p.kind, "{}", p.class);
+    }
+}
+
 /// The recording of the same data is the same text, whatever the order in which it was put together.
 #[test]
 fn maps_are_written_with_sorted_names() {
