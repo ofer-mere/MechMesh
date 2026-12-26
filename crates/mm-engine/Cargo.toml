@@ -1,0 +1,12 @@
+[package]
+name = "mm-engine"
+description = "MechMesh: the clock. Which instant is next, who acts in it, and in which order. Knows nothing about files, processes or any concrete link or part."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+mm-types.workspace = true
+mm-contract.workspace = true

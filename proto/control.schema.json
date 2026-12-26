@@ -1,0 +1,211 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://mechmesh.invalid/proto/control.schema.json",
+  "title": "ControlLine",
+  "description": "One line between a client (the app, a script) and the process mechmesh engine, control interface version 0. One JSON object on each line, UTF-8. A client sends calls. The engine side sends one answer for each call, and events. None of the calls can change a recording. Texts may come from strangers: show them as text, never as HTML.",
+  "oneOf": [{ "$ref": "#/$defs/Call" }, { "$ref": "#/$defs/Answer" }, { "$ref": "#/$defs/Event" }],
+  "$defs": {
+    "Id": { "type": "integer", "minimum": 0, "maximum": 9007199254740992, "description": "Chosen by the client. The answer has the same." },
+    "Nothing": { "type": "object", "additionalProperties": false, "properties": {} },
+    "Speed": {
+      "description": "Simulated seconds in one real second. 1 is real time. max: as fast as possible.",
+      "oneOf": [{ "type": "number", "minimum": 0.0001, "maximum": 1000 }, { "const": "max" }]
+    },
+    "Call": {
+      "type": "object", "additionalProperties": false, "required": ["id", "call"],
+      "properties": {
+        "id": { "$ref": "#/$defs/Id" },
+        "call": {
+          "oneOf": [
+            { "type": "object", "additionalProperties": false, "required": ["hello"], "properties": { "hello": { "$ref": "#/$defs/Hello" } } },
+            { "type": "object", "additionalProperties": false, "required": ["trust"], "properties": { "trust": { "$ref": "#/$defs/TrustCall" } } },
+            { "type": "object", "additionalProperties": false, "required": ["start"], "properties": { "start": { "$ref": "#/$defs/StartCall" } } },
+            { "type": "object", "additionalProperties": false, "required": ["pause"], "properties": { "pause": { "$ref": "#/$defs/Nothing" } } },
+            { "type": "object", "additionalProperties": false, "required": ["resume"], "properties": { "resume": { "$ref": "#/$defs/Nothing" } } },
+            { "type": "object", "additionalProperties": false, "required": ["stop"], "properties": { "stop": { "$ref": "#/$defs/Nothing" } } },
+            { "type": "object", "additionalProperties": false, "required": ["step"], "properties": { "step": { "$ref": "#/$defs/StepCall" } } },
+            { "type": "object", "additionalProperties": false, "required": ["speed"], "properties": { "speed": { "$ref": "#/$defs/SpeedCall" } } },
+            { "type": "object", "additionalProperties": false, "required": ["state"], "properties": { "state": { "$ref": "#/$defs/Nothing" } } },
+            { "type": "object", "additionalProperties": false, "required": ["watch_link"], "properties": { "watch_link": { "$ref": "#/$defs/WatchLinkCall" } } },
+            { "type": "object", "additionalProperties": false, "required": ["unwatch_link"], "properties": { "unwatch_link": { "$ref": "#/$defs/UnwatchLinkCall" } } }
+          ]
+        }
+      }
+    },
+    "Hello": {
+      "type": "object", "additionalProperties": false, "required": ["version"],
+      "properties": { "version": { "type": "integer", "minimum": 0, "maximum": 4294967295, "description": "The version of this interface that the client speaks: 0. Another one gets an error." } }
+    },
+    "TrustCall": {
+      "type": "object", "additionalProperties": false, "required": ["ask"],
+      "description": "The user says yes to what hello listed. Only the user's own client sends this, never the page of the app.",
+      "properties": { "ask": { "type": "string", "description": "The text from hello. If what would start has changed since, the answer is an error." } }
+    },
+    "StartCall": {
+      "type": "object", "additionalProperties": false, "required": ["speed", "paused"],
+      "description": "Either a scenario or a duration.",
+      "properties": {
+        "scenario": { "type": "string" },
+        "duration_ns": { "$ref": "contract.schema.json#/$defs/RunEnd" },
+        "speed": { "$ref": "#/$defs/Speed" },
+        "paused": { "type": "boolean", "description": "true: wait before the first instant." },
+        "out": { "type": "string", "description": "A folder for the recording and the report, empty or new. Missing: nothing is stored." }
+      },
+      "oneOf": [
+        { "type": "object", "required": ["scenario"], "properties": { "scenario": { "type": "string" } } },
+        { "type": "object", "required": ["duration_ns"], "properties": { "duration_ns": { "type": "integer" } } }
+      ]
+    },
+    "StepCall": {
+      "description": "Only while paused.",
+      "oneOf": [
+        { "type": "object", "additionalProperties": false, "required": ["instant"], "properties": { "instant": { "const": true, "description": "Work through the next instant." } } },
+        { "type": "object", "additionalProperties": false, "required": ["to_ns"], "properties": { "to_ns": { "$ref": "contract.schema.json#/$defs/Ns", "description": "Work through all instants up to and with this moment." } } }
+      ]
+    },
+    "SpeedCall": { "type": "object", "additionalProperties": false, "required": ["speed"], "properties": { "speed": { "$ref": "#/$defs/Speed" } } },
+    "WatchLinkCall": {
+      "type": "object", "additionalProperties": false, "required": ["link", "limit"],
+      "properties": { "link": { "type": "string" }, "limit": { "type": "integer", "minimum": 1, "maximum": 1000000, "description": "At most this many records in one real second. The others are counted in skipped." } }
+    },
+    "UnwatchLinkCall": { "type": "object", "additionalProperties": false, "required": ["link"], "properties": { "link": { "type": "string" } } },
+    "Answer": {
+      "oneOf": [
+        {
+          "type": "object", "additionalProperties": false, "required": ["id", "ok"],
+          "properties": {
+            "id": { "$ref": "#/$defs/Id" },
+            "ok": {
+              "description": "HelloAnswer for hello. State for pause, resume, stop, step, speed and state. Watched for watch_link. Nothing for trust, start and unwatch_link.",
+              "anyOf": [{ "$ref": "#/$defs/HelloAnswer" }, { "$ref": "#/$defs/State" }, { "$ref": "#/$defs/Watched" }, { "$ref": "#/$defs/Nothing" }]
+            }
+          }
+        },
+        {
+          "type": "object", "additionalProperties": false, "required": ["id", "error"],
+          "properties": {
+            "id": { "oneOf": [{ "$ref": "#/$defs/Id" }, { "type": "null" }], "description": "null: the line could not be read, so its id is not known." },
+            "error": { "$ref": "#/$defs/Error" }
+          }
+        }
+      ]
+    },
+    "Error": {
+      "type": "object", "additionalProperties": false, "required": ["code", "text"],
+      "properties": {
+        "code": { "type": "string", "pattern": "^[a-z]+(-[a-z]+)*$", "description": "A fixed word for programs: not-trusted" },
+        "text": { "type": "string", "description": "A sentence for the user." }
+      }
+    },
+    "HelloAnswer": {
+      "type": "object", "additionalProperties": false, "required": ["program", "control", "project", "scenarios", "trust"],
+      "properties": {
+        "program": { "type": "string", "description": "The version of MechMesh." },
+        "control": { "type": "integer", "minimum": 0, "maximum": 4294967295, "description": "The version of this interface: 0." },
+        "project": { "type": "string", "description": "The name of the project." },
+        "scenarios": {
+          "type": "array", "description": "In the order of the project file.",
+          "items": {
+            "type": "object", "additionalProperties": false, "required": ["name", "duration_ns"],
+            "properties": { "name": { "type": "string" }, "duration_ns": { "$ref": "contract.schema.json#/$defs/Ns", "description": "As the project says it. If it is longer than 104 days, start answers with an error." } }
+          }
+        },
+        "trust": { "$ref": "#/$defs/Trust" }
+      }
+    },
+    "Trust": {
+      "type": "object", "additionalProperties": false, "required": ["state", "folder", "starts"],
+      "properties": {
+        "state": { "enum": ["not-needed", "needed", "given"], "description": "not-needed: a run starts only code that is compiled into the program." },
+        "ask": { "type": "string", "description": "Given exactly when the state is needed. The call trust sends it back." },
+        "folder": { "type": "string", "description": "The real path of the project folder." },
+        "starts": { "type": "array", "items": { "$ref": "#/$defs/TrustStart" }, "description": "All code that a run would start. The user must see this list before saying yes." }
+      }
+    },
+    "TrustStart": {
+      "type": "object", "additionalProperties": false, "required": ["folder", "launch", "interpreter"],
+      "properties": {
+        "folder": { "type": "string", "description": "The real path of the library folder." },
+        "launch": { "type": "string", "description": "The launch line as the library writes it: python3 parts/reader.py" },
+        "interpreter": { "type": "string", "description": "The full path of the program that will really start." }
+      }
+    },
+    "Watched": {
+      "type": "object", "additionalProperties": false, "required": ["records"],
+      "properties": { "records": { "type": "array", "maxItems": 200, "items": { "$ref": "recording.schema.json#/$defs/LinkRecord" }, "description": "The last records of the link, the oldest first." } }
+    },
+    "State": {
+      "type": "object", "additionalProperties": false, "required": ["project", "phase", "time_ns", "speed", "real_speed", "links", "outputs"],
+      "properties": {
+        "project": {
+          "type": "object", "description": "The files of the project as they were read: name to fingerprint. null: there is no such file. The same map as in files-1.",
+          "additionalProperties": { "oneOf": [{ "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" }, { "type": "null" }] }
+        },
+        "phase": { "enum": ["ready", "running", "paused", "ended"] },
+        "time_ns": { "$ref": "contract.schema.json#/$defs/Ns", "description": "The last instant that was worked through. 0 before the start." },
+        "end_ns": { "$ref": "contract.schema.json#/$defs/RunEnd", "description": "Missing before the start." },
+        "speed": { "$ref": "#/$defs/Speed", "description": "The wanted speed." },
+        "real_speed": { "type": "number", "minimum": 0, "description": "The measured speed, in the same unit. 0 while nothing moves." },
+        "links": { "$ref": "recording.schema.json#/$defs/Links" },
+        "outputs": { "type": "object", "additionalProperties": { "$ref": "contract.schema.json#/$defs/Values" }, "description": "Full name of a part to its outputs." },
+        "verdict": { "$ref": "recording.schema.json#/$defs/Verdict", "description": "Given exactly when the phase is ended." },
+        "reason": {
+          "anyOf": [{ "$ref": "recording.schema.json#/$defs/EndReason" }, { "enum": ["cannot-record", "internal-fault"] }],
+          "description": "Why the run failed, in one fixed word. Only with the verdict failed. cannot-record: the recording cannot be written. internal-fault: a fault in MechMesh. After these two the recording has no last line."
+        },
+        "text": { "type": "string", "description": "The same as a sentence for the user. Only with the verdict failed." }
+      },
+      "dependentSchemas": {
+        "reason": { "type": "object", "required": ["verdict"], "properties": { "verdict": { "const": "failed" } } },
+        "text": { "type": "object", "required": ["verdict"], "properties": { "verdict": { "const": "failed" } } }
+      }
+    },
+    "Event": {
+      "type": "object", "additionalProperties": false, "required": ["event"],
+      "properties": {
+        "event": {
+          "oneOf": [
+            { "type": "object", "additionalProperties": false, "required": ["state"], "properties": { "state": { "$ref": "#/$defs/State", "description": "At most 10 in a second, and only the newest." } } },
+            { "type": "object", "additionalProperties": false, "required": ["traffic"], "properties": { "traffic": { "$ref": "#/$defs/Traffic" } } },
+            { "type": "object", "additionalProperties": false, "required": ["life"], "properties": { "life": { "$ref": "#/$defs/LifeEvent" } } },
+            { "type": "object", "additionalProperties": false, "required": ["text"], "properties": { "text": { "$ref": "#/$defs/TextEvent" } } }
+          ]
+        }
+      }
+    },
+    "Skipped": { "type": "integer", "minimum": 0, "maximum": 9007199254740992, "description": "How many were left out since the last event of this kind. A view must show this number." },
+    "Traffic": {
+      "type": "object", "additionalProperties": false, "required": ["link", "records", "skipped"],
+      "description": "Only for a link that is watched.",
+      "properties": {
+        "link": { "type": "string" },
+        "records": { "type": "array", "items": { "$ref": "recording.schema.json#/$defs/LinkRecord" } },
+        "skipped": { "$ref": "#/$defs/Skipped" }
+      }
+    },
+    "LifeEvent": {
+      "type": "object", "additionalProperties": false, "required": ["part", "time_ns", "what", "text"],
+      "description": "A part is gone.",
+      "properties": {
+        "part": { "type": "string" },
+        "time_ns": { "$ref": "contract.schema.json#/$defs/Ns" },
+        "what": { "$ref": "recording.schema.json#/$defs/LifeKind" },
+        "kind": { "$ref": "contract.schema.json#/$defs/CrashKind", "description": "Given exactly when the part crashed." },
+        "text": { "type": "string", "description": "The full text, which the recording does not hold. For no-answer: the end of what the part wrote to standard error, or empty." }
+      },
+      "if": { "type": "object", "properties": { "what": { "const": "crashed" } } },
+      "then": { "type": "object", "required": ["kind"], "properties": { "kind": true } },
+      "else": { "type": "object", "properties": { "kind": false } }
+    },
+    "TextEvent": {
+      "type": "object", "additionalProperties": false, "required": ["part", "time_ns", "text", "skipped"],
+      "description": "A part printed something.",
+      "properties": {
+        "part": { "type": "string" },
+        "time_ns": { "$ref": "contract.schema.json#/$defs/Ns" },
+        "text": { "type": "string" },
+        "skipped": { "$ref": "#/$defs/Skipped" }
+      }
+    }
+  }
+}

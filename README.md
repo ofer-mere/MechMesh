@@ -63,7 +63,7 @@ scenario:
 | Experiment 1: unchanged programs under simulated time with fake ports | Done. See [the results](experiments/01-program-layer/RESULTS.md). |
 | Experiments 2 to 27: boards with their own kernel, links, valid GPS data, ROS 2 on boards, recorder, real-time mode and others | Done, as small throwaway tests. Not published yet: their folders must first be checked for quality and for code under other licences. [The roadmap](docs/roadmap.md) says for each feature which experiment tried it. |
 | Checker (Rust), `mechmesh check` | First version, in `crates/`. It agrees with its Python prototype on every test. [What that proves and what it does not](docs/checker/README.md). |
-| Engine (Rust): the clock, the links, running parts | Not started |
+| Engine (Rust): the clock, the links, running parts | Started (milestone 1 of the roadmap). So far: the contract between engine and parts, exact time and seeded luck, and the interfaces, with tests. Nothing runs yet. |
 | Component library | A core library for the examples (`library/`): generic parts with invented values, and six real products whose port values each carry a quoted line from the maker's document. No second person has read those values yet. A larger library of real products is not published yet. |
 | Desktop app | First piece, in `app/`: a window that draws a project as a map and shows the checker's findings on it. It opens a project folder of your own (it starts the `mechmesh` program for that) and prepared examples; it cannot edit or run anything yet. [What it does and what is proven](docs/app/README.md). |
 

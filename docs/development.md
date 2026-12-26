@@ -33,12 +33,17 @@ docker exec mechmesh-dev cargo test
 
 | Crate | Owns | Must not know about |
 |---|---|---|
-| `mm-types` | Values, exact decimal numbers, units | Files, processes, any part |
+| `mm-types` | Values, exact decimal numbers, units; time in whole nanoseconds, rhythms, seeded luck, the arithmetic of bytes on a serial line | Files, processes, any part |
 | `mm-format` | The strict text reader with line numbers; the shape check (JSON Schema files in `format/schema`) | The clock, the rules of the checker |
 | `mm-check` | The rules of the checker and its findings. It never starts code | How a part runs |
+| `mm-contract` | The messages between the engine and a part, what travels on a link, the lines of a recording, and the interfaces `Part`, `Link`, `Host`, `Sink` | The project file, the engine's loop, any real transport |
+| `mm-engine` | The loop that moves simulated time. Only its signatures exist so far | Files, processes, the real clock, any concrete link or part |
+| `mm-links`, `mm-parts`, `mm-host`, `mm-record`, `mm-session` | Link types, built-in parts, running a part, recordings, one run from project to verdict. Empty so far | See [the roadmap](roadmap.md), milestone 1 |
 | `mechmesh` | The command line | Anything that the crates above cannot do |
 
-More crates follow as the engine grows. Few crates at the start; one is split only when it hurts.
+A test (`crates/mm-contract/tests/architecture.rs`) reads the dependency lists and the source, and fails when a crate knows something from its "must not" column, reads the real clock, or uses a map without a fixed order. The timing rules that the code cites as "rule 5.3" are in [the exact rules](design/exact-rules.md).
+
+Few crates; one is split only when it hurts.
 
 ## Rules for code
 

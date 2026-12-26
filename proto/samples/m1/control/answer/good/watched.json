@@ -1,0 +1,1 @@
+{"id": 11, "ok": {"records": [{"tx": {"time_ns": 1041666, "link": "cable", "n": 0, "from": "sensor.uart", "item": {"bytes": {"data": "64"}}, "legs": [{"to": "reader.uart", "planned_ns": 1042666}]}}, {"rx": {"time_ns": 1042666, "link": "cable", "n": 0, "to": "reader.uart", "lost": []}}]}}

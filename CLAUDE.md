@@ -83,7 +83,7 @@ Main ideas:
 
 ## Status
 
-See the status table in `README.md`. In short: the architecture is written, experiment 1 is published, experiments 2 to 27 are done but not published yet, and the first product code exists: the checker in `crates/` (see `docs/checker/README.md` and `docs/development.md`) and the first piece of the desktop app in `app/` (see `docs/app/README.md`). The engine itself is not started. The plan from here to version 1 is `docs/roadmap.md`.
+See the status table in `README.md`. In short: the architecture is written, experiment 1 is published, experiments 2 to 27 are done but not published yet, and the first product code exists: the checker in `crates/` (see `docs/checker/README.md` and `docs/development.md`) and the first piece of the desktop app in `app/` (see `docs/app/README.md`). The engine is started: its contract and interfaces exist, nothing runs yet. The plan from here to version 1 is `docs/roadmap.md`.
 
 ## Layout
 
@@ -92,8 +92,9 @@ See the status table in `README.md`. In short: the architecture is written, expe
 | `README.md` | What the project is and its status |
 | `docs/roadmap.md` | The road to version 1: features, milestones, what is proven |
 | `docs/design/architecture.md` | The architecture |
+| `docs/design/exact-rules.md` | The timing rules of the engine, as a working paper |
 | `experiments/` | Experiments with code and measured results |
-| `crates/` | The Rust code: values and units, the strict reader, the checker, the command line |
+| `crates/` | The Rust code: values and units, the strict reader, the checker, the command line, and the first pieces of the engine (the contract between engine and parts, time and luck) |
 | `format/` | The file format as data: JSON Schema files and the vocabulary |
 | `library/` | The core library: generic parts and links with invented values, and six real products with quoted sources |
 | `examples/` | Example projects, and `examples/broken` with files that are each wrong in one way |

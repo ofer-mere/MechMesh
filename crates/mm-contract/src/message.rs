@@ -1,0 +1,353 @@
+//! The messages between the engine and a part. One message of the engine gets exactly one answer.
+//!
+//! Every message names its part, because from milestone 3 one process can serve several of them.
+
+use crate::{CONTRACT, CrashKind, Item, MessageSpec, Offer, PartId, PortSpec, Value, strict};
+use mm_types::{Count, Seed, Time};
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+use std::fmt;
+
+/// Engine to part.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ToPart {
+    Start(Start),
+    Advance(Advance),
+    Stop(Stop),
+}
+
+impl ToPart {
+    pub fn part(&self) -> PartId {
+        match self {
+            ToPart::Start(m) => m.part,
+            ToPart::Advance(m) => m.part,
+            ToPart::Stop(m) => m.part,
+        }
+    }
+}
+
+/// Part to engine, as it travels from another process. In the engine's process a [`Turn`](crate::Turn) or a [`Refuse`] says the same.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FromPart {
+    /// The answer to `start` and `advance`.
+    Done(Done),
+    /// Only as the answer to `start`.
+    Refuse(Refuse),
+    /// The answer to `stop`.
+    Stopped(Stopped),
+}
+
+impl FromPart {
+    pub fn part(&self) -> PartId {
+        match self {
+            FromPart::Done(m) => m.part,
+            FromPart::Refuse(m) => m.part,
+            FromPart::Stopped(m) => m.part,
+        }
+    }
+}
+
+/// The run begins. It is time 0, and what the part sends in its answer has the time 0.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[non_exhaustive]
+pub struct Start {
+    /// [`CONTRACT`]. A part that knows another number refuses.
+    pub contract: u32,
+    pub part: PartId,
+    /// The full name, `robot3/gps`.
+    pub name: String,
+    /// The name of the behaviour in its library.
+    pub behaviour: String,
+    /// The project's seed. The only source of luck: see [`Seed::for_part`].
+    pub seed: Seed,
+    #[serde(deserialize_with = "strict::map")]
+    pub settings: BTreeMap<String, Value>,
+    #[serde(deserialize_with = "strict::map")]
+    pub ports: BTreeMap<String, PortSpec>,
+    #[serde(deserialize_with = "strict::map")]
+    pub messages: BTreeMap<String, MessageSpec>,
+    /// The part's rhythm starts this long after 0 (rule 10.4).
+    #[serde(rename = "start_offset_ns")]
+    pub start_offset: Time,
+    /// As in [`Advance::until`].
+    #[serde(rename = "until_ns")]
+    pub until: Time,
+    /// As in [`Advance::echo`].
+    #[serde(deserialize_with = "strict::map")]
+    pub echo: BTreeMap<String, Count>,
+}
+
+impl Start {
+    /// Without settings, ports, messages and echo, and with the start offset 0.
+    pub fn new(part: PartId, name: impl Into<String>, behaviour: impl Into<String>, seed: Seed, until: Time) -> Start {
+        Start {
+            contract: CONTRACT,
+            part,
+            name: name.into(),
+            behaviour: behaviour.into(),
+            seed,
+            settings: BTreeMap::new(),
+            ports: BTreeMap::new(),
+            messages: BTreeMap::new(),
+            start_offset: Time::ZERO,
+            until,
+            echo: BTreeMap::new(),
+        }
+    }
+}
+
+/// It is now this time.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[non_exhaustive]
+pub struct Advance {
+    pub part: PartId,
+    #[serde(rename = "time_ns")]
+    pub time: Time,
+    /// What reached a port now, in the order of rule 13.4.
+    pub arrivals: Vec<Arrival>,
+    /// The first moment that the part may not reach: every `at` of the answer lies before it.
+    #[serde(rename = "until_ns")]
+    pub until: Time,
+    /// Name of a port to nanoseconds. After a send at `s` on that port, no later entry may have an `at` of
+    /// `s + echo` or more (rule 13.5).
+    #[serde(deserialize_with = "strict::map")]
+    pub echo: BTreeMap<String, Count>,
+}
+
+impl Advance {
+    pub fn new(part: PartId, time: Time, arrivals: Vec<Arrival>, until: Time, echo: BTreeMap<String, Count>) -> Advance {
+        Advance { part, time, arrivals, until, echo }
+    }
+}
+
+/// Something reached a port of the part.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[non_exhaustive]
+pub struct Arrival {
+    pub port: String,
+    pub item: Item,
+}
+
+impl Arrival {
+    pub fn new(port: impl Into<String>, item: Item) -> Arrival {
+        Arrival { port: port.into(), item }
+    }
+}
+
+/// The run is over.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[non_exhaustive]
+pub struct Stop {
+    pub part: PartId,
+    pub reason: StopReason,
+}
+
+impl Stop {
+    pub fn new(part: PartId, reason: StopReason) -> Stop {
+        Stop { part, reason }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum StopReason {
+    Finished,
+    Stopped,
+    Failed,
+}
+
+/// What a part did in one turn. Every entry has its own time (rule 14.6), because a part may run ahead one day.
+/// In milestone 1 each `at` equals the time of the turn.
+///
+/// **An answer with an error carries nothing else:** empty lists, and `only_on_arrival` as `next`. One that carries more
+/// breaks the contract, in the engine's process as well as through a pipe. Its part counts as crashed with the kind
+/// `broke-contract`, not with the kind in its error. The reader refuses such an answer. In the engine's process
+/// [`ReplyKind::of`](crate::ReplyKind::of) finds it, and every host uses that.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(try_from = "DoneAsRead")]
+#[non_exhaustive]
+pub struct Done {
+    pub part: PartId,
+    /// In sending order.
+    pub sent: Vec<Sending>,
+    /// Always given, so that "I forgot" is not "never".
+    pub next: Next,
+    /// Only those that changed.
+    pub outputs: Vec<Output>,
+    /// What the part printed.
+    pub text: Vec<TimedText>,
+    /// Lines for the recording.
+    pub notes: Vec<TimedText>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    error: Option<PartError>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct DoneAsRead {
+    part: PartId,
+    sent: Vec<Sending>,
+    next: Next,
+    outputs: Vec<Output>,
+    text: Vec<TimedText>,
+    notes: Vec<TimedText>,
+    #[serde(default, deserialize_with = "strict::given")]
+    error: Option<PartError>,
+}
+
+/// An answer with an error and something beside it.
+pub(crate) struct ErrorNotAlone;
+
+impl fmt::Display for ErrorNotAlone {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("an answer with an error must carry nothing else: empty lists, and only_on_arrival as next")
+    }
+}
+
+impl TryFrom<DoneAsRead> for Done {
+    type Error = ErrorNotAlone;
+    fn try_from(d: DoneAsRead) -> Result<Done, ErrorNotAlone> {
+        let DoneAsRead { part, sent, next, outputs, text, notes, error } = d;
+        let done = Done { part, sent, next, outputs, text, notes, error };
+        if done.error_is_alone() { Ok(done) } else { Err(ErrorNotAlone) }
+    }
+}
+
+impl Done {
+    /// An answer that sends and says nothing.
+    pub fn new(part: PartId, next: Next) -> Done {
+        Done { part, sent: vec![], next, outputs: vec![], text: vec![], notes: vec![], error: None }
+    }
+
+    /// The part has crashed.
+    pub fn failed(part: PartId, error: PartError) -> Done {
+        Done { error: Some(error), ..Done::new(part, Next::OnlyOnArrival) }
+    }
+
+    /// The one place that knows the rule of an answer with an error.
+    pub(crate) fn error_is_alone(&self) -> bool {
+        self.error.is_none() || (self.next == Next::OnlyOnArrival && self.sent.is_empty() && self.outputs.is_empty() && self.text.is_empty() && self.notes.is_empty())
+    }
+
+    /// Given: the part has crashed and is not called again.
+    pub fn error(&self) -> Option<&PartError> {
+        self.error.as_ref()
+    }
+}
+
+/// When the part wants its next turn. An arrival always gives it one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Next {
+    /// At this moment, which must be later than now.
+    #[serde(rename = "wake_ns")]
+    Wake(Time),
+    OnlyOnArrival,
+}
+
+/// One item that a part sends, on a port that it has.
+///
+/// A port that the part does not have breaks the contract. **A port that is not connected is no error of the part:** a
+/// real device writes into an open plug too. The item is lost at once: see [`NoLinkRecord`](crate::NoLinkRecord).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[non_exhaustive]
+pub struct Sending {
+    pub port: String,
+    #[serde(rename = "at_ns")]
+    pub at: Time,
+    pub item: Offer,
+}
+
+impl Sending {
+    pub fn new(port: impl Into<String>, at: Time, item: Offer) -> Sending {
+        Sending { port: port.into(), at, item }
+    }
+}
+
+/// An output that changed.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[non_exhaustive]
+pub struct Output {
+    #[serde(rename = "at_ns")]
+    pub at: Time,
+    pub name: String,
+    pub value: Value,
+}
+
+impl Output {
+    pub fn new(at: Time, name: impl Into<String>, value: Value) -> Output {
+        Output { at, name: name.into(), value }
+    }
+}
+
+/// A line of text with its time.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[non_exhaustive]
+pub struct TimedText {
+    #[serde(rename = "at_ns")]
+    pub at: Time,
+    pub text: String,
+}
+
+impl TimedText {
+    pub fn new(at: Time, text: impl Into<String>) -> TimedText {
+        TimedText { at, text: text.into() }
+    }
+}
+
+/// Why a part crashed. Only `kind` goes into the recording; `text` can hold folders of the user and goes to the report.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[non_exhaustive]
+pub struct PartError {
+    #[serde(rename = "at_ns")]
+    pub at: Time,
+    pub kind: CrashKind,
+    /// The full text, and what the part printed in this turn.
+    pub text: String,
+}
+
+impl PartError {
+    pub fn new(at: Time, kind: CrashKind, text: impl Into<String>) -> PartError {
+        PartError { at, kind, text: text.into() }
+    }
+}
+
+/// The part cannot run like this. The run ends before its first instant is over.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[non_exhaustive]
+pub struct Refuse {
+    pub part: PartId,
+    /// A sentence for the user. It goes to the report and not into the recording.
+    pub reason: String,
+}
+
+impl Refuse {
+    pub fn new(part: PartId, reason: impl Into<String>) -> Refuse {
+        Refuse { part, reason: reason.into() }
+    }
+}
+
+/// The part has ended its work.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[non_exhaustive]
+pub struct Stopped {
+    pub part: PartId,
+}
+
+impl Stopped {
+    pub fn new(part: PartId) -> Stopped {
+        Stopped { part }
+    }
+}

@@ -1,0 +1,14 @@
+[package]
+name = "mm-record"
+description = "MechMesh: writes, reads and compares recordings."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+mm-types.workspace = true
+mm-contract.workspace = true
+serde.workspace = true
+serde_json.workspace = true

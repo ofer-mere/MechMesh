@@ -46,6 +46,8 @@ jobs:
         run: npm run typecheck
       - name: Unit tests
         run: npm test
+      - name: Samples of the engine's messages against their schemas
+        run: node ../proto/samples/check.mjs .
       - name: Let Electron use its sandbox on this runner
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: Build the mechmesh program, for the window tests that use the real one

@@ -8,8 +8,12 @@ repository.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+mm-types.workspace = true
 mm-check.workspace = true
+mm-contract.workspace = true
+mm-host.workspace = true
+mm-parts.workspace = true
+mm-record.workspace = true
+mm-session.workspace = true
 clap.workspace = true
-
-[dev-dependencies]
 serde_json.workspace = true

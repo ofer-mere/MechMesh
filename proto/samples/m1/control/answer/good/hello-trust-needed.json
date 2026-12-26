@@ -1,0 +1,1 @@
+{"id": 1, "ok": {"program": "0.0.1", "control": 0, "project": "first-run-python", "scenarios": [], "trust": {"state": "needed", "ask": "5f1c", "folder": "/home/u/first-run-python", "starts": [{"folder": "/home/u/first-run-python/library", "launch": "python3 parts/reader.py", "interpreter": "/usr/bin/python3"}]}}}

@@ -1,0 +1,1 @@
+{"advance": {"part": 1, "time_ns": 1042666, "arrivals": [{"port": "uart", "item": {"bytes": {"data": "64", "timing": {"run_ns": 1000, "first": 0, "half_bits": 20, "baud": 9600}, "next_by_ns": 2084333}}}], "until_ns": 1042667, "echo": {"uart": 1}}}

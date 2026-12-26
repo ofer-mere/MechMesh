@@ -1,0 +1,1 @@
+{"id": 1, "ok": {"program": "0.0.1", "control": 0, "project": "first-run", "scenarios": [{"name": "ten_seconds", "duration_ns": 10000000000}], "trust": {"state": "not-needed", "folder": "/home/u/first-run", "starts": []}}}

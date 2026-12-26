@@ -1,11 +1,21 @@
 # The data between the engine side and the app
 
-The app has no rules and reads no project file. It asks the engine side, and draws what it gets. Two JSON files hold everything:
+The app has no rules and reads no project file. It asks the engine side, and draws what it gets. Two JSON files hold what the map shows:
 
 | File | Form | What it says |
 |---|---|---|
 | `system-view.schema.json` | `system-view-1` | The project written out: every part with its ports, every link with its ends, every body, the names of variants and scenarios, and the places that a person chose |
 | `findings.schema.json` | `findings-1` | What the checker found, the number of findings per level, and the thing that each finding is about |
+
+Three more files describe the engine, which is being built (milestone 1 of [the roadmap](../docs/roadmap.md)). They are at version 0 and may change:
+
+| File | What it says |
+|---|---|
+| `contract.schema.json` | The messages between the engine and a part: `start`, `advance`, `stop`, and the part's answer |
+| `control.schema.json` | The calls and events between a client (the app, a script) and a running engine: start, pause, step, speed, the traffic of one link |
+| `recording.schema.json` | One line of a recording: what was sent, what arrived, what a part put out, and how the run ended |
+
+`samples/m1/` holds good and bad samples of each of them. `node proto/samples/check.mjs app` (from the root of the repository, after `npm ci` in `app`) checks every sample against its schema; the Rust tests read the same samples. A bad sample must be refused for its own reason, which `reasons.json` names.
 
 The schemas (JSON Schema, draft 2020-12) describe every field. They refuse fields that they do not know, so a change of the form is always seen.
 

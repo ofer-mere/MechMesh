@@ -1,0 +1,1 @@
+{"event": {"life": {"part": "reader", "time_ns": 7000000000, "what": "crashed", "kind": "FileNotFoundError", "text": "FileNotFoundError: /home/u/map.txt"}}}

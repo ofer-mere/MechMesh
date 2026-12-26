@@ -1,0 +1,1 @@
+{"done": {"part": 1, "sent": [], "next": "only_on_arrival", "outputs": [], "text": [], "notes": [], "error": {"at_ns": 7000000000, "kind": "FileNotFoundError", "text": "Traceback ...\nFileNotFoundError: map.txt"}}}

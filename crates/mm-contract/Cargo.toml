@@ -1,0 +1,15 @@
+[package]
+name = "mm-contract"
+description = "MechMesh: what the engine, a part, a link, a host and a recording say to each other. Knows nothing about the project file or the engine's loop."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+mm-types.workspace = true
+serde.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true

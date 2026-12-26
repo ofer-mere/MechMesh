@@ -1,0 +1,9 @@
+{"run": {"recording": 0, "program": "0.0.1", "contract": 0, "system": {"end": 10000000000, "expect_crash": ["robot3/reader"], "largest_start_offset_ns": 10000000,
+  "links": [{"behaviour": "serial-wire", "conditions": {"loss": {"decimal": "0.05"}}, "ends": ["sensor.uart", "robot3/reader.uart"], "kind": "core/serial-cable", "name": "cable", "settings": {"length": {"decimal": "0.3"}}, "smallest_delay_ns": 1000}],
+  "parts": [
+    {"kind": "unknown", "messages": {}, "name": "box", "ports": {}, "settings": {}, "start_offset": 0},
+    {"behaviour": {"code": {"files": {"sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"}}, "library": "project", "name": "reader"}, "kind": "project/reader", "messages": {}, "name": "robot3/reader",
+      "ports": {"uart": {"class": "uart", "connected": true, "line": {"serial": {"baud": 9600, "data_bits": 8, "half_stop_bits": 3, "longest_piece_ns": 1000000, "parity": "even"}}}}, "settings": {}, "start_offset": 0},
+    {"behaviour": {"code": "built_in", "library": "core", "name": "serial-stream"}, "kind": "core/line-sensor", "messages": {"lines": {"port": "uart", "protocol": "x-text-lines", "sends": {"line": "2"}}}, "name": "sensor",
+      "ports": {"uart": {"class": "uart", "connected": true, "line": {"serial": {"baud": 9600, "data_bits": 8, "half_stop_bits": 3, "longest_piece_ns": 1000000, "parity": "even"}}, "protocol": "x-text-lines"}}, "settings": {"line": {"text": "hello"}}, "start_offset": 2423369}],
+  "project": "first-run", "scenario": "ten_seconds", "seed": "1"}}}

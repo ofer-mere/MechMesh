@@ -1,0 +1,198 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://mechmesh.invalid/proto/recording.schema.json",
+  "title": "RecordLine",
+  "description": "One line of a recording, form 0. The file is recording.jsonl: one record on each line, run first, end last. Without an end the run did not finish. Inside one instant the order is: step, then name of the link or part, then the order inside it; no_link comes before every tx. A recording holds simulated time only, and nothing about the PC.",
+  "oneOf": [
+    { "type": "object", "additionalProperties": false, "required": ["run"], "properties": { "run": { "$ref": "#/$defs/Run" } } },
+    { "$ref": "#/$defs/LinkRecord" },
+    { "type": "object", "additionalProperties": false, "required": ["tie"], "properties": { "tie": { "$ref": "#/$defs/Tie" } } },
+    { "type": "object", "additionalProperties": false, "required": ["part"], "properties": { "part": { "$ref": "#/$defs/Part" } } },
+    { "type": "object", "additionalProperties": false, "required": ["life"], "properties": { "life": { "$ref": "#/$defs/Life" } } },
+    { "type": "object", "additionalProperties": false, "required": ["no_link"], "properties": { "no_link": { "$ref": "#/$defs/NoLink" } } },
+    { "type": "object", "additionalProperties": false, "required": ["end"], "properties": { "end": { "$ref": "#/$defs/End" } } }
+  ],
+  "$defs": {
+    "LinkRecord": {
+      "description": "What happened on a link.",
+      "oneOf": [
+        { "type": "object", "additionalProperties": false, "required": ["tx"], "properties": { "tx": { "$ref": "#/$defs/Tx" } } },
+        { "type": "object", "additionalProperties": false, "required": ["rx"], "properties": { "rx": { "$ref": "#/$defs/Rx" } } }
+      ]
+    },
+    "Run": {
+      "type": "object", "additionalProperties": false, "required": ["recording", "program", "contract", "system"],
+      "properties": {
+        "recording": { "type": "integer", "minimum": 0, "maximum": 4294967295, "description": "The number of this form: 0." },
+        "program": { "type": "string", "description": "The version of MechMesh." },
+        "contract": { "type": "integer", "minimum": 0, "maximum": 4294967295, "description": "The number of the contract between engine and part." },
+        "system": { "$ref": "#/$defs/System" }
+      }
+    },
+    "System": {
+      "type": "object", "additionalProperties": false, "required": ["end", "expect_crash", "largest_start_offset_ns", "links", "parts", "project", "seed"],
+      "description": "The project as it ran.",
+      "properties": {
+        "end": { "$ref": "contract.schema.json#/$defs/RunEnd", "description": "The last moment, in ns. It is worked through completely." },
+        "expect_crash": { "type": "array", "items": { "type": "string" }, "uniqueItems": true, "description": "Full names of the parts that may crash without making the run fail. Sorted." },
+        "largest_start_offset_ns": { "$ref": "contract.schema.json#/$defs/Count", "description": "A choice of this version, not a fact about devices." },
+        "links": { "type": "array", "items": { "$ref": "#/$defs/SystemLink" }, "description": "Sorted by name." },
+        "parts": { "type": "array", "items": { "$ref": "#/$defs/SystemPart" }, "description": "Sorted by name." },
+        "project": { "type": "string" },
+        "scenario": { "type": "string" },
+        "seed": { "$ref": "contract.schema.json#/$defs/SeedText" }
+      }
+    },
+    "SystemPart": {
+      "type": "object", "additionalProperties": false, "required": ["kind", "messages", "name", "ports", "settings", "start_offset"],
+      "properties": {
+        "behaviour": { "$ref": "#/$defs/Behaviour", "description": "Missing: the part has only ports, and is silent." },
+        "kind": { "type": "string", "description": "Its type: core/line-sensor" },
+        "messages": { "$ref": "contract.schema.json#/$defs/Messages" },
+        "name": { "type": "string", "description": "The full name." },
+        "ports": { "$ref": "contract.schema.json#/$defs/Ports" },
+        "settings": { "$ref": "contract.schema.json#/$defs/Values" },
+        "start_offset": { "$ref": "contract.schema.json#/$defs/Ns", "description": "Its rhythm starts this many ns after 0." }
+      }
+    },
+    "Behaviour": {
+      "type": "object", "additionalProperties": false, "required": ["code", "library", "name"],
+      "properties": {
+        "code": {
+          "description": "built_in: compiled into the program. files: the fingerprint of all files in the folder of the behaviour.",
+          "oneOf": [
+            { "const": "built_in" },
+            {
+              "type": "object", "additionalProperties": false, "required": ["files"],
+              "properties": { "files": { "type": "object", "additionalProperties": false, "required": ["sha256"], "properties": { "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" } } } }
+            }
+          ]
+        },
+        "library": { "type": "string" },
+        "name": { "type": "string" }
+      }
+    },
+    "SystemLink": {
+      "type": "object", "additionalProperties": false, "required": ["behaviour", "conditions", "ends", "kind", "name", "settings", "smallest_delay_ns"],
+      "properties": {
+        "behaviour": { "type": "string" },
+        "conditions": { "$ref": "contract.schema.json#/$defs/Values" },
+        "ends": { "type": "array", "items": { "$ref": "contract.schema.json#/$defs/PortName" } },
+        "kind": { "type": "string", "description": "Its type: core/serial-cable" },
+        "name": { "type": "string" },
+        "settings": { "$ref": "contract.schema.json#/$defs/Values" },
+        "smallest_delay_ns": { "$ref": "contract.schema.json#/$defs/Count", "description": "The delay of the link type, before the condition delay." }
+      }
+    },
+    "Rx": {
+      "type": "object", "additionalProperties": false, "required": ["time_ns", "link", "n", "to", "lost"],
+      "description": "Step 2: an item arrived, or would have arrived.",
+      "properties": {
+        "time_ns": { "$ref": "contract.schema.json#/$defs/Ns" },
+        "link": { "type": "string" },
+        "n": { "$ref": "contract.schema.json#/$defs/Count", "description": "That of its tx. The bytes are not written again." },
+        "to": { "$ref": "contract.schema.json#/$defs/PortName" },
+        "lost": { "type": "array", "items": { "type": "integer", "minimum": 0, "maximum": 4294967295 }, "description": "Positions of the lost bytes in the piece, from 0." }
+      }
+    },
+    "Tie": {
+      "type": "object", "additionalProperties": false, "required": ["time_ns", "part", "order"],
+      "description": "Step 2: arrivals at one part were simultaneous, and a name decided their order.",
+      "properties": {
+        "time_ns": { "$ref": "contract.schema.json#/$defs/Ns" },
+        "part": { "type": "string" },
+        "order": {
+          "type": "array", "description": "In the order in which the part got them.",
+          "items": {
+            "type": "object", "additionalProperties": false, "required": ["to", "from"],
+            "properties": { "to": { "$ref": "contract.schema.json#/$defs/PortName" }, "from": { "$ref": "contract.schema.json#/$defs/PortName" } }
+          }
+        }
+      }
+    },
+    "Part": {
+      "type": "object", "additionalProperties": false, "required": ["time_ns", "name"],
+      "description": "Step 3: what a part put out, printed or noted. What is empty is left out.",
+      "properties": {
+        "time_ns": { "$ref": "contract.schema.json#/$defs/Ns" },
+        "name": { "type": "string" },
+        "outputs": { "$ref": "contract.schema.json#/$defs/Values" },
+        "text": { "type": "array", "items": { "type": "string" } },
+        "notes": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "LifeKind": { "enum": ["crashed", "refused", "no-answer"] },
+    "Life": {
+      "type": "object", "additionalProperties": false, "required": ["time_ns", "name", "what"],
+      "description": "Step 3: a part is gone. The text of the error is in the report, because it can hold folders of the user.",
+      "properties": {
+        "time_ns": { "$ref": "contract.schema.json#/$defs/Ns" },
+        "name": { "type": "string" },
+        "what": { "$ref": "#/$defs/LifeKind" },
+        "kind": { "$ref": "contract.schema.json#/$defs/CrashKind", "description": "Given exactly when the part crashed." }
+      },
+      "if": { "type": "object", "properties": { "what": { "const": "crashed" } } },
+      "then": { "type": "object", "required": ["kind"], "properties": { "kind": true } },
+      "else": { "type": "object", "properties": { "kind": false } }
+    },
+    "NoLink": {
+      "type": "object", "additionalProperties": false, "required": ["time_ns", "from", "item"],
+      "description": "Step 4: a part sent something on a port that is not connected. It is lost at once. This is no error.",
+      "properties": {
+        "time_ns": { "$ref": "contract.schema.json#/$defs/Ns" },
+        "from": { "$ref": "contract.schema.json#/$defs/PortName" },
+        "item": { "$ref": "contract.schema.json#/$defs/Offer" }
+      }
+    },
+    "Tx": {
+      "type": "object", "additionalProperties": false, "required": ["time_ns", "link", "n", "from", "item", "legs"],
+      "description": "Step 4: an item is closed and on its way.",
+      "properties": {
+        "time_ns": { "$ref": "contract.schema.json#/$defs/Ns", "description": "The end of the item on the wire." },
+        "link": { "type": "string" },
+        "n": { "$ref": "contract.schema.json#/$defs/Count", "description": "The number of the item on this link, from 0." },
+        "from": { "$ref": "contract.schema.json#/$defs/PortName" },
+        "item": { "$ref": "contract.schema.json#/$defs/Item", "description": "With the times at the sender." },
+        "legs": {
+          "type": "array",
+          "items": {
+            "type": "object", "additionalProperties": false, "required": ["to", "planned_ns"],
+            "properties": {
+              "to": { "$ref": "contract.schema.json#/$defs/PortName" },
+              "planned_ns": { "$ref": "contract.schema.json#/$defs/Ns", "description": "What the link expects now. What really happened stands in rx." }
+            }
+          }
+        }
+      }
+    },
+    "Counters": {
+      "type": "object", "additionalProperties": false, "required": ["delivered", "in_flight", "lost", "sent"],
+      "description": "sent = delivered + in_flight + lost. Bytes on a serial cable.",
+      "properties": {
+        "delivered": { "$ref": "contract.schema.json#/$defs/Count" },
+        "in_flight": { "$ref": "contract.schema.json#/$defs/Count" },
+        "lost": { "$ref": "contract.schema.json#/$defs/Count" },
+        "sent": { "$ref": "contract.schema.json#/$defs/Count" }
+      }
+    },
+    "Links": { "type": "object", "additionalProperties": { "$ref": "#/$defs/Counters" }, "description": "Name of a link to its counters." },
+    "Verdict": { "enum": ["passed", "failed", "stopped"], "description": "stopped: the user stopped the run before its end, and until then nothing had failed." },
+    "EndReason": { "enum": ["crashed", "refused", "no-answer", "link-failed"], "description": "crashed: a part crashed that expect_crash does not name." },
+    "End": {
+      "type": "object", "additionalProperties": false, "required": ["time_ns", "verdict", "links"],
+      "properties": {
+        "time_ns": { "$ref": "contract.schema.json#/$defs/Ns" },
+        "verdict": { "$ref": "#/$defs/Verdict" },
+        "reason": { "$ref": "#/$defs/EndReason", "description": "Given exactly when the verdict is failed." },
+        "links": { "$ref": "#/$defs/Links" },
+        "no_link": {
+          "type": "object", "additionalProperties": { "$ref": "contract.schema.json#/$defs/Count" }, "propertyNames": { "$ref": "contract.schema.json#/$defs/PortName" },
+          "description": "How much was lost at ports that are not connected: full name of the port to bytes. Left out if there are none."
+        }
+      },
+      "if": { "type": "object", "properties": { "verdict": { "const": "failed" } } },
+      "then": { "type": "object", "required": ["reason"], "properties": { "reason": true } },
+      "else": { "type": "object", "properties": { "reason": false } }
+    }
+  }
+}
