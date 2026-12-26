@@ -92,7 +92,7 @@ Version 1 has every feature working, with a small set of parts and protocols. [T
 | 7. Boards on buses and pins | Drive motors over CAN from an unchanged program |
 | 8. ROS 2 | Run ROS 2 nodes on two simulated computers |
 | 9. Author kit | Add a part with a definition file and one test command |
-| 10. Outside simulators | Use an autopilot simulator and a physics simulator as parts |
+| 10. An outside simulator | Put an autopilot simulator on the map as one part |
 | 11. Replay and a real device | Replace a part by its recording; plug in one real serial device |
 | 12. Version 1 | Install one archive and do all of it, with unchanged programs on every simulated computer |
 
