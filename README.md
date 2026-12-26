@@ -85,7 +85,7 @@ Version 1 has every feature working, with a small set of parts and protocols. [T
 |---|---|
 | 1. First run | Press Run and watch bytes travel over a serial cable in simulated time |
 | 2. Draw it | Build a system by drag and drop; the checker answers while drawing |
-| 3. Wires, faults and a robot that moves | Run CAN, I2C, Ethernet and signal wires, break any link, write pass-or-fail tests |
+| 3. Wires and faults | Run CAN, I2C, Ethernet and signal wires, break any link, write pass-or-fail tests |
 | 4. Networks | Use a bridge, a shared radio channel and a satellite service |
 | 5. The first board | Run unchanged programs on a simulated Linux computer |
 | 6. Valid data | Read a GPS receiver that reports what a real one would |

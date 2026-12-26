@@ -1,6 +1,6 @@
 # MechMesh: the road to version 1
 
-*Written 26 December 2026, corrected the same day after two independent reviews, and then changed twice: the project's owner decided that the official Linux kernel stays unchanged; and no physics simulator is joined in version 1, which is the lead developer's reading of the owner's remark that MechMesh is a network simulator, still to be confirmed. This page replaces the older "planned order of work".*
+*Written 26 December 2026, corrected the same day after two independent reviews, and then changed twice: the project's owner decided that the official Linux kernel stays unchanged; and that MechMesh simulates networks and components, not the motion of wheels and arms, so no physics simulator and no motion model is part of version 1. This page replaces the older "planned order of work".*
 
 ## What version 1 is
 
@@ -13,7 +13,7 @@ Two honest limits on that sentence:
 1. **Seven pieces of machinery are left out of version 1.** They are named below with their reasons: programs that exist only for ARM processors; code for the graphics card; firmware files in an emulated microcontroller; physics simulators joined from outside; a fast path for large data such as camera images; real devices on the PC's CAN or network adapter, which includes a whole real computer; and parts written in languages other than Python.
 2. **A release is called version 1 only if the user's unchanged programs run on every simulated computer of the four example systems, and their runs repeat.** If that cannot be reached, the release gets another name and this plan stays open.
 
-**MechMesh simulates networks and the components on them. It is not a physics simulator.** It only needs to know where each body is, because the data of a GPS receiver and the range of a radio depend on it. In version 1 a position comes from one of three places: a path that the project writes down; simple arithmetic on the commands that wheels and joints receive; or an outside program that the user already has, such as an autopilot simulator with its own flight physics, joined as one part.
+**MechMesh simulates networks and the components on them. It is not a physics simulator, and it does not simulate how wheels turn a robot or how an arm moves.** It only keeps a simple record of where each body is, because the data of a GPS receiver and the range of a radio depend on it. In version 1 a position comes from one of two places: a path that the project writes down; or an outside program that the user already has, such as an autopilot simulator with its own flight physics, joined as one part. So the position of a robot does not react to what the user's code commands, unless such an outside program is joined. A motor drive is still a component with valid data: it answers on its bus with the speed and position that follow from its commands.
 
 **The official Linux kernel is used unchanged** (decided by the project's owner on 26 December 2026). Each simulated computer runs its own copy of it as a normal program. The Linux of the user's PC is never touched.
 
@@ -89,7 +89,7 @@ Each row is one feature. "In version 1" names the representative.
 | Air | One simple packet radio, with range and collisions | [tried 15, 27] |
 | Service | One satellite or Internet service: delay, loss, data rate | [tried 15] |
 | **Six kinds of port** | Byte stream (serial), frames (CAN, Ethernet), request and reply (I2C), signal (a stop button), shared air (radio), power (checked, not simulated) | As the links above |
-| A shared world: position, time, sky. Each body is moved by exactly one part | A small world, without a physics engine. A body follows a written path, or simple arithmetic on the commands of its wheels and joints, or an outside simulator | Wheels and joints [tried 27] |
+| A shared world: position, time, sky. Each body is moved by exactly one part | A simple record of where each body is, without physics. A body follows a written path, or an outside simulator | A written path [tried 15, 27] |
 | Faults on links | Cut, slow, lose, corrupt, repair, at a set time or by hand | Cut, slow, lose, repair [tried 15, 27]. Corrupt [to prove] |
 | Faults of parts | Power off and on; one fault of its own for each sensor and drive (GPS without a fix, a jammed drive) | Models [tried 27]. Power off and on for boards [to prove] |
 | Scenarios and tests | In the project file, and as a Python script that drives a run. One command for automated testing | [tried 15, 27] |
@@ -139,7 +139,7 @@ Each row is one feature. "In version 1" names the representative.
 | Parts written in other languages than Python | The contract does not depend on a language, but only the Python helper library is shipped | By need |
 | IP over radio: Wi-Fi, mesh radios | The radio of version 1 carries serial bytes. IP goes through cables and the satellite service | By need |
 | A second controller simulator | More content for machinery that version 1 has | By need |
-| Flight dynamics of our own | Not needed if the autopilot simulator can fly the drone with its own physics under our clock. The experiment before milestone 4 shows it, and the owner decides | See milestone 10 |
+| Motion of wheels, arms and flying bodies | Not what MechMesh is for. A position comes from a written path or from an outside program | Not planned. A user can join a simulator of their own later |
 | RS-485, SPI, EtherCAT, USB devices other than serial adapters | More content of kinds that exist. This is the main work after version 1 | By need |
 | Obstacles for radio, signal strength, terrain, exact range | Realism work, done with evidence for each correction | Goes on for ever |
 | Decoders for more protocols in the app | The export for Wireshark covers them | By need |
@@ -148,7 +148,7 @@ Each row is one feature. "In version 1" names the representative.
 
 ## The small set of parts
 
-Fourteen parts. Together they use every feature above and build four different systems. One of them, the telemetry radio, is written in Python on purpose, so that the path for authors is used by the project itself.
+Thirteen parts. Together they use every feature above and build four different systems. One of them, the telemetry radio, is written in Python on purpose, so that the path for authors is used by the project itself.
 
 | Part | Uses |
 |---|---|
@@ -156,9 +156,8 @@ Fourteen parts. Together they use every feature above and build four different s
 | Laptop (board) | Real code on the far side of a network, radio or service link; a USB serial adapter |
 | GPS receiver | Valid data, serial, the sky |
 | Inertial sensor | Valid data, I2C |
-| Motor drive | Valid data, CAN; turns a wheel or a joint; a stop input |
+| Motor drive | Valid data, CAN; reports the speed and position that follow from its commands; a stop input |
 | Stop button | Signal port |
-| Wheel base | Simple arithmetic: turns wheel speeds into a position |
 | Battery | Power ports. Checked, not simulated |
 | Ethernet switch | Frames between several ports |
 | Serial-to-Ethernet bridge | A part with two different kinds of port |
@@ -172,9 +171,9 @@ Fourteen parts. Together they use every feature above and build four different s
 | Example | Made of | Shows |
 |---|---|---|
 | **Drone** | Autopilot; GPS on serial; a computer; a bridge between the autopilot's serial port and the switch; a telemetry radio pair to the laptop on the ground; a satellite terminal as the second way to the ground; a battery; an unknown box as payload | Outside simulator, air, service, bridge, switch, two ways to the ground |
-| **Ground robot** | A computer and a laptop, both with ROS 2, joined by a switch; GPS; inertial sensor; a wheel base with two motor drives on CAN; a stop button wired to the drives and to a pin of the computer; a battery | Real code on two boards, ROS 2, CAN, I2C, signal, valid data. Also: the GPS replaced by a recording and by a real receiver; a GPS without a fix; loss on the cable to the laptop |
-| **Arm** | A controller computer; three motor drives on CAN as joints; a stop button. The joints follow the drives by simple arithmetic | A control loop over a bus, a jammed drive, a stop that must arrive in time |
-| **Team** | Three copies of a small robot (computer, GPS, wheel base with two drives, radio) on one radio channel, and a laptop with a radio as base station | Copies of a group, shared air, collisions, range |
+| **Ground robot** | A computer and a laptop, both with ROS 2, joined by a switch; GPS; inertial sensor; two motor drives on CAN; a written path; a stop button wired to the drives and to a pin of the computer; a battery | Real code on two boards, ROS 2, CAN, I2C, signal, valid data. Also: the GPS replaced by a recording and by a real receiver; a GPS without a fix; loss on the cable to the laptop |
+| **Arm** | A controller computer; three motor drives on CAN; a stop button. No arm is drawn or moved | A control loop over a bus, a jammed drive, a stop that must arrive in time |
+| **Team** | Three copies of a small robot (computer, GPS, two drives, radio, a written path) on one radio channel, and a laptop with a radio as base station | Copies of a group, shared air, collisions, range |
 
 ## The milestones
 
@@ -207,15 +206,15 @@ Every milestone ends in something that a person can open in the app and look at.
 
 **Done when:** the owner of the project, who did not build the app, builds a small robot, finds a planted mistake and fixes it, without the text file. Every action also exists on the command line.
 
-### Milestone 3. Wires, faults and a robot that moves (L)
+### Milestone 3. Wires and faults (L)
 
-**You can:** run a robot with CAN, I2C, Ethernet and a stop button, see it drive in the top view, cut or slow any link by a click or by a scenario, and write a test that passes or fails.
+**You can:** run a robot with CAN, I2C, Ethernet and a stop button, see it follow its path in the top view, cut or slow any link by a click or by a scenario, and write a test that passes or fails.
 
-**Built:** CAN, I2C, signal wires, the Ethernet cable and the switch; the kinds of device that sit on them, with a stop input on the drive; the small world, with simple arithmetic that turns the commands of wheels and joints into positions; groups and copies; the faults of links and of parts; the **stand-in computer**, which sends the traffic and the written commands that the project declares, with the label "traffic only, not your code"; scenarios and tests, in the file and as a Python script; `mechmesh test`, the one command for automated testing. **In the app:** the top view, faults by a click, the report page with the test results.
+**Built:** CAN, I2C, signal wires, the Ethernet cable and the switch; the kinds of device that sit on them, with a stop input on the drive; the simple record of where each body is, fed by written paths; groups and copies; the faults of links and of parts; the **stand-in computer**, which sends the traffic and the written commands that the project declares, with the label "traffic only, not your code"; scenarios and tests, in the file and as a Python script; `mechmesh test`, the one command for automated testing. **In the app:** the top view, faults by a click, the report page with the test results.
 
 **Before it:** one small experiment: can a built-in block call a short Python function of a part's author 1,000 times a second, in equal runs?
 
-**Done when:** the ground robot and the arm run with stand-in computers and simple devices. The robot has moved before any test about stopping counts, and the stop button stops the drives. A generated scenario cuts, slows and repairs every link. Bus load, the delay of a frame, a late answer and the time until recovery are each equal to a hand calculation.
+**Done when:** the ground robot and the arm run with stand-in computers and simple devices. The drives have turned, by their own reports, before any test about stopping counts, and the stop button stops the drives. A generated scenario cuts, slows and repairs every link. Bus load, the delay of a frame, a late answer and the time until recovery are each equal to a hand calculation.
 
 ### Milestone 4. Networks: bridge, air and services (L)
 
@@ -272,11 +271,11 @@ There is no choice "wait and see". A second written decision about boards is mad
 
 ### Milestone 6. Valid data (M)
 
-**You can:** read a GPS receiver whose messages hold what a real receiver would report at that place and time, set it up with the usual tools, let the robot drive under a blocked sky and watch the receiver lose its fix.
+**You can:** read a GPS receiver whose messages hold what a real receiver would report at that place and time, set it up with the usual tools, let the robot follow its path under a blocked sky and watch the receiver lose its fix.
 
-**Built:** the GPS receiver with a shared sky and a sky mask, on the engine's clock, with its fault "no fix"; the inertial sensor with values that follow the motion in the world. **In the app:** the satellites that a receiver sees.
+**Built:** the GPS receiver with a shared sky and a sky mask, on the engine's clock, with its fault "no fix"; the inertial sensor with values that follow from the body's written path. **In the app:** the satellites that a receiver sees.
 
-**Done when:** three independent acceptance programs, each on a board, set the receiver up and read it, as in the experiment [tried 8]: `gpsd` with `ubxtool`, the GPS driver of PX4 and the GPS driver of ArduPilot. Two readers, `pynmeagps` and `pyubx2`, read every byte of both formats without an error. An existing I2C driver that needs no ROS 2 accepts the inertial sensor; if only ROS 2 drivers exist for the chosen sensor, this check moves to milestone 8, and the page says so. The robot is moved by the stand-in while the program reads the receiver. The directions of the satellites are compared with the 17 real recordings of the experiment [tried 8]; the allowed difference is written down, with its reason, before the work starts, and a difference that nobody can explain stays open. Every number in the two models has a source that somebody opened.
+**Done when:** three independent acceptance programs, each on a board, set the receiver up and read it, as in the experiment [tried 8]: `gpsd` with `ubxtool`, the GPS driver of PX4 and the GPS driver of ArduPilot. Two readers, `pynmeagps` and `pyubx2`, read every byte of both formats without an error. An existing I2C driver that needs no ROS 2 accepts the inertial sensor; if only ROS 2 drivers exist for the chosen sensor, this check moves to milestone 8, and the page says so. The robot follows its written path while the program reads the receiver. The directions of the satellites are compared with the 17 real recordings of the experiment [tried 8]; the allowed difference is written down, with its reason, before the work starts, and a difference that nobody can explain stays open. Every number in the two models has a source that somebody opened.
 
 ### Milestone 7. Boards on buses and pins (L)
 
@@ -293,7 +292,7 @@ There is no choice "wait and see". A second written decision about boards is mad
 | 1 kHz timers hold | No gap longer than 2 ms while other programs start | With the unchanged kernel four timer programs together held 1 kHz, worst case 0.15 ms late [tried 19]. Not measured there while other programs start. (The gaps of up to 9 ms in that experiment came with a changed kernel) |
 | A full send queue; the control lines of a serial port | The sender feels the full queue, as on a real chip; a line can start a motor | Not in the board [tried 21, 22] |
 
-**Done when:** all four gates are passed. `candump` and `cansend` from `can-utils`, and a program with `python-can`, work unchanged on a board. Three acceptance programs accept the motor drive. The arm's controller program, unchanged, moves the three joints through CAN; the program reads the stop button on its pin, and the button stops the joints.
+**Done when:** all four gates are passed. `candump` and `cansend` from `can-utils`, and a program with `python-can`, work unchanged on a board. Three acceptance programs accept the motor drive. The arm's controller program, unchanged, commands the three drives through CAN and reads back what they report; the program reads the stop button on its pin, and the button stops the drives.
 
 ### Milestone 8. ROS 2 (L)
 
@@ -313,7 +312,7 @@ There is no choice "wait and see". A second written decision about boards is mad
 
 The experiment's navigation task needs a lidar, which is left out of version 1. So the comparison uses the control task.
 
-**Done when:** all three gates are passed. The ground robot runs the `ros2_control` controller nodes on the computer and an operator node on the laptop, both unchanged; the operator drives the robot to a place and the test checks the place.
+**Done when:** all three gates are passed. The ground robot runs the `ros2_control` controller nodes on the computer and an operator node on the laptop, both unchanged; the operator sends drive commands, and the test checks what the drives received and what they reported.
 
 ### Milestone 9. Author kit (M, can be built beside milestones 5 to 8)
 
@@ -327,7 +326,7 @@ The experiment's navigation task needs a lidar, which is left out of version 1. 
 
 **You can:** put a real autopilot simulator on the map as one part. It flies the drone, and its serial ports are wired to the simulated GPS, radio and computer like those of any other part.
 
-**Built:** the adapter for outside simulators, first used by ArduPilot's simulator. **Which physics the autopilot uses is not decided here.** The experiment before milestone 4 finds out whether the simulator's clock can be held while it uses its own flight physics. If only its interface for an outside physics program works, something must supply flight dynamics that are good enough for the autopilot, and that is more than simple arithmetic. The owner then decides between a small flight model of our own, a physics program joined for this one part, and the autopilot in real time. **In the app:** the state of the outside simulator.
+**Built:** the adapter for outside simulators, first used by ArduPilot's simulator. **Which physics the autopilot uses is not decided here.** The experiment before milestone 4 finds out whether the simulator's clock can be held while it uses its own flight physics. If only its interface for an outside physics program works, something must supply flight dynamics that are good enough for the autopilot, and that is more than simple arithmetic. The owner then decides between a physics program joined for this one part and the autopilot in real time. A flight model of our own is not planned, because MechMesh does not simulate motion. **In the app:** the state of the outside simulator.
 
 **The gates:**
 
