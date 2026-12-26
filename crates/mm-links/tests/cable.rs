@@ -492,8 +492,8 @@ fn loss_0_loses_nothing_and_loss_1_loses_all() {
 }
 
 /// Design section 3, the cable, point 4: "a piece with lost bytes arrives as several items, one for each group that is left, all at the
-/// arrival time of the piece". Every byte keeps its time (rule 5.6). A `Sent` still holds all bytes. Where `next_by` stands when a piece
-/// has several groups is open, so it is not looked at.
+/// arrival time of the piece". Every byte keeps its time (rule 5.6). A `Sent` still holds all bytes. `Bytes::next_by`: "If losses cut a
+/// piece into groups, it stands only on the last group that is left."
 #[test]
 #[ignore = "W2"]
 fn what_is_left_of_a_piece_with_losses() {
@@ -520,6 +520,13 @@ fn what_is_left_of_a_piece_with_losses() {
     assert_eq!(groups, expected);
     assert_eq!(traffic.rx.iter().map(|(_, d)| d.lost.clone()).collect::<Vec<_>>(), [vec![1, 8], vec![2, 5], vec![2, 3]]);
     assert_eq!(traffic.tx.iter().map(|(_, s)| bytes(&s.item).data.clone()).collect::<Vec<_>>(), [&data[..10], &data[10..20], &data[20..]]);
+    let next_by = |traffic: &Traffic| traffic.arrived_from("a.uart").iter().map(|p| p.4).collect::<Vec<_>>();
+    // The same moments as without losses: `when_the_next_piece_can_arrive`
+    assert_eq!(next_by(&traffic), [None, None, Some(1_737_111), None, None, Some(2_605_166), None, None]);
+    // Pieces of 9 bytes: the last byte of the first piece, 8, is lost. The next piece ends with byte 17, at 1,562,500 ns
+    let nine = wire(Plug { longest_piece_ns: 868_055, ..PLAIN }).with("loss", share("0.3")).run(&[(0, "a.uart", &data[..12])]);
+    assert_eq!(nine.lengths("a.uart"), [9, 3]);
+    assert_eq!(next_by(&nine), [None, Some(1_563_500), None]);
 }
 
 /// `Delivery::sent_at`: "when the first bit of the first byte started on the wire, also if that byte was lost". `Delivery::items`:

@@ -56,13 +56,17 @@ fn three_instants_over_a_link_of_1_ns() {
     });
 }
 
-/// Rule 6, test, and rule 6.2; `expected.md` 6b. A delay of 1 ns is accepted: the test above.
+/// Rule 6, test, and rule 6.2; `expected.md` 6b; `CannotRun::NoDelay`: "in its `LinkSpec` or in its own facts". A delay of 1 ns is
+/// accepted: the test above.
 #[test]
 #[ignore = "W2"]
 fn a_link_without_delay_is_refused() {
-    let net = Net::new(10).part("a", &["uart"], plan(vec![])).part("b", &["uart"], quiet());
-    let run = net.link("wire", pipe(&["a.uart", "b.uart"], 0)).start(Order::ByName, false);
-    assert_eq!(run.err(), Some(CannotRun::NoDelay { link: "wire".into() }));
+    for (spec, facts) in [(0, 0), (0, 1), (1, 0)] {
+        let net = Net::new(10).part("a", &["uart"], plan(vec![])).part("b", &["uart"], quiet());
+        let mut net = net.link("wire", pipe(&["a.uart", "b.uart"], facts));
+        net.system.links[0].smallest_delay_ns = Count::from(spec);
+        assert_eq!(refused(net), CannotRun::NoDelay { link: "wire".into() }, "{spec} and {facts}");
+    }
 }
 
 /// Rule 6.2; `expected.md` 6b; `Next::Wake`: "which must be later than now". What does not follow the contract is
@@ -207,16 +211,61 @@ fn into_a_careless_link() -> Net {
     Net::new(200).part("a", &["out"], sender("from-a")).part("b", &["out"], sender("from-b")).part("c", &["in"], quiet()).link("w", link)
 }
 
-/// Design section 3, step 4: the items go to their link "in the order (sender's name, sending order)". A link must not rely
-/// on it: the documentation of `Link` does not promise it to links. But with it even a link with such a mistake gives
-/// equal runs. Test 15x of experiment 25.
+/// `Link`, step 4: "The offers come in the order (sender's full name, sending order)." So even a link with such a mistake
+/// gives equal runs. Test 15x of experiment 25.
 #[test]
 #[ignore = "W2"]
 fn a_careless_link_gives_equal_runs_too() {
     in_every_order(into_a_careless_link, |run| assert_eq!(run.turns("c"), [(110, vec!["in:from-a".to_string()])]));
 }
 
-/// **Control** for the two tests above: test 15x of experiment 25. Without the sorting the orders do give other results, so
+/// `Link`, step 4: "An item that the engine held until `t` takes its place among the others: the sender's name decides, and
+/// for one sender the held item was sent first. All links get their offers before any link decides."
+#[test]
+#[ignore = "W2"]
+fn held_and_new_items_are_offered_by_the_name_of_the_sender() {
+    for order in ORDERS {
+        // `b` and `d` run ahead at 100 and send for 150; `a`, `b` and `c` send at 150
+        let ahead = |bytes: &str, new: Vec<Do>| plan(vec![(100, vec![send_at(150, "out", bytes)]), (150, new)]);
+        let net = Net::new(200)
+            .part("a", &["out"], plan(vec![(150, vec![send("out", "a-new")])]))
+            .part("b", &["out"], ahead("b-held", vec![send("out", "b-new")]))
+            .part("c", &["out"], plan(vec![(150, vec![send("out", "c-new"), send("out", "c-second")])]))
+            .part("d", &["out"], ahead("d-held", vec![]))
+            .part("r", &["x", "y"], quiet());
+        // Both links write into one list. `b` and `d` are on the first one, `a` and `c` on the second
+        let (mut first, mut second) = (hub(&["r.x", "b.out", "d.out"], 10), hub(&["r.y", "a.out", "c.out"], 10));
+        second.calls = Arc::clone(&first.calls);
+        first.careless = true;
+        second.careless = true;
+        let calls = Arc::clone(&first.calls);
+        let mut net = net.link("w1", first).link("w2", second);
+        net.window = Some(wide_window(&net.system, 100, 100));
+        net.sorted().start(order, false).unwrap().run_to_the_end(Finish::AtEnd);
+        let at_150: Vec<Call> = calls.lock().unwrap().iter().filter(|c| matches!(c, Call::Offer(150, ..) | Call::Decide(150))).cloned().collect();
+        let offer = |from: &str, bytes: &str| Call::Offer(150, from.into(), bytes.into());
+        let offers = [offer("a.out", "a-new"), offer("b.out", "b-held"), offer("b.out", "b-new"), offer("c.out", "c-new"), offer("c.out", "c-second"), offer("d.out", "d-held")];
+        assert_eq!(at_150, [&offers[..], &[Call::Decide(150), Call::Decide(150)]].concat(), "{order:?}");
+    }
+}
+
+/// The same, seen in the recording: a careless link lets only the first offer through. The held item of `b` came to the engine
+/// first, and the new one of `a` still goes first.
+#[test]
+#[ignore = "W2"]
+fn a_new_item_goes_before_a_held_one_if_the_name_says_so() {
+    let net = || {
+        let mut link = hub(&["c.in", "a.out", "b.out"], 10);
+        link.careless = true;
+        let a = plan(vec![(150, vec![send("out", "new")])]);
+        let mut net = Net::new(200).part("a", &["out"], a).part("b", &["out"], plan(vec![(100, vec![send_at(150, "out", "held")])])).part("c", &["in"], quiet()).link("w", link);
+        net.window = Some(wide_window(&net.system, 100, 100));
+        net
+    };
+    in_every_order(net, |run| assert_eq!(run.turns("c"), [(160, vec!["in:new".to_string()])]));
+}
+
+/// **Control** for the tests above: test 15x of experiment 25. Without the sorting the orders do give other results, so
 /// these tests can see one.
 #[test]
 #[ignore = "W2"]
@@ -376,6 +425,89 @@ fn simultaneous_arrivals_from_one_sender() {
     });
 }
 
+/// `TieRecord`: "It holds only arrivals whose `sent_at` is equal. Two such groups at one part give two records." And "a piece
+/// that was lost completely is no arrival, and is in no tie".
+#[test]
+#[ignore = "W2"]
+fn every_tie_has_its_own_record() {
+    // All arrive at 110. Two were sent at 90, one at 93, two at 95. The items get the numbers 0 to 4 in this order
+    let senders = [("s5", 90), ("s4", 90), ("s3", 93), ("s2", 95), ("s1", 95)];
+    let net = |loses: Option<u64>| {
+        move || {
+            let mut link = hub(&["c.in", "s1.out", "s2.out", "s3.out", "s4.out", "s5.out"], 10);
+            link.loses = loses.map(|n| (n, vec![0])).into_iter().collect();
+            let mut net = Net::new(200).part("c", &["in"], quiet());
+            for (name, at) in senders {
+                link.slower.insert(port(&format!("{name}.out")), 110 - at);
+                net = net.part(name, &["out"], plan(vec![(at, vec![send("out", &name[1..])])]));
+            }
+            net.link("w", link)
+        }
+    };
+    let (early, late) = ("110 tie c: c.in<s4.out c.in<s5.out", "110 tie c: c.in<s1.out c.in<s2.out");
+    let heard = |bytes: &[&str]| [(110, bytes.iter().map(|b| format!("in:{b}")).collect::<Vec<_>>())];
+    in_every_order(net(None), |run| {
+        assert_eq!(run.turns("c"), heard(&["4", "5", "3", "1", "2"]));
+        assert_eq!(only(&run.lines, &["tie"]), [early, late]);
+    });
+    // One of the first two is lost: then only the other tie is left
+    in_every_order(net(Some(0)), |run| {
+        assert_eq!(run.turns("c").last().unwrap().1.len(), 4);
+        assert_eq!(only(&run.lines, &["tie"]), [late]);
+    });
+}
+
+/// `TieRecord`: "Arrivals at a part that has crashed in an earlier instant give no record." What a link does goes on.
+#[test]
+#[ignore = "W2"]
+fn arrivals_at_a_crashed_part_are_no_tie() {
+    in_every_order(
+        || one_port(100, 100, 0).replace("c", plan(vec![(50, vec![crash("panic", "why")])])),
+        |run| {
+            assert!(only(&run.lines, &["tie"]).is_empty());
+            assert_eq!(only(&run.lines, &["rx"]).len(), 2);
+        },
+    );
+}
+
+/// The order of the records of one instant (`mm_contract::Record`): "by kind, in the order in which `Record` lists them (step 2: all
+/// `rx`, then all `tie`; step 3: all `part`, then all `life`)"; "several `rx` of one link by `n`, then by the name of the receiving
+/// port".
+#[test]
+#[ignore = "W2"]
+fn records_are_ordered_by_kind_then_by_name_then_by_number() {
+    let net = || {
+        let sender = |bytes: &str, then: Do| plan(vec![(100, vec![send("io", bytes)]), (110, vec![then])]);
+        let mut link = pipe(&["c.io", "b.io", "a.io"], 10);
+        (link.to_all, link.hands_over_backwards) = (true, true);
+        Net::new(200).part("a", &["io"], sender("x", crash("panic", ""))).part("b", &["io"], sender("y", out("v", 1))).part("c", &["io"], quiet()).link("a-link", link)
+    };
+    in_every_order(net, |run| {
+        let expected = [
+            "110 rx a-link #0 b.io",
+            "110 rx a-link #0 c.io",
+            "110 rx a-link #1 a.io",
+            "110 rx a-link #1 c.io",
+            "110 tie c: c.io<a.io c.io<b.io",
+            "110 part b v=1",
+            "110 life a crashed panic",
+        ];
+        assert_eq!(run.after_run()[2..9], expected);
+    });
+}
+
+/// The same for step 2 alone: the tie at `a` comes after the `rx` of `z`, although its name comes first.
+#[test]
+#[ignore = "W2"]
+fn all_rx_come_before_all_ties() {
+    let net = || {
+        let sender = || plan(vec![(100, vec![send("io", "x")])]);
+        let net = Net::new(200).part("a", &["x", "y"], quiet()).part("b", &["io"], sender()).part("c", &["io"], sender());
+        net.link("y", pipe(&["a.x", "b.io"], 10)).link("z", pipe(&["a.y", "c.io"], 10))
+    };
+    in_every_order(net, |run| assert_eq!(run.after_run()[2..5], ["110 rx y #0 a.x", "110 rx z #0 a.y", "110 tie a: a.x<b.io a.y<c.io"]));
+}
+
 /// `s2` sends over `wire_2` to `r.a`, and `s1` over `wire_1` to `r.b`: the names of links and senders say the opposite of the
 /// names of the ports. Both arrive at 110.
 fn two_ports(at_s2: u64, at_s1: u64) -> Net {
@@ -501,6 +633,29 @@ fn echo_ends_the_window_after_a_send() {
             crashed(run, "a", 1000);
             assert!(!run.lines.iter().any(|l| l.starts_with("1050 ")), "{:#?}", run.lines);
         });
+    }
+}
+
+/// `Advance::echo`: "Later means later in time, whatever the order of the list."
+#[test]
+#[ignore = "W2"]
+fn echo_does_not_look_at_the_order_of_the_list() {
+    let backwards = |at: u64| move || vec![send_at(at, "uart", "late"), send_at(1020, "uart", "early")];
+    in_every_order(in_a_window(100, 30, backwards(1049)), passed);
+    in_every_order(in_a_window(100, 30, backwards(1050)), |run| crashed(run, "a", 1000));
+}
+
+/// `Advance::until`: "no `at` lies before now, however wide the window is (rule 13.5)".
+#[test]
+#[ignore = "W2"]
+fn nothing_lies_before_now() {
+    for kind in 0..4 {
+        let entry = |at: u64| move || vec![entries(at).into_iter().nth(kind).unwrap().0];
+        in_every_order(in_a_window(100, 50, entry(999)), |run| {
+            crashed(run, "a", 1000);
+            assert_eq!(run.lines.len(), 3, "the run, the life, the end: {:#?}", run.lines);
+        });
+        in_every_order(in_a_window(100, 50, entry(1000)), passed);
     }
 }
 
@@ -705,6 +860,32 @@ fn link_step_6_a_link_must_want_a_later_moment() {
     }
 }
 
+/// `Engine::step`: "If two links fail in one instant, the error names the one whose name comes first." Here `w1` is fed by the last
+/// sender and `w2` by the first, so the order of the offers says the opposite. `Link`: "after an error nothing else is called on
+/// this link": the test link finds it.
+#[test]
+#[ignore = "W2"]
+fn of_two_links_that_fail_the_first_by_name_is_named() {
+    let faults = [(Fault::Refuses(100, LinkError::TooLate), LinkError::TooLate, "0=0+0+0"), (Fault::StandsStill { at: 100, back: 0 }, LinkError::NotLater, "2=0+0+2")];
+    for (fault, error, count) in faults {
+        let net = || {
+            let sender = || plan(vec![(100, vec![send("uart", "x"), send("uart", "y")])]);
+            let broken = |ends: &[&str]| {
+                let mut link = pipe(ends, 10);
+                link.fault = fault.clone();
+                link
+            };
+            let net = Net::new(200).part("a", &["uart"], sender()).part("b", &["uart"], quiet()).part("m", &["uart"], sender()).part("n", &["uart"], quiet());
+            let net = net.part("y", &["uart"], quiet()).part("z", &["uart"], sender());
+            net.link("w1", broken(&["z.uart", "y.uart"])).link("w2", broken(&["a.uart", "b.uart"])).link("w3", pipe(&["m.uart", "n.uart"], 10))
+        };
+        in_every_order(net, |run| {
+            assert_eq!(run.error.as_ref().unwrap().error, RunError::Link { link: "w1".into(), error: error.clone() });
+            assert_eq!(run.after_run(), [format!("100 end failed LinkFailed w1:{count} w2:{count} w3:2=0+0+2")]);
+        });
+    }
+}
+
 // ---- `NoLinkRecord`: a port without a link -------------------------------------------------------------------------------------
 
 /// `NoLinkRecord`: "before every `tx` of that instant, in the order (full name of the port, sending order). An item without
@@ -761,6 +942,154 @@ fn a_port_that_does_not_exist_breaks_the_contract() {
     );
 }
 
+// ---- What a part does and does not do in a turn --------------------------------------------------------------------------------------
+
+/// `Record::Part`: "If it did nothing of this, there is no record." A sent item is none of the three. An empty text is one.
+#[test]
+#[ignore = "W2"]
+fn a_silent_turn_gives_no_part_record() {
+    let net = || {
+        let a = plan(vec![(100, vec![]), (120, vec![send("uart", "x")]), (140, vec![print_at(140, "")])]);
+        Net::new(200).part("a", &["uart"], a).part("b", &["uart"], quiet()).link("w", pipe(&["a.uart", "b.uart"], 10))
+    };
+    in_every_order(net, |run| {
+        assert_eq!(run.times(), [0, 100, 120, 130, 140, 200]);
+        assert_eq!(run.after_run(), ["120 tx w #0 a.uart x -> b.uart@130", "130 rx w #0 b.uart", "140 part a printed ", "200 end passed w:1=1+0+0"]);
+    });
+}
+
+/// `PartSpec::behaviour`: "None: the part has only ports, and is silent in a run. It gets no message at all, also no `start` and no
+/// `stop`." The link does its work all the same.
+#[test]
+#[ignore = "W2"]
+fn a_part_without_a_behaviour_gets_no_message() {
+    let net = || Net::new(200).part("a", &["uart"], plan(vec![(100, vec![send("uart", "x")])])).silent("b", &["uart"]).silent("c", &[]).link("w", pipe(&["a.uart", "b.uart"], 10));
+    in_every_order(net, |run| {
+        assert_eq!(run.after_run(), ["100 tx w #0 a.uart x -> b.uart@110", "110 rx w #0 b.uart", "200 end passed w:1=1+0+0"]);
+        assert!(run.heard.iter().all(|(name, _)| name == "a"));
+        assert_eq!(run.stops(), [("a", StopReason::Finished)]);
+    });
+}
+
+/// `Done::outputs`: "The same output twice for one moment breaks the contract. If an earlier answer already gave a value for this
+/// moment, the newer answer wins."
+#[test]
+#[ignore = "W2"]
+fn one_output_has_one_value_at_a_time() {
+    let net = |steps: fn() -> Vec<(u64, Vec<Do>)>| {
+        move || {
+            let mut net = Net::new(5000).part("a", &[], plan(steps()));
+            net.window = Some(wide_window(&net.system, 100, 100));
+            net
+        }
+    };
+    // Also with one value, and also for a later moment
+    in_every_order(net(|| vec![(1000, vec![out("v", 1), out("v", 1)])]), |run| crashed(run, "a", 1000));
+    in_every_order(net(|| vec![(1000, vec![out_at(1050, "v", 1), out("w", 3), out_at(1050, "v", 2)])]), |run| {
+        crashed(run, "a", 1000);
+        assert!(only(&run.lines, &["part"]).is_empty());
+    });
+    // A held value and a new one, in the turn of that moment and in one before it
+    in_every_order(net(|| vec![(1000, vec![out_at(1050, "v", 1), out_at(1050, "w", 3)]), (1050, vec![out("v", 2)])]), |run| {
+        assert_eq!(run.after_run(), ["1050 part a v=2 w=3", "5000 end passed"]);
+        assert_eq!(run.steps[2].outputs["a"]["v"], Value::from(2));
+    });
+    in_every_order(net(|| vec![(1000, vec![out_at(1050, "v", 1)]), (1020, vec![out_at(1050, "v", 2)])]), |run| {
+        assert_eq!(run.after_run(), ["1050 part a v=2", "5000 end passed"]);
+    });
+}
+
+/// `Done`: "An answer that breaks the contract is not used at all, also not its good entries. What the engine still held from
+/// earlier answers of this part is dropped, and the part is ended from this instant."
+#[test]
+#[ignore = "W2"]
+fn nothing_is_left_of_a_part_that_broke_the_contract() {
+    let net = || {
+        let all_at = |at: u64| vec![out_at(at, "v", 1), print_at(at, "p"), note_at(at, "n"), send_at(at, "uart", "s"), send_at(at, "free", "f")];
+        let mut bad = all_at(1020);
+        bad.push(send("no-such-port", "x"));
+        let a = plan(vec![(1000, all_at(1050)), (1020, bad), (1060, vec![out("v", 2)])]);
+        let mut net = Net::new(5000).part("a", &["free", "uart"], a).part("b", &["uart"], quiet()).link("w", pipe(&["a.uart", "b.uart"], 5));
+        net.window = Some(wide_window(&net.system, 100, 100));
+        net
+    };
+    in_every_order(net, |run| {
+        assert_eq!(run.after_run(), ["1020 life a crashed broke-contract", "5000 end failed Crashed w:0=0+0+0"]);
+        assert_eq!(run.turns("a"), [(1000, vec![]), (1020, vec![])]);
+    });
+}
+
+/// `ReplyKind`: `refuse` "as the answer to `advance`", and "a `Done::part` that is not the part that was asked", are faults of the
+/// part. The run goes on without it.
+#[test]
+#[ignore = "W2"]
+fn a_wrong_answer_is_a_fault_of_the_part() {
+    let refuse = || ReplyKind::Refuse(Refuse::new(PartId(0), "why"));
+    let of_another = || ReplyKind::Done(Done::new(PartId(1), Next::OnlyOnArrival));
+    for what in [refuse(), of_another()] {
+        let net = || {
+            let a = answers_at(100, plan(vec![(100, vec![])]), what.clone());
+            Net::new(200).part("a", &[], a).part("b", &[], plan(vec![(100, vec![out("v", 1)]), (150, vec![out("v", 2)])]))
+        };
+        in_every_order(net, |run| {
+            assert_eq!(run.after_run(), ["100 part b v=1", "100 life a crashed broke-contract", "150 part b v=2", "200 end failed Crashed"]);
+        });
+    }
+    let at_start = || Net::new(200).part("a", &[], answers_at(0, quiet(), of_another())).part("b", &[], quiet());
+    in_every_order(at_start, |run| assert_eq!(run.after_run(), ["0 life a crashed broke-contract", "200 end failed Crashed"]));
+}
+
+/// `Summary::held`: "How many entries of parts (items, outputs, texts and notes) were still held when the run ended [...] They were
+/// not offered and not recorded." At the end itself everything is used.
+#[test]
+#[ignore = "W2"]
+fn what_is_still_held_at_the_end_is_counted() {
+    let all_at = |at: u64| entries(at).into_iter().map(|(entry, _)| entry).collect::<Vec<Do>>();
+    in_every_order(in_a_window(5000, 5000, || all_at(5001)), |run| {
+        assert_eq!(run.after_run(), ["5000 end passed w:0=0+0+0"]);
+        assert_eq!(run.end.as_ref().unwrap().summary.held, Count::from(4));
+    });
+    in_every_order(in_a_window(5000, 5000, || all_at(5000)), |run| {
+        assert_eq!(run.after_run(), ["5000 part a v=1 printed hello noted seen", "5000 tx w #0 a.uart x -> b.uart@5005", "5000 end passed w:1=0+0+1"]);
+        assert_eq!(run.end.as_ref().unwrap().summary.held, Count::ZERO);
+    });
+    // The user stops before the time of two entries has come
+    let mut run = in_a_window(100, 100, || vec![out_at(1010, "v", 1), out_at(1050, "v", 2), note_at(1060, "n")])().sorted().start(Order::ByName, false).unwrap();
+    run.go_to(1010);
+    let run = run.finish(Finish::Stopped);
+    assert_eq!(run.after_run(), ["1010 part a v=1", "1010 end stopped w:0=0+0+0"]);
+    assert_eq!(run.end.unwrap().summary.held, Count::from(2));
+}
+
+/// `Sink::flush`: "The engine calls it at the first instant at or after each full simulated second, and at the end." Nobody looks at
+/// time 0, and nobody at how often it is called in one instant.
+#[test]
+#[ignore = "W2"]
+fn the_recording_is_safe_at_every_full_second() {
+    let net = || {
+        let at = |tenths: u64| (tenths * S / 10, vec![out("v", 1)]);
+        Net::new(6 * S).part("a", &[], plan([4, 9, 13, 16, 20, 21, 45, 46, 50, 55].map(at).into()))
+    };
+    let mut run = net().start(Order::ByName, false).unwrap();
+    run.go_to(0);
+    let mut flushed = vec![];
+    while run.engine.next_time().is_some_and(|next| next < t(6 * S)) {
+        let before = run.tape.0.lock().unwrap().flushes;
+        run.step().unwrap();
+        if run.tape.0.lock().unwrap().flushes > before {
+            flushed.push(run.steps.last().unwrap().time.ns() * 10 / S);
+        }
+    }
+    assert_eq!(flushed, [13, 20, 45, 50]);
+
+    // A flush that fails there ends the run as every other does
+    let mut run = net().start(Order::ByName, false).unwrap();
+    run.go_to(9 * S / 10);
+    run.tape.0.lock().unwrap().flush_fails = true;
+    let error = run.step().unwrap_err();
+    assert_eq!((error.error, error.progress.time), (RunError::Sink(full()), t(13 * S / 10)));
+}
+
 // ---- A part that is gone ---------------------------------------------------------------------------------------------------------
 
 /// Design 4.3: "after a crash the run goes on without the part". `Host`: "a part that has crashed gets no more messages".
@@ -798,8 +1127,8 @@ fn a_bad_instant(h1: ReplyKind, h2: ReplyKind) -> Net {
     net.replace("r", on_arrival(vec![crash("ValueError", "why r")]))
 }
 
-/// The row `NoAnswer`: all `rx` and `tie`; the `part` and `life` records of all, "in the order of the names"; no `no_link` and
-/// no `tx`. "What the parts sent in this instant goes to no link and is counted nowhere. All these lives, with their
+/// The row `NoAnswer`: all `rx` and `tie`; the `part` and `life` records of all, "first all `part`, then all `life`, each in the
+/// order of the names"; no `no_link` and no `tx`. "What the parts sent in this instant goes to no link and is counted nowhere. All these lives, with their
 /// texts, and the changed outputs are in the `Progress`; the error itself names the first part, by name."
 #[test]
 #[ignore = "W2"]
@@ -873,29 +1202,28 @@ fn records_of_an_instant_in_which_a_link_fails() {
             let net = net.part("e", &ports, acts("z")).part("f", &ports, plan(vec![(90, vec![send("uart", "early")])]));
             let net = net.link("w1", pipe(&["c.uart", "d.uart"], 10)).link("w2", link).link("w3", pipe(&["e.uart", "f.uart"], 10));
             let run = net.sorted().start(order, false).unwrap().run_to_the_end(Finish::AtEnd);
-            // The counters of the other links are not looked at: how many of them got their offers before the error is open
-            let expected = ["90 tx w3 #0 f.uart early -> e.uart@100", "100 rx w3 #0 e.uart", "100 part a v=1", "100 part c v=1", "100 part e v=1"];
-            assert_eq!(run.after_run()[..5], expected);
-            assert!(run.after_run()[5].starts_with("100 end failed LinkFailed"), "{:#?}", run.lines);
-            assert_eq!(run.after_run().len(), 6);
+            // The other links got their offers, in every order of visiting. What `w2` itself refused is not counted
+            let w2 = if error == LinkError::NotLater { "1=0+0+1" } else { "0=0+0+0" };
+            let end = format!("100 end failed LinkFailed w1:1=0+0+1 w2:{w2} w3:6=5+0+1");
+            let expected = ["90 tx w3 #0 f.uart early -> e.uart@100", "100 rx w3 #0 e.uart", "100 part a v=1", "100 part c v=1", "100 part e v=1", &end];
+            assert_eq!(run.after_run(), expected);
             assert_eq!(run.error.as_ref().unwrap().error, RunError::Link { link: "w2".into(), error: error.clone() });
             assert!(run.stops().iter().all(|(_, reason)| *reason == StopReason::Failed) && run.stops().len() == 6);
         }
     }
 }
 
-/// The row `BadHost`: `rx` and `tie`, and nothing after them. "The host did not give exactly one fitting reply for each
-/// message." The table at `finish`: no `stop`, no last line, and the sink comes back.
+/// The row `BadHost`: `rx` and `tie`, and nothing after them. "The host gave a wrong number of replies, or a reply for a
+/// part that was not asked." The table at `finish`: no `stop`, no last line, and the sink comes back.
 #[test]
 #[ignore = "W2"]
 fn records_of_an_instant_with_a_bad_host() {
     type Wrong = (&'static str, fn(&mut Vec<Reply>));
-    let spoils: [Wrong; 5] = [
+    let spoils: [Wrong; 4] = [
         ("one is missing", |replies| drop(replies.pop())),
         ("all are missing", |replies| replies.clear()),
         ("one comes twice", |replies| replies.push(replies[0].clone())),
         ("one is for a part that was not asked", |replies| replies[0].part = PartId(99)),
-        ("one does not fit to `advance`", |replies| replies[0].what = ReplyKind::Stopped),
     ];
     for (what, spoil) in spoils {
         for how in [Finish::AtEnd, Finish::Stopped] {
@@ -1163,12 +1491,19 @@ fn a_last_line_that_cannot_be_written() {
 
 // ---- `CannotRun`: a system that does not hold together ----------------------------------------------------------------------------------
 
-/// The system is refused. The sentence must hold this word. Whether a first line was written before that is open, so nobody looks.
+/// The system is refused, and "nothing is written, also not the first line".
+fn refused(net: Net) -> CannotRun {
+    let tape = net.sink.clone();
+    let why = net.start(Order::ByName, false).err().expect("this must be refused");
+    assert!(tape.lines().is_empty());
+    why
+}
+
+/// It does not hold together. The sentence must hold this word.
 fn bad_system(net: Net, word: &str) {
-    match net.start(Order::ByName, false) {
-        Err(CannotRun::BadSystem(why)) => assert!(why.contains(word), "{why}"),
-        Err(other) => panic!("{word}: {other:?}"),
-        Ok(_) => panic!("{word}: accepted"),
+    match refused(net) {
+        CannotRun::BadSystem(why) => assert!(why.contains(word), "{why}"),
+        other => panic!("{word}: {other:?}"),
     }
 }
 
@@ -1220,7 +1555,7 @@ fn a_system_must_hold_together() {
 #[ignore = "W2"]
 fn a_run_can_last_104_days() {
     let longest = LONGEST_RUN.ns();
-    assert_eq!(Net::new(longest + 1).part("a", &[], quiet()).start(Order::ByName, false).err(), Some(CannotRun::TooLong));
+    assert_eq!(refused(Net::new(longest + 1).part("a", &[], quiet())), CannotRun::TooLong);
     let run = Net::new(longest).part("a", &[], plan(vec![(longest, vec![out("v", 1)])])).start(Order::ByName, false).unwrap().run_to_the_end(Finish::AtEnd);
     assert_eq!(run.after_run(), ["8985600000000000 part a v=1", "8985600000000000 end passed"]);
 }

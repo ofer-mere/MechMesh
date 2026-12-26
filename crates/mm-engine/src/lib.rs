@@ -51,10 +51,14 @@ impl<S: Sink> Engine<S> {
     /// | [`RunError::Sink`] | those before the one that could not be written | the same | the same |
     ///
     /// **After a refusal or a missing answer** the `part` and `life` records of every part that did answer in this instant
-    /// are written, and a `life` record for each part that refused or gave no answer, all in the order of the names. Then
-    /// the run ends. What the parts sent in this instant goes to no link and is counted nowhere. All these lives, with
+    /// are written, and a `life` record for each part that refused or gave no answer: first all `part`, then all `life`, each
+    /// in the order of the names. Then the run ends. What the parts sent in this instant goes to no link and is counted nowhere. All these lives, with
     /// their texts, and the changed outputs are in the `Progress`; the error itself names the first part, by name, that
     /// refused or gave no answer.
+    ///
+    /// **Step 4: the engine offers to all links first, and only then lets any link decide.** The order of the offers is a promise
+    /// to every link: see [`Link`]. A link that refuses an offer gets nothing more, and the other links still get theirs. If two
+    /// links fail in one instant, the error names the one whose name comes first.
     ///
     /// The records of step 4 are written only when every link has taken its offers, has decided, and wants a later
     /// moment. So one link that fails leaves no `tx` of that instant, also not of another link.
@@ -68,7 +72,8 @@ impl<S: Sink> Engine<S> {
         todo!("M1-W2")
     }
 
-    /// Makes the recording safe up to here: at a pause, and after a step by hand. An error ends the run.
+    /// Makes the recording safe up to here: at a pause, and after a step by hand. An error ends the run. [`Engine::step`] does it by
+    /// itself at the first instant at or after each full simulated second.
     pub fn flush(&mut self) -> Result<(), RunError> {
         todo!("M1-W2")
     }
@@ -96,6 +101,7 @@ impl<S: Sink> Engine<S> {
     ///   neither the recording nor the verdict.
     /// - The time in the last line is that of the last instant, also if an error ended the run in the middle of it. It is 0 if
     ///   the run never began.
+    /// - An entry whose time has not come when the run ends is not offered and not recorded. [`Summary::held`] says how many there were.
     /// - If the last line cannot be written or flushed, the answer is [`NotFinished`] with [`RunError::Sink`].
     pub fn finish(self, how: Finish) -> Result<Finished<S>, NotFinished<S>> {
         let _ = how;
@@ -265,12 +271,21 @@ pub struct Summary {
     pub no_link: BTreeMap<PortName, Count>,
     /// How many instants were worked through completely.
     pub instants: Count,
+    /// How many entries of parts (items, outputs, texts and notes) were still held when the run ended, because their time had
+    /// not come. They were not offered and not recorded, so the report must say it.
+    pub held: Count,
 }
 
-/// The system cannot be run. Nothing has started.
+impl Summary {
+    pub fn new(verdict: Verdict, time: Time, links: BTreeMap<String, Counters>, no_link: BTreeMap<PortName, Count>, instants: Count, held: Count) -> Summary {
+        Summary { verdict, time, links, no_link, instants, held }
+    }
+}
+
+/// The system cannot be run. Nothing has started, and nothing is written, also not the first line.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum CannotRun {
-    /// A link without a delay (rule 6.2).
+    /// A link without a delay (rule 6.2), in its [`LinkSpec`](mm_contract::LinkSpec) or in its own facts.
     NoDelay { link: String },
     /// Longer than [`mm_types::LONGEST_RUN`].
     TooLong,
@@ -313,7 +328,8 @@ pub enum RunError {
         error: LinkError,
     },
     Sink(SinkError),
-    /// The host did not give exactly one fitting reply for each message.
+    /// The host gave a wrong number of replies, or a reply for a part that was not asked. Everything else that is wrong with an
+    /// answer is a fault of the part, which has then broken the contract.
     BadHost(String),
     /// The run was used in the wrong state: [`Finish::AtEnd`] before its end, or [`Engine::step`] after it.
     WrongState,

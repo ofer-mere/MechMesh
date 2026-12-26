@@ -36,8 +36,10 @@ impl Reply {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ReplyKind {
-    /// Also with [`Done::error`] given: the part itself says that it crashed.
+    /// Also with [`Done::error`] given: the part itself says that it crashed. A [`Done::part`] that is not the part that was
+    /// asked is a fault of the part, not of the host: `broke-contract`.
     Done(Done),
+    /// Only as the answer to `start`. As the answer to `advance` it is a fault of the part: `broke-contract`.
     Refuse(Refuse),
     Stopped,
     /// The host noticed that the part is gone or broke the contract. `text` is for the report.

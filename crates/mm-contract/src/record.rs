@@ -1,8 +1,13 @@
 //! The records of a recording. One record is one line of JSON.
 //!
 //! A recording holds simulated time only, and nothing about the PC: no folder, no pause, no speed, no way of running
-//! parts. Of an error it holds only the type. Inside one instant, records are ordered by step, then by the name of the
-//! link or part, then by the order inside it.
+//! parts. Of an error it holds only the type.
+//!
+//! **The order of the records of one instant:** by step; inside a step by kind, in the order in which [`Record`] lists them
+//! (step 2: all `rx`, then all `tie`; step 3: all `part`, then all `life`; step 4: all `no_link`, then all `tx`); inside a kind
+//! by the name of the link or part. Then: several `rx` of one link by `n`, then by the name of the receiving port; several
+//! `tie` of one part in the order of its arrivals; several `tx` of one link by `n`. It never depends on the order in which the
+//! engine visits anything.
 
 use crate::{CONTRACT, Counters, Item, Leg, Offer, PortName, RECORDING, System, Value, strict};
 use mm_types::{Count, Time};
@@ -14,7 +19,8 @@ use std::fmt;
 pub trait Sink: Send {
     fn put(&mut self, record: &Record) -> Result<(), SinkError>;
 
-    /// Everything so far is safe. The engine calls it at every simulated second and at the end, the session at a pause and after a step.
+    /// Everything so far is safe. The engine calls it at the first instant at or after each full simulated second, and at the end;
+    /// the session at a pause and after a step.
     fn flush(&mut self) -> Result<(), SinkError>;
 }
 
@@ -52,7 +58,7 @@ pub enum Record {
     Rx(RxRecord),
     /// Step 2: arrivals at one part were simultaneous, and a name decided their order (rule 8.4).
     Tie(TieRecord),
-    /// Step 3: what a part put out, printed or noted.
+    /// Step 3: what a part put out, printed or noted. If it did nothing of this, there is no record.
     Part(PartRecord),
     /// Step 3: a part is gone.
     Life(LifeRecord),
@@ -104,6 +110,11 @@ impl RxRecord {
     }
 }
 
+/// Arrivals at one part in one instant that were sent at the same moment, so that a name had to decide their order.
+///
+/// - It holds only arrivals whose `sent_at` is equal. Two such groups at one part give two records.
+/// - A piece that was lost completely is no arrival, and is in no tie.
+/// - Arrivals at a part that has crashed in an earlier instant give no record.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 #[non_exhaustive]
@@ -232,7 +243,7 @@ pub enum CrashKind {
     Panic,
     /// Its process ended.
     Ended,
-    /// It sent something that the contract does not allow.
+    /// It sent something that the contract does not allow: see [`Done`](crate::Done) and [`ReplyKind`](crate::ReplyKind).
     BrokeContract,
     /// The type of a Python exception, `ValueError`.
     Exception(ExceptionName),

@@ -109,11 +109,13 @@ pub struct Advance {
     pub time: Time,
     /// What reached a port now, in the order of rule 13.4.
     pub arrivals: Vec<Arrival>,
-    /// The first moment that the part may not reach: every `at` of the answer lies before it.
+    /// The first moment that the part may not reach: every `at` of the answer lies before it. And no `at` lies before now,
+    /// however wide the window is (rule 13.5).
     #[serde(rename = "until_ns")]
     pub until: Time,
     /// Name of a port to nanoseconds. After a send at `s` on that port, no later entry may have an `at` of
-    /// `s + echo` or more (rule 13.5).
+    /// `s + echo` or more (rule 13.5). Later means later in time, whatever the order of the list, and it holds for every kind
+    /// of entry.
     #[serde(deserialize_with = "strict::map")]
     pub echo: BTreeMap<String, Count>,
 }
@@ -165,6 +167,9 @@ pub enum StopReason {
 /// What a part did in one turn. Every entry has its own time (rule 14.6), because a part may run ahead one day.
 /// In milestone 1 each `at` equals the time of the turn.
 ///
+/// **An answer that breaks the contract is not used at all,** also not its good entries. What the engine still held from
+/// earlier answers of this part is dropped, and the part is ended from this instant.
+///
 /// **An answer with an error carries nothing else:** empty lists, and `only_on_arrival` as `next`. One that carries more
 /// breaks the contract, in the engine's process as well as through a pipe. Its part counts as crashed with the kind
 /// `broke-contract`, not with the kind in its error. The reader refuses such an answer. In the engine's process
@@ -178,7 +183,8 @@ pub struct Done {
     pub sent: Vec<Sending>,
     /// Always given, so that "I forgot" is not "never".
     pub next: Next,
-    /// Only those that changed.
+    /// Only those that changed. The same output twice for one moment breaks the contract. If an earlier answer already gave a
+    /// value for this moment, the newer answer wins.
     pub outputs: Vec<Output>,
     /// What the part printed.
     pub text: Vec<TimedText>,

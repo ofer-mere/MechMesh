@@ -210,6 +210,8 @@ pub struct Pipe {
     /// **A link with a mistake:** of what is offered in one instant only the first gets through. So its result hangs on
     /// the order of the offers, which a link must never do.
     pub careless: bool,
+    /// Every item goes to every other end. The counters then count each copy.
+    pub to_all: bool,
     /// Number of an item to the positions that get lost.
     pub loses: BTreeMap<u64, Vec<u32>>,
     pub fault: Fault,
@@ -223,6 +225,8 @@ pub struct Pipe {
     /// The moment for which `deliver` was called and `decide` was not yet.
     open: Option<Time>,
     last: Option<Time>,
+    /// It has given an error.
+    broken: bool,
 }
 
 /// A link between these ports with this delay in nanoseconds.
@@ -236,6 +240,7 @@ pub fn pipe(ends: &[&str], delay: u64) -> Pipe {
         closes_backwards: false,
         hands_over_backwards: false,
         careless: false,
+        to_all: false,
         loses: BTreeMap::new(),
         fault: Fault::None,
         calls: Shared::default(),
@@ -247,6 +252,7 @@ pub fn pipe(ends: &[&str], delay: u64) -> Pipe {
         stands_still: None,
         open: None,
         last: None,
+        broken: false,
     }
 }
 
@@ -259,10 +265,14 @@ pub fn hub(ends: &[&str], delay: u64) -> Pipe {
 
 impl Pipe {
     fn call(&self, call: Call) {
+        assert!(!self.broken, "after an error nothing else is called: {call:?}");
         self.calls.lock().unwrap().push(call);
     }
-    fn to(&self, from: &PortName) -> PortName {
-        self.hub.clone().unwrap_or_else(|| self.ends.iter().find(|end| *end != from).unwrap().clone())
+    fn to(&self, from: &PortName) -> Vec<PortName> {
+        match &self.hub {
+            Some(hub) => vec![hub.clone()],
+            None => self.ends.iter().filter(|end| *end != from).take(if self.to_all { usize::MAX } else { 1 }).cloned().collect(),
+        }
     }
     fn delay_from(&self, from: &PortName) -> u64 {
         self.slower.get(from).copied().unwrap_or(self.delay)
@@ -313,6 +323,7 @@ impl Link for Pipe {
         }
         if let Fault::Refuses(when, error) = &self.fault {
             if at == t(*when) {
+                self.broken = true;
                 return Err(error.clone());
             }
         }
@@ -339,8 +350,11 @@ impl Link for Pipe {
             let (n, to, arrives) = (count(self.n), self.to(&from), now.after(self.delay_from(&from)).unwrap());
             let lost = if self.careless && i > 0 { (0..u32::try_from(bytes.len()).unwrap()).collect() } else { self.loses.get(&(self.n as u64)).cloned().unwrap_or_default() };
             self.n += 1;
-            out.push(Sent::new(n, from.clone(), Item::Bytes(Bytes::new(bytes.clone(), None, None)), vec![Leg::new(to.clone(), arrives)]));
-            self.going.push((arrives, Delivery::new(n, from, to, now, Pipe::groups(&bytes, &lost), lost)));
+            let legs = to.iter().map(|to| Leg::new(to.clone(), arrives)).collect();
+            out.push(Sent::new(n, from.clone(), Item::Bytes(Bytes::new(bytes.clone(), None, None)), legs));
+            for to in to {
+                self.going.push((arrives, Delivery::new(n, from.clone(), to, now, Pipe::groups(&bytes, &lost), lost.clone())));
+            }
         }
         if let Fault::StandsStill { at, back } = self.fault {
             if now == t(at) {
@@ -371,6 +385,8 @@ pub struct Tape {
     /// although it must not is seen.
     pub fails_at: Option<usize>,
     pub flush_fails: bool,
+    /// How often `flush` was called.
+    pub flushes: usize,
     puts: usize,
 }
 
@@ -394,6 +410,7 @@ impl Sink for Memory {
     }
     fn flush(&mut self) -> Result<(), SinkError> {
         let mut tape = self.0.lock().unwrap();
+        tape.flushes += 1;
         if tape.flush_fails {
             return Err(full());
         }
@@ -409,10 +426,8 @@ impl Memory {
 }
 
 /// Every record as one short line, so that a test can hold a whole recording as text. The `run` line is only the word.
-///
-/// A `part` record without anything in it is left out: whether a silent turn gives one is open.
 pub fn lines(records: &[Record]) -> Vec<String> {
-    records.iter().filter(|r| !matches!(r, Record::Part(p) if p.outputs.is_empty() && p.text.is_empty() && p.notes.is_empty())).map(line).collect()
+    records.iter().map(line).collect()
 }
 
 fn line(record: &Record) -> String {
@@ -488,6 +503,14 @@ impl Net {
         part.ports = ports.iter().map(|p| (p.to_string(), PortSpec::new("uart", false, None))).collect();
         self.system.parts.push(part);
         self.behaviours.push((name.into(), behaviour));
+        self
+    }
+
+    /// A part without a behaviour. The host stops the test if there is a message for it.
+    pub fn silent(mut self, name: &str, ports: &[&str]) -> Net {
+        self = self.part(name, ports, quiet());
+        self.system.parts.last_mut().unwrap().behaviour = None;
+        self.behaviours.pop();
         self
     }
 
