@@ -262,6 +262,7 @@ impl Checker {
     }
 
     /// One evidence entry: its source, the variant that it speaks of, its quotes and what follows from them.
+    #[allow(clippy::too_many_arguments)] // one call from one place; a struct would only move the list
     fn check_entry<'c>(
         &'c self,
         d: &Value,

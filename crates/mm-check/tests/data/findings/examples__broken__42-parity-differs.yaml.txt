@@ -3,6 +3,6 @@ notice[generic-links] examples/broken/42-parity-differs.yaml: 1 links have a typ
 error[must-match] examples/broken/42-parity-differs.yaml tool_bus: parity must be the same everywhere: computer.rs485 has none, gripper.bus has even
 not-checked[termination] examples/broken/42-parity-differs.yaml tool_bus: nobody says whether computer.rs485, gripper.bus has a terminator
 not-checked[body-mass] examples/broken/42-parity-differs.yaml arm: has no 'mass' and no 'model', so physics must invent how heavy it is
-notice[cannot-run-yet] examples/broken/42-parity-differs.yaml: can be checked, but not run: the code of 2 parts does not exist yet (gripper, mujoco)
+notice[cannot-run-yet] examples/broken/42-parity-differs.yaml: can be checked, but not run: the code of 2 parts and 1 links does not exist yet (gripper, mujoco, rs485-bus)
 1 errors, 0 warnings, 2 not checked, 1 about invented values, 2 to know
 exit 1

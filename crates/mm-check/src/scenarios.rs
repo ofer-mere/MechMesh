@@ -99,6 +99,9 @@ impl Model<'_> {
             return Ok(());
         };
         let path = event.text(verb);
+        if self.leads_to_lost(path) {
+            return Ok(());
+        }
         let target = self.resolve(path)?;
         let what = target.what;
         let fits = match verb {
@@ -207,6 +210,9 @@ impl Model<'_> {
             }
         }
         let path = test.text("check");
+        if self.leads_to_lost(path) {
+            return Ok(());
+        }
         let target = self.resolve(path)?;
         let Some(type_) = &target.type_ else {
             return Err(format!("'{path}' is {}, not a value", with_article(target.what.as_str())));

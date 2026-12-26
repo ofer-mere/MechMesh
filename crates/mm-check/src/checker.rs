@@ -129,6 +129,16 @@ impl Checker {
         }
     }
 
+    /// A folder for a message, so that nobody takes it for a name: `./robots/lib`, or the full path.
+    pub(crate) fn show_folder(&self, folder: &Path) -> String {
+        let shown = self.show(folder);
+        match shown.as_str() {
+            "" => ".".to_string(),
+            _ if Path::new(&shown).is_absolute() => shown,
+            _ => format!("./{shown}"),
+        }
+    }
+
     /// Strict reading and the shape check. Returns the data and its lines, or nothing after reporting why.
     pub fn read(&self, path: &Path, report: &mut Report) -> Option<(Value, Lines)> {
         let at = At::file(&self.show(path));

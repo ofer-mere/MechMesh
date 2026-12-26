@@ -11,6 +11,14 @@ use std::net::IpAddr;
 /// A port by the names of its part and itself.
 type PortName<'m> = (&'m str, &'m str);
 
+/// A port with its address.
+struct Host<'m> {
+    name: Thing<'m>,
+    address: InterfaceAddress,
+    /// Does the address say how large its network is?
+    has_size: bool,
+}
+
 /// Groups of ports that are joined with each other, directly or through others.
 #[derive(Default)]
 struct Groups<'m> {
@@ -45,10 +53,11 @@ impl Model<'_> {
     /// Join ports that can exchange frames, through switches and access points, and compare their IP addresses.
     pub(crate) fn check_networks(&self, report: &mut Report) {
         let mut groups = Groups::default();
-        for link in self.links.values().filter(|l| l.shape != "service") {
+        for (path, link) in self.links.iter().filter(|(_, l)| l.shape != "service") {
             let ports: Vec<PortName> =
                 link.ends.iter().filter(|e| self.has_setting(&self.parts[&e.part].ports[&e.port], "address")).map(|e| (e.part.as_str(), e.port.as_str())).collect();
             groups.join(&ports);
+            self.tell_ipv6(path, &ports, report);
         }
         for (path, part) in &self.parts {
             let inside = part.def.strings("one_network");
@@ -56,12 +65,11 @@ impl Model<'_> {
             groups.join(&ports);
         }
         let ports: Vec<PortName> = groups.follows.keys().copied().collect();
-        let mut networks: IndexMap<usize, Vec<(Thing, InterfaceAddress)>> = IndexMap::new();
+        let mut networks: IndexMap<usize, Vec<Host>> = IndexMap::new();
         for (part, port) in ports {
-            // An address without a point is a node number or a bus address. One that is wrong was reported at its port.
-            let written = self.parts[part].ports[port].get("address").and_then(Value::as_str).filter(|text| text.contains('.'));
-            if let Some(address) = written.and_then(InterfaceAddress::parse) {
-                networks.entry(groups.head((part, port))).or_default().push((Thing::Port(part, port), address));
+            // An address that is a number is a node number or a bus address. One that is wrong was reported at its port.
+            if let Some((address, has_size)) = self.ip_address((part, port)) {
+                networks.entry(groups.head((part, port))).or_default().push(Host { name: Thing::Port(part, port), address, has_size });
             }
         }
         for network in networks.values() {
@@ -70,19 +78,39 @@ impl Model<'_> {
     }
 
     /// All addresses in one network: each only once, and all in one range.
-    fn compare_addresses(&self, network: &[(Thing, InterfaceAddress)], report: &mut Report) {
+    fn compare_addresses(&self, network: &[Host], report: &mut Report) {
         let mut seen: IndexMap<IpAddr, Thing> = IndexMap::new();
-        for (name, address) in network {
+        for Host { name, address, .. } in network {
             let ip = address.address;
             if let Some(first) = seen.get(&ip) {
                 self.error(report, "ip-address-twice", *name, format!("{first} and {name} both use {ip}"));
             }
             seen.entry(ip).or_insert(*name);
         }
-        let Some(((first_name, first), others)) = network.split_first() else { return };
-        for (name, address) in others.iter().filter(|(_, a)| a.network() != first.network()) {
-            let message = format!("{first_name} is {first} and {name} is {address}. They share a cable network but not an address range");
-            self.error(report, "ip-networks-differ", *name, message);
+        // What cannot be compared is told, and the others are compared without it.
+        let (with_size, without): (Vec<&Host>, Vec<&Host>) = network.iter().filter(|host| host.address.address.is_ipv4()).partition(|host| host.has_size);
+        for host in without.iter().filter(|_| with_size.len() + without.len() > 1) {
+            let message = format!("{} does not say the size of its network, so nobody can say who is in it. Write for example {}/24", host.address.address, host.address.address);
+            self.note(report, "ip-networks-differ", host.name, message);
+        }
+        let Some((first, others)) = with_size.split_first() else { return };
+        for host in others.iter().filter(|host| host.address.network() != first.address.network()) {
+            let message = format!("{} is {} and {} is {}. They share a cable network but not an address range", first.name, first.address, host.name, host.address);
+            self.error(report, "ip-networks-differ", host.name, message);
+        }
+    }
+
+    /// The IP address of a port, and whether it says how large its network is.
+    fn ip_address(&self, (part, port): PortName) -> Option<(InterfaceAddress, bool)> {
+        let written = self.parts[part].ports[port].get("address").and_then(Value::as_str)?;
+        Some((InterfaceAddress::parse(written)?, written.contains('/')))
+    }
+
+    /// The size of an IPv6 network says less than that of an IPv4 network, and there are no rules for it yet.
+    fn tell_ipv6(&self, link: &str, ports: &[PortName], report: &mut Report) {
+        let is_ipv6 = |port: &PortName| self.ip_address(*port).is_some_and(|(address, _)| address.address.is_ipv6());
+        if ports.len() > 1 && ports.iter().any(is_ipv6) {
+            self.note(report, "ip-networks-differ", Thing::Link(link), "IPv6 networks are not compared yet");
         }
     }
 }

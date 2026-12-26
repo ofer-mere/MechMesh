@@ -5,12 +5,49 @@ use crate::checker::Checker;
 use crate::wording::joined;
 use mm_types::value::quote;
 use mm_types::{Decimal, Map, Value};
-use regex::Regex;
 use std::cmp::Ordering;
-use std::sync::LazyLock;
 
-/// `$(name)` in a text: the place where the value of an assembly setting goes.
-pub static SUB: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\$\(([^)]*)\)").expect("the pattern is right"));
+/// A piece of a text that can hold `$(name)`, the place where the value of an assembly setting goes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Piece<'t> {
+    Plain(&'t str),
+    /// `$$(`, which stands for a plain `$(`. Nothing is put in its place.
+    Escaped,
+    /// The name between `$(` and `)`. Without a `)`, all that follows.
+    Name(&'t str),
+}
+
+/// The pieces of a text, in its order.
+pub(crate) fn pieces<'t>(text: &'t str) -> Vec<Piece<'t>> {
+    let mut out = Vec::new();
+    let plain = |text: &'t str| (!text.is_empty()).then_some(Piece::Plain(text));
+    let mut rest = text;
+    while let Some(start) = rest.find("$(") {
+        let (before, after) = (&rest[..start], &rest[start + 2..]);
+        if let Some(before) = before.strip_suffix('$') {
+            out.extend(plain(before));
+            out.push(Piece::Escaped);
+            rest = after;
+            continue;
+        }
+        out.extend(plain(before));
+        let (name, behind) = after.split_once(')').unwrap_or((after, ""));
+        out.push(Piece::Name(name));
+        rest = behind;
+    }
+    out.extend(plain(rest));
+    out
+}
+
+/// Is there a `$(` somewhere in this value?
+pub(crate) fn holds_name(value: &Value) -> bool {
+    match value {
+        Value::Text(text) => text.contains("$("),
+        Value::List(list) => list.iter().any(holds_name),
+        Value::Map(map) => map.values().any(holds_name),
+        _ => false,
+    }
+}
 
 /// About how many bytes a value takes in memory, to stop before it is copied too often.
 pub(crate) fn weight(value: &Value) -> usize {

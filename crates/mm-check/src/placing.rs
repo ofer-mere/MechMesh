@@ -175,8 +175,13 @@ impl Model<'_> {
             self.error(report, "unknown-setting", of, format!("{id} has no setting '{name}'. It has: {}", names_or_none(specs.keys())));
         }
         let mut out = Map::new();
+        // Only the settings of a part or link can be set by a path.
+        let is_set_later = |name: &str| d.text("kind") != "assembly" && !self.set_later.is_empty() && self.set_later.contains(&format!("{of}.{name}"));
         for (name, spec) in specs {
             let Some(value) = given.get(name).or_else(|| spec.get("default")) else {
+                if is_set_later(name) {
+                    continue;
+                }
                 if spec.flag("unknown") {
                     self.note(report, "unknown-value", of, format!("nobody found a value for {name}, so it is not modelled"));
                 } else if !spec.flag("optional") {

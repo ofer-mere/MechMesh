@@ -4,6 +4,6 @@ notice[generic-links] examples/broken/99-radios-on-two-channels.yaml: 1 links ha
 error[must-match] examples/broken/99-radios-on-two-channels.yaml air: one.antenna has no partner here. The nearest is two.antenna, and they differ: frequency 433125000Hz and 434125000Hz
 error[must-match] examples/broken/99-radios-on-two-channels.yaml air: two.antenna has no partner here. The nearest is one.antenna, and they differ: frequency 434125000Hz and 433125000Hz
 not-checked[channel-overlap] examples/broken/99-radios-on-two-channels.yaml air: parts on this link use different frequencies, but one.antenna, two.antenna has no bandwidth, so nobody knows whether they disturb each other
-notice[cannot-run-yet] examples/broken/99-radios-on-two-channels.yaml: can be checked, but not run: the code of 2 parts does not exist yet (transparent-serial-radio)
+notice[cannot-run-yet] examples/broken/99-radios-on-two-channels.yaml: can be checked, but not run: the code of 2 parts and 1 links does not exist yet (distance-and-airtime, transparent-serial-radio)
 2 errors, 0 warnings, 3 not checked, 0 about invented values, 2 to know
 exit 1

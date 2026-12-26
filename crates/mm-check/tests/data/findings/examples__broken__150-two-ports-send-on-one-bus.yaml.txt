@@ -2,5 +2,6 @@ notice[generic-links] examples/broken/150-two-ports-send-on-one-bus.yaml: 1 link
 not-checked[termination] examples/broken/150-two-ports-send-on-one-bus.yaml bus: two terminators, but without 'ports_in_order' nobody knows whether they are at the ends
 warning[silent] examples/broken/150-two-ports-send-on-one-bus.yaml board: has no way to run yet. It will be silent in a run
 error[bandwidth] examples/broken/150-two-ports-send-on-one-bus.yaml bus: all together: 10000 bit/s of data, but at most 7680 bit/s fit
-1 errors, 1 warnings, 1 not checked, 0 about invented values, 1 to know
+notice[cannot-run-yet] examples/broken/150-two-ports-send-on-one-bus.yaml: can be checked, but not run: the code of 1 links does not exist yet (rs485-bus)
+1 errors, 1 warnings, 1 not checked, 0 about invented values, 2 to know
 exit 1

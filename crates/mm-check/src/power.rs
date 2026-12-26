@@ -52,7 +52,7 @@ impl Model<'_> {
         };
         let count = |role: &str| ends.iter().filter(|e| e.port.str("role") == Some(role)).count();
         let (leads, both) = (count(single), count("both"));
-        if leads > 1 || leads + both < 1 {
+        if leads > 1 || leads + both < 1 && !self.cut_links.contains(path) {
             let roles = names(ends.iter().map(|e| format!("{} is {}", e.name, show_or_none(e.port.get("role")))));
             self.error(report, "port-role", Thing::Link(path), format!("needs exactly one {single}, found {leads}: {roles}"));
         }
@@ -73,10 +73,10 @@ impl Model<'_> {
             let message = format!("voltage or current of {} is unknown, so this wiring was only partly checked", blank.join(", "));
             self.note(report, "power", Thing::Link(path), message);
         }
-        let known: Vec<&Joined> = ends.iter().filter(|e| !is_blank(e)).collect();
+        // A voltage is compared as soon as both are known. A load with an unknown current adds nothing to the sum.
         let mut seen = HashSet::new();
         let mut loads = Vec::new();
-        for sink in known.iter().filter(|e| is_sink(e)) {
+        for sink in ends.iter().filter(|e| is_sink(e)) {
             if let Some((from, to)) = self.range(sink.port.get("voltage"), "voltage") {
                 loads.push((self.load(sink.port, from), to, sink, seen.insert(sink.name)));
             }
@@ -86,7 +86,7 @@ impl Model<'_> {
         // The current of all loads together, by the lowest voltage of a source.
         let mut totals: HashMap<Decimal, Decimal> = HashMap::new();
         seen.clear();
-        for source in known.iter().filter(|e| e.port.str("role") == Some("source")) {
+        for source in ends.iter().filter(|e| e.port.str("role") == Some("source")) {
             // The same port again says nothing new.
             let Some((low, high)) = self.range(source.port.get("voltage"), "voltage").filter(|_| seen.insert(source.name)) else { continue };
             if from_all.is_some_and(|from| low < from) || to_all.is_some_and(|to| high > to) {

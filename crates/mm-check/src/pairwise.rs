@@ -148,7 +148,8 @@ impl Model<'_> {
             let message = format!("voltage or current of {} is unknown, so this wiring was only partly checked", blank.join(", "));
             self.note(report, "power", Thing::Link(path), message);
         }
-        let known: Vec<&Joined> = ends.iter().filter(|e| !blank.contains(&e.name)).collect();
+        // A voltage is compared as soon as both are known. A load with an unknown current adds nothing to the sum.
+        let known: Vec<&Joined> = ends.iter().collect();
         for source in known.iter().filter(|e| e.port.str("role") == Some("source")) {
             let Some((low, high)) = self.range(source.port.get("voltage"), "voltage") else { continue };
             let mut total = Decimal::ZERO;
@@ -347,6 +348,7 @@ all:
             senders: Vec::new(),
             intended: Map::new(),
             in_order: false,
+            library: None,
         };
         model.links.insert("l".to_string(), link);
     }

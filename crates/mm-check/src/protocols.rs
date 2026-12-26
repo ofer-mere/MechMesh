@@ -22,18 +22,23 @@ const VOCABULARY: &str = "vocabulary/protocols.yaml";
 #[derive(Clone, Debug)]
 struct Known {
     facts: Value,
+    /// The name of the library, or the file of the vocabulary.
     from: String,
+    /// The folder of the library, for a message. Two libraries can have one name.
+    folder: String,
 }
 
 impl Known {
-    /// Do both mean the same? The help is for people, and the order of the other names says nothing.
+    /// Do both mean the same? The help is for people. The order of the other names says nothing,
+    /// a name that is there twice counts once, and an empty list is the same as none.
     fn is_same(&self, other: &Known) -> bool {
         let facts =
             |of: &Known| of.facts.as_map().into_iter().flatten().filter(|(key, _)| *key != "help" && *key != "also_called").map(|(k, v)| (k.clone(), v.clone())).collect::<Map>();
         let names = |of: &Known| {
             let mut names: Vec<String> = of.facts.strings("also_called").into_iter().map(String::from).collect();
             names.sort_unstable();
-            (of.facts.has("also_called"), names)
+            names.dedup();
+            names
         };
         self.facts == other.facts || facts(self) == facts(other) && names(self) == names(other)
     }
@@ -50,12 +55,14 @@ pub struct Protocols {
     others: Arc<OnceLock<HashMap<String, usize>>>,
     /// About how many bytes the names and their other names take.
     weight: usize,
+    /// A library that could add names was not read. So a name that is not here can be right.
+    has_gaps: bool,
 }
 
 impl Protocols {
     /// The names of the vocabulary, from the data of `protocols.yaml`.
     pub(crate) fn from_vocabulary(file: &Value) -> Protocols {
-        let known = |facts: &Value| Arc::new(Known { facts: facts.clone(), from: VOCABULARY.to_string() });
+        let known = |facts: &Value| Arc::new(Known { facts: facts.clone(), from: VOCABULARY.to_string(), folder: String::new() });
         let names = file.map("protocols").iter().map(|(name, facts)| (name.clone(), known(facts))).collect();
         Protocols::new(Arc::new(names), Arc::new(file.map("unclear").clone()))
     }
@@ -64,40 +71,55 @@ impl Protocols {
         /// A name, its place in a list, and what the allocator adds.
         const ONE: usize = 128;
         let weight = names.values().map(|known| ONE * (1 + known.facts.list("also_called").len())).sum();
-        Protocols { names, unclear, others: Arc::default(), weight }
+        Protocols { names, unclear, others: Arc::default(), weight, has_gaps: false }
     }
 
-    /// These names, those that `own`, the content of a `library.yaml`, defines, and those of `others`.
+    /// The names of a library that could not be read: nobody knows them.
+    pub(crate) fn unread() -> Protocols {
+        Protocols::default().with_gaps()
+    }
+
+    /// The same names, but others may be missing.
+    pub(crate) fn with_gaps(self) -> Protocols {
+        Protocols { has_gaps: true, ..self }
+    }
+
+    /// These names, those that `own` defines, and those of `others`. `own` is the content of a `library.yaml` and its folder for a message.
     /// If two of them define a name in different ways, the first one counts, and the second answer says so.
     ///
     /// The others are taken in the order of their names, so the order in which a file lists them changes nothing.
-    pub(crate) fn with<'l>(&self, own: Option<&Value>, others: impl Iterator<Item = &'l Arc<Library>>) -> (Protocols, Vec<String>) {
+    pub(crate) fn with<'l>(&self, own: Option<(&Value, &str)>, others: impl Iterator<Item = &'l Arc<Library>>) -> (Protocols, Vec<String>) {
+        let others = in_order(others);
+        let has_gaps = self.has_gaps || others.iter().any(|library| library.protocols.has_gaps);
         let mut names = Arc::clone(&self.names);
         let mut clashes = Vec::new();
         let mut add = |name: &str, new: Arc<Known>, clashes: &mut Vec<String>| match names.get(name) {
             // One definition often comes on two ways, through two libraries.
             Some(first) if Arc::ptr_eq(first, &new) || first.is_same(&new) => {}
             Some(first) => {
-                let (a, b) = (min(&first.from, &new.from), max(&first.from, &new.from));
+                let (a, b) = (min((&first.from, &first.folder), (&new.from, &new.folder)), max((&first.from, &first.folder), (&new.from, &new.folder)));
+                let shown = |(name, folder): (&String, &String)| if a.0 == b.0 { format!("{name} ({folder})") } else { name.clone() };
+                let (a, b) = (shown(a), shown(b));
                 clashes.push(format!("the protocol '{name}' is defined in {a} and in {b}, and not in the same way. Give one of them another name"));
             }
             None => {
                 Arc::make_mut(&mut names).insert(name.to_string(), new);
             }
         };
-        if let Some(own) = own {
+        if let Some((own, folder)) = own {
             for (name, facts) in own.map("protocols") {
                 if let Some(meaning) = self.other_meaning(name) {
                     clashes.push(format!("the protocol '{name}' cannot be defined in {}, because it {meaning}. Give it another name", own.text("name")));
                     continue;
                 }
-                add(name, Arc::new(Known { facts: facts.clone(), from: own.text("name").to_string() }), &mut clashes);
+                add(name, Arc::new(Known { facts: facts.clone(), from: own.text("name").to_string(), folder: folder.to_string() }), &mut clashes);
             }
         }
-        for (name, known) in in_order(others).iter().flat_map(|library| library.protocols.names.iter()) {
+        for (name, known) in others.iter().flat_map(|library| library.protocols.names.iter()) {
             add(name, Arc::clone(known), &mut clashes);
         }
-        (Protocols::new(names, Arc::clone(&self.unclear)), clashes)
+        clashes.extend(clashes_of_other_names(&names, &others));
+        (Protocols { has_gaps, ..Protocols::new(names, Arc::clone(&self.unclear)) }, clashes)
     }
 
     /// What this name means already, if a file must not use it as the name of a protocol.
@@ -144,12 +166,43 @@ impl Protocols {
             report.error("unknown-protocol", at, format!("'{name}' can mean {meanings}, which do not understand each other. Look in the source which one it is"));
             return;
         }
+        if self.has_gaps && self.right_name(name).is_none() {
+            return;
+        }
         let advice = self.right_name(name).map_or_else(
             || "See vocabulary/protocols.yaml. A library can add its own in library.yaml, and a name that starts with x- is free".to_string(),
             |right| format!("Write '{right}'"),
         );
         report.error("unknown-protocol", at, format!("'{name}' is not a known protocol name. {advice}"));
     }
+}
+
+/// Names that stand for two different protocols: the name of one that is another name (`also_called`) of a second one,
+/// or another name of both. If one of the `others` has both already, it was told there.
+fn clashes_of_other_names(names: &IndexMap<String, Arc<Known>>, others: &[&Arc<Library>]) -> Vec<String> {
+    let mut clashes = Vec::new();
+    let mut meant: HashMap<&str, (&str, &Known)> = HashMap::new();
+    for (name, known) in names {
+        for other in known.facts.strings("also_called") {
+            let (right, second, is_name) = match (names.get_key_value(other), meant.get(other)) {
+                (Some((right, second)), _) => (right.as_str(), second.as_ref(), true),
+                (None, Some((right, second))) => (*right, *second, false),
+                (None, None) => {
+                    meant.insert(other, (name, known));
+                    continue;
+                }
+            };
+            let is_told = others.iter().any(|library| [name.as_str(), right].iter().all(|one| library.protocols.names.contains_key(*one)));
+            if right == name || is_told || known.from == VOCABULARY && second.from == VOCABULARY {
+                continue;
+            }
+            let place = |of: &Known| if known.from == second.from && known.folder != second.folder { format!("{} ({})", of.from, of.folder) } else { of.from.clone() };
+            let (a, b) = (place(known), place(second));
+            let what = if is_name { format!("a protocol in {b}") } else { format!("another name of '{right}' in {b}") };
+            clashes.push(format!("'{other}' is {what}, and another name of '{name}' in {a}. Give one of them another name"));
+        }
+    }
+    clashes
 }
 
 /// Each library once, by name. Two with one name are told apart by their folder.
@@ -168,7 +221,7 @@ mod tests {
 
     fn library(name: &str, protocols: &str, others: &[&Arc<Library>]) -> (Arc<Library>, Vec<String>) {
         let manifest = data(&format!("name: {name}\nprotocols: {{ {protocols} }}"));
-        let (protocols, clashes) = checker().protocols.with(Some(&manifest), others.iter().copied());
+        let (protocols, clashes) = checker().protocols.with(Some((&manifest, ".")), others.iter().copied());
         (Arc::new(Library { manifest, protocols, ..Library::empty(Path::new("")) }), clashes)
     }
 

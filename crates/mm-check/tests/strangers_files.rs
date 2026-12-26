@@ -439,7 +439,7 @@ fn many_ports_of_an_assembly_that_lead_nowhere() {
     assert!(lines.last().unwrap().starts_with("error[too-large] findings: "));
 }
 
-/// The numbers of a quote get the unit of the next number, and the text between them can be long.
+/// A quote is a line or a table row. A longer one is refused, before anything looks for numbers in it.
 #[test]
 fn a_quote_with_a_million_numbers() {
     let f = Arc::new(Folder::new("numbers"));
@@ -450,7 +450,7 @@ fn a_quote_with_a_million_numbers() {
         let entry = format!("evidence:\n  - {{ for: settings.x, source: s, line: 1, quote: \"{quote}\" }}");
         f.write(&format!("lib/components/c{n}.yaml"), definition("component", &format!("c{n}"), &format!("{rest}\n{entry}")));
     }
-    let wrong = |n: usize| format!("error[quote] c{n}: settings.x is 5mV, but the quote does not hold 5. If it follows from the quote, write 'how: derived', 'by' and 'why'");
+    let wrong = |n: usize| format!("error[too-large] c{n}: settings.x: the quote of line 1 has {} bytes, and at most 4096 are allowed. It was not read", quotes[n].len());
     let lines: Vec<String> = check_soon(&f, "lib").into_iter().filter(|line| line.starts_with("error")).collect();
     assert_eq!(lines, [wrong(0), wrong(1), wrong(2)]);
 }

@@ -5,7 +5,7 @@ use crate::model::{Link, Model, Part};
 use crate::place::Thing;
 use crate::report::Report;
 use crate::same::Same;
-use crate::wording::{float, general_with, names};
+use crate::wording::{float, general_with, names, names_or_none};
 use indexmap::{IndexMap, IndexSet};
 use mm_types::{Decimal, Value};
 use std::collections::hash_map::Entry;
@@ -40,8 +40,9 @@ impl Model<'_> {
     /// Everything about one link: do the ports at its ends fit together?
     pub(crate) fn check_link(&self, path: &str, link: &Link, report: &mut Report) {
         let ways = link.def.map("ways");
-        if !ways.is_empty() && !link.way.as_ref().is_some_and(|w| ways.contains_key(w)) {
-            let message = format!("{} has no way '{}'. It has: {}", link.def.text("id"), way_name(&link.way), names(ways.keys()));
+        // A link type without ways, such as power wiring, has none to choose.
+        if !(ways.is_empty() && link.way.is_none()) && !link.way.as_ref().is_some_and(|w| ways.contains_key(w)) {
+            let message = format!("{} has no way '{}'. It has: {}", link.def.text("id"), way_name(&link.way), names_or_none(ways.keys()));
             self.error(report, "unknown-way", Thing::Link(path), message);
         }
         let shown: Vec<String> = link.ends.iter().map(|e| format!("{}.{}", e.part, e.port)).collect();
@@ -68,7 +69,7 @@ impl Model<'_> {
         }
         self.check_common_protocol(path, link, &ends, report);
         self.check_part_settings(path, link, &ends, report);
-        if link.shape == "air" {
+        if link.shape == "air" && !self.cut_links.contains(path) {
             self.check_air(path, link, &ends, report);
         }
         self.check_roles(path, &ends, report);
@@ -313,6 +314,10 @@ impl Model<'_> {
         let unknown: Vec<&str> = ends.iter().filter(|e| !e.port.has("terminator")).map(|e| e.name).collect();
         let on: Vec<&str> = ends.iter().filter(|e| e.port.flag("terminator")).map(|e| e.name).collect();
         let rule = "termination";
+        // Something on this bus could not be read, and it can have a terminator.
+        if self.cut_links.contains(path) && on.len() <= 2 {
+            return;
+        }
         if on.len() > 2 || on.is_empty() && unknown.is_empty() {
             let where_on = if on.is_empty() { "none".to_string() } else { on.join(", ") };
             self.error(report, rule, Thing::Link(path), format!("{} terminators ({where_on}). A bus needs two, one at each end", on.len()));

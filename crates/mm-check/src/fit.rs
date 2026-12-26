@@ -2,6 +2,7 @@
 //!
 //! The order of the checks is the order of the findings, so it must stay as it is.
 
+use crate::library::Library;
 use crate::model::{Link, Model, Part};
 use crate::place::Thing;
 use crate::ports::POWER_KEYS;
@@ -9,7 +10,8 @@ use crate::report::{Level, Report};
 use crate::wording::{names, names_or_none, show_or_none};
 use indexmap::IndexMap;
 use mm_types::{Map, Value};
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
+use std::sync::Arc;
 
 /// Which link a port is on, by the names of its part and itself.
 pub(crate) type Used<'m> = HashMap<(&'m str, &'m str), &'m str>;
@@ -99,16 +101,25 @@ impl Model<'_> {
 
     /// What the user should know before a run. Once for each project.
     pub(crate) fn tell(&self, report: &mut Report) {
-        let mut planned: IndexMap<&str, usize> = IndexMap::new();
+        let nothing = Value::new_map();
+        // The code of a way that does not exist yet.
+        let planned_code = |way: &'_ Value, library: &Option<Arc<Library>>| -> Vec<String> {
+            let named = [("behaviour", "behaviours"), ("adapter", "adapters")].into_iter().filter_map(|(key, table)| Some((table, way.str(key)?)));
+            let is_planned = |(table, name): &(&str, &str)| library.as_ref().and_then(|library| library.code(table, name)).is_some_and(|how| how.flag("planned"));
+            named.filter(is_planned).map(|(_, name)| name.to_string()).collect()
+        };
+        let mut planned: BTreeSet<String> = BTreeSet::new();
+        let (mut parts, mut links) = (0, 0);
+        for link in self.links.values() {
+            let way = link.way.as_ref().and_then(|way| link.def.map("ways").get(way)).unwrap_or(&nothing);
+            let code = planned_code(way, &link.library);
+            links += code.len();
+            planned.extend(code);
+        }
         for (path, part) in &self.parts {
-            let way = part.way_facts();
-            for (key, table) in [("behaviour", "behaviours"), ("adapter", "adapters")] {
-                if let (Some(name), Some(library)) = (way.str(key), &part.library) {
-                    if library.code(table, name).is_some_and(|how| how.flag("planned")) {
-                        *planned.entry(name).or_default() += 1;
-                    }
-                }
-            }
+            let code = planned_code(part.way_facts(), &part.library);
+            parts += code.len();
+            planned.extend(code);
             let asks = part.def.strings("permissions");
             if !asks.is_empty() {
                 let message = format!("{} asks for: {}. Nobody has granted it. You grant it on your PC, not in this file", part.def.text("id"), asks.join(", "));
@@ -116,9 +127,12 @@ impl Model<'_> {
             }
         }
         if !planned.is_empty() {
-            let sum: usize = planned.values().sum();
-            planned.sort_keys();
-            let message = format!("can be checked, but not run: the code of {sum} parts does not exist yet ({})", names(planned.keys()));
+            let sum = match (parts, links) {
+                (parts, 0) => format!("{parts} parts"),
+                (0, links) => format!("{links} links"),
+                (parts, links) => format!("{parts} parts and {links} links"),
+            };
+            let message = format!("can be checked, but not run: the code of {sum} does not exist yet ({})", names(&planned));
             report.notice("cannot-run-yet", &self.at, message);
         }
         let silent: Vec<&str> = self.parts.iter().filter(|(_, part)| self.sends_untold_messages(part)).map(|(path, _)| path.as_str()).collect();
@@ -207,7 +221,7 @@ impl Model<'_> {
             slots.iter().filter(|(file, _)| given.contains_key(*file)).filter_map(|(file, slot)| Some((file.as_str(), slot.str("importer")?.to_string()))).collect();
         importers.extend(run.map("settings_files").iter().map(|(file, importer)| (file.as_str(), importer.show())));
         for (file, importer) in importers {
-            if self.libraries.values().any(|library| library.code("importers", &importer).is_some()) {
+            if !self.libraries.values().all(|library| library.lacks_code("importers", &importer)) {
                 self.note(report, "settings-file", Thing::Part(path), format!("'{file}' was not read, because no importer can be run yet"));
             } else {
                 let message = format!("run.settings_files: importer '{importer}' is not listed in library.yaml under importers");

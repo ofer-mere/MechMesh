@@ -3,5 +3,6 @@ placeholder[invented-values] examples/broken/68-same-number-on-a-board.yaml two:
 notice[generic-links] examples/broken/68-same-number-on-a-board.yaml: 1 links have a type with invented default values: bus (can-bus)
 error[must-differ] examples/broken/68-same-number-on-a-board.yaml bus: one and two both use node_id 10
 not-checked[termination] examples/broken/68-same-number-on-a-board.yaml bus: two terminators, but without 'ports_in_order' nobody knows whether they are at the ends
-1 errors, 0 warnings, 1 not checked, 2 about invented values, 1 to know
+notice[cannot-run-yet] examples/broken/68-same-number-on-a-board.yaml: can be checked, but not run: the code of 1 links does not exist yet (can-bus)
+1 errors, 0 warnings, 1 not checked, 2 about invented values, 2 to know
 exit 1

@@ -308,6 +308,9 @@ impl Model<'_> {
     pub(crate) fn override_values(&mut self, changes: &Map, prefix: &str, report: &mut Report) {
         for (path, value) in changes {
             let path = format!("{prefix}{path}");
+            if self.leads_to_lost(&path) {
+                continue;
+            }
             if let Err(e) = self.override_value(&path, value, prefix, report) {
                 self.error(report, "bad-path", Thing::Place(&path, self.thing_at(&path).as_ref()), e);
             }

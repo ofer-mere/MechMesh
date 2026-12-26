@@ -94,7 +94,7 @@ impl Model<'_> {
         }
         let (from, to) = (flow.text("from"), flow.text("to"));
         for (key, part) in [("from", from), ("to", to)] {
-            if !self.parts.contains_key(part) {
+            if !self.parts.contains_key(part) && !self.is_lost(part) {
                 self.error(report, "bad-path", Thing::Place(&place, None), format!("{key}: there is no component '{part}'"));
             }
         }
@@ -102,7 +102,10 @@ impl Model<'_> {
             return;
         }
         if !roads.reach(from, None).contains(to) {
-            self.error(report, "no-route", Thing::Place(&place, None), format!("no links lead from {from} to {to}"));
+            // The way can lead through something that could not be read.
+            if !self.has_losses() {
+                self.error(report, "no-route", Thing::Place(&place, None), format!("no links lead from {from} to {to}"));
+            }
             return;
         }
         let rate = match flow.get("rate").map(|rate| self.checker.data_rate(rate)).transpose() {
@@ -113,6 +116,9 @@ impl Model<'_> {
             }
         };
         for path in flow.strings("over") {
+            if self.is_lost(path) {
+                continue;
+            }
             if !self.links.contains_key(path) {
                 self.error(report, "bad-path", Thing::Place(&place, None), format!("over: there is no link '{path}'"));
             } else if let Some(rate) = rate {

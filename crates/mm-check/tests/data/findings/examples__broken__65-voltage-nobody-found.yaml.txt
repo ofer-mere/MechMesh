@@ -2,5 +2,6 @@ notice[generic-links] examples/broken/65-voltage-nobody-found.yaml: 1 links have
 not-checked[signal-level] examples/broken/65-voltage-nobody-found.yaml wire: nobody knows the signal voltage of a.data and b.data
 warning[silent] examples/broken/65-voltage-nobody-found.yaml a: has no way to run yet. It will be silent in a run
 warning[silent] examples/broken/65-voltage-nobody-found.yaml b: has no way to run yet. It will be silent in a run
-0 errors, 2 warnings, 1 not checked, 0 about invented values, 1 to know
+notice[cannot-run-yet] examples/broken/65-voltage-nobody-found.yaml: can be checked, but not run: the code of 1 links does not exist yet (serial-wire)
+0 errors, 2 warnings, 1 not checked, 0 about invented values, 2 to know
 exit 0
