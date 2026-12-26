@@ -7,13 +7,14 @@ Every sentence ends with a mark that says where it comes from:
 - **[document: file]**: that file of this repository says it. (Or it follows from an example there.)
 - **[design notes]**: it stands in the working notes of the format, which are not published yet.
 - **[code only]**: nobody wrote it down before. It is what the program does today, and that can be a mistake.
+- **[decided 27 December 2026; the code differs until the repair]**: this is the rule, and today the program does something else.
 
-**[differs]** behind a mark means: a document and the program do not agree here, or what the program does looks wrong. Nobody has decided yet which side is right. Do not take such a sentence as the rule.
+The lead of the project decided some points where a document and the program did not agree. Such a sentence states the decided rule. The program follows it only after its repair, so a test of it is expected to fail until then.
 
 ## What holds for all of them
 
 - A finding is one line with its level, its rule, its place and a message. **[document: docs/checker/README.md]**
-- All rules on this page report an `error`, only `stale-layout` reports a `warning`. **[code only]**
+- A finding on this page is an `error`, if no sentence about its rule says another level. **[code only]**
 - A project can accept only two of these findings, `ip-networks-differ` and `power-voltage`. **[code only]**
 - In a project, the place is the project file and then the thing, for example `project.yaml robot/gps`. **[code only]**
 - A thing inside an assembly has the name of the assembly in front, and a port comes after a point: `robot/gps.uart`. **[document: docs/design/architecture.md]**
@@ -28,11 +29,11 @@ Every sentence ends with a mark that says where it comes from:
 
 - An event of a scenario, or the time span of a test, reaches beyond the `duration` of the scenario. **[code only]**
 - For an event, `at` is compared, and also `at` plus `for` (when the change is undone) and `at` plus `over` (when a slow change is complete). **[code only]**
-- Each of these that is too late gives a finding of its own, so an event that starts too late and has a `for` gives two. **[code only]** **[differs]**
+- One event gives one finding, also when more than one of these times is too late. **[decided 27 December 2026; the code differs until the repair]**
 - The place is `scenarios.NAME.events[N]`, and N counts from 1. **[code only]**
 - An event exactly at the end of the duration still happens, so it is no mistake. **[design notes]**
-- For a test, the span in `during` must end inside the duration, and its start must be before its end; the place is `scenarios.NAME.tests.TEST`. **[code only]** **[differs]**
-- Tests of the project itself must hold in every scenario, so their `during` is compared with each scenario. **[code only]**
+- For a test, the end of `during` is compared with the duration; the place is `scenarios.NAME.tests.TEST`, and a test of the project itself is compared with each scenario. **[code only]**
+- A `during` whose first time is later than its second is not this rule but `bad-value`. **[decided 27 December 2026; the code differs until the repair]**
 - Times below 0 are not reported. **[document: docs/checker/differences-from-the-reference.md]**
 - Two events that touch the same thing at one time are `events-clash`, and a time that cannot be read is `bad-value`. **[code only]**
 - Needs a scenario. **[code only]**
@@ -53,7 +54,7 @@ Every sentence ends with a mark that says where it comes from:
 - Two definition files of one library have the same `id`. **[code only]**
 - It does not matter in which of the folders `components`, `links` and `assemblies` they are. **[code only]**
 - The place is the file that is read later; the folders are read in the order assemblies, components, links, and the files of a folder by name. **[code only]**
-- The checker then works with the definition of the later file, while of two parts with one name it keeps the first. **[code only]** **[differs]**
+- The checker then works with the definition that was read first, as it does for two parts with one name. **[decided 27 December 2026; the code differs until the repair]**
 - An `id` must equal its file name. **[document: format/schema/definition.schema.json]**
 - So the only way to have this mistake alone is the same file name in two folders. **[code only]**
 - Otherwise one of the files also has the finding `id-is-file-name`. **[code only]**
@@ -64,7 +65,7 @@ Every sentence ends with a mark that says where it comes from:
 
 - The `id` of a definition is not the name of its file without `.yaml`. **[document: format/schema/definition.schema.json]**
 - It is reported when the library is checked, and when a project that uses the library is checked. **[code only]**
-- It is not reported when the definition file is checked alone. **[code only]** **[differs]**
+- It is also reported when the definition file is checked alone. **[decided 27 December 2026; the code differs until the repair]**
 - The place is the file, not the `id`. **[code only]**
 - An `id` with a capital letter or an underscore breaks the shape of the file and is `schema`. **[code only]**
 - Needs a library of its own. **[code only]**
@@ -74,8 +75,8 @@ Every sentence ends with a mark that says where it comes from:
 - Two ports that can send network frames to each other have IP addresses in different address ranges, such as `10.0.0.1/24` and `10.0.1.1/24`. **[code only]**
 - Ports can reach each other over cables, buses and the air, and through every part that lists its ports under `one_network`, such as a switch. **[code only]**
 - All ports of one such network are compared with the first one, and each port in another range has a finding with that port as its place. **[code only]**
-- An address without a size counts as a range of its own, so `10.0.0.1` and `10.0.0.2` on one cable are reported. **[code only]** **[differs]**
-- IPv6 addresses are never compared, and nothing says so. **[code only]** **[differs]**
+- An address without the size of its network, such as `10.0.0.1`, cannot be compared: it gives `not-checked` with this rule, which says that the size is missing, and no error. **[decided 27 December 2026; the code differs until the repair]**
+- IPv6 addresses on one link are not compared, and the link gives one `not-checked` with this rule that says so. **[decided 27 December 2026; the code differs until the repair]**
 - The same address twice is `ip-address-twice`. **[document: examples/broken/14-ip-through-switch.yaml]**
 - Ports on two sides of a part without `one_network` between them, such as the two sides of a router, are not compared. **[code only]**
 - Ports that only a service joins are not compared, and `gateway` is not looked at. **[code only]**
@@ -87,9 +88,9 @@ Every sentence ends with a mark that says where it comes from:
 - A project or a `library.yaml` names a library that cannot be used, or a library claims something that only the core library may claim. **[code only]**
 - A folder that does not exist or has no `library.yaml` is reported with that folder as the place. **[code only]**
 - Libraries that use each other in a circle, or a library that uses itself, are reported with the folder as the place; a wrong `builtin` has the `library.yaml` as its place. **[code only]**
-- The short name `this` is reserved; the place is the file that uses it. **[code only]**
-- A published library with a version, such as `some/lib@1.0`, is allowed by the form of the file, but the checker refuses it. **[code only]** **[differs]**
-- After a reserved name or a published library in a project, nothing else of the project is checked. **[code only]**
+- The short name `this` is reserved; the place is the file that uses it, and in a project nothing else is checked then. **[code only]**
+- A published library with a version, such as `some/lib@1.0`, is an error, because MechMesh cannot fetch libraries yet; the place is the file that names it. **[code only]**
+- The rest of a project with a published library is still checked, and the parts of that library give no finding about it. **[decided 27 December 2026; the code differs until the repair]**
 - The core library alone may say `builtin: true` about its code. **[document: library/library.yaml]**
 - A type with a short name that is not under `libraries` is `unknown-library`, and the same in `based_on` is `based-on`. **[code only]**
 - A folder inside a library that cannot be read, or a file of a library that leads out of it, is `library-file`. **[document: docs/checker/differences-from-the-reference.md]**
@@ -99,10 +100,11 @@ Every sentence ends with a mark that says where it comes from:
 
 - The lock file beside the project does not list the same libraries as the project. **[code only]**
 - The lock file has the name of the project file with `.lock.yaml` at the end, so `project.lock.yaml` for `project.yaml`, and it is the place of the finding. **[code only]**
-- Only the short names are compared: one too many, one missing or another one gives one finding. **[code only]**
-- The order of the names does not matter. **[code only]**
+- A short name too many, a missing one or another one gives one finding. **[code only]**
+- The order of the names and the value of `from` do not matter. **[code only]**
 - A lock file records exact library versions. **[document: docs/design/architecture.md]**
-- Another `version`, `from` or `hash` than that of the library in use is not reported. **[code only]** **[differs]**
+- Another `version` than that of the library in use is an error. **[decided 27 December 2026; the code differs until the repair]**
+- A `hash` in the lock file gives `not-checked` with this rule, until a command exists that writes lock files. **[decided 27 December 2026; the code differs until the repair]**
 - A project without a lock file is not reported. **[code only]**
 - A lock file of another `kind` is `schema`. **[document: docs/checker/differences-from-the-reference.md]**
 - Needs a lock file. **[code only]**
@@ -115,7 +117,8 @@ Every sentence ends with a mark that says where it comes from:
 - A setting that is `unknown` (somebody looked for the value and did not find it) gives `not-checked` with the rule `unknown-value`. **[code only]**
 - The place is the part or the link, with one finding for each setting. **[code only]**
 - It is also reported for a part that is left out of the run with `way: none`. **[code only]**
-- A value that only a variant gives, or only the `set` of an assembly, comes too late, and the finding stays. **[code only]** **[differs]**
+- A value that the `set` of an assembly gives to a part inside it counts, so there is no finding. **[decided 27 December 2026; the code differs until the repair]**
+- A value that a variant gives counts in this variant, and the project without the variant still has the finding. **[decided 27 December 2026; the code differs until the repair]**
 - A setting that the type does not have is `unknown-setting`. **[code only]**
 - Needs a library of its own, unless a definition of the core library has such a setting. **[code only]**
 
@@ -125,8 +128,8 @@ Every sentence ends with a mark that says where it comes from:
 - Two parts with one full name are reported, also a counted `a` with `count: 1` beside a part `a1`; the place is that name. **[code only]**
 - A component and a link of one project may not have the same name, and neither may be called `world`, `bodies` or `time`. **[code only]**
 - The name of a counted component may not end in a digit. **[code only]**
-- One name may not be used twice among the ports, settings, faults and outputs of a component definition, nor be `run`, `way` or `powered`; the place is the `id`. **[code only]**
-- The names in a link type are not checked, and a component definition may use `world`, `bodies` and `time`, although the notes forbid both. **[code only]** **[differs]**
+- One name may not be used twice among the ports, settings, faults and outputs of a component definition; the place is the `id`. **[code only]**
+- A link type is checked in the same way, and in every definition the names `world`, `bodies`, `time`, `run`, `way` and `powered` are refused. **[decided 27 December 2026; the code differs until the repair]**
 - A way of a definition may not be called `none`, and a port made with `has_ports` may not have the name of a port that the board already has. **[code only]**
 - Two libraries of a project may not define one protocol name differently, and a library may not define a name that the vocabulary calls unclear or another spelling. **[document: docs/checker/differences-from-the-reference.md]**
 - A body and a component may have the same name, and the same key twice in one map is `yaml`. **[code only]**
@@ -137,11 +140,11 @@ Every sentence ends with a mark that says where it comes from:
 - A part measures or changes something in the world, but the project does not say on which body it is. **[code only]**
 - What a part reads counts at the place of the part on its body, so without a body there is no value. **[code only]**
 - The definition says it with `reads` or `writes`, and so does the `writes` of the way that is used; the place is the part. **[code only]**
-- If only the way has `reads`, nothing is reported. **[code only]** **[differs]**
+- The `reads` of the way that is used count in the same way. **[decided 27 December 2026; the code differs until the repair]**
 - A part with `way: none` is not reported. **[code only]**
 - A part that itself moves bodies, such as a physics simulator, is not reported. **[code only]**
 - A `body` that does not exist is `unknown-body`. **[code only]**
-- A `joint` or `frame` on a part without a body is not reported today. **[code only]** **[differs]**
+- A `joint` or `frame` on a part without a body gives a `warning` with this rule. **[decided 27 December 2026; the code differs until the repair]**
 - Needs no second library, layout, lock or scenario. **[code only]**
 
 ## `port-used-twice`
@@ -161,8 +164,8 @@ Every sentence ends with a mark that says where it comes from:
 - On a power link, a source can give a voltage that a sink does not accept. **[code only]**
 - The whole range of the source must be inside the range of the sink, and equal limits fit. **[code only]**
 - Each pair of a source and a sink that does not fit gives one finding, and the place is the link. **[code only]**
-- If the voltage or the current of a port is unknown, this port is left out and the link gets `not-checked` with the rule `power`. **[code only]**
-- So an unknown current hides a voltage that clearly does not fit. **[code only]** **[differs]**
+- If the voltage of a port is unknown, it cannot be compared, and the link gets `not-checked` with the rule `power`. **[code only]**
+- If only a current is unknown, the voltages are compared all the same, and one that does not fit is an error. **[decided 27 December 2026; the code differs until the repair]**
 - Too much current is `power-current`. **[document: examples/broken/17-power-overload.yaml]**
 - The voltage of a signal wire is `signal-level`, not this rule. **[code only]**
 - A `nominal` voltage outside the range of its own port is `bad-value`. **[code only]**
@@ -187,7 +190,7 @@ Every sentence ends with a mark that says where it comes from:
 - The layout file is called `project.layout.yaml` for `project.yaml`, and it is the place of the finding; each such name gives one. **[code only]**
 - Good names are links, parts, assemblies, counted names (`wheel`), their copies (`wheel1`) and things inside an assembly (`robot/gps`). **[code only]**
 - The project as written counts, so a variant changes nothing here. **[code only]**
-- A part that is in the project, but whose type was not found, is also reported as if it were gone. **[code only]** **[differs]**
+- A part that is in the project, but whose type was not found or whose definition is broken, gives no finding here. **[decided 27 December 2026; the code differs until the repair]**
 - Notes and the view in the layout file are not looked at. **[code only]**
 - Needs a layout file. **[code only]**
 
@@ -207,7 +210,7 @@ Every sentence ends with a mark that says where it comes from:
 - A link names a port of a component that does not exist; the place is the link. **[code only]**
 - An assembly hands on a port of a component that it does not have; the place is the `id` of the assembly, then `ports.` and the outside name. **[code only]**
 - An assembly is checked for this also when no link uses the port. **[document: docs/checker/differences-from-the-reference.md]**
-- If the component exists but its type was not found, the link is reported all the same, although only the type is wrong. **[code only]** **[differs]**
+- If the component exists, but its type was not found or its definition is broken, a link to it gives no finding about that. **[decided 27 December 2026; the code differs until the repair]**
 - If the component exists and the port does not, it is `unknown-port`. **[document: examples/broken/157-assembly-without-this-port.yaml]**
 - A wrong name in an event, a test, a variant or a flow is `bad-path`. **[code only]**
 - A wrong name in `motion` is `motion-source`. **[code only]**
@@ -250,21 +253,22 @@ Every sentence ends with a mark that says where it comes from:
 ## `unknown-substitution`
 
 - A text holds `$(something)`, and this name has no value there. **[code only]**
-- In a component of a project `$(name)` is known, and `$(index)` only if it has a `count`. **[code only]**
-- In the links and bodies of a project no name is known. **[code only]**
+- In a component of a project `$(name)` is known, and `$(index)` only if it has a `count`; in the links and bodies of a project no name is known. **[code only]**
+- To write a plain `$(`, for example in a command for a shell, the user writes `$$(`; it becomes `$(`, nothing is replaced there, and it is no mistake. **[decided 27 December 2026; the code differs until the repair]**
 - Inside an assembly its settings are known too, for example `$(number)`. **[document: library/assemblies/field-robot.yaml]**
-- A setting of the assembly that is `optional` or `unknown` and has no value counts as not known. **[code only]** **[differs]**
+- A setting of the assembly that is `optional` and has no value is an error too, and the message says that it has no value, not that it is not known. **[decided 27 December 2026; the code differs until the repair]**
 - The place is the part, the link or the body that holds the text. **[code only]**
 - The unknown name is replaced by nothing, so other findings about the value can follow. **[code only]**
-- A command of the user such as `echo $(date)` is reported too, although it is a right command for a shell. **[code only]** **[differs]**
-- In variants, scenarios, flows and the world nothing is replaced and nothing is reported. **[code only]** **[differs]**
+- A command of the user such as `echo $(date)` is an error, and the message says how to write a plain `$(`. **[decided 27 December 2026; the code differs until the repair]**
+- In variants, scenarios, flows and the world nothing is replaced, and a `$(` there is an error that says so. **[decided 27 December 2026; the code differs until the repair]**
 - Needs no second library, layout, lock or scenario. **[code only]**
 
 ## `unknown-type`
 
 - A component or a link has a type that its library does not have. **[code only]**
-- The place is the part (each copy of a counted one) or the link. **[code only]**
-- It is also reported if the file of the definition exists but could not be read, as if there were no such part. **[code only]** **[differs]**
+- The place is the part or the link. **[code only]**
+- The mistake is reported once: other parts of the same unknown type, also the other copies of a counted part, give no further finding. **[decided 27 December 2026; the code differs until the repair]**
+- A definition file that exists but is broken has its own finding, and the parts of this type give none. **[decided 27 December 2026; the code differs until the repair]**
 - The type exists but is of the wrong kind, such as a link type for a component: `wrong-kind`. **[code only]**
 - A definition that is only a base for others is `base-only`. **[document: examples/broken/31-base-only.yaml]**
 - A short name that is not under `libraries` is `unknown-library`. **[code only]**
@@ -289,9 +293,9 @@ Every sentence ends with a mark that says where it comes from:
 - In a definition, a `default_way` that is not among its `ways` is reported with the `id` as the place. **[code only]**
 - So is a file slot of the payload whose `needed_by` names a way that is not there. **[code only]**
 - `way: none` on a part is always allowed and leaves the part out of the run. **[design notes]**
-- `way: none` on a link is reported. **[code only]** **[differs]**
+- `way: none` on a link is an error, because a way cannot leave a link out. **[code only]**
 - A part whose type has no ways at all gets only a warning with the rule `silent`. **[document: docs/checker/differences-from-the-reference.md]**
-- A link whose type has no ways, such as power wiring, accepts every word without a finding. **[code only]** **[differs]**
+- It is also an error on a link whose type has no ways at all, such as power wiring. **[decided 27 December 2026; the code differs until the repair]**
 - A missing file for a way that exists is `payload`. **[document: examples/broken/13-missing-payload.yaml]**
 - The first case needs only a project, and the cases in definitions need a library of its own. **[code only]**
 
@@ -302,7 +306,7 @@ Every sentence ends with a mark that says where it comes from:
 - A name that is only in the other list is also wrong. **[code only]**
 - The lists of the definition itself and of each of its ways are looked at. **[code only]**
 - The place is the `id` of the definition. **[code only]**
-- The `reads` of a link type are not looked at, so a wrong name there is silent. **[code only]** **[differs]**
+- The `reads` of a link type are checked in the same way. **[decided 27 December 2026; the code differs until the repair]**
 - A right name on a part without a body is `needs-body`. **[code only]**
 - A right name for which the project gives no value, such as the pressure of the air, is `world-value`. **[document: examples/broken/91-pressure-of-the-air.yaml]**
 - Needs a library of its own. **[code only]**

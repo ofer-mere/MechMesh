@@ -1,7 +1,7 @@
 # The checker
 
 The checker answers one question before anything runs: **does it all fit together?**
-It reads a project file and the definitions of its parts and links, and reports what does not fit: a speed that differs at the two ends of a cable, an address used twice, a supply that is too weak, a port that cannot speak a protocol, and more. It has the 112 rule names of the reference and one of its own, `too-large`.
+It reads a project file and the definitions of its parts and links, and reports what does not fit: a speed that differs at the two ends of a cable, an address used twice, a supply that is too weak, a port that cannot speak a protocol, and more. It has 116 rule names, all listed in `crates/mm-check/src/rules.rs`. Earlier texts said 113 (112 of the reference and `too-large`); `assembly-circle`, `port-types-differ` and `unknown-frame` were not counted there. [What 24 rules mean](rules.md) describes the rules that no fixed test triggers yet.
 
 It reads files. **It never starts code.**
 
@@ -65,6 +65,7 @@ The checker was first written as a prototype in Python ("the reference"). The co
 | `crates/mm-format/tests/reference_schema.rs` | The shape check against the reference, 995 files |
 | `crates/mm-check/tests/reference_findings.rs` | The whole checker against the reference, 232 targets from `library/` and `examples/`; and each file of `examples/broken` fails with exactly the rule that its first line names |
 | `crates/mm-check/tests/copied_mistakes.rs` | The 16 mistakes that were fixed in both checkers, and what the fresh reader found: each test fails on the code from before its fix |
+| `crates/mm-check/tests/rule_names.rs` | The list of rule names holds each name once; [rules.md](rules.md) describes the 24 rules, and each of its sentences says where it comes from. All other tests check that a name in use is in the list, because debug builds refuse an unknown name |
 | `crates/mm-format/tests/any_text.rs` | The reader never panics: 48,000 random texts |
 | `crates/mm-check/tests/damaged_files.rs` | The checker never panics: 750 damaged copies of the examples and the core library. `view` runs on the same copies: no panic, the same findings as `check`, and every finding and every end of a link leads to something that exists |
 | `crates/mm-check/tests/strangers_files.rs` | Files that try to read elsewhere, to fill the memory, or to take a very long time |

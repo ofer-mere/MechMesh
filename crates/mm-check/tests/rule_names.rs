@@ -33,6 +33,8 @@ const DESCRIBED: [&str; 24] = [
     "unknown-world-item",
 ];
 const FIRST_PART: &str = "What holds for all of them";
+/// The mark of a sentence that states a decided rule which the code does not follow yet.
+const DECIDED: &str = "decided 27 December 2026; the code differs until the repair";
 /// Each rule is told in so many sentences at most. One sentence is one line.
 const MOST_SENTENCES: usize = 10;
 
@@ -55,9 +57,8 @@ fn parts(text: &str) -> Vec<(String, Vec<&str>)> {
 
 /// What the mark at the end of a sentence says, or nothing if there is no right mark.
 fn mark(line: &str) -> Option<&str> {
-    let line = line.strip_suffix(" **[differs]**").unwrap_or(line);
     let (sentence, mark) = line.strip_suffix("]**")?.rsplit_once(" **[")?;
-    let is_right = matches!(mark, "code only" | "design notes") || mark.strip_prefix("document: ").is_some_and(|file| repository().join(file).is_file());
+    let is_right = matches!(mark, "code only" | "design notes" | DECIDED) || mark.strip_prefix("document: ").is_some_and(|file| repository().join(file).is_file());
     (is_right && sentence.starts_with("- ") && sentence.ends_with('.')).then_some(mark)
 }
 
@@ -106,9 +107,10 @@ fn each_sentence_says_where_it_comes_from() {
 #[test]
 fn a_mark_is_told_from_no_mark() {
     assert_eq!(mark("- One. **[code only]**"), Some("code only"));
-    assert_eq!(mark("- One. **[design notes]** **[differs]**"), Some("design notes"));
+    assert_eq!(mark("- One. **[design notes]**"), Some("design notes"));
+    assert_eq!(mark(&format!("- One. **[{DECIDED}]**")), Some(DECIDED));
     assert_eq!(mark("- One. **[document: README.md]**"), Some("document: README.md"));
-    for bad in ["- One.", "- One. **[differs]**", "- One. **[document: no-such-file.md]**", "- One. **[guess]**", "One. **[code only]**", "- One **[code only]**"] {
+    for bad in ["- One.", "- One. **[decided]**", "- One. **[document: no-such-file.md]**", "- One. **[guess]**", "One. **[code only]**", "- One **[code only]**"] {
         assert_eq!(mark(bad), None, "{bad}");
     }
 }
