@@ -168,7 +168,8 @@ pub enum StopReason {
 /// In milestone 1 each `at` equals the time of the turn.
 ///
 /// **An answer that breaks the contract is not used at all,** also not its good entries. What the engine still held from
-/// earlier answers of this part is dropped, and the part is ended from this instant.
+/// earlier answers of this part is dropped, and the part is ended from this instant. **Every other crash drops it too:** a
+/// program that died does not write later. That includes held entries for this very instant.
 ///
 /// **An answer with an error carries nothing else:** empty lists, and `only_on_arrival` as `next`. One that carries more
 /// breaks the contract, in the engine's process as well as through a pipe. Its part counts as crashed with the kind

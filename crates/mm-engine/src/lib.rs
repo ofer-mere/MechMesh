@@ -57,8 +57,9 @@ impl<S: Sink> Engine<S> {
     /// refused or gave no answer.
     ///
     /// **Step 4: the engine offers to all links first, and only then lets any link decide.** The order of the offers is a promise
-    /// to every link: see [`Link`]. A link that refuses an offer gets nothing more, and the other links still get theirs. If two
-    /// links fail in one instant, the error names the one whose name comes first.
+    /// to every link: see [`Link`]. A link that has failed gets nothing more. Every other link still gets all its offers, and still
+    /// decides if it is its turn. If two links fail in one instant, the error names the one whose name comes first, whatever the
+    /// step in which each failed.
     ///
     /// The records of step 4 are written only when every link has taken its offers, has decided, and wants a later
     /// moment. So one link that fails leaves no `tx` of that instant, also not of another link.
@@ -101,7 +102,8 @@ impl<S: Sink> Engine<S> {
     ///   neither the recording nor the verdict.
     /// - The time in the last line is that of the last instant, also if an error ended the run in the middle of it. It is 0 if
     ///   the run never began.
-    /// - An entry whose time has not come when the run ends is not offered and not recorded. [`Summary::held`] says how many there were.
+    /// - An entry whose time has not come when the run ends is not offered and not recorded. [`Summary::held`] says how many there were,
+    ///   and [`Summary::dropped`] how many were dropped because their part crashed.
     /// - If the last line cannot be written or flushed, the answer is [`NotFinished`] with [`RunError::Sink`].
     pub fn finish(self, how: Finish) -> Result<Finished<S>, NotFinished<S>> {
         let _ = how;
@@ -274,11 +276,15 @@ pub struct Summary {
     /// How many entries of parts (items, outputs, texts and notes) were still held when the run ended, because their time had
     /// not come. They were not offered and not recorded, so the report must say it.
     pub held: Count,
+    /// How many held entries were dropped because their part crashed or broke the contract: see [`Done`](mm_contract::Done). They
+    /// come from earlier answers; the entries of an answer that breaks the contract were never held, and are not counted. The
+    /// report must say this number too.
+    pub dropped: Count,
 }
 
 impl Summary {
-    pub fn new(verdict: Verdict, time: Time, links: BTreeMap<String, Counters>, no_link: BTreeMap<PortName, Count>, instants: Count, held: Count) -> Summary {
-        Summary { verdict, time, links, no_link, instants, held }
+    pub fn new(verdict: Verdict, time: Time, links: BTreeMap<String, Counters>, no_link: BTreeMap<PortName, Count>, instants: Count, held: Count, dropped: Count) -> Summary {
+        Summary { verdict, time, links, no_link, instants, held, dropped }
     }
 }
 

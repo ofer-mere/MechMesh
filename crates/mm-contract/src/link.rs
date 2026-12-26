@@ -16,6 +16,9 @@ use std::fmt;
 ///    place among the others: the sender's name decides, and for one sender the held item was sent first. All links get their
 ///    offers before any link decides. So the counters of a link never depend on the order in which links are visited, also
 ///    not when another link fails.
+///
+///    The sender's full name is the [`PortName`], compared by its written text (rule 8.2). So two items of one part on two
+///    ports of this link come in the order of the names of the ports, whatever the order of the list in the part's answer.
 /// 5. Then a link that is due, or got an offer at `t`, gets [`decide(t)`](Link::decide), once, after all offers of `t` to all
 ///    links. No other link does.
 /// 6. Now `next` is None or later than `t`. If not, the engine ends the run with [`LinkError::NotLater`].
@@ -24,8 +27,11 @@ use std::fmt;
 /// link did not ask for or get an offer at. `next` may be read at any moment, and changes only through `offer`, `deliver` and
 /// `decide`. What it answers between `deliver(t)` and `decide(t)` means nothing. A new link may already want a moment, also 0.
 /// Moments after the end of the run never come. [`counters`](Link::counters) may be read between any two calls, also after an
-/// error. After an error nothing else is called on this link. If two links fail in one instant, the run names the one whose name
-/// comes first.
+/// error.
+///
+/// **After an error nothing else is called on this link:** no further offer, no `decide`, no `deliver`. The links that have not
+/// failed still get all their offers, and `decide` if it is their turn, also when another link has failed before. Then the run
+/// ends. It names the link whose name comes first among all that failed in this instant, in whatever step.
 ///
 /// **What a link promises.** An arrival is later than its offer. The result does not depend on the order of offers from
 /// different ports. Luck comes only from [`Seed::for_link`](mm_types::Seed::for_link). A link knows nothing about parts.

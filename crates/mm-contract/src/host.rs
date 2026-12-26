@@ -41,17 +41,13 @@ pub enum ReplyKind {
     Done(Done),
     /// Only as the answer to `start`. As the answer to `advance` it is a fault of the part: `broke-contract`.
     Refuse(Refuse),
+    /// Only as the answer to `stop`. As any other answer it is a fault of the part: `broke-contract`.
     Stopped,
     /// The host noticed that the part is gone or broke the contract. `text` is for the report.
-    Crashed {
-        kind: CrashKind,
-        text: String,
-    },
+    Crashed { kind: CrashKind, text: String },
     /// Nothing came within the limit in real time. The run stops. `text` is for the report: the end of what the part wrote to
     /// standard error, or empty.
-    NoAnswer {
-        text: String,
-    },
+    NoAnswer { text: String },
 }
 
 impl ReplyKind {

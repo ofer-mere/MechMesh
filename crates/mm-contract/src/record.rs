@@ -114,7 +114,8 @@ impl RxRecord {
 ///
 /// - It holds only arrivals whose `sent_at` is equal. Two such groups at one part give two records.
 /// - A piece that was lost completely is no arrival, and is in no tie.
-/// - Arrivals at a part that has crashed in an earlier instant give no record.
+/// - Arrivals at a part that has crashed in an earlier instant give no record, and neither do arrivals at a part without a
+///   behaviour: nobody was handed anything. Their `rx` records are written all the same.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 #[non_exhaustive]
