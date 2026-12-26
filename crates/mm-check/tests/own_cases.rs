@@ -51,28 +51,8 @@ const THE_24: [&str; 24] = [
 ];
 
 /// The rows of the table of design 7.2 that are cases in `s72/`. O17 (time) is the heavy tests and `work-limit/`.
-const ROWS: [&str; 20] = [
-    "o1",
-    "o2",
-    "o3",
-    "o4",
-    "o5",
-    "o6",
-    "o7",
-    "o8",
-    "o9",
-    "o10",
-    "o11",
-    "o12",
-    "o13",
-    "o14",
-    "o15",
-    "o16",
-    "libfolders",
-    "helperlinks",
-    "planned",
-    "bodyless",
-];
+const ROWS: [&str; 20] =
+    ["o1", "o2", "o3", "o4", "o5", "o6", "o7", "o8", "o9", "o10", "o11", "o12", "o13", "o14", "o15", "o16", "libfolders", "helperlinks", "planned", "bodyless"];
 
 fn manifest() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -250,30 +230,20 @@ fn judge(expected: &str, findings: &[Finding]) -> Result<(), String> {
         return Ok(());
     }
     let all: Vec<&Finding> = findings.iter().filter(|f| matches!(f.level.as_str(), "error" | "warning" | "not-checked")).collect();
-    Err(format!(
-        "{} lines expected, {} findings asked about:\n{}    all errors, warnings and not-checked:\n{}",
-        expected.lines.len(),
-        asked.len(),
-        show(&asked),
-        show(&all)
-    ))
+    Err(format!("{} lines expected, {} findings asked about:\n{}    all errors, warnings and not-checked:\n{}", expected.lines.len(), asked.len(), show(&asked), show(&all)))
 }
 
 /// The twin must not give the rule of its case, and has otherwise the same errors and warnings.
 fn twin_problems(expected: &str, case: &[Finding], twin: &[Finding]) -> Result<(), String> {
     let expected = parse_expected(expected);
     let rules: Vec<&String> = expected.lines.iter().flat_map(|l| &l.rules).collect();
-    let still: Vec<&Finding> =
-        twin.iter().filter(|f| expected.lines.iter().any(|l| l.rules.contains(&f.rule) && l.levels.contains(&f.level))).collect();
+    let still: Vec<&Finding> = twin.iter().filter(|f| expected.lines.iter().any(|l| l.rules.contains(&f.rule) && l.levels.contains(&f.level))).collect();
     if !still.is_empty() {
         return Err(format!("the twin still gives the rule:\n{}", show(&still)));
     }
     let others = |all: &[Finding]| {
-        let mut rest: Vec<String> = all
-            .iter()
-            .filter(|f| matches!(f.level.as_str(), "error" | "warning") && !rules.contains(&&f.rule))
-            .map(|f| format!("{}[{}] {}", f.level, f.rule, f.place))
-            .collect();
+        let mut rest: Vec<String> =
+            all.iter().filter(|f| matches!(f.level.as_str(), "error" | "warning") && !rules.contains(&&f.rule)).map(|f| format!("{}[{}] {}", f.level, f.rule, f.place)).collect();
         rest.sort();
         rest
     };
@@ -355,11 +325,7 @@ fn uncovered<'a>(names: &[&'a str], folders: &[String], targets: &str) -> Vec<&'
 
 fn old_findings() -> String {
     let targets = fs::read_to_string(manifest().join("tests/data/findings/targets.txt")).unwrap();
-    targets
-        .lines()
-        .filter(|t| !t.is_empty())
-        .map(|t| fs::read_to_string(manifest().join(format!("tests/data/findings/{}.txt", t.replace('/', "__")))).unwrap())
-        .collect()
+    targets.lines().filter(|t| !t.is_empty()).map(|t| fs::read_to_string(manifest().join(format!("tests/data/findings/{}.txt", t.replace('/', "__")))).unwrap()).collect()
 }
 
 fn rule_folders() -> Vec<String> {
@@ -453,10 +419,7 @@ fn heavy_ten_quotes_of_7_mb() {
     // Design 7.1: a quote longer than 4 KiB is an error. Its rule is not named.
     for n in 0..10 {
         let id = format!("q{n}");
-        assert!(
-            got.iter().any(|f| f.level == "error" && (f.rule == "quote" || f.rule == "too-large") && f.place.contains(&id)),
-            "no error for the long quote of {id}"
-        );
+        assert!(got.iter().any(|f| f.level == "error" && (f.rule == "quote" || f.rule == "too-large") && f.place.contains(&id)), "no error for the long quote of {id}");
     }
 }
 
