@@ -2,7 +2,7 @@
 
 use mm_contract::*;
 use mm_types::serial::Run;
-use mm_types::{Seed, Time};
+use mm_types::{Baud, Count, Seed, Time};
 use std::collections::BTreeMap;
 
 fn t(ns: u64) -> Time {
@@ -22,7 +22,14 @@ impl Part for Echo {
     }
     fn advance(&mut self, a: &Advance) -> Turn {
         let mut done = Done::new(a.part, Next::Wake(a.time.after(5).unwrap()));
-        done.sent = a.arrivals.iter().map(|x| Sending::new(x.port.clone(), a.time, x.item.clone())).collect();
+        done.sent = a
+            .arrivals
+            .iter()
+            .map(|x| {
+                let Item::Bytes(bytes) = &x.item else { panic!() };
+                Sending::new(x.port.clone(), a.time, Offer::bytes(bytes.data.clone()))
+            })
+            .collect();
         Turn::Done(done)
     }
 }
@@ -55,25 +62,25 @@ impl Host for InProcess {
 
 /// One item at a time, 1 us of delay, no time on the wire.
 struct Wire {
-    waiting: Option<(PortName, Bytes)>,
+    waiting: Option<(PortName, Vec<u8>)>,
     going: Option<Delivery>,
 }
 impl Link for Wire {
     fn facts(&self) -> LinkFacts {
         LinkFacts::new(1000)
     }
-    fn offer(&mut self, at: Time, from: &PortName, item: &Item) -> Result<(), LinkError> {
+    fn offer(&mut self, at: Time, from: &PortName, item: &Offer) -> Result<(), LinkError> {
         at.after(1000)?;
-        let Item::Bytes(bytes) = item else { return Err(LinkError::WrongItem(from.clone())) };
-        self.waiting = Some((from.clone(), bytes.clone()));
+        let Offer::Bytes(bytes) = item else { return Err(LinkError::WrongItem(from.clone())) };
+        self.waiting = Some((from.clone(), bytes.data.clone()));
         Ok(())
     }
     fn decide(&mut self, now: Time, out: &mut Vec<Sent>) {
-        let Some((from, bytes)) = self.waiting.take() else { return };
-        let (to, run) = (port("b.uart"), Run { start: now, half_bits: 20.try_into().unwrap(), baud: 9600.try_into().unwrap() });
-        let item = Item::Bytes(Bytes::new(bytes.data, Some(Timing::new(run, 0)), None));
-        out.push(Sent::new(0, from.clone(), item.clone(), vec![Leg::new(to.clone(), now.after(1000).unwrap())]));
-        self.going = Some(Delivery::new(0, from, to, now, vec![item], vec![]));
+        let Some((from, data)) = self.waiting.take() else { return };
+        let (to, run) = (port("b.uart"), Run { start: now, half_bits: 20.try_into().unwrap(), baud: Baud::new(9600).unwrap() });
+        let item = Item::Bytes(Bytes::new(data, Some(Timing::new(run, Count::ZERO)), None));
+        out.push(Sent::new(Count::ZERO, from.clone(), item.clone(), vec![Leg::new(to.clone(), now.after(1000).unwrap())]));
+        self.going = Some(Delivery::new(Count::ZERO, from, to, now, vec![item], vec![]));
     }
     fn next(&self) -> Option<Time> {
         self.going.as_ref().map(|d| d.sent_at.after(1000).unwrap())
@@ -82,7 +89,7 @@ impl Link for Wire {
         out.extend(self.going.take());
     }
     fn counters(&self) -> Counters {
-        Counters::new(0, 0, u64::from(self.going.is_some()))
+        Counters::new(Count::ZERO, Count::ZERO, Count::from(u32::from(self.going.is_some()))).unwrap()
     }
 }
 
@@ -103,10 +110,10 @@ fn every_interface_can_be_used_from_outside() {
     let mut system = System::new("p", Seed::from(1), t(10));
     for name in ["a", "b"] {
         let mut part = PartSpec::new(name, "core/x", Some(BehaviourRef::new("core", "x", Code::BuiltIn)));
-        part.ports.insert("uart".into(), PortSpec::new("uart", true, Some(Line::Serial(SerialLine::new(9600, 8, Parity::None, 2, 1).unwrap()))));
+        part.ports.insert("uart".into(), PortSpec::new("uart", true, Some(Line::Serial(SerialLine::new(9600, 8, Parity::None, 2, Count::from(1)).unwrap()))));
         system.parts.push(part);
     }
-    system.links.push(LinkSpec::new("w", "core/w", "wire", 1000, vec![port("a.uart"), port("b.uart")]));
+    system.links.push(LinkSpec::new("w", "core/w", "wire", Count::from(1000), vec![port("a.uart"), port("b.uart")]));
     assert!(system.port(&port("b.uart")).unwrap().connected);
     assert!(system.port(&port("c.uart")).is_none() && system.port(&port("b.x")).is_none());
 
@@ -116,17 +123,21 @@ fn every_interface_can_be_used_from_outside() {
     newer.contract = 1;
     let replies = host.exchange(vec![ToPart::Start(start), ToPart::Start(newer)]);
     assert!(matches!(replies[..], [Reply { what: ReplyKind::Done(_), .. }, Reply { what: ReplyKind::Refuse(_), .. }]));
-    let arrival = Arrival::new("uart", Item::bytes(*b"hi"));
+    // What arrives has times. What the part sends back has none, because an offer has no place for them
+    let run = Run { start: t(0), half_bits: 20.try_into().unwrap(), baud: Baud::new(9600).unwrap() };
+    let arrival = Arrival::new("uart", Item::Bytes(Bytes::new(b"hi".to_vec(), Some(Timing::new(run, Count::ZERO)), Some(t(9)))));
     let reply = host.exchange(vec![ToPart::Advance(Advance::new(PartId(0), t(3), vec![arrival], t(4), BTreeMap::new()))]).remove(0);
     let ReplyKind::Done(done) = reply.what else { panic!() };
     assert_eq!(done.next, Next::Wake(t(8)));
+    assert_eq!(done.sent, [Sending::new("uart", t(3), Offer::bytes(*b"hi"))]);
+    assert_eq!((done.sent[0].item.amount(), done.error()), (2, None));
 
     let mut link: Box<dyn Link> = Box::new(Wire { waiting: None, going: None });
     link.offer(t(3), &port("a.uart"), &done.sent[0].item).unwrap();
     assert_eq!(link.offer(Time::MAX, &port("a.uart"), &done.sent[0].item), Err(LinkError::TooLate));
     let (mut sent, mut arrived) = (vec![], vec![]);
     link.decide(t(3), &mut sent);
-    assert_eq!((link.next(), link.counters().sent), (Some(t(1003)), 1));
+    assert_eq!((link.next(), link.counters().sent), (Some(t(1003)), Count::from(1)));
     link.deliver(t(1003), &mut arrived);
     assert_eq!((sent.len(), arrived[0].sent_at), (1, t(3)));
 
@@ -136,14 +147,30 @@ fn every_interface_can_be_used_from_outside() {
     assert_eq!(host.exchange(vec![ToPart::Stop(Stop::new(PartId(0), StopReason::Finished))])[0].what, ReplyKind::Stopped);
 }
 
+/// The counters add up, and they stop where numbers can no longer be read exactly.
+#[test]
+fn counters_add_up() {
+    let c = |n: u32| Count::from(n);
+    assert_eq!(Counters::new(c(1), c(2), c(4)).unwrap().sent, c(7));
+    assert!(Counters::new(Count::MAX, c(0), c(1)).is_err());
+}
+
+/// A host says what a part wrote before it fell silent.
+#[test]
+fn a_hang_has_a_text() {
+    let reply = Reply::new(PartId(0), ReplyKind::NoAnswer { text: "waiting for the sensor".into() });
+    assert!(matches!(reply.what, ReplyKind::NoAnswer { text } if text.contains("sensor")));
+}
+
 #[test]
 fn an_error_carries_nothing_else() {
-    let error = PartError::new(t(5), CrashKind::Panic, "text");
-    let alone = Done::failed(PartId(0), error);
-    assert!(alone.error_is_alone() && Done::new(PartId(0), Next::Wake(t(9))).error_is_alone());
+    let read = |done: &Done| serde_json::from_str::<FromPart>(&serde_json::to_string(&FromPart::Done(done.clone())).unwrap()).map_err(|e| e.to_string());
+    let alone = Done::failed(PartId(0), PartError::new(t(5), CrashKind::Panic, "text"));
+    assert_eq!(read(&alone), Ok(FromPart::Done(alone.clone())));
+    assert!(alone.error().is_some());
     let spoil: [fn(&mut Done); 5] = [
         |d| d.next = Next::Wake(t(9)),
-        |d| d.sent.push(Sending::new("p", t(5), Item::bytes(*b"x"))),
+        |d| d.sent.push(Sending::new("p", t(5), Offer::bytes(*b"x"))),
         |d| d.outputs.push(Output::new(t(5), "o", Value::from(true))),
         |d| d.text.push(TimedText::new(t(5), "x")),
         |d| d.notes.push(TimedText::new(t(5), "x")),
@@ -151,6 +178,6 @@ fn an_error_carries_nothing_else() {
     for change in spoil {
         let mut done = alone.clone();
         change(&mut done);
-        assert!(!done.error_is_alone(), "{done:?}");
+        assert!(read(&done).unwrap_err().contains("must carry nothing else"), "{done:?}");
     }
 }

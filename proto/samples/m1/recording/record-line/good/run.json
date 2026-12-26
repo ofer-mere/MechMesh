@@ -1,4 +1,4 @@
-{"run": {"recording": 0, "program": "0.0.1", "contract": 0, "system": {"end": 10000000000, "largest_start_offset_ns": 10000000,
+{"run": {"recording": 0, "program": "0.0.1", "contract": 0, "system": {"end": 10000000000, "expect_crash": ["robot3/reader"], "largest_start_offset_ns": 10000000,
   "links": [{"behaviour": "serial-wire", "conditions": {"loss": {"decimal": "0.05"}}, "ends": ["sensor.uart", "robot3/reader.uart"], "kind": "core/serial-cable", "name": "cable", "settings": {"length": {"decimal": "0.3"}}, "smallest_delay_ns": 1000}],
   "parts": [
     {"kind": "unknown", "messages": {}, "name": "box", "ports": {}, "settings": {}, "start_offset": 0},

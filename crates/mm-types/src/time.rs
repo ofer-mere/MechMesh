@@ -1,4 +1,4 @@
-//! Simulated time, exact decimal numbers, and rhythms.
+//! Simulated time, counts, exact decimal numbers, and rhythms.
 //!
 //! Time is a whole number of nanoseconds from the start of a run. A rate is an exact decimal number, and beat `k` of
 //! a rhythm is computed from the start each time. A rounded period is never added up, because the error would grow.
@@ -65,6 +65,62 @@ impl TryFrom<u64> for Time {
 impl From<Time> for u64 {
     fn from(t: Time) -> u64 {
         t.0
+    }
+}
+
+/// How many, how long or which one: a whole number from 0 to 2^53. Every whole number that travels to another program and
+/// is not a [`Time`] or bounded more tightly is a `Count`, so that every JSON library reads it exactly.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(try_from = "u64", into = "u64")]
+pub struct Count(u64);
+
+/// Beyond [`Count::MAX`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TooLarge;
+
+impl fmt::Display for TooLarge {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "a whole number beyond {LARGEST_WHOLE} cannot be used, because not every program can read it exactly")
+    }
+}
+impl std::error::Error for TooLarge {}
+
+impl Count {
+    pub const ZERO: Count = Count(0);
+    pub const MAX: Count = Count(LARGEST_WHOLE);
+
+    pub fn new(n: u64) -> Result<Count, TooLarge> {
+        if n <= LARGEST_WHOLE { Ok(Count(n)) } else { Err(TooLarge) }
+    }
+
+    pub const fn get(self) -> u64 {
+        self.0
+    }
+
+    pub fn plus(self, n: u64) -> Result<Count, TooLarge> {
+        self.0.checked_add(n).ok_or(TooLarge).and_then(Count::new)
+    }
+}
+
+impl TryFrom<u64> for Count {
+    type Error = TooLarge;
+    fn try_from(n: u64) -> Result<Count, TooLarge> {
+        Count::new(n)
+    }
+}
+impl From<u32> for Count {
+    fn from(n: u32) -> Count {
+        Count(n.into())
+    }
+}
+impl From<Count> for u64 {
+    fn from(n: Count) -> u64 {
+        n.0
+    }
+}
+impl fmt::Display for Count {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.0.fmt(f)
     }
 }
 
@@ -231,12 +287,14 @@ impl Rhythm {
         Ok(Rhythm { offset, digits: digits.unsigned_abs(), scale: 10u128.pow(places) })
     }
 
-    /// The moment of beat `k`.
-    pub fn beat(&self, k: u64) -> Result<Time, TooLate> {
+    /// The moment of beat `k`. None: this run has no such beat, because it would lie after [`Time::MAX`], and no run gets
+    /// there. That is no error: beat 1 of an honest rate of 0.00000001 Hz comes after three years. A part whose rhythm
+    /// answers None asks for no further wake time (`Next::OnlyOnArrival`). Never unwrap it.
+    pub fn beat(&self, k: u64) -> Option<Time> {
         if k > LARGEST_WHOLE {
-            return Err(TooLate); // beats are at least 1 ns apart
+            return None; // beats are at least 1 ns apart
         }
-        self.offset.after_wide(u128::from(k) * NS_PER_SECOND * self.scale / self.digits)
+        self.offset.after_wide(u128::from(k) * NS_PER_SECOND * self.scale / self.digits).ok()
     }
 }
 
@@ -257,8 +315,6 @@ mod tests {
         let expected = [0, 333_333_333, 666_666_666, 1_000_000_000, 333_333_333_333];
         assert_eq!(beats("3", 0, &[0, 1, 2, 3, 1000]), expected);
         assert_eq!(beats("3", 7, &[0, 1, 2, 3, 1000]), expected.map(|t| t + 7));
-        // Control: adding up a rounded period is wrong from beat 3 on
-        assert_eq!(3 * 333_333_333, 999_999_999);
     }
 
     #[test]
@@ -267,11 +323,27 @@ mod tests {
         assert_eq!(beats("1.5", 0, &[1, 2, 3]), [666_666_666, 1_333_333_333, 2_000_000_000]);
         assert_eq!(beats("1000000000", 0, &[1, LARGEST_WHOLE]), [1, LARGEST_WHOLE]);
         assert_eq!(beats("999999999.9999999999999", 0, &[LARGEST_WHOLE - 1]), [LARGEST_WHOLE - 1]);
-        assert_eq!(Rhythm::new(dec("0.0000000000001"), Time::ZERO).unwrap().beat(LARGEST_WHOLE), Err(TooLate));
         for (rate, text) in [("0", "above 0"), ("-1", "above 0"), ("1000000000.1", "too fast"), ("0.00000000000001", "13 digits")] {
             let said = Rhythm::new(dec(rate), Time::ZERO).unwrap_err().to_string();
             assert!(said.contains(text), "{rate}: {said}");
         }
+    }
+
+    #[test]
+    fn a_slow_rhythm_has_no_further_beat() {
+        let slow = Rhythm::new(dec("0.00000001"), Time::new(7).unwrap()).unwrap();
+        assert_eq!([slow.beat(0), slow.beat(1)], [Some(Time::new(7).unwrap()), None]);
+        let slowest = Rhythm::new(dec("0.0000000000001"), Time::ZERO).unwrap();
+        assert_eq!([slowest.beat(LARGEST_WHOLE), slowest.beat(u64::MAX)], [None, None]);
+        let fastest = Rhythm::new(dec("1000000000"), Time::ZERO).unwrap();
+        assert_eq!([fastest.beat(LARGEST_WHOLE), fastest.beat(LARGEST_WHOLE + 1)], [Some(Time::MAX), None]);
+    }
+
+    #[test]
+    fn counts_have_an_end() {
+        assert_eq!(Count::new(LARGEST_WHOLE), Ok(Count::MAX));
+        assert_eq!(Count::new(LARGEST_WHOLE + 1), Err(TooLarge));
+        assert_eq!([Count::from(2).plus(3), Count::MAX.plus(1), Count::from(1).plus(u64::MAX)], [Ok(Count::from(5)), Err(TooLarge), Err(TooLarge)]);
     }
 
     #[test]

@@ -9,6 +9,8 @@ pub trait Host: Send {
     /// compute at the same time.
     ///
     /// A part that has crashed or gave no answer gets no more messages.
+    ///
+    /// **Dropping a host ends everything that it started.** The engine relies on this when a run ends without `stop`.
     fn exchange(&mut self, batch: Vec<ToPart>) -> Vec<Reply>;
 }
 
@@ -28,7 +30,7 @@ impl Reply {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ReplyKind {
-    /// Also with [`Done::error`]: the part itself says that it crashed.
+    /// Also with [`Done::error`] given: the part itself says that it crashed.
     Done(Done),
     Refuse(Refuse),
     Stopped,
@@ -37,6 +39,9 @@ pub enum ReplyKind {
         kind: CrashKind,
         text: String,
     },
-    /// Nothing came within the limit in real time. The run stops.
-    NoAnswer,
+    /// Nothing came within the limit in real time. The run stops. `text` is for the report: the end of what the part wrote to
+    /// standard error, or empty.
+    NoAnswer {
+        text: String,
+    },
 }

@@ -1,7 +1,12 @@
 //! Which crate may know what: the table of the design as a test.
 //!
 //! The dependencies come from `cargo metadata`, so every way to write one is seen, also for one system only and for
-//! tests. The source is searched as text. That finds mistakes; it cannot stop somebody who wants to hide something.
+//! tests. The source is searched as text, in the whole folder of each crate: `src`, `build.rs`, `tests`, `examples` and
+//! whatever else is there. That finds mistakes; it cannot stop somebody who wants to hide something.
+//!
+//! **Tests and examples have fewer rules.** They may read files, start processes and print, because a test has to. But a
+//! test of a crate that takes part in a run may not know the clock, wait, or hang on the order of a hash map either: it
+//! would not give the same result twice.
 
 use std::collections::BTreeSet;
 use std::fs;
@@ -37,14 +42,19 @@ const RULES: [Rule; 11] = [
     Rule { name: "mechmesh", own: &["mm-types", "mm-check", "mm-contract", "mm-host", "mm-parts", "mm-record", "mm-session"], outside: &["clap", "serde_json"], tests: &[] },
 ];
 
-/// Only these read the clock of the PC: limits, pacing and the report.
+/// Only these read the clock of the PC or wait: limits, pacing and the report.
 const MAY_READ_THE_CLOCK: [&str; 2] = ["mm-host", "mm-session"];
+const CLOCK_AND_WAITING: [&str; 7] = ["Instant", "SystemTime", "UNIX_EPOCH", "Duration", "sleep", "park_timeout", "recv_timeout"];
 /// Only this one starts a process.
 const MAY_START_A_PROCESS: [&str; 1] = ["mm-host"];
 /// The order of a hash map changes from run to run, so no recording may depend on one.
-const NO_HASH_MAPS: [&str; 5] = ["mm-contract", "mm-engine", "mm-links", "mm-parts", "mm-record"];
-/// These know no files, no processes, no network and nothing of the environment.
+const NO_HASH_MAPS: [&str; 6] = ["mm-types", "mm-contract", "mm-engine", "mm-links", "mm-parts", "mm-record"];
+const HASH_MAPS: [&str; 3] = ["HashMap", "HashSet", "RandomState"];
+/// These know no files, no processes, no network, no threads and nothing of the environment.
 const NOTHING_OF_THE_PC: [&str; 5] = ["mm-types", "mm-contract", "mm-engine", "mm-links", "mm-parts"];
+const THE_PC: [&str; 6] = ["fs", "process", "net", "env", "thread", "os"];
+/// The process `mechmesh engine` writes nothing but control lines to standard output, so nothing in it may print.
+const NEVER_PRINT: [&str; 8] = ["mm-types", "mm-contract", "mm-engine", "mm-links", "mm-parts", "mm-host", "mm-record", "mm-session"];
 
 /// What is wrong with the dependencies `(crate, package, only for tests)`.
 fn wrong_dependencies(found: &[(String, String, bool)]) -> Vec<String> {
@@ -81,33 +91,112 @@ fn words(code: &str) -> impl Iterator<Item = &str> {
     code.split(|c: char| !(c.is_alphanumeric() || c == '_'))
 }
 
-/// What is wrong with the source of a crate.
-fn wrong_source(name: &str, source: &str) -> Vec<String> {
-    let lines: Vec<&str> = source.lines().map(|l| l.split("//").next().unwrap_or("")).collect();
-    let has = |word: &str| lines.iter().any(|l| words(l).any(|w| w == word));
-    let code: String = lines.concat().split_whitespace().collect();
+/// Source without comments and without what stands in texts. So a word in a sentence is not found, and a `//` in a text
+/// does not hide the rest of its line.
+fn without_texts(source: &str) -> String {
+    let mut out = String::new();
+    let mut rest = source;
+    while let Some(c) = rest.chars().next() {
+        let raw = rest.trim_start_matches(['b', 'c']).strip_prefix('r').map(|r| (r, r.len() - r.trim_start_matches('#').len()));
+        let word_before = out.ends_with(|c: char| c.is_alphanumeric() || c == '_');
+        if rest.starts_with("//") {
+            rest = &rest[rest.find('\n').unwrap_or(rest.len())..];
+        } else if rest.starts_with("/*") {
+            let mut depth = 0;
+            while !rest.is_empty() {
+                let step = if rest.starts_with("/*") {
+                    depth += 1;
+                    2
+                } else if rest.starts_with("*/") {
+                    depth -= 1;
+                    2
+                } else {
+                    rest.chars().next().map_or(1, char::len_utf8)
+                };
+                rest = &rest[step..];
+                if depth == 0 {
+                    break;
+                }
+            }
+            out.push(' ');
+        } else if let Some((text, hashes)) = raw.filter(|(r, hashes)| !word_before && r[*hashes..].starts_with('"')) {
+            let end = format!("\"{}", "#".repeat(hashes));
+            let text = &text[hashes + 1..];
+            rest = text.find(&end).map_or("", |at| &text[at + end.len()..]);
+            out.push_str("\"\"");
+        } else if c == '"' {
+            rest = after_quote(&rest[1..], '"');
+            out.push_str("\"\"");
+        } else if c == '\'' && is_character(&rest[1..]) {
+            rest = after_quote(&rest[1..], '\'');
+            out.push_str("' '");
+        } else {
+            out.push(c);
+            rest = &rest[c.len_utf8()..];
+        }
+    }
+    out
+}
+
+/// What follows the closing quote. A `\` takes the next character with it.
+fn after_quote(text: &str, quote: char) -> &str {
+    let mut taken = false;
+    for (at, c) in text.char_indices() {
+        if taken {
+            taken = false;
+        } else if c == '\\' {
+            taken = true;
+        } else if c == quote {
+            return &text[at + 1..];
+        }
+    }
+    ""
+}
+
+/// After a `'`: a character like `'x'`, or the name of a lifetime?
+fn is_character(rest: &str) -> bool {
+    let mut next = rest.chars();
+    next.next() == Some('\\') || next.next() == Some('\'')
+}
+
+/// What is wrong with the source of a crate. `test`: it is a test or an example.
+fn wrong_source(name: &str, source: &str, test: bool) -> Vec<String> {
+    let source = without_texts(source);
+    let has = |word: &str| words(&source).any(|w| w == word);
+    let code: String = source.split_whitespace().collect();
     let mut wrong = vec![];
     let mut say = |bad: bool, what: &str| {
         if bad {
             wrong.push(format!("{name} must not use {what}"));
         }
     };
-    if !MAY_READ_THE_CLOCK.contains(&name) {
-        for word in ["Instant", "SystemTime"] {
-            say(has(word) || names(&code, "std::time", word), word);
+    if NO_HASH_MAPS.contains(&name) || (!test && !MAY_READ_THE_CLOCK.contains(&name)) {
+        for word in CLOCK_AND_WAITING {
+            say(has(word) || names(&code, "std::time", word) || names(&code, "std::thread", word), word);
         }
+    }
+    if NO_HASH_MAPS.contains(&name) {
+        for word in HASH_MAPS {
+            say(has(word), word);
+        }
+    }
+    // Code from another place would not be read here
+    say(code.contains("include!"), "include!");
+    say(code.contains("#[path=") || code.split("cfg_attr(").skip(1).any(|c| c.split(']').next().is_some_and(|c| c.contains(",path="))), "#[path]");
+    if test {
+        return wrong;
     }
     if !MAY_START_A_PROCESS.contains(&name) {
         say(code.contains("Command::new(") || names(&code, "process", "Command"), "process::Command");
     }
-    if NO_HASH_MAPS.contains(&name) {
-        for word in ["HashMap", "HashSet"] {
-            say(has(word), word);
+    if NOTHING_OF_THE_PC.contains(&name) {
+        for module in THE_PC {
+            say(names(&code, "std", module), &format!("std::{module}"));
         }
     }
-    if NOTHING_OF_THE_PC.contains(&name) {
-        for module in ["fs", "process", "net", "env"] {
-            say(names(&code, "std", module), &format!("std::{module}"));
+    if NEVER_PRINT.contains(&name) {
+        for word in ["print!", "println!"] {
+            say(code.match_indices(word).any(|(at, _)| !code[..at].ends_with(|c: char| c.is_alphanumeric() || c == '_')), word);
         }
     }
     wrong
@@ -152,6 +241,15 @@ fn every_crate_uses_only_what_it_may() {
     }
     assert!(edges.len() > 40, "only {} dependencies were read", edges.len());
     assert_eq!(wrong_dependencies(&edges), [""; 0]);
+    // The next test reads the folder of each crate, so nothing of a crate may be built from another folder
+    for p in packages {
+        // Real paths: `a/../b.rs` begins with `a` as text
+        let real = |path: &Path| fs::canonicalize(path).unwrap();
+        let folder = real(Path::new(p["manifest_path"].as_str().unwrap()).parent().unwrap());
+        for target in p["targets"].as_array().unwrap() {
+            assert!(real(Path::new(target["src_path"].as_str().unwrap())).starts_with(&folder), "{}: {} lies outside its folder", p["name"], target["src_path"]);
+        }
+    }
 }
 
 #[test]
@@ -160,14 +258,16 @@ fn clocks_processes_hash_maps_and_files_stay_in_their_places() {
     let mut read = 0;
     for rule in &RULES {
         let mut files = vec![];
-        rust_files(&root().join("crates").join(rule.name).join("src"), &mut files);
+        let folder = root().join("crates").join(rule.name);
+        rust_files(&folder, &mut files);
         files.sort();
         for file in files {
             read += 1;
-            wrong.extend(wrong_source(rule.name, &fs::read_to_string(&file).unwrap()).into_iter().map(|w| format!("{}: {w}", file.display())));
+            let test = ["tests", "examples", "benches"].iter().any(|t| file.starts_with(folder.join(t)));
+            wrong.extend(wrong_source(rule.name, &fs::read_to_string(&file).unwrap(), test).into_iter().map(|w| format!("{}: {w}", file.display())));
         }
     }
-    assert!(read > 40, "only {read} files were read");
+    assert!(read > 60, "only {read} files were read");
     assert_eq!(wrong, [""; 0]);
 }
 
@@ -195,16 +295,37 @@ fn forbidden_source_is_found() {
         ("mechmesh", "std::process::Command\n    ::new(\"ls\")", "process::Command"),
         ("mm-parts", "use std::{collections::BTreeMap, fs};", "std::fs"),
         ("mm-types", "std::env::var(\"SEED\")", "std::env"),
+        ("mm-types", "use std::collections::HashMap;", "HashMap"),
+        ("mm-engine", "std::time::UNIX_EPOCH.elapsed()", "UNIX_EPOCH"),
+        ("mm-engine", "use std::thread::*;", "sleep"),
+        ("mm-parts", "std::thread::sleep(pause)", "sleep"),
+        ("mm-record", "from.recv_timeout(core::time::Duration::ZERO)", "recv_timeout"),
+        ("mm-record", "from.recv_timeout(core::time::Duration::ZERO)", "Duration"),
+        ("mm-links", "std::thread::spawn(work)", "std::thread"),
+        ("mm-links", "use std::os::unix::net::UnixStream;", "std::os"),
+        ("mm-engine", "std::hash::RandomState::new()", "RandomState"),
+        ("mm-engine", "println!(\"here\")", "println!"),
+        ("mm-session", "print!(\"here\")", "print!"),
+        ("mm-links", "let a = \"http://x\"; use std::collections::HashMap;", "HashMap"),
+        ("mm-links", "let a = ('\"', r#\"\"//\"#, '\\''); use std::collections::HashMap;", "HashMap"),
+        ("mm-links", "fn a<'a>(b: &'a str) { /* \" /* */ */ HashMap::new() }", "HashMap"),
+        ("mm-links", "#[path = \"../../other.rs\"]\nmod other;", "#[path]"),
+        ("mm-links", "#[cfg_attr(unix, path = \"../other.rs\")]\nmod other;", "#[path]"),
+        ("mm-links", "include!(\"../../other.rs\");", "include!"),
     ] {
-        assert!(wrong_source(name, source).contains(&format!("{name} must not use {what}")), "{name}: {source}");
+        assert!(wrong_source(name, source, false).contains(&format!("{name} must not use {what}")), "{name}: {source}");
     }
     for (name, source) in [
         ("mm-host", "use std::time::Instant; use std::process::Command; use std::collections::HashMap;"),
         ("mm-session", "let t = std::time::SystemTime::now();"),
         ("mm-engine", "// a HashMap or an Instant would be wrong here\nuse std::{collections::BTreeMap, fmt};"),
         ("mechmesh", "use std::process::ExitCode; enum Command { New } let c = Command::New;"),
-        ("mm-types", "env!(\"CARGO_PKG_VERSION\"); use std::collections::HashMap;"),
+        ("mm-types", "env!(\"CARGO_PKG_VERSION\"); include_str!(\"units.yaml\"); eprintln!(\"x\");"),
+        ("mm-links", "let why = \"no HashMap, no \\\"Instant\\\", no println!\"; let c = b'\"'; let r = r\"sleep\";"),
     ] {
-        assert_eq!(wrong_source(name, source), [""; 0], "{name}: {source}");
+        assert_eq!(wrong_source(name, source, false), [""; 0], "{name}: {source}");
     }
+    // A test may read files, start processes and print. It may not wait or hang on the order of a hash map
+    assert_eq!(wrong_source("mm-links", "use std::{fs, process::Command}; println!(\"x\");", true), [""; 0]);
+    assert_eq!(wrong_source("mm-links", "std::thread::sleep(pause); HashSet::new()", true), ["mm-links must not use sleep", "mm-links must not use HashSet"]);
 }

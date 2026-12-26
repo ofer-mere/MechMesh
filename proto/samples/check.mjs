@@ -3,8 +3,9 @@
 //   node proto/samples/check.mjs <app folder with node_modules> [<folder of samples>] [-v]
 //
 // The folder of samples is <schema>/<$defs name in small letters>/good|bad/<what it shows>.json, and it may hold
-// numbers.json. Without the argument it is proto/samples/m1. Every good sample must pass and every bad one must be
-// refused. -v prints why each bad one was refused: read it, so that each is refused for the reason in its name.
+// numbers.json. Without the argument it is proto/samples/m1. Every good sample must pass, and every bad one must be
+// refused for its reason: reasons.json holds for each bad sample a word of the schema's message, and then, if Rust reads
+// this form too, a word of Rust's message. -v prints why each bad one was refused.
 import { readFileSync, readdirSync, existsSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { join, resolve, dirname } from 'node:path'
@@ -31,8 +32,12 @@ const fail = (text) => { wrong += 1; console.error(`WRONG ${text}`) }
 const why = (errors) => {
   const deepest = Math.max(...errors.map((e) => e.instancePath.split('/').length))
   const all = errors.filter((e) => e.keyword !== 'oneOf' && e.instancePath.split('/').length === deepest)
-  return [...new Set((all.length ? all : errors).map((e) => `${e.instancePath || '/'} ${e.message}`))].join('; ')
+  const name = (e) => e.params.additionalProperty ?? e.params.allowedValue ?? ''
+  return [...new Set((all.length ? all : errors).map((e) => `${e.instancePath || '/'} ${e.message} ${name(e)}`.trim()))].join('; ')
 }
+
+const reasons = existsSync(join(folder, 'reasons.json')) ? read(join(folder, 'reasons.json')) : {}
+const unused = new Set(Object.keys(reasons))
 
 const folders = (path) => readdirSync(path, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name).sort()
 for (const schema of folders(folder)) {
@@ -51,11 +56,17 @@ for (const schema of folders(folder)) {
         const value = read(join(folder, schema, root, kind, file))
         count[kind] += 1
         for (const c of new Set([check, whole])) if (c(value) !== (kind === 'good')) fail(`${name}: ${kind === 'good' ? ajv.errorsText(c.errors) : 'it passes'}`)
-        if (kind === 'bad' && talk) { check(value); console.log(`${name}\n    ${why(check.errors)}`) }
+        if (kind !== 'bad' || check(value)) continue
+        const said = why(check.errors)
+        if (talk) console.log(`${name}\n    ${said}`)
+        if (!reasons[name]?.[0] || !said.includes(reasons[name][0])) fail(`${name}: reasons.json expects ${JSON.stringify(reasons[name]?.[0])}, the schema says: ${said}`)
+        unused.delete(name)
       }
     }
   }
 }
+
+for (const name of unused) fail(`reasons.json: there is no refused sample ${name}`)
 
 if (existsSync(join(folder, 'numbers.json'))) {
   const numbers = read(join(folder, 'numbers.json'))

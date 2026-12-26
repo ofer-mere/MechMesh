@@ -1,13 +1,14 @@
 use crate::{PortName, Value, strict};
+use mm_types::serial::BadBaud;
 use mm_types::serial::half_bits;
-use mm_types::{ExactDecimal, Seed, Time};
+use mm_types::{Baud, Count, ExactDecimal, Seed, Time};
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
-use std::num::{NonZeroU32, NonZeroU64};
+use std::num::NonZeroU32;
 
 /// The largest start offset in milestone 1: 10 ms. It is a choice, not a fact about devices.
-pub const LARGEST_START_OFFSET_NS: u64 = 10_000_000;
+pub const LARGEST_START_OFFSET_NS: u32 = 10_000_000;
 
 /// The project as it runs. Plain data: the session builds it, the engine reads it, and it stands in the `run` record.
 ///
@@ -16,9 +17,14 @@ pub const LARGEST_START_OFFSET_NS: u64 = 10_000_000;
 #[serde(deny_unknown_fields)]
 #[non_exhaustive]
 pub struct System {
-    /// The last moment. It is worked through completely (rule 10.5).
+    /// The last moment, at most [`LONGEST_RUN`](mm_types::LONGEST_RUN). It is worked through completely (rule 10.5).
+    #[serde(deserialize_with = "strict::end")]
     pub end: Time,
-    pub largest_start_offset_ns: u64,
+    /// The parts that may crash without making the run fail (`expect_crash` of the scenario), as [`PartSpec::name`]
+    /// writes them. They *may*: a run in which none of them crashes passes too. The engine reads this for its verdict.
+    #[serde(deserialize_with = "strict::names")]
+    pub expect_crash: BTreeSet<String>,
+    pub largest_start_offset_ns: Count,
     /// Sorted by name.
     pub links: Vec<LinkSpec>,
     /// Sorted by name.
@@ -30,9 +36,18 @@ pub struct System {
 }
 
 impl System {
-    /// A system without parts and links, with the largest start offset of [`LARGEST_START_OFFSET_NS`].
+    /// A system without parts, links and expected crashes, with the largest start offset of [`LARGEST_START_OFFSET_NS`].
     pub fn new(project: impl Into<String>, seed: Seed, end: Time) -> System {
-        System { end, largest_start_offset_ns: LARGEST_START_OFFSET_NS, links: vec![], parts: vec![], project: project.into(), scenario: None, seed }
+        System {
+            end,
+            expect_crash: BTreeSet::new(),
+            largest_start_offset_ns: LARGEST_START_OFFSET_NS.into(),
+            links: vec![],
+            parts: vec![],
+            project: project.into(),
+            scenario: None,
+            seed,
+        }
     }
 
     /// The facts of a port, by its full name.
@@ -142,18 +157,33 @@ pub enum Line {
     Serial(SerialLine),
 }
 
-/// The settings of a serial port.
+/// The settings of a serial port. Its fields are private, so a port with impossible settings cannot exist: neither built
+/// nor read.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-#[non_exhaustive]
+#[serde(try_from = "SerialLineAsRead")]
 pub struct SerialLine {
-    pub baud: NonZeroU64,
-    pub data_bits: u8,
-    pub parity: Parity,
-    /// 2, 3 or 4: one, one and a half, or two stop bits.
-    pub half_stop_bits: u8,
-    /// This port's own limit (rule 5.5). On a cable the smaller one of the two ends counts, for both directions.
-    pub longest_piece_ns: u64,
+    baud: Baud,
+    data_bits: u8,
+    parity: Parity,
+    half_stop_bits: u8,
+    longest_piece_ns: Count,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SerialLineAsRead {
+    baud: u64,
+    data_bits: u8,
+    parity: Parity,
+    half_stop_bits: u8,
+    longest_piece_ns: Count,
+}
+
+impl TryFrom<SerialLineAsRead> for SerialLine {
+    type Error = BadLine;
+    fn try_from(l: SerialLineAsRead) -> Result<SerialLine, BadLine> {
+        SerialLine::new(l.baud, l.data_bits, l.parity, l.half_stop_bits, l.longest_piece_ns)
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -167,7 +197,8 @@ pub enum Parity {
 /// A serial port cannot have these settings.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BadLine {
-    NoSpeed,
+    /// 0, or above 10^9 bit/s.
+    Speed(BadBaud),
     DataBits(u8),
     StopBits(u8),
 }
@@ -175,7 +206,7 @@ pub enum BadLine {
 impl fmt::Display for BadLine {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            BadLine::NoSpeed => f.write_str("a serial port needs a speed above 0"),
+            BadLine::Speed(e) => e.fmt(f),
             BadLine::DataBits(n) => write!(f, "a serial port has 5 to 9 data bits, not {n}"),
             BadLine::StopBits(n) => write!(f, "a serial port has 1, 1.5 or 2 stop bits, not {}", f32::from(*n) / 2.0),
         }
@@ -184,8 +215,8 @@ impl fmt::Display for BadLine {
 impl std::error::Error for BadLine {}
 
 impl SerialLine {
-    pub fn new(baud: u64, data_bits: u8, parity: Parity, half_stop_bits: u8, longest_piece_ns: u64) -> Result<SerialLine, BadLine> {
-        let baud = NonZeroU64::new(baud).ok_or(BadLine::NoSpeed)?;
+    pub fn new(baud: u64, data_bits: u8, parity: Parity, half_stop_bits: u8, longest_piece_ns: Count) -> Result<SerialLine, BadLine> {
+        let baud = Baud::new(baud).map_err(BadLine::Speed)?;
         if !(5..=9).contains(&data_bits) {
             return Err(BadLine::DataBits(data_bits));
         }
@@ -193,6 +224,29 @@ impl SerialLine {
             return Err(BadLine::StopBits(half_stop_bits));
         }
         Ok(SerialLine { baud, data_bits, parity, half_stop_bits, longest_piece_ns })
+    }
+
+    pub fn baud(&self) -> Baud {
+        self.baud
+    }
+
+    /// 5 to 9.
+    pub fn data_bits(&self) -> u8 {
+        self.data_bits
+    }
+
+    pub fn parity(&self) -> Parity {
+        self.parity
+    }
+
+    /// 2, 3 or 4: one, one and a half, or two stop bits.
+    pub fn half_stop_bits(&self) -> u8 {
+        self.half_stop_bits
+    }
+
+    /// This port's own limit (rule 5.5). On a cable the smaller one of the two ends counts, for both directions.
+    pub fn longest_piece_ns(&self) -> Count {
+        self.longest_piece_ns
     }
 
     /// The length of one byte on the wire.
@@ -220,11 +274,11 @@ pub struct LinkSpec {
     #[serde(deserialize_with = "strict::map")]
     pub settings: BTreeMap<String, Value>,
     /// The delay of the link type, before the condition `delay`.
-    pub smallest_delay_ns: u64,
+    pub smallest_delay_ns: Count,
 }
 
 impl LinkSpec {
-    pub fn new(name: impl Into<String>, kind: impl Into<String>, behaviour: impl Into<String>, smallest_delay_ns: u64, ends: Vec<PortName>) -> LinkSpec {
+    pub fn new(name: impl Into<String>, kind: impl Into<String>, behaviour: impl Into<String>, smallest_delay_ns: Count, ends: Vec<PortName>) -> LinkSpec {
         LinkSpec { behaviour: behaviour.into(), conditions: BTreeMap::new(), ends, kind: kind.into(), name: name.into(), settings: BTreeMap::new(), smallest_delay_ns }
     }
 }

@@ -9,8 +9,8 @@
 
 #![forbid(unsafe_code)]
 
-use mm_contract::{Counters, EndReason, Host, LifeRecord, Link, LinkError, PartId, Sink, SinkError, System, Value};
-use mm_types::Time;
+use mm_contract::{Counters, EndReason, Host, LifeRecord, Link, LinkError, PartId, PortName, Sink, SinkError, System, Value, Verdict};
+use mm_types::{Count, Time};
 use std::collections::BTreeMap;
 use std::fmt;
 use std::marker::PhantomData;
@@ -29,23 +29,56 @@ impl<S: Sink> Engine<S> {
         todo!("M1-W2")
     }
 
-    /// The moment of the next instant: time 0 first. None after the end, and after an error.
+    /// The moment of the next instant: time 0 first. None after the end, and after an error that ended the run.
     pub fn next_time(&self) -> Option<Time> {
         todo!("M1-W2")
     }
 
-    /// Works through one instant completely. After an error only [`Engine::finish`] makes sense.
+    /// Works through one instant completely.
+    ///
+    /// Every error but [`RunError::WrongState`] ends the run: nothing more happens in it, and only [`Engine::counters`] and
+    /// [`Engine::finish`] make sense. If several parts refuse or give no answer in one instant, each gets its `life` record,
+    /// and the error names the first one by name.
     pub fn step(&mut self) -> Result<Progress, RunError> {
         todo!("M1-W2")
     }
 
-    /// Makes the recording safe up to here: at a pause, and after a step by hand.
+    /// The counters of every link as they are now, by its name. They are put together at each call: ask for them as often as
+    /// somebody looks, not at every instant.
+    pub fn counters(&self) -> BTreeMap<String, Counters> {
+        todo!("M1-W2")
+    }
+
+    /// Makes the recording safe up to here: at a pause, and after a step by hand. An error ends the run.
     pub fn flush(&mut self) -> Result<(), RunError> {
         todo!("M1-W2")
     }
 
-    /// Sends `stop` to all parts, writes the last line, and gives the sink back.
-    pub fn finish(self, how: Finish) -> Result<Finished<S>, RunError> {
+    /// Ends the run: sends `stop`, writes the last line, flushes the sink and gives it back.
+    ///
+    /// **The caller says only how the run came to its end. The engine finds the verdict.** The first row that fits counts:
+    ///
+    /// | What the engine saw | `how` | Reason in `stop` | The last line, and [`Summary::verdict`] |
+    /// |---|---|---|---|
+    /// | [`RunError::Refused`], [`NoAnswer`](RunError::NoAnswer), [`Link`](RunError::Link) | any | `failed` | `Failed` with `Refused`, `NoAnswer`, `LinkFailed` |
+    /// | [`RunError::Sink`] | any | `failed` | None is written. [`NotFinished`] with this error |
+    /// | [`RunError::BadHost`] | any | `stop` is not sent | None is written. [`NotFinished`] with this error |
+    /// | The end is not worked through | `AtEnd` | `failed` | None is written. [`NotFinished`] with [`RunError::WrongState`] |
+    /// | A part crashed that [`System::expect_crash`] does not name | any | `finished`, or `stopped` before the end | `Failed` with `Crashed` |
+    /// | The end is not worked through | `Stopped` | `stopped` | `Stopped` |
+    /// | The end is worked through | any | `finished` | `Passed` |
+    ///
+    /// So a crash is never hidden, also not by a user who stops the run after it. A run that stops early never says
+    /// `passed`. A `Stopped` that comes after the end changes nothing any more.
+    ///
+    /// - An expected crash that did not happen changes nothing. A refusal and a missing answer cannot be expected.
+    /// - An earlier [`RunError::WrongState`] from [`Engine::step`] or [`Engine::flush`] is a mistake of the caller. It changes nothing here.
+    /// - `stop` goes to every part that got a `start` and has not crashed, refused or failed to answer. What comes back changes
+    ///   neither the recording nor the verdict.
+    /// - The time in the last line is that of the last instant, also if an error ended the run in the middle of it. It is 0 if
+    ///   the run never began.
+    /// - If the last line cannot be written or flushed, the answer is [`NotFinished`] with [`RunError::Sink`].
+    pub fn finish(self, how: Finish) -> Result<Finished<S>, NotFinished<S>> {
         let _ = how;
         todo!("M1-W2")
     }
@@ -64,11 +97,11 @@ pub struct Window {
     /// The first moment that the part may not reach.
     pub until: Time,
     /// Name of a port to nanoseconds: see [`Advance::echo`](mm_contract::Advance::echo). Every connected port stands here.
-    pub echo: BTreeMap<String, u64>,
+    pub echo: BTreeMap<String, Count>,
 }
 
 impl Window {
-    pub fn new(until: Time, echo: BTreeMap<String, u64>) -> Window {
+    pub fn new(until: Time, echo: BTreeMap<String, Count>) -> Window {
         Window { until, echo }
     }
 }
@@ -78,7 +111,9 @@ pub type WindowFn = Box<dyn Fn(Time, PartId) -> Window + Send>;
 
 /// The window of milestone 1: nobody runs ahead. `until` is now + 1 ns, and `echo` is 1 ns for every connected port.
 pub fn strict_window(system: &System) -> WindowFn {
-    let echo: Vec<BTreeMap<String, u64>> = system.parts.iter().map(|p| p.ports.iter().filter(|(_, port)| port.connected).map(|(name, _)| (name.clone(), 1)).collect()).collect();
+    let one = Count::from(1);
+    let echo: Vec<BTreeMap<String, Count>> =
+        system.parts.iter().map(|p| p.ports.iter().filter(|(_, port)| port.connected).map(|(name, _)| (name.clone(), one)).collect()).collect();
     Box::new(move |now, part| {
         // `after` cannot fail here: a run ends hours before the last moment that can be written
         let until = now.after(1).unwrap_or(Time::MAX);
@@ -96,17 +131,22 @@ pub enum Order {
     Shuffled(u64),
 }
 
-/// What happened in one instant, for a client that shows the run.
+/// What happened in one instant, for a client that shows the run. The counters are not here: see [`Engine::counters`].
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Progress {
     pub time: Time,
-    /// The counters of every link, by its name.
-    pub links: BTreeMap<String, Counters>,
     /// The outputs that changed: name of the part, name of the output, value.
     pub outputs: BTreeMap<String, BTreeMap<String, Value>>,
     /// The parts that crashed in this instant.
     pub lives: Vec<Life>,
+}
+
+impl Progress {
+    /// An instant in which nothing changed that a client can see.
+    pub fn new(time: Time) -> Progress {
+        Progress { time, outputs: BTreeMap::new(), lives: vec![] }
+    }
 }
 
 /// A part is gone. The record is what the recording holds; the full text is for the report only.
@@ -117,17 +157,22 @@ pub struct Life {
     pub text: String,
 }
 
-/// How the caller ends a run. The caller decides, because only it knows which crashes the scenario expects.
+impl Life {
+    pub fn new(record: LifeRecord, text: impl Into<String>) -> Life {
+        Life { record, text: text.into() }
+    }
+}
+
+/// How a run came to its end. It is no verdict: see the table at [`Engine::finish`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Finish {
-    /// Refused with [`RunError::WrongState`] before the end: a run that stops early never says "passed".
-    Passed,
-    Failed(EndReason),
+    /// There is no further instant: the end was worked through, or an error ended the run.
+    AtEnd,
     /// The user stopped it.
     Stopped,
 }
 
-/// What is left of a run.
+/// What is left of a run whose recording has its last line.
 #[derive(Debug)]
 #[non_exhaustive]
 pub struct Finished<S> {
@@ -135,14 +180,30 @@ pub struct Finished<S> {
     pub sink: S,
 }
 
+/// A run without a last line in its recording: it did not finish, and it never counts as passed.
+#[derive(Debug)]
+#[non_exhaustive]
+pub struct NotFinished<S> {
+    /// [`RunError::Sink`], [`RunError::BadHost`] or [`RunError::WrongState`].
+    pub error: RunError,
+    /// The counters of every link, by its name.
+    pub links: BTreeMap<String, Counters>,
+    pub sink: S,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Summary {
-    /// The last instant that was worked through.
+    /// The same as in the last line of the recording.
+    pub verdict: Verdict,
+    /// The time in the last line of the recording.
     pub time: Time,
     /// The counters of every link, by its name.
     pub links: BTreeMap<String, Counters>,
-    pub instants: u64,
+    /// As in [`EndRecord::no_link`](mm_contract::EndRecord::no_link).
+    pub no_link: BTreeMap<PortName, Count>,
+    /// How many instants were worked through completely.
+    pub instants: Count,
 }
 
 /// The system cannot be run. Nothing has started.
@@ -152,7 +213,8 @@ pub enum CannotRun {
     NoDelay { link: String },
     /// Longer than [`mm_types::LONGEST_RUN`].
     TooLong,
-    /// The caller gave a system that does not hold together: parts or links not in the order of their names, or another number of links.
+    /// The caller gave a system that does not hold together: parts or links not in the order of their names, another number of
+    /// links, or a name in [`System::expect_crash`] that is no part.
     BadSystem(String),
     /// The first line of the recording cannot be written.
     Sink(SinkError),
@@ -178,9 +240,11 @@ pub enum RunError {
         part: String,
         reason: String,
     },
-    /// A part gave no answer in time.
+    /// A part gave no answer in time. With the text of [`ReplyKind::NoAnswer`](mm_contract::ReplyKind::NoAnswer), which can
+    /// hold folders of the user: for the report and the user, never for the recording.
     NoAnswer {
         part: String,
+        text: String,
     },
     Link {
         link: String,
@@ -189,12 +253,12 @@ pub enum RunError {
     Sink(SinkError),
     /// The host did not give exactly one fitting reply for each message.
     BadHost(String),
-    /// The run was used in the wrong state: [`Finish::Passed`] before its end, or [`Engine::step`] after it.
+    /// The run was used in the wrong state: [`Finish::AtEnd`] before its end, or [`Engine::step`] after it.
     WrongState,
 }
 
 impl RunError {
-    /// The word for the last line of the recording. None if that line cannot be written, or if the caller made a mistake.
+    /// The word for the last line of the recording. None if there is no last line after this error.
     pub fn end_reason(&self) -> Option<EndReason> {
         match self {
             RunError::Refused { .. } => Some(EndReason::Refused),
@@ -209,7 +273,7 @@ impl fmt::Display for RunError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             RunError::Refused { part, reason } => write!(f, "{part} cannot run: {reason}"),
-            RunError::NoAnswer { part } => write!(f, "{part} gave no answer in time"),
+            RunError::NoAnswer { part, .. } => write!(f, "{part} gave no answer in time"),
             RunError::Link { link, error } => write!(f, "the link {link} cannot go on: {error}"),
             RunError::Sink(e) => e.fmt(f),
             RunError::BadHost(why) => write!(f, "this is a fault in MechMesh, not in the project: {why}"),
@@ -222,7 +286,7 @@ impl std::error::Error for RunError {}
 #[cfg(test)]
 mod tests {
     use super::*;
-    use mm_contract::{PartSpec, PortSpec};
+    use mm_contract::{LifeKind, PartSpec, PortSpec};
     use mm_types::Seed;
 
     #[test]
@@ -234,7 +298,43 @@ mod tests {
         system.parts.push(part);
         let window = strict_window(&system);
         let now = Time::new(5).unwrap();
-        assert_eq!(window(now, PartId(0)), Window::new(Time::new(6).unwrap(), BTreeMap::from([("uart".into(), 1)])));
+        assert_eq!(window(now, PartId(0)), Window::new(Time::new(6).unwrap(), BTreeMap::from([("uart".into(), Count::from(1))])));
         assert_eq!(window(now, PartId(1)).echo, BTreeMap::new());
+    }
+
+    /// The last line needs a reason exactly for the errors after which there is one: see the table at `finish`.
+    #[test]
+    fn which_errors_leave_a_last_line() {
+        let (part, text) = ("a".to_string(), "File /home/u/x".to_string());
+        let hang = RunError::NoAnswer { part: part.clone(), text };
+        assert_eq!((hang.end_reason(), hang.to_string()), (Some(EndReason::NoAnswer), "a gave no answer in time".to_string()));
+        assert_eq!(RunError::Refused { part, reason: String::new() }.end_reason(), Some(EndReason::Refused));
+        assert_eq!(RunError::Link { link: "w".into(), error: LinkError::NotLater }.end_reason(), Some(EndReason::LinkFailed));
+        for error in [RunError::Sink(SinkError::CannotWrite(String::new())), RunError::BadHost(String::new()), RunError::WrongState] {
+            assert_eq!(error.end_reason(), None);
+        }
+    }
+
+    /// The rule tests and the session are built against these. The sink comes back in both cases of `finish`.
+    #[test]
+    fn signatures() {
+        type S = Box<dyn Sink>;
+        type E = Engine<S>;
+        let _: fn(&E) -> BTreeMap<String, Counters> = E::counters;
+        let _: fn(E, Finish) -> Result<Finished<S>, NotFinished<S>> = E::finish;
+        let _ = |end: NotFinished<S>| -> (RunError, S) { (end.error, end.sink) };
+    }
+
+    /// A client can be tested without an engine, and a caller has no word for a verdict.
+    #[test]
+    fn what_a_client_gets_can_be_built() {
+        let record = LifeRecord::new(Time::ZERO, "a", LifeKind::Refused);
+        let mut progress = Progress::new(Time::ZERO);
+        progress.lives.push(Life::new(record.clone(), "why"));
+        assert_eq!((&progress.lives[0].record, progress.lives[0].text.as_str()), (&record, "why"));
+        let all = |how| match how {
+            Finish::AtEnd | Finish::Stopped => (),
+        };
+        all(Finish::AtEnd);
     }
 }

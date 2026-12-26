@@ -10,6 +10,7 @@ pub mod value;
 
 pub use luck::{Draw, Seed, Share};
 pub use rust_decimal::Decimal;
-pub use time::{ExactDecimal, LARGEST_WHOLE, LONGEST_RUN, Rhythm, Time, TooLate};
+pub use serial::Baud;
+pub use time::{Count, ExactDecimal, LARGEST_WHOLE, LONGEST_RUN, Rhythm, Time, TooLarge, TooLate};
 pub use units::{Quantity, Units, with_article};
 pub use value::{Map, Value};

@@ -11,7 +11,7 @@
 use crate::value::{Value, show_decimal};
 use indexmap::IndexMap;
 use rust_decimal::Decimal;
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 
 /// One quantity, for example `voltage`.
 #[derive(Clone, Debug)]
@@ -28,7 +28,7 @@ pub struct Quantity {
 #[derive(Clone, Debug, Default)]
 pub struct Units {
     quantities: IndexMap<String, Quantity>,
-    unit_of: HashMap<String, (String, Decimal)>,
+    unit_of: BTreeMap<String, (String, Decimal)>,
 }
 
 /// A number and the text after it: `("2.4", "GHz")` for `2.4GHz`.

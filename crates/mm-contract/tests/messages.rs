@@ -2,10 +2,10 @@
 //! `proto/samples/check.mjs` checks the same files against the schemas.
 
 use mm_contract::*;
-use mm_types::Time;
+use mm_types::{Count, Time};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::PathBuf;
 
@@ -24,34 +24,51 @@ fn files(folder: &str) -> Vec<(String, String)> {
     out
 }
 
-/// Reads one text in both ways that serde_json has. They must agree.
+/// Reads one text in both ways that serde_json has: directly, and through a `Value`. What the direct way accepts, the
+/// other accepts too, with the same result. It may accept more: a `Value` has already dropped a name that is given twice.
 fn read<T: DeserializeOwned + PartialEq + std::fmt::Debug>(text: &str) -> Result<T, String> {
     let direct = serde_json::from_str::<T>(text).map_err(|e| e.to_string());
-    let through_value = serde_json::from_str::<serde_json::Value>(text).and_then(serde_json::from_value::<T>);
-    if let (Ok(a), Ok(b)) = (&direct, &through_value) {
-        assert_eq!(a, b);
+    if let Ok(a) = &direct {
+        let through_value = serde_json::from_str::<serde_json::Value>(text).and_then(serde_json::from_value::<T>);
+        assert_eq!(Some(a), through_value.as_ref().ok(), "{text}: {through_value:?}");
     }
     direct
 }
 
-/// Every good sample is read, and written again as the same data. Every bad one is refused. Returns the kinds seen.
-fn check<T: DeserializeOwned + Serialize + PartialEq + std::fmt::Debug>(root: &str, refuse: impl Fn(&T) -> bool) -> BTreeSet<String> {
-    let mut kinds = BTreeSet::new();
+/// For each bad sample a word of the message of the schema, and one of the message of Rust. So a sample that is refused
+/// for another reason than the one in its name is found.
+fn reasons() -> BTreeMap<String, Vec<String>> {
+    serde_json::from_str(&fs::read_to_string(samples().join("reasons.json")).unwrap()).unwrap()
+}
+
+/// Every good sample is read, and written again as the same data. Every bad one is refused for its reason. Returns the
+/// kinds seen.
+fn check<T: DeserializeOwned + Serialize + PartialEq + std::fmt::Debug>(root: &str) -> BTreeSet<String> {
+    let (mut kinds, mut wrong) = (BTreeSet::new(), vec![]);
     for (name, text) in files(&format!("{root}/good")) {
-        let message: T = read(&text).unwrap_or_else(|e| panic!("{name}: {e}"));
-        assert!(!refuse(&message), "{name}");
+        let message: T = match read(&text) {
+            Ok(message) => message,
+            Err(why) => {
+                wrong.push(format!("{name} is refused: {why}"));
+                continue;
+            }
+        };
         let as_data: serde_json::Value = serde_json::from_str(&text).unwrap();
         let written = serde_json::to_string(&message).unwrap();
         assert_eq!(serde_json::from_str::<serde_json::Value>(&written).unwrap(), as_data, "{name}");
         assert_eq!(read::<T>(&written).as_ref(), Ok(&message), "{name}");
         kinds.extend(as_data.as_object().unwrap().keys().cloned());
     }
+    let reasons = reasons();
     for (name, text) in files(&format!("{root}/bad")) {
-        match read::<T>(&text) {
-            Ok(message) => assert!(refuse(&message), "{name} was accepted"),
-            Err(why) => println!("{name}\n    {why}"), // read these with --nocapture: each must be refused for the reason in its name
+        match (read::<T>(&text), reasons.get(&name).and_then(|r| r.get(1))) {
+            (Ok(_), _) => wrong.push(format!("{name} is accepted")),
+            (Err(why), None) => wrong.push(format!("{name} has no word for Rust in reasons.json: {why}")),
+            (Err(why), Some(word)) if !why.contains(word.as_str()) => wrong.push(format!("{name}: {word:?} is not in: {why}")),
+            _ => {}
         }
     }
+    assert!(wrong.is_empty(), "\n{}", wrong.join("\n"));
     kinds
 }
 
@@ -61,14 +78,17 @@ fn set(names: &[&str]) -> BTreeSet<String> {
 
 #[test]
 fn samples_of_the_contract() {
-    assert_eq!(check::<ToPart>("contract/to-part", |_| false), set(&["start", "advance", "stop"]));
-    let broken = |m: &FromPart| matches!(m, FromPart::Done(d) if !d.error_is_alone());
-    assert_eq!(check::<FromPart>("contract/from-part", broken), set(&["done", "refuse", "stopped"]));
+    assert_eq!(check::<ToPart>("contract/to-part"), set(&["start", "advance", "stop"]));
+}
+
+#[test]
+fn samples_of_the_answers() {
+    assert_eq!(check::<FromPart>("contract/from-part"), set(&["done", "refuse", "stopped"]));
 }
 
 #[test]
 fn samples_of_the_recording() {
-    assert_eq!(check::<Record>("recording/record-line", |_| false), set(&["run", "rx", "tie", "part", "life", "tx", "end"]));
+    assert_eq!(check::<Record>("recording/record-line"), set(&["run", "rx", "tie", "part", "life", "no_link", "tx", "end"]));
 }
 
 /// The trap of design 2.1. This workspace builds serde_json with `arbitrary_precision`, and then three of serde's enum
@@ -131,6 +151,22 @@ fn a_name_given_twice_is_refused() {
     let advance = |echo: &str| format!(r#"{{"advance": {{"part": 0, "time_ns": 5, "arrivals": [], "until_ns": 6, "echo": {{{echo}}}}}}}"#);
     assert!(read::<ToPart>(&advance(r#""a": 1, "b": 1"#)).is_ok());
     assert!(read::<ToPart>(&advance(r#""a": 1, "a": 2"#)).unwrap_err().contains("\"a\" is given twice"));
+    // Also in the forms that are checked as a whole after reading
+    let start = |line: &str| {
+        format!(
+            r#"{{"start": {{"contract": 0, "part": 0, "name": "a", "behaviour": "b", "seed": "1", "settings": {{}}, "ports": {{"p": {{"class": "uart", "connected": true,
+            "line": {{"serial": {{"baud": 9600, "data_bits": 8, "parity": "none", "half_stop_bits": 2, "longest_piece_ns": 1{line}}}}}}}}}, "messages": {{}}, "start_offset_ns": 0, "until_ns": 1, "echo": {{}}}}}}"#
+        )
+    };
+    assert!(read::<ToPart>(&start("")).is_ok());
+    assert!(read::<ToPart>(&start(r#", "baud": 1"#)).unwrap_err().contains("duplicate field"));
+    let life = |more: &str| format!(r#"{{"life": {{"time_ns": 5, "name": "a", "what": "refused"{more}}}}}"#);
+    assert!(read::<Record>(&life("")).is_ok());
+    assert!(read::<Record>(&life(r#", "what": "refused""#)).unwrap_err().contains("duplicate field"));
+    let end = |more: &str| format!(r#"{{"end": {{"time_ns": 5, "verdict": "passed", "links": {{}}{more}}}}}"#);
+    assert!(read::<Record>(&end("")).is_ok());
+    assert!(read::<Record>(&end(r#", "verdict": "passed""#)).unwrap_err().contains("duplicate field"));
+    assert!(read::<Record>(&end(r#", "no_link": {"a.p": 1, "a.p": 2}"#)).unwrap_err().contains("given twice"));
     let part = r#"{"part": {"time_ns": 5, "name": "x", "outputs": {"n": {"whole": 1}, "n": {"whole": 2}}}}"#;
     assert!(read::<Record>(part).unwrap_err().contains("given twice"));
 }
@@ -234,9 +270,13 @@ fn maps_are_written_with_sorted_names() {
 
 #[test]
 fn a_serial_port_has_possible_settings() {
-    let line = |baud, data, stop| SerialLine::new(baud, data, Parity::None, stop, 1);
+    let line = |baud, data, stop| SerialLine::new(baud, data, Parity::None, stop, Count::from(1));
     assert_eq!(line(9600, 8, 3).unwrap().half_bits().get(), 21);
-    assert_eq!(line(0, 8, 2), Err(BadLine::NoSpeed));
+    assert!(line(1_000_000_000, 8, 2).is_ok());
+    for bad in [0, 1_000_000_001, u64::MAX] {
+        let said = line(bad, 8, 2).unwrap_err().to_string();
+        assert!(said.contains(&format!("{bad} bit/s cannot be simulated")), "{said}");
+    }
     assert_eq!(line(9600, 4, 2), Err(BadLine::DataBits(4)));
     assert!(line(9600, 8, 1).unwrap_err().to_string().contains("not 0.5"));
 }

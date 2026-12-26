@@ -46,7 +46,7 @@
       "description": "Either a scenario or a duration.",
       "properties": {
         "scenario": { "type": "string" },
-        "duration_ns": { "$ref": "contract.schema.json#/$defs/Ns" },
+        "duration_ns": { "$ref": "contract.schema.json#/$defs/RunEnd" },
         "speed": { "$ref": "#/$defs/Speed" },
         "paused": { "type": "boolean", "description": "true: wait before the first instant." },
         "out": { "type": "string", "description": "A folder for the recording and the report, empty or new. Missing: nothing is stored." }
@@ -107,7 +107,7 @@
           "type": "array", "description": "In the order of the project file.",
           "items": {
             "type": "object", "additionalProperties": false, "required": ["name", "duration_ns"],
-            "properties": { "name": { "type": "string" }, "duration_ns": { "$ref": "contract.schema.json#/$defs/Ns" } }
+            "properties": { "name": { "type": "string" }, "duration_ns": { "$ref": "contract.schema.json#/$defs/Ns", "description": "As the project says it. If it is longer than 104 days, start answers with an error." } }
           }
         },
         "trust": { "$ref": "#/$defs/Trust" }
@@ -143,12 +143,21 @@
         },
         "phase": { "enum": ["ready", "running", "paused", "ended"] },
         "time_ns": { "$ref": "contract.schema.json#/$defs/Ns", "description": "The last instant that was worked through. 0 before the start." },
-        "end_ns": { "$ref": "contract.schema.json#/$defs/Ns", "description": "Missing before the start." },
+        "end_ns": { "$ref": "contract.schema.json#/$defs/RunEnd", "description": "Missing before the start." },
         "speed": { "$ref": "#/$defs/Speed", "description": "The wanted speed." },
         "real_speed": { "type": "number", "minimum": 0, "description": "The measured speed, in the same unit. 0 while nothing moves." },
         "links": { "$ref": "recording.schema.json#/$defs/Links" },
         "outputs": { "type": "object", "additionalProperties": { "$ref": "contract.schema.json#/$defs/Values" }, "description": "Full name of a part to its outputs." },
-        "verdict": { "$ref": "recording.schema.json#/$defs/Verdict", "description": "Given exactly when the phase is ended." }
+        "verdict": { "$ref": "recording.schema.json#/$defs/Verdict", "description": "Given exactly when the phase is ended." },
+        "reason": {
+          "anyOf": [{ "$ref": "recording.schema.json#/$defs/EndReason" }, { "enum": ["cannot-record", "internal-fault"] }],
+          "description": "Why the run failed, in one fixed word. Only with the verdict failed. cannot-record: the recording cannot be written. internal-fault: a fault in MechMesh. After these two the recording has no last line."
+        },
+        "text": { "type": "string", "description": "The same as a sentence for the user. Only with the verdict failed." }
+      },
+      "dependentSchemas": {
+        "reason": { "type": "object", "required": ["verdict"], "properties": { "verdict": { "const": "failed" } } },
+        "text": { "type": "object", "required": ["verdict"], "properties": { "verdict": { "const": "failed" } } }
       }
     },
     "Event": {
@@ -182,8 +191,11 @@
         "time_ns": { "$ref": "contract.schema.json#/$defs/Ns" },
         "what": { "$ref": "recording.schema.json#/$defs/LifeKind" },
         "kind": { "$ref": "contract.schema.json#/$defs/CrashKind", "description": "Given exactly when the part crashed." },
-        "text": { "type": "string", "description": "The full text, which the recording does not hold." }
-      }
+        "text": { "type": "string", "description": "The full text, which the recording does not hold. For no-answer: the end of what the part wrote to standard error, or empty." }
+      },
+      "if": { "type": "object", "properties": { "what": { "const": "crashed" } } },
+      "then": { "type": "object", "required": ["kind"], "properties": { "kind": true } },
+      "else": { "type": "object", "properties": { "kind": false } }
     },
     "TextEvent": {
       "type": "object", "additionalProperties": false, "required": ["part", "time_ns", "text", "skipped"],

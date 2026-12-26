@@ -4,8 +4,8 @@
 //! parts. Of an error it holds only the type. Inside one instant, records are ordered by step, then by the name of the
 //! link or part, then by the order inside it.
 
-use crate::{CONTRACT, Counters, Item, Leg, PortName, RECORDING, System, Value, strict};
-use mm_types::Time;
+use crate::{CONTRACT, Counters, Item, Leg, Offer, PortName, RECORDING, System, Value, strict};
+use mm_types::{Count, Time};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::fmt;
@@ -56,6 +56,8 @@ pub enum Record {
     Part(PartRecord),
     /// Step 3: a part is gone.
     Life(LifeRecord),
+    /// Step 4: a part sent something on a port that is not connected. It is lost.
+    NoLink(NoLinkRecord),
     /// Step 4: an item is closed and on its way.
     Tx(TxRecord),
     /// The last line. Without it the run did not finish.
@@ -90,14 +92,14 @@ pub struct RxRecord {
     pub time: Time,
     pub link: String,
     /// That of its `tx`. The bytes are not written again.
-    pub n: u64,
+    pub n: Count,
     pub to: PortName,
     /// Positions in the piece, from 0.
     pub lost: Vec<u32>,
 }
 
 impl RxRecord {
-    pub fn new(time: Time, link: impl Into<String>, n: u64, to: PortName, lost: Vec<u32>) -> RxRecord {
+    pub fn new(time: Time, link: impl Into<String>, n: Count, to: PortName, lost: Vec<u32>) -> RxRecord {
         RxRecord { time, link: link.into(), n, to, lost }
     }
 }
@@ -156,37 +158,70 @@ impl PartRecord {
     }
 }
 
+/// Its written form has `what` as one word, and `kind` beside it exactly when that word is `crashed`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(try_from = "WrittenLife", into = "WrittenLife")]
 #[non_exhaustive]
 pub struct LifeRecord {
-    #[serde(rename = "time_ns")]
     pub time: Time,
     pub name: String,
     pub what: LifeKind,
-    /// Given exactly when `what` is `crashed`.
-    #[serde(default, deserialize_with = "strict::given", skip_serializing_if = "Option::is_none")]
-    pub kind: Option<CrashKind>,
 }
 
 impl LifeRecord {
-    pub fn crashed(time: Time, name: impl Into<String>, kind: CrashKind) -> LifeRecord {
-        LifeRecord { time, name: name.into(), what: LifeKind::Crashed, kind: Some(kind) }
-    }
-    pub fn refused(time: Time, name: impl Into<String>) -> LifeRecord {
-        LifeRecord { time, name: name.into(), what: LifeKind::Refused, kind: None }
-    }
-    pub fn no_answer(time: Time, name: impl Into<String>) -> LifeRecord {
-        LifeRecord { time, name: name.into(), what: LifeKind::NoAnswer, kind: None }
+    pub fn new(time: Time, name: impl Into<String>, what: LifeKind) -> LifeRecord {
+        LifeRecord { time, name: name.into(), what }
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "kebab-case")]
+/// How a part went.
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum LifeKind {
+    Crashed(CrashKind),
+    Refused,
+    NoAnswer,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct WrittenLife {
+    #[serde(rename = "time_ns")]
+    time: Time,
+    name: String,
+    what: LifeWord,
+    #[serde(default, deserialize_with = "strict::given", skip_serializing_if = "Option::is_none")]
+    kind: Option<CrashKind>,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+enum LifeWord {
     Crashed,
     Refused,
     NoAnswer,
+}
+
+impl From<LifeRecord> for WrittenLife {
+    fn from(LifeRecord { time, name, what }: LifeRecord) -> WrittenLife {
+        let (what, kind) = match what {
+            LifeKind::Crashed(kind) => (LifeWord::Crashed, Some(kind)),
+            LifeKind::Refused => (LifeWord::Refused, None),
+            LifeKind::NoAnswer => (LifeWord::NoAnswer, None),
+        };
+        WrittenLife { time, name, what, kind }
+    }
+}
+impl TryFrom<WrittenLife> for LifeRecord {
+    type Error = &'static str;
+    fn try_from(WrittenLife { time, name, what, kind }: WrittenLife) -> Result<LifeRecord, &'static str> {
+        let what = match (what, kind) {
+            (LifeWord::Crashed, Some(kind)) => LifeKind::Crashed(kind),
+            (LifeWord::Refused, None) => LifeKind::Refused,
+            (LifeWord::NoAnswer, None) => LifeKind::NoAnswer,
+            _ => return Err("`kind` must be given exactly when the part crashed"),
+        };
+        Ok(LifeRecord { time, name, what })
+    }
 }
 
 /// How a part crashed. Its written form is one word.
@@ -203,7 +238,9 @@ pub enum CrashKind {
     Exception(ExceptionName),
 }
 
-/// Letters, digits and `_`, 1 to 64 of them. `panic` and `ended` are not possible, because these words mean the other cases.
+/// Letters, digits and `_`, 1 to 64 of them: `A-Z`, `a-z`, `0-9`. **Whoever makes one from the name of a class first turns
+/// every other character into one `_` and then cuts the name after 64 characters.** The reader does not do this: it refuses,
+/// so `a.B` in an answer breaks the contract. `panic` and `ended` are not possible, because these words mean the other cases.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ExceptionName(String);
 
@@ -258,6 +295,30 @@ impl fmt::Display for CrashKind {
     }
 }
 
+/// A part sent something on a port that is not connected. Nobody carries it, so it is lost at once. The run goes on, and the
+/// verdict does not change.
+///
+/// It is written in step 4, in the instant of its `at`, before every `tx` of that instant, in the order (full name of the
+/// port, sending order). An item without bytes gives no record. Its [`amount`](Offer::amount) is counted in
+/// [`EndRecord::no_link`].
+///
+/// **A choice, to be known:** it has a record of its own, because `tx` and `rx` belong to a link, and here is none.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[non_exhaustive]
+pub struct NoLinkRecord {
+    #[serde(rename = "time_ns")]
+    pub time: Time,
+    pub from: PortName,
+    pub item: Offer,
+}
+
+impl NoLinkRecord {
+    pub fn new(time: Time, from: PortName, item: Offer) -> NoLinkRecord {
+        NoLinkRecord { time, from, item }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 #[non_exhaustive]
@@ -266,53 +327,99 @@ pub struct TxRecord {
     #[serde(rename = "time_ns")]
     pub time: Time,
     pub link: String,
-    pub n: u64,
+    pub n: Count,
     pub from: PortName,
     pub item: Item,
     pub legs: Vec<Leg>,
 }
 
 impl TxRecord {
-    pub fn new(time: Time, link: impl Into<String>, n: u64, from: PortName, item: Item, legs: Vec<Leg>) -> TxRecord {
+    pub fn new(time: Time, link: impl Into<String>, n: Count, from: PortName, item: Item, legs: Vec<Leg>) -> TxRecord {
         TxRecord { time, link: link.into(), n, from, item, legs }
     }
 }
 
+/// Its written form has `verdict` as one word, and `reason` beside it exactly when that word is `failed`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(try_from = "WrittenEnd", into = "WrittenEnd")]
 #[non_exhaustive]
 pub struct EndRecord {
-    #[serde(rename = "time_ns")]
+    /// The last instant: also after an error the one in which it happened.
     pub time: Time,
     pub verdict: Verdict,
-    /// Given exactly when the verdict is `failed`.
-    #[serde(default, deserialize_with = "strict::given", skip_serializing_if = "Option::is_none")]
-    pub reason: Option<EndReason>,
     /// The counters of every link, by its name.
-    #[serde(deserialize_with = "strict::map")]
     pub links: BTreeMap<String, Counters>,
+    /// How much was lost at ports that are not connected: see [`NoLinkRecord`]. Only ports that sent something. Left out if
+    /// there are none.
+    pub no_link: BTreeMap<PortName, Count>,
 }
 
 impl EndRecord {
-    pub fn new(time: Time, verdict: Verdict, reason: Option<EndReason>, links: BTreeMap<String, Counters>) -> EndRecord {
-        EndRecord { time, verdict, reason, links }
+    /// Without anything lost at a port that is not connected.
+    pub fn new(time: Time, verdict: Verdict, links: BTreeMap<String, Counters>) -> EndRecord {
+        EndRecord { time, verdict, links, no_link: BTreeMap::new() }
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+/// What came of a run. The engine finds it, from what it saw.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Verdict {
     Passed,
-    Failed,
-    /// The user stopped the run before its end.
+    Failed(EndReason),
+    /// The user stopped the run before its end, and until then nothing had failed.
     Stopped,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct WrittenEnd {
+    #[serde(rename = "time_ns")]
+    time: Time,
+    verdict: VerdictWord,
+    #[serde(default, deserialize_with = "strict::given", skip_serializing_if = "Option::is_none")]
+    reason: Option<EndReason>,
+    #[serde(deserialize_with = "strict::map")]
+    links: BTreeMap<String, Counters>,
+    #[serde(default, deserialize_with = "strict::map", skip_serializing_if = "BTreeMap::is_empty")]
+    no_link: BTreeMap<PortName, Count>,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum VerdictWord {
+    Passed,
+    Failed,
+    Stopped,
+}
+
+impl From<EndRecord> for WrittenEnd {
+    fn from(EndRecord { time, verdict, links, no_link }: EndRecord) -> WrittenEnd {
+        let (verdict, reason) = match verdict {
+            Verdict::Passed => (VerdictWord::Passed, None),
+            Verdict::Failed(reason) => (VerdictWord::Failed, Some(reason)),
+            Verdict::Stopped => (VerdictWord::Stopped, None),
+        };
+        WrittenEnd { time, verdict, reason, links, no_link }
+    }
+}
+impl TryFrom<WrittenEnd> for EndRecord {
+    type Error = &'static str;
+    fn try_from(WrittenEnd { time, verdict, reason, links, no_link }: WrittenEnd) -> Result<EndRecord, &'static str> {
+        let verdict = match (verdict, reason) {
+            (VerdictWord::Passed, None) => Verdict::Passed,
+            (VerdictWord::Failed, Some(reason)) => Verdict::Failed(reason),
+            (VerdictWord::Stopped, None) => Verdict::Stopped,
+            _ => return Err("`reason` must be given exactly when the verdict is `failed`"),
+        };
+        Ok(EndRecord { time, verdict, links, no_link })
+    }
 }
 
 /// Why a run failed, in one fixed word.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum EndReason {
-    /// A part crashed, and the scenario does not expect it.
+    /// A part crashed, and [`System::expect_crash`] does not name it.
     Crashed,
     /// A part refused to start.
     Refused,

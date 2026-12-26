@@ -2,10 +2,11 @@
 //!
 //! Every message names its part, because from milestone 3 one process can serve several of them.
 
-use crate::{CONTRACT, CrashKind, Item, MessageSpec, PartId, PortSpec, Value, strict};
-use mm_types::{Seed, Time};
+use crate::{CONTRACT, CrashKind, Item, MessageSpec, Offer, PartId, PortSpec, Value, strict};
+use mm_types::{Count, Seed, Time};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
+use std::fmt;
 
 /// Engine to part.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -76,7 +77,7 @@ pub struct Start {
     pub until: Time,
     /// As in [`Advance::echo`].
     #[serde(deserialize_with = "strict::map")]
-    pub echo: BTreeMap<String, u64>,
+    pub echo: BTreeMap<String, Count>,
 }
 
 impl Start {
@@ -111,14 +112,14 @@ pub struct Advance {
     /// The first moment that the part may not reach: every `at` of the answer lies before it.
     #[serde(rename = "until_ns")]
     pub until: Time,
-    /// Name of a port to nanoseconds, at most 2^53. After a send at `s` on that port, no later entry may have an `at` of
+    /// Name of a port to nanoseconds. After a send at `s` on that port, no later entry may have an `at` of
     /// `s + echo` or more (rule 13.5).
     #[serde(deserialize_with = "strict::map")]
-    pub echo: BTreeMap<String, u64>,
+    pub echo: BTreeMap<String, Count>,
 }
 
 impl Advance {
-    pub fn new(part: PartId, time: Time, arrivals: Vec<Arrival>, until: Time, echo: BTreeMap<String, u64>) -> Advance {
+    pub fn new(part: PartId, time: Time, arrivals: Vec<Arrival>, until: Time, echo: BTreeMap<String, Count>) -> Advance {
         Advance { part, time, arrivals, until, echo }
     }
 }
@@ -163,8 +164,12 @@ pub enum StopReason {
 
 /// What a part did in one turn. Every entry has its own time (rule 14.6), because a part may run ahead one day.
 /// In milestone 1 each `at` equals the time of the turn.
+///
+/// **An answer with an error carries nothing else.** A written one that does is refused by the reader, so its part has
+/// broken the contract. In the engine's process [`Done::failed`] is the only way to give an error, and the engine looks at
+/// nothing else in such an answer. Nobody else has to check this.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(try_from = "DoneAsRead")]
 #[non_exhaustive]
 pub struct Done {
     pub part: PartId,
@@ -178,9 +183,39 @@ pub struct Done {
     pub text: Vec<TimedText>,
     /// Lines for the recording.
     pub notes: Vec<TimedText>,
-    /// The part has crashed and is not called again. Such an answer carries nothing else: see [`Done::error_is_alone`].
-    #[serde(default, deserialize_with = "strict::given", skip_serializing_if = "Option::is_none")]
-    pub error: Option<PartError>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    error: Option<PartError>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct DoneAsRead {
+    part: PartId,
+    sent: Vec<Sending>,
+    next: Next,
+    outputs: Vec<Output>,
+    text: Vec<TimedText>,
+    notes: Vec<TimedText>,
+    #[serde(default, deserialize_with = "strict::given")]
+    error: Option<PartError>,
+}
+
+/// An answer with an error and something beside it.
+struct ErrorNotAlone;
+
+impl fmt::Display for ErrorNotAlone {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("an answer with an error must carry nothing else: empty lists, and only_on_arrival as next")
+    }
+}
+
+impl TryFrom<DoneAsRead> for Done {
+    type Error = ErrorNotAlone;
+    fn try_from(d: DoneAsRead) -> Result<Done, ErrorNotAlone> {
+        let DoneAsRead { part, sent, next, outputs, text, notes, error } = d;
+        let quiet = next == Next::OnlyOnArrival && sent.is_empty() && outputs.is_empty() && text.is_empty() && notes.is_empty();
+        if error.is_none() || quiet { Ok(Done { part, sent, next, outputs, text, notes, error }) } else { Err(ErrorNotAlone) }
+    }
 }
 
 impl Done {
@@ -194,10 +229,9 @@ impl Done {
         Done { error: Some(error), ..Done::new(part, Next::OnlyOnArrival) }
     }
 
-    /// False if there is an error and something beside it. That breaks the contract. The written form cannot say this,
-    /// so whoever takes a `done` from a part calls this.
-    pub fn error_is_alone(&self) -> bool {
-        self.error.is_none() || (self.next == Next::OnlyOnArrival && self.sent.is_empty() && self.outputs.is_empty() && self.text.is_empty() && self.notes.is_empty())
+    /// Given: the part has crashed and is not called again.
+    pub fn error(&self) -> Option<&PartError> {
+        self.error.as_ref()
     }
 }
 
@@ -211,7 +245,10 @@ pub enum Next {
     OnlyOnArrival,
 }
 
-/// One item that a part sends.
+/// One item that a part sends, on a port that it has.
+///
+/// A port that the part does not have breaks the contract. **A port that is not connected is no error of the part:** a
+/// real device writes into an open plug too. The item is lost at once: see [`NoLinkRecord`](crate::NoLinkRecord).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 #[non_exhaustive]
@@ -219,11 +256,11 @@ pub struct Sending {
     pub port: String,
     #[serde(rename = "at_ns")]
     pub at: Time,
-    pub item: Item,
+    pub item: Offer,
 }
 
 impl Sending {
-    pub fn new(port: impl Into<String>, at: Time, item: Item) -> Sending {
+    pub fn new(port: impl Into<String>, at: Time, item: Offer) -> Sending {
         Sending { port: port.into(), at, item }
     }
 }

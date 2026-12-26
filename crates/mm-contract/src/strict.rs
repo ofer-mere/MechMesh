@@ -1,22 +1,23 @@
 //! Reading that refuses what serde would let through.
 
+use mm_types::{LONGEST_RUN, Time};
 use serde::de::{Deserialize, Deserializer, Error, MapAccess, Visitor};
-use std::collections::BTreeMap;
 use std::collections::btree_map::Entry;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::marker::PhantomData;
 
 /// A map in which every name stands once. Serde alone would keep the last one without a word.
-pub fn map<'de, V: Deserialize<'de>, D: Deserializer<'de>>(d: D) -> Result<BTreeMap<String, V>, D::Error> {
-    struct Once<V>(PhantomData<V>);
-    impl<'de, V: Deserialize<'de>> Visitor<'de> for Once<V> {
-        type Value = BTreeMap<String, V>;
+pub fn map<'de, K: Deserialize<'de> + Ord + fmt::Debug, V: Deserialize<'de>, D: Deserializer<'de>>(d: D) -> Result<BTreeMap<K, V>, D::Error> {
+    struct Once<K, V>(PhantomData<(K, V)>);
+    impl<'de, K: Deserialize<'de> + Ord + fmt::Debug, V: Deserialize<'de>> Visitor<'de> for Once<K, V> {
+        type Value = BTreeMap<K, V>;
         fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
             f.write_str("a map from names to values")
         }
         fn visit_map<A: MapAccess<'de>>(self, mut read: A) -> Result<Self::Value, A::Error> {
             let mut out = BTreeMap::new();
-            while let Some(name) = read.next_key::<String>()? {
+            while let Some(name) = read.next_key::<K>()? {
                 match out.entry(name) {
                     Entry::Occupied(e) => return Err(A::Error::custom(format!("{:?} is given twice", e.key()))),
                     Entry::Vacant(e) => e.insert(read.next_value()?),
@@ -26,6 +27,18 @@ pub fn map<'de, V: Deserialize<'de>, D: Deserializer<'de>>(d: D) -> Result<BTree
         }
     }
     d.deserialize_map(Once(PhantomData))
+}
+
+/// A list of names, sorted, each once. Serde alone would sort them and drop the second one without a word.
+pub fn names<'de, D: Deserializer<'de>>(d: D) -> Result<BTreeSet<String>, D::Error> {
+    let list = Vec::<String>::deserialize(d)?;
+    if list.is_sorted_by(|a, b| a < b) { Ok(list.into_iter().collect()) } else { Err(D::Error::custom("these names must be sorted, and each may stand there once")) }
+}
+
+/// The end of a run: at most [`LONGEST_RUN`].
+pub fn end<'de, D: Deserializer<'de>>(d: D) -> Result<Time, D::Error> {
+    let end = Time::deserialize(d)?;
+    if end <= LONGEST_RUN { Ok(end) } else { Err(D::Error::custom("a run can last at most 104 days")) }
 }
 
 /// A field that may be missing, but not `null`: there is one way to say "not given". Use it with `default`.

@@ -22,6 +22,7 @@
       ]
     },
     "Ns": { "type": "integer", "minimum": 0, "maximum": 9007199254740992, "description": "Whole nanoseconds, at most 2^53. A moment counts from the start of the run." },
+    "RunEnd": { "type": "integer", "minimum": 0, "maximum": 8985600000000000, "description": "The last moment of a run, or its length, in whole nanoseconds: at most 104 days. It is less than the largest moment, so that what is still on its way at the end has a time too." },
     "PartId": { "type": "integer", "minimum": 0, "maximum": 4294967295, "description": "The number of a part in this run." },
     "Count": { "type": "integer", "minimum": 0, "maximum": 9007199254740992 },
     "NumberText": { "type": "string", "pattern": "^-?(0|[1-9][0-9]*)(\\.[0-9]+)?([eE][-+]?[0-9]+)?$", "description": "A number that is not whole, as text, so that no JSON library rounds it." },
@@ -39,17 +40,29 @@
       ]
     },
     "Values": { "type": "object", "additionalProperties": { "$ref": "#/$defs/Value" }, "description": "Name to value." },
+    "Hex": { "type": "string", "pattern": "^([0-9a-f]{2})*$", "description": "Bytes, two digits for each." },
+    "Baud": { "type": "integer", "minimum": 1, "maximum": 1000000000, "description": "The speed of a serial line in bits a second. The upper limit is a choice of MechMesh, not a fact about devices." },
+    "Offer": {
+      "description": "One thing that a part sends. Today only bytes. It holds no time: the link gives the times.",
+      "oneOf": [
+        { "type": "object", "additionalProperties": false, "required": ["bytes"], "properties": { "bytes": { "$ref": "#/$defs/Data" } } }
+      ]
+    },
+    "Data": {
+      "type": "object", "additionalProperties": false, "required": ["data"],
+      "properties": { "data": { "$ref": "#/$defs/Hex" } }
+    },
     "Item": {
-      "description": "One thing sent on a link. Today only bytes.",
+      "description": "One thing as a link carries it. Today only bytes.",
       "oneOf": [
         { "type": "object", "additionalProperties": false, "required": ["bytes"], "properties": { "bytes": { "$ref": "#/$defs/Bytes" } } }
       ]
     },
     "Bytes": {
       "type": "object", "additionalProperties": false, "required": ["data"],
-      "description": "A piece of a stream of bytes. A part sends only data. The link fills in the rest.",
+      "description": "A piece of a stream of bytes, cut by the link.",
       "properties": {
-        "data": { "type": "string", "pattern": "^([0-9a-f]{2})*$", "description": "Two digits for each byte." },
+        "data": { "$ref": "#/$defs/Hex" },
         "timing": { "$ref": "#/$defs/Timing" },
         "next_by_ns": { "$ref": "#/$defs/Ns", "description": "The latest moment at which the next piece can arrive. Given exactly when more bytes wait behind this piece without a pause." }
       }
@@ -61,7 +74,7 @@
         "run_ns": { "$ref": "#/$defs/Ns", "description": "When the first byte of the unbroken run starts." },
         "first": { "$ref": "#/$defs/Count", "description": "The number of the first byte of this piece in its run, from 0." },
         "half_bits": { "type": "integer", "minimum": 1, "maximum": 4294967295, "description": "The length of one byte on the wire, in half bits." },
-        "baud": { "type": "integer", "minimum": 1, "maximum": 9007199254740992 }
+        "baud": { "$ref": "#/$defs/Baud" }
       }
     },
     "Port": {
@@ -83,7 +96,7 @@
     "SerialLine": {
       "type": "object", "additionalProperties": false, "required": ["baud", "data_bits", "parity", "half_stop_bits", "longest_piece_ns"],
       "properties": {
-        "baud": { "type": "integer", "minimum": 1, "maximum": 9007199254740992 },
+        "baud": { "$ref": "#/$defs/Baud" },
         "data_bits": { "type": "integer", "minimum": 5, "maximum": 9 },
         "parity": { "enum": ["none", "even", "odd"] },
         "half_stop_bits": { "type": "integer", "minimum": 2, "maximum": 4, "description": "2, 3 or 4: one, one and a half, or two stop bits." },
@@ -174,7 +187,8 @@
     },
     "Sending": {
       "type": "object", "additionalProperties": false, "required": ["port", "at_ns", "item"],
-      "properties": { "port": { "type": "string" }, "at_ns": { "$ref": "#/$defs/Ns" }, "item": { "$ref": "#/$defs/Item" } }
+      "description": "One item that a part sends, on a port that it has. If that port is not connected, the item is lost, and this is no error.",
+      "properties": { "port": { "type": "string" }, "at_ns": { "$ref": "#/$defs/Ns" }, "item": { "$ref": "#/$defs/Offer" } }
     },
     "Output": {
       "type": "object", "additionalProperties": false, "required": ["at_ns", "name", "value"],
@@ -184,7 +198,7 @@
       "type": "object", "additionalProperties": false, "required": ["at_ns", "text"],
       "properties": { "at_ns": { "$ref": "#/$defs/Ns" }, "text": { "type": "string" } }
     },
-    "CrashKind": { "type": "string", "pattern": "^(broke-contract|[A-Za-z0-9_]{1,64})$", "description": "panic: a built-in part stopped itself. ended: the process of the part ended. broke-contract: it sent something that is not allowed. Another word: the type of a Python exception, ValueError." },
+    "CrashKind": { "type": "string", "pattern": "^(broke-contract|[A-Za-z0-9_]{1,64})$", "description": "panic: a built-in part stopped itself. ended: the process of the part ended. broke-contract: it sent something that is not allowed. Another word: the type of a Python exception, ValueError. In the name of such a type every other character becomes one _, and then it is cut after 64 characters." },
     "PartError": {
       "type": "object", "additionalProperties": false, "required": ["at_ns", "kind", "text"],
       "description": "The part has crashed and is not called again. An answer with an error carries nothing else.",

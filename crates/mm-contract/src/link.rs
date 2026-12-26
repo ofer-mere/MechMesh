@@ -1,16 +1,34 @@
-use crate::{Item, PortName};
-use mm_types::{Time, TooLate};
+use crate::{Item, Offer, PortName};
+use mm_types::{Count, Time, TooLarge, TooLate};
 use serde::{Deserialize, Serialize};
 use std::fmt;
 
 /// One link of the project: a cable, later a bus, the air, a service.
 ///
-/// In each instant the engine calls [`deliver`](Link::deliver), then [`offer`](Link::offer) for everything that was sent
-/// now, then [`decide`](Link::decide). It calls a link in every instant for which the link asked with
-/// [`next`](Link::next), and in every instant in which something is offered to it.
+/// **What the engine does.** This is complete: a link can rely on it, and a test link must be called like this.
 ///
-/// **Promises of a link.** An arrival is later than its offer. The result does not depend on the order of the `offer`
-/// calls. Luck comes only from [`Seed::for_link`](mm_types::Seed::for_link). A link knows nothing about parts.
+/// 1. Before the run it reads [`facts`](Link::facts) once.
+/// 2. At the start of an instant `t` it reads [`next`](Link::next) of every link. The link is *due* if the answer is `t`.
+/// 3. A link that is due gets [`deliver(t)`](Link::deliver), once. No other link does. This is also so when nothing arrives
+///    and the link only wants to decide: then it adds nothing.
+/// 4. Then the parts act, and the link gets one [`offer`](Link::offer) for each item that was sent to it with the time `t`.
+///    Offers from one port always come in the order in which the part sent them. The order between different ports is not
+///    promised.
+/// 5. Then a link that is due, or got an offer at `t`, gets [`decide(t)`](Link::decide), once, after all offers of `t`. No
+///    other link does.
+/// 6. Now `next` is None or later than `t`. If not, the engine ends the run with [`LinkError::NotLater`].
+///
+/// So each of `deliver` and `decide` is called at most once in an instant, with rising times, and never for a time that the
+/// link did not ask for or get an offer at. `next` may be read at any moment, and changes only through `offer`, `deliver` and
+/// `decide`. What it answers between `deliver(t)` and `decide(t)` means nothing. A new link may already want a moment, also 0.
+/// Moments after the end of the run never come. [`counters`](Link::counters) may be read between any two calls, also after an
+/// error. After an error nothing else is called.
+///
+/// **What a link promises.** An arrival is later than its offer. The result does not depend on the order of offers from
+/// different ports. Luck comes only from [`Seed::for_link`](mm_types::Seed::for_link). A link knows nothing about parts.
+///
+/// **A port without a link.** What a part sends on a port that is not connected never comes to a link. The engine counts
+/// and records it as lost at once: see [`NoLinkRecord`](crate::NoLinkRecord).
 ///
 /// **`decide` keeps this form when radio links come** (milestone 4). An air link will get a read-only view of where the
 /// bodies are when it is made, as one more argument of `make`. Where a position comes from is a seam of its own.
@@ -21,17 +39,18 @@ use std::fmt;
 pub trait Link: Send {
     fn facts(&self) -> LinkFacts;
 
-    /// A part sent this at `at`, which is now. Nothing is decided here. But the link already checks that everything it
-    /// will say about this item has a time that can be written, so that `decide` cannot fail.
-    fn offer(&mut self, at: Time, from: &PortName, item: &Item) -> Result<(), LinkError>;
+    /// A part sent this at `at`, which is now. Nothing is decided here, but the item counts as sent and in flight from now on.
+    /// The link already checks that everything it will say about this item has a time that can be written, so that `decide`
+    /// cannot fail. An item without bytes is accepted and leaves nothing behind.
+    fn offer(&mut self, at: Time, from: &PortName, item: &Offer) -> Result<(), LinkError>;
 
-    /// All parts have spoken at `t`. Adds what is now closed and on its way.
+    /// All parts have spoken at `t`. Adds what is now closed and on its way, or nothing.
     fn decide(&mut self, t: Time, out: &mut Vec<Sent>);
 
-    /// When the link wants `deliver` and `decide` next. Later than the last `decide`. None: only after an offer.
+    /// The next moment at which something arrives or must be decided. None: nothing until an offer comes.
     fn next(&self) -> Option<Time>;
 
-    /// Adds what arrives at `t`.
+    /// Adds what arrives at `t`, or would have arrived, or nothing.
     fn deliver(&mut self, t: Time, out: &mut Vec<Delivery>);
 
     fn counters(&self) -> Counters;
@@ -73,7 +92,7 @@ impl Leg {
 #[non_exhaustive]
 pub struct Sent {
     /// The number of this item on its link, from 0.
-    pub n: u64,
+    pub n: Count,
     pub from: PortName,
     /// With the times at the sender, without the delay.
     pub item: Item,
@@ -81,7 +100,7 @@ pub struct Sent {
 }
 
 impl Sent {
-    pub fn new(n: u64, from: PortName, item: Item, legs: Vec<Leg>) -> Sent {
+    pub fn new(n: Count, from: PortName, item: Item, legs: Vec<Leg>) -> Sent {
         Sent { n, from, item, legs }
     }
 }
@@ -99,7 +118,7 @@ impl Sent {
 #[non_exhaustive]
 pub struct Delivery {
     /// That of its [`Sent`].
-    pub n: u64,
+    pub n: Count,
     pub from: PortName,
     pub to: PortName,
     /// When the first bit of the first byte started on the wire, also if that byte was lost. For frames it will be the
@@ -112,7 +131,7 @@ pub struct Delivery {
 }
 
 impl Delivery {
-    pub fn new(n: u64, from: PortName, to: PortName, sent_at: Time, items: Vec<Item>, lost: Vec<u32>) -> Delivery {
+    pub fn new(n: Count, from: PortName, to: PortName, sent_at: Time, items: Vec<Item>, lost: Vec<u32>) -> Delivery {
         Delivery { n, from, to, sent_at, items, lost }
     }
 }
@@ -124,16 +143,17 @@ impl Delivery {
 #[serde(deny_unknown_fields)]
 #[non_exhaustive]
 pub struct Counters {
-    pub delivered: u64,
-    pub in_flight: u64,
-    pub lost: u64,
-    pub sent: u64,
+    pub delivered: Count,
+    pub in_flight: Count,
+    pub lost: Count,
+    pub sent: Count,
 }
 
 impl Counters {
-    /// `sent` is the sum of the three.
-    pub fn new(delivered: u64, lost: u64, in_flight: u64) -> Counters {
-        Counters { delivered, in_flight, lost, sent: delivered + lost + in_flight }
+    /// `sent` is the sum of the three. No serial cable gets to the limit: the longest run at the highest speed is less than
+    /// a third of it, in both directions together.
+    pub fn new(delivered: Count, lost: Count, in_flight: Count) -> Result<Counters, TooLarge> {
+        Ok(Counters { delivered, in_flight, lost, sent: delivered.plus(lost.get())?.plus(in_flight.get())? })
     }
 }
 
@@ -146,6 +166,9 @@ pub enum LinkError {
     WrongItem(PortName),
     /// The item would leave or arrive after the last moment that can be written.
     TooLate,
+    /// After `decide` the link asked for a moment that is not later than now. Only the engine says this. It is a fault in the
+    /// link, and without this error the run would stand still.
+    NotLater,
 }
 
 impl fmt::Display for LinkError {
@@ -154,6 +177,7 @@ impl fmt::Display for LinkError {
             LinkError::NotMyPort(p) => write!(f, "{p} is not joined to this link"),
             LinkError::WrongItem(p) => write!(f, "{p} sent something that this link cannot carry"),
             LinkError::TooLate => TooLate.fmt(f),
+            LinkError::NotLater => f.write_str("this is a fault in MechMesh, not in the project: the link asks for a moment that is not later than now"),
         }
     }
 }
