@@ -1,0 +1,6 @@
+{
+  "error": {
+    "code": "unreadable",
+    "text": "project.yaml cannot be read: line 7: a bracket is not closed"
+  }
+}

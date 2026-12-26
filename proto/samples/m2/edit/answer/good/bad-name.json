@@ -1,0 +1,6 @@
+{
+  "error": {
+    "code": "bad-name",
+    "text": "'My GPS' is no name. Use lowercase letters, digits and underscores, and start with a letter"
+  }
+}

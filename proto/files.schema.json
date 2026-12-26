@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://mechmesh.invalid/proto/files.schema.json",
+  "title": "Files",
+  "description": "Which bytes of a project an answer was made from. Two equal maps mean the same project files. A client sends the map back with an edit, so that nobody writes over a file that has changed since.",
+  "type": "object", "additionalProperties": false, "required": ["form", "files"],
+  "properties": {
+    "form": { "const": "files-1", "description": "Name and version of this form. A reader refuses any other value." },
+    "files": { "$ref": "#/$defs/FileMap" }
+  },
+  "$defs": {
+    "FileMap": {
+      "type": "object", "minProperties": 1,
+      "description": "The name of each project file, without a folder: project.yaml, project.layout.yaml.",
+      "propertyNames": { "pattern": "^[^/\\\\]+$" },
+      "additionalProperties": { "$ref": "#/$defs/Fingerprint" }
+    },
+    "Fingerprint": {
+      "description": "sha256 over the bytes of the file. null: there is no such file.",
+      "oneOf": [{ "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" }, { "type": "null" }]
+    }
+  }
+}

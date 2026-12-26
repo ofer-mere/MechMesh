@@ -1,0 +1,24 @@
+{
+  "form": "values-1",
+  "complete": true,
+  "things": [
+    {
+      "on": {
+        "kind": "port",
+        "path": "gps.uart"
+      },
+      "values": [
+        {
+          "key": [
+            "baud"
+          ],
+          "text": 9600,
+          "from": "project",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        }
+      ]
+    }
+  ]
+}

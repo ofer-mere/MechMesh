@@ -1,0 +1,22 @@
+{
+  "form": "values-1",
+  "complete": true,
+  "things": [
+    {
+      "on": {
+        "kind": "part",
+        "path": "gps"
+      },
+      "values": [
+        {
+          "key": "settings.rate",
+          "text": "5Hz",
+          "from": "type",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        }
+      ]
+    }
+  ]
+}

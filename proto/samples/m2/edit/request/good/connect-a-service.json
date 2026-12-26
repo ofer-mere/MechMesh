@@ -1,0 +1,29 @@
+{
+  "form": "edit-1",
+  "made_for": {
+    "project.yaml": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "project.layout.yaml": null
+  },
+  "ops": [
+    {
+      "connect": {
+        "ports": [
+          {
+            "kind": "port",
+            "path": "dish.antenna"
+          },
+          {
+            "kind": "port",
+            "path": "station.feed"
+          }
+        ],
+        "type": "lib/satellite",
+        "name": "uplink",
+        "sides": [
+          "space",
+          "ground"
+        ]
+      }
+    }
+  ]
+}

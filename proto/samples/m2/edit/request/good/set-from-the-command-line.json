@@ -1,0 +1,19 @@
+{
+  "form": "edit-1",
+  "ops": [
+    {
+      "set": {
+        "on": {
+          "kind": "link",
+          "path": "gps_computer"
+        },
+        "key": [
+          "from",
+          "gps.uart",
+          "loss"
+        ],
+        "typed": "1%"
+      }
+    }
+  ]
+}

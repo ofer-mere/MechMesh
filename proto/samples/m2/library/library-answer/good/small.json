@@ -1,0 +1,98 @@
+{
+  "ok": {
+    "form": "library-1",
+    "classes": [
+      {
+        "id": "bytes",
+        "name": "Bytes",
+        "text": "A byte stream with a speed",
+        "line": "normal",
+        "shows_realism": true
+      }
+    ],
+    "parts": [
+      {
+        "type": "lib/gps",
+        "name": "GPS receiver",
+        "summary": "Tells where it is",
+        "maker": null,
+        "kind": "component",
+        "group": "sensors",
+        "placeholder_values": true,
+        "realism": null,
+        "ports": [
+          {
+            "name": "uart",
+            "count": null,
+            "type": "uart",
+            "class": "bytes",
+            "fields": [
+              {
+                "key": [
+                  "baud"
+                ],
+                "help": null,
+                "kind": "quantity",
+                "unit": "bit/s",
+                "default": "9600",
+                "least": null,
+                "most": null,
+                "choices": [],
+                "needed": false
+              }
+            ]
+          }
+        ],
+        "fields": [
+          {
+            "key": [
+              "settings",
+              "rate"
+            ],
+            "help": null,
+            "kind": "quantity",
+            "unit": "Hz",
+            "default": "5Hz",
+            "least": "1Hz",
+            "most": "10Hz",
+            "choices": [],
+            "needed": false
+          }
+        ]
+      }
+    ],
+    "links": [
+      {
+        "type": "lib/serial-cable",
+        "name": "Serial cable",
+        "summary": null,
+        "maker": null,
+        "shape": "cable",
+        "placeholder_values": true,
+        "realism": null,
+        "fields": []
+      }
+    ],
+    "fields": {
+      "project": [],
+      "body": [],
+      "part": [
+        {
+          "key": [
+            "label"
+          ],
+          "help": null,
+          "kind": "text",
+          "unit": null,
+          "default": null,
+          "least": null,
+          "most": null,
+          "choices": [],
+          "needed": false
+        }
+      ],
+      "port": [],
+      "link": []
+    }
+  }
+}

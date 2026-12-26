@@ -1,0 +1,6 @@
+{
+  "error": {
+    "code": "changed-since",
+    "text": "project.yaml was changed since you last read it. Nothing was written"
+  }
+}

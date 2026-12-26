@@ -1,0 +1,6 @@
+{
+  "error": {
+    "code": "cannot-edit-here",
+    "text": "the value stands behind a reference, so it can only be changed in a text editor"
+  }
+}

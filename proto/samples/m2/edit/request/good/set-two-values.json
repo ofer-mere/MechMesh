@@ -1,0 +1,37 @@
+{
+  "form": "edit-1",
+  "made_for": {
+    "project.yaml": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "project.layout.yaml": null
+  },
+  "ops": [
+    {
+      "set": {
+        "on": {
+          "kind": "project",
+          "path": ""
+        },
+        "key": [
+          "world",
+          "origin",
+          "latitude"
+        ],
+        "typed": "52deg"
+      }
+    },
+    {
+      "set": {
+        "on": {
+          "kind": "project",
+          "path": ""
+        },
+        "key": [
+          "world",
+          "origin",
+          "longitude"
+        ],
+        "typed": "13deg"
+      }
+    }
+  ]
+}

@@ -1,0 +1,69 @@
+{
+  "form": "values-1",
+  "complete": true,
+  "things": [
+    {
+      "on": {
+        "kind": "project",
+        "path": ""
+      },
+      "values": [
+        {
+          "key": [
+            "world",
+            "origin",
+            "latitude"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        }
+      ]
+    },
+    {
+      "on": {
+        "kind": "part",
+        "path": "gps"
+      },
+      "values": [
+        {
+          "key": [
+            "settings",
+            "rate"
+          ],
+          "text": "5Hz",
+          "from": "type",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        }
+      ]
+    },
+    {
+      "on": {
+        "kind": "port",
+        "path": "gps.uart"
+      },
+      "values": [
+        {
+          "key": [
+            "baud"
+          ],
+          "text": "9600",
+          "from": "project",
+          "can_set": true,
+          "why_not": null,
+          "variants": [
+            {
+              "variant": "slow",
+              "text": "4800"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "extra": 1
+}

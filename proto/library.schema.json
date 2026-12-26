@@ -1,0 +1,95 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://mechmesh.invalid/proto/library.schema.json",
+  "title": "LibraryAnswer",
+  "description": "The answer to: what can be added to this project, and which values can each thing have? Texts come from libraries and may come from strangers: show them as text, never as HTML.",
+  "oneOf": [
+    { "type": "object", "additionalProperties": false, "required": ["ok"], "properties": { "ok": { "$ref": "#/$defs/Library" } } },
+    { "type": "object", "additionalProperties": false, "required": ["error"], "properties": { "error": { "$ref": "control.schema.json#/$defs/Error" } } }
+  ],
+  "$defs": {
+    "Library": {
+      "type": "object", "additionalProperties": false, "required": ["form", "classes", "parts", "links", "fields"],
+      "properties": {
+        "form": { "const": "library-1", "description": "Name and version of this form. A reader refuses any other value." },
+        "classes": { "type": "array", "items": { "$ref": "#/$defs/PortClass" }, "description": "What can travel through a port, and how to draw it. The class of a port or link in the system view is an id of this list." },
+        "parts": { "type": "array", "items": { "$ref": "#/$defs/PartType" }, "description": "Every type of part that can be placed, sorted by its type. Definitions that only serve as a base for others are left out." },
+        "links": { "type": "array", "items": { "$ref": "#/$defs/LinkType" }, "description": "Every type of link, sorted by its type." },
+        "fields": {
+          "type": "object", "additionalProperties": false, "required": ["project", "body", "part", "port", "link"],
+          "description": "The fields that do not depend on the type of the thing. For a key that stands in both places, the field of the type counts, because it knows more: the usual value, or the choices.",
+          "properties": {
+            "project": { "$ref": "#/$defs/Fields" }, "body": { "$ref": "#/$defs/Fields" }, "part": { "$ref": "#/$defs/Fields" },
+            "port": { "$ref": "#/$defs/Fields" }, "link": { "$ref": "#/$defs/Fields" }
+          }
+        }
+      }
+    },
+    "PortClass": {
+      "type": "object", "additionalProperties": false, "required": ["id", "name", "text", "line", "shows_realism"],
+      "properties": {
+        "id": { "$ref": "#/$defs/Word" },
+        "name": { "type": "string", "minLength": 1, "description": "For people." },
+        "text": { "type": "string", "description": "One sentence." },
+        "line": { "enum": ["normal", "quiet"], "description": "How to draw a link of this class. quiet: it stays in the background, because it says little about the network." },
+        "shows_realism": { "type": "boolean", "description": "Is there anything to say about how realistic such a link is?" }
+      }
+    },
+    "TypeName": { "type": "string", "minLength": 1, "description": "As it is written in this project: lib/gps-receiver. The word in front is the name that the project gives the library, so it differs from project to project." },
+    "Word": { "type": "string", "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$" },
+    "PartType": {
+      "type": "object", "additionalProperties": false, "required": ["type", "name", "summary", "maker", "kind", "group", "placeholder_values", "realism", "ports", "fields"],
+      "properties": {
+        "type": { "$ref": "#/$defs/TypeName" },
+        "name": { "type": "string", "description": "For people: GPS receiver." },
+        "summary": { "type": ["string", "null"], "description": "One sentence from the definition." },
+        "maker": { "type": ["string", "null"], "description": "Who makes the product. null: the definition does not say it, or it is no product." },
+        "kind": { "enum": ["component", "assembly"], "description": "assembly: a group with parts inside." },
+        "group": { "$ref": "#/$defs/Word", "description": "One word to sort a list of parts by. Any word may come." },
+        "placeholder_values": { "type": "boolean", "description": "true: the definition says that all its values are invented." },
+        "realism": { "$ref": "system-view.schema.json#/$defs/Realism", "description": "Of the usual way to run it. null: that way has no such label, or there is none." },
+        "ports": { "type": "array", "items": { "$ref": "#/$defs/PortOfType" } },
+        "fields": { "$ref": "#/$defs/Fields" }
+      }
+    },
+    "PortOfType": {
+      "type": "object", "additionalProperties": false, "required": ["name", "count", "type", "class", "fields"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "count": { "type": ["integer", "null"], "minimum": 1, "description": "null: one port with this name. Else the ports are called name1, name2 and so on." },
+        "type": { "type": "string", "description": "A port type of the vocabulary." },
+        "class": { "oneOf": [{ "$ref": "#/$defs/Word" }, { "type": "null" }], "description": "null: the type is not known, or it can be more than one." },
+        "fields": { "$ref": "#/$defs/Fields", "description": "Only those about which this port says more than the general fields of a port." }
+      }
+    },
+    "LinkType": {
+      "type": "object", "additionalProperties": false, "required": ["type", "name", "summary", "maker", "shape", "placeholder_values", "realism", "fields"],
+      "properties": {
+        "type": { "$ref": "#/$defs/TypeName" },
+        "name": { "type": "string", "description": "For people: CAN bus." },
+        "summary": { "type": ["string", "null"], "description": "One sentence from the definition." },
+        "maker": { "type": ["string", "null"], "description": "As for a part." },
+        "shape": { "enum": ["cable", "bus", "air", "service"], "description": "As in the system view." },
+        "placeholder_values": { "type": "boolean", "description": "true: the definition says that all its values are invented." },
+        "realism": { "$ref": "system-view.schema.json#/$defs/Realism", "description": "Of the usual way to run it." },
+        "fields": { "$ref": "#/$defs/Fields" }
+      }
+    },
+    "Fields": { "type": "array", "items": { "$ref": "#/$defs/Field" }, "description": "Each key at most once, in the order in which to show them." },
+    "Field": {
+      "type": "object", "additionalProperties": false, "required": ["key", "help", "kind", "unit", "default", "least", "most", "choices", "needed"],
+      "description": "What a panel needs to draw one input.",
+      "properties": {
+        "key": { "$ref": "values.schema.json#/$defs/Key", "description": "The key of the value. The name * stands for any one name: [\"from\", \"*\", \"loss\"] is the loss of what one end sends." },
+        "help": { "type": ["string", "null"], "description": "One sentence for people." },
+        "kind": { "$ref": "#/$defs/Word", "description": "What is typed: quantity (a number with a unit), whole, number, switch (true or false), choice (one of choices), text, position (three quantities), file, body (the name of a body), and others. A reader draws a kind that it does not know as a plain text input." },
+        "unit": { "type": ["string", "null"], "description": "An example of a unit that fits: ms. null: no unit." },
+        "default": { "type": ["string", "null"], "description": "What counts if nobody writes a value, as text. null: nothing." },
+        "least": { "type": ["string", "null"], "description": "The lowest value that is allowed." },
+        "most": { "type": ["string", "null"], "description": "The highest value that is allowed." },
+        "choices": { "type": "array", "items": { "type": "string" }, "description": "All values that are allowed. Empty: they cannot be listed." },
+        "needed": { "type": "boolean", "description": "true: the thing cannot do without it, and nothing counts if nobody writes it." }
+      }
+    }
+  }
+}

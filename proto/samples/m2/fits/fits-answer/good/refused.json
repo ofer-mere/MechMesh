@@ -1,0 +1,6 @@
+{
+  "error": {
+    "code": "no-such-thing",
+    "text": "there is no port 'gps.nothing'"
+  }
+}

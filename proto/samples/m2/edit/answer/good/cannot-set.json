@@ -1,0 +1,6 @@
+{
+  "error": {
+    "code": "cannot-set",
+    "text": "a port of type uart has no 'bitrate'"
+  }
+}

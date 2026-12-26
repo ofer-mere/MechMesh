@@ -1,0 +1,20 @@
+{
+  "error": {
+    "code": "has-uses",
+    "text": "gps is used in 2 places",
+    "uses": [
+      {
+        "file": "project.yaml",
+        "line": 31,
+        "text": "the cable gps_computer ends at gps.uart",
+        "goes": true
+      },
+      {
+        "file": "project.local.yaml",
+        "line": 5,
+        "text": "gps.uart is joined to a real device on this PC",
+        "goes": false
+      }
+    ]
+  }
+}

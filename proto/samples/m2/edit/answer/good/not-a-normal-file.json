@@ -1,0 +1,6 @@
+{
+  "error": {
+    "code": "not-a-normal-file",
+    "text": "project.yaml is a symbolic link. Only a normal file is changed"
+  }
+}

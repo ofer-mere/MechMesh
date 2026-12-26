@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://mechmesh.invalid/proto/fits.schema.json",
+  "title": "FitsAnswer",
+  "description": "The answer to: where may a link from this port end, and why not elsewhere? It speaks only about the new link and its two ends. What the link does to the whole system, such as power or addresses, comes as findings after it was made.",
+  "oneOf": [
+    { "type": "object", "additionalProperties": false, "required": ["ok"], "properties": { "ok": { "$ref": "#/$defs/Fits" } } },
+    { "type": "object", "additionalProperties": false, "required": ["error"], "properties": { "error": { "$ref": "control.schema.json#/$defs/Error" } } }
+  ],
+  "$defs": {
+    "Fits": {
+      "type": "object", "additionalProperties": false, "required": ["form", "from", "files", "link_types", "ends"],
+      "properties": {
+        "form": { "const": "fits-1", "description": "Name and version of this form. A reader refuses any other value." },
+        "from": { "$ref": "values.schema.json#/$defs/Thing", "description": "The port that was asked about." },
+        "files": { "$ref": "files.schema.json", "description": "The project that this answer is about." },
+        "link_types": {
+          "type": "array", "description": "Every type that an entry of 'ends' names.",
+          "items": {
+            "type": "object", "additionalProperties": false, "required": ["type", "name", "shape"],
+            "properties": {
+              "type": { "$ref": "library.schema.json#/$defs/TypeName" },
+              "name": { "type": "string", "description": "For people." },
+              "shape": { "enum": ["cable", "bus", "air", "service"] }
+            }
+          }
+        },
+        "ends": { "type": "array", "items": { "$ref": "#/$defs/PossibleEnd" }, "description": "Every other port of the system view, and every bus, air and service. Copies are listed one by one, never the counted name." }
+      }
+    },
+    "PossibleEnd": {
+      "type": "object", "additionalProperties": false, "required": ["on", "verdict", "types", "text"],
+      "properties": {
+        "on": { "$ref": "values.schema.json#/$defs/Thing", "description": "A port. Or a link: then the question is whether the port can join it." },
+        "verdict": { "enum": ["fits", "mistake", "no"], "description": "fits: it can be joined, and the checker has no error and no warning about it. mistake: it can be joined, and something must then be repaired, such as two different speeds. no: nothing joins the two, or a port is taken." },
+        "types": { "type": "array", "items": { "$ref": "library.schema.json#/$defs/TypeName" }, "description": "The types of link that can join the two, the best one first. Empty exactly when the verdict is no." },
+        "text": { "type": ["string", "null"], "description": "Why not, or what must be repaired. null exactly when the verdict is fits." }
+      }
+    }
+  }
+}

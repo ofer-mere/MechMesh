@@ -1,0 +1,6 @@
+{
+  "error": {
+    "code": "no-link-fits",
+    "text": "gps.uart is uart, computer.eth0 is 1000base-t. No link joins both"
+  }
+}

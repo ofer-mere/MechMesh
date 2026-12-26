@@ -1,0 +1,7 @@
+{
+  "error": {
+    "code": "busy",
+    "text": "Another MechMesh may be editing this project. If none is running, the lock can be removed",
+    "lock": "project.yaml.mechmesh-new"
+  }
+}

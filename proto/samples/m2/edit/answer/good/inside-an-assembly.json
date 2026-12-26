@@ -1,0 +1,6 @@
+{
+  "error": {
+    "code": "inside-an-assembly",
+    "text": "'robot1/gps' is inside robot1. Only the file of that assembly can remove it"
+  }
+}

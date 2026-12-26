@@ -1,0 +1,6 @@
+{
+  "error": {
+    "code": "unreadable",
+    "text": "project.yaml cannot be read, so nobody knows its libraries"
+  }
+}

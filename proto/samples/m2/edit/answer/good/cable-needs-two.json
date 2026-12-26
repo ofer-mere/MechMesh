@@ -1,0 +1,6 @@
+{
+  "error": {
+    "code": "cable-needs-two",
+    "text": "a cable needs two ports. Plug this end elsewhere, or remove the cable"
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "error": {
+    "code": "not-empty",
+    "text": "the folder has files in it. Choose an empty one"
+  }
+}
