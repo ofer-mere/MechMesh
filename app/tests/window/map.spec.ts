@@ -70,9 +70,9 @@ for (const { name, view, findings } of fixtures) {
     for (let button; await (button = page.getByRole('button', { name: 'Show what is inside' }).and(page.locator('.open')).first()).count(); ) await button.dispatchEvent('click')
     if (view.readable) {
       // The lines are drawn one step after the boxes, when the boxes have been measured. So wait for them:
-      // a count taken at once failed one run in five on a slow machine.
+      // a count taken at once failed one run on a slow machine (0 lines where 2 were expected).
       await settled(page)
-      await expect(async () => expect(await shown(page)).toEqual(expected(view, () => true))).toPass({ timeout: 5000 })
+      await expect(async () => { expect(await shown(page)).toEqual(expected(view, () => true)); }).toPass({ timeout: 5000 })
     }
     expect(complaints).toEqual([])
     await app.close()
