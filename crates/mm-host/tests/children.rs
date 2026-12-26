@@ -52,6 +52,8 @@ fn run_tests(filter: &str) {
         tests.extend([
             ("python_tests", python_tests as fn()),
             ("a_python_part_works", a_python_part_works),
+            ("the_reader_of_the_example", the_reader_of_the_example),
+            ("the_judge_of_the_project_tie", the_judge_of_the_project_tie),
             ("python_parts_that_fail", python_parts_that_fail),
             ("programs_that_break_the_contract", programs_that_break_the_contract),
             ("other_output_does_no_harm", other_output_does_no_harm),
@@ -642,6 +644,59 @@ fn the_signal_follows_the_thread() {
     let mut host = thread::spawn(make).join().unwrap();
     thread::sleep(Duration::from_millis(700));
     assert_eq!(done(say(&mut host, advance(5, b"x"))).sent.len(), 1);
+}
+
+/// A behaviour of a library in this repository, run by the real helper.
+fn of_the_repository(library: &str, file: &str) -> ChildHost {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..").canonicalize().unwrap();
+    let starts = Starts::new(&root, [Launch::new(&root.join(library), &format!("python3 {file}")).unwrap()]).unwrap();
+    let store = Store::of_the_user().unwrap();
+    store.give(&starts, &starts.ask()).unwrap();
+    host_of(Program::python(store.permits(&starts).unwrap().remove(0), &helper()).unwrap())
+}
+
+fn outputs(done: Done) -> Vec<(String, Value)> {
+    done.outputs.into_iter().map(|o| (o.name, o.value)).collect()
+}
+
+fn named<const N: usize>(all: [(&str, Value); N]) -> Vec<(String, Value)> {
+    all.into_iter().map(|(name, value)| (name.to_string(), value)).collect()
+}
+
+fn the_reader_of_the_example() {
+    let host = || of_the_repository("examples/first-run-python/my-parts", "behaviours/read_lines.py");
+    let mut reader = host();
+    let first = outputs(done(say(&mut reader, start_with(ME, &[("copy_to", "")]))));
+    assert_eq!(first, named([("bytes_received", 0.into()), ("lines_received", 0.into())]));
+    assert_eq!(outputs(done(say(&mut reader, advance(5, b"tem")))), named([("bytes_received", 3.into())]));
+    let two = outputs(done(say(&mut reader, advance(6, b"p 1\nb\xff\nc"))));
+    assert_eq!(two, named([("last_line", "b\u{fffd}".into()), ("bytes_received", 11.into()), ("lines_received", 2.into())]));
+
+    let copy = scratch("copy").join("lines.txt");
+    let mut reader = host();
+    done(say(&mut reader, start_with(ME, &[("copy_to", copy.to_str().unwrap())])));
+    done(say(&mut reader, advance(5, b"a\nb")));
+    assert_eq!(fs::read_to_string(&copy).unwrap(), "a\n");
+    let nowhere = scratch("copy").join("not-there/lines.txt");
+    assert_eq!(crash(say(&mut host(), start_with(ME, &[("copy_to", nowhere.to_str().unwrap())]))).0, "FileNotFoundError");
+}
+
+/// The part must tell the two orders apart, or the project `tie` proves nothing.
+fn the_judge_of_the_project_tie() {
+    let mut judge = of_the_repository("crates/mm-session/tests/projects/tie/order-parts", "behaviours/report_order.py");
+    let mut start = Start::new(ME, "judge", "report-order", Seed::from(1), t(1));
+    for port in ["a", "b"] {
+        start.ports.insert(port.into(), PortSpec::new("uart", true, None));
+    }
+    done(say(&mut judge, ToPart::Start(start)));
+    let mut arrive = |now, ports: &[&str]| {
+        let arrivals = ports.iter().map(|p| Arrival::new(*p, Item::Bytes(Bytes::new(vec![1], None, None)))).collect();
+        outputs(done(say(&mut judge, ToPart::Advance(Advance::new(ME, t(now), arrivals, t(now + 1), BTreeMap::new())))))
+    };
+    assert_eq!(arrive(5, &["a", "b"]), named([("order", "a b".into()), ("instants", 1.into()), ("other_orders", 0.into())]));
+    assert_eq!(arrive(6, &["a", "b"]), named([("instants", 2.into())]));
+    assert_eq!(arrive(7, &["b", "a"]), named([("order", "b a".into()), ("instants", 3.into()), ("other_orders", 1.into())]));
+    assert_eq!(arrive(8, &["a"]), named([("order", "a".into()), ("instants", 4.into()), ("other_orders", 2.into())]));
 }
 
 // ---------------------------------------------------------------- where a part runs

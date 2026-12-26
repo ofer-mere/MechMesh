@@ -1,0 +1,7 @@
+format: 1
+kind: library
+name: mechmesh-tests/order
+version: 0.1.0
+license: Apache-2.0
+behaviours:
+  report-order: { launch: python3 behaviours/report_order.py }

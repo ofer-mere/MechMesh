@@ -1,0 +1,16 @@
+format: 1
+kind: component
+id: order-reader
+name: Order reader
+summary: Reports in which order its two ports get bytes
+placeholder_values: true
+ports:
+  a: { type: uart, level: 3.3V, baud: 9600, protocol: x-text-lines }
+  b: { type: uart, level: 3.3V, baud: 9600, protocol: x-text-lines }
+outputs:
+  order: { type: text, help: "The ports in the order of their arrivals in this instant, for example a b" }
+  instants: { type: whole, help: How often something arrived }
+  other_orders: { type: whole, help: How often that was anything else than a b }
+default_way: model
+ways:
+  model: { kind: model, behaviour: report-order, modelled: placeholder, checked: not-checked }

@@ -1,0 +1,15 @@
+# A sensor sends a line of text twice a second to a reader that is written in Python.
+# The reader and its code are in the folder my-parts. Because this project brings code of its
+# own, MechMesh asks before it runs it for the first time. Its code needs Linux.
+format: 1
+kind: project
+name: first-run-python
+libraries: { lib: core, mine: ./my-parts }
+world: { start: "2026-06-01T10:00:00Z", seed: 1 }
+components:
+  sensor: { type: lib/line-sensor }
+  reader: { type: mine/python-reader }
+links:
+  cable: { cable: lib/serial-cable, ports: [sensor.uart, reader.uart] }
+scenarios:
+  ten_seconds: { duration: 10s }

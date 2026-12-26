@@ -1,0 +1,8 @@
+# A library of your own: one part, and the Python file that says what it does.
+format: 1
+kind: library
+name: example/python-parts
+version: 0.1.0
+license: Apache-2.0
+behaviours:
+  read-lines: { launch: python3 behaviours/read_lines.py }
