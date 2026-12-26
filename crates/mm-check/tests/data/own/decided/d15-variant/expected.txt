@@ -1,1 +1,1 @@
-error | unknown-substitution | * | "$("
+error | unknown-substitution | ~a.p.device | "$("

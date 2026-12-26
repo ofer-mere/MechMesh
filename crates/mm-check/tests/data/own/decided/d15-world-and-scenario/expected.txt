@@ -1,2 +1,2 @@
-error | unknown-substitution | * | "$("
-error | unknown-substitution | * | "$("
+error | unknown-substitution | ~radio_region | "$("
+error | unknown-substitution | ~scenarios.s.events[1] | "$("

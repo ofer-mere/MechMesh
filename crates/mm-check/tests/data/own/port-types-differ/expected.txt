@@ -1,1 +1,1 @@
-error | port-types-differ | *
+error | port-types-differ | project.yaml w

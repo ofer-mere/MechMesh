@@ -5,7 +5,7 @@ name: A
 summary: B
 placeholder_values: false
 ports: { p: { type: rs485 } }
-settings: { x: { type: frequency, default: 100.004MHz } }
+settings: { x: { type: frequency, default: 100.005MHz } }
 sources: { s: { url: "https://example.com/made-up", opened: "2026-12-27", file: s.txt, sha256: 7711a960b1ad5ec15283f263714c2040e8303a88338afc6d94126416e61c98a0 } }
 evidence:
   - { for: settings.x, source: s, line: 1, quote: "100 MHz ±50 ppm", how: derived, by: range, why: x }

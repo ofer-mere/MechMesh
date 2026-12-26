@@ -4,4 +4,4 @@ name: p
 libraries: { core: core }
 world: { start: "2026-06-01T10:00:00Z", seed: 1 }
 components: { a: { type: unknown, has_ports: { p: { type: can } } } }
-variants: { v: { a.label: "$(spare)" } }
+variants: { v: { a.p.device: "$(spare)" } }
