@@ -1,0 +1,9 @@
+format: 1
+kind: project
+name: t
+components: {}
+scenarios:
+  s:
+    events:
+      - # why it is cut
+        cut: c

@@ -395,7 +395,7 @@ fn allowed(text: &str, splice: &Splice, changes: &[Change], rules: Rules) -> Res
         return Err("the byte order mark must stay first".into());
     }
     if old.is_empty() {
-        let closes_emptied = removes && (new == " {}" || new == " []") && head.ends_with(':');
+        let closes_emptied = removes && ((new == " {}" || new == " []") && head.ends_with(':') || new == "{}" && head.ends_with("- "));
         return if adds || closes_emptied { Ok(()) } else { Err(format!("nothing may be added here: {new:?}")) };
     }
     let one_line = !old.contains(['\n', '\r']);
@@ -415,7 +415,7 @@ fn allowed(text: &str, splice: &Splice, changes: &[Change], rules: Rules) -> Res
     if renames && one_line && old.trim() == old && tail.trim_start_matches(' ').starts_with(':') && !old.ends_with(':') {
         return Ok(());
     }
-    if !removes || !new.is_empty() {
+    if !removes || !(new.is_empty() || new == "{}" && head.ends_with("- ")) {
         return Err(format!("no row of the table allows taking {old:?} and putting {new:?}"));
     }
     // Whole lines.
@@ -439,6 +439,11 @@ fn allowed(text: &str, splice: &Splice, changes: &[Change], rules: Rules) -> Res
         if behind || before || only {
             return Ok(());
         }
+    }
+    // The only entry behind a dash: `- {}` is left (decision 14).
+    let behind_dash = head.ends_with("- ") && (tail.is_empty() || tail.starts_with(['\n', '\r']));
+    if behind_dash && one_line && comments_in(old) == 0 && (new.is_empty() || new == "{}") {
+        return Ok(());
     }
     // An entry behind a dash: from its start to the start of the next entry of the item.
     let dash = head.trim_end_matches(' ').ends_with('-') && head.ends_with(' ');
@@ -479,7 +484,7 @@ fn word(code: Code) -> &'static str {
     }
 }
 
-/// `gone <line> <words that the comment holds>` and `left <line>`.
+/// `gone <line> <the comment from its #>` and `left <line>`.
 fn check_comments(case: &Case, edited: &Edited) -> Result<(), String> {
     let (mut gone, mut left) = (BTreeMap::new(), Vec::new());
     for line in case.comments.lines().filter(|l| !l.is_empty()) {
@@ -496,7 +501,7 @@ fn check_comments(case: &Case, edited: &Edited) -> Result<(), String> {
     }
     let mut got: Vec<&(usize, String)> = edited.comments_gone.iter().collect();
     got.sort();
-    if got.len() != gone.len() || !got.iter().zip(&gone).all(|((n, text), (m, words))| n == m && text.contains(words.as_str())) {
+    if got.len() != gone.len() || !got.iter().zip(&gone).all(|((n, text), (m, words))| n == m && *text == *words) {
         return Err(format!("comments_gone is {:?}, wanted {gone:?}", edited.comments_gone));
     }
     let mut got = edited.comments_left.clone();
@@ -555,7 +560,7 @@ fn check_expectations(case: &Case) -> Result<(), String> {
         let line = number.checked_sub(1).and_then(|n| lines.get(n)).ok_or(format!("no line {number}"))?;
         let comment = comment_at(line).map(|at| &line[at..]).ok_or(format!("line {number} has no comment"))?;
         match kind {
-            "gone" if comment.contains(parts.next().unwrap_or("")) => gone += 1,
+            "gone" if comment == parts.next().unwrap_or("") => gone += 1,
             "left" if blank_or_comment(line) => {}
             _ => return Err(format!("comments.txt does not fit line {number}: {line:?}")),
         }
@@ -678,6 +683,9 @@ fn every_row_has_its_cases() {
         assert!(cases.iter().any(|c| c.name.starts_with(start)), "no case {start}");
     }
     let covered: Vec<String> = cases.iter().flat_map(|c| wanted(c).unwrap().covers).collect();
+    for point in 1..=17 {
+        assert!(cases.iter().any(|c| c.name.starts_with(&format!("23-{point:02}-"))), "no case for point {point} of the decisions");
+    }
     for row in TABLE {
         assert!(covered.iter().any(|c| c == row), "no case for the row {row} of the table in 2.2");
     }
@@ -783,7 +791,7 @@ fn every_case_says_about_comments_and_takes_what_its_files_show() {
 #[test]
 fn a_wrong_line_of_a_comment_is_found() {
     let mut case = case_named("03-comment-behind-removed");
-    case.comments = "gone 5 the one that broke".into();
+    case.comments = "gone 5 # the one that broke".into();
     assert!(check_expectations(&case).is_err());
 }
 

@@ -1,0 +1,1 @@
+{"changes": [{"remove": ["links","net","ports",0]}], "covers": ["remove-own-line"], "takes": ["    a.can\n"]}
