@@ -199,6 +199,9 @@ impl Checker {
             map.shift_remove("x-supported");
         }
         let at = d.text("id").to_string();
+        if self.work.is_over() {
+            return;
+        }
         self.work.begin(|| format!("the quotes of {at}"));
         let entries = d.list("evidence");
         if !d.flag("placeholder_values") {
@@ -213,6 +216,9 @@ impl Checker {
             self.check_entry(d, base, entry, &copies, known, &mut support, report);
         }
         self.weigh_together(d, base, known, &mut support);
+        if self.work.is_over() {
+            return; // What was read so far says nothing about the evidence as a whole.
+        }
         for (path, why) in &support.unread {
             report.add(Level::NotChecked, "quote", &at, format!("{path}: {why}"));
         }
@@ -359,6 +365,10 @@ impl Checker {
         };
         for (number, quote) in &quotes {
             if !quote_starts_at(lines, *number, quote) {
+                // The whole document is searched. That is fast, but there can be many such quotes.
+                if !self.work.spend(lines.len() / 32) {
+                    return;
+                }
                 let other = lines.lines().position(|line| line.contains(quote.as_str())).map(|n| format!(". Line {} does", n + 1)).unwrap_or_default();
                 report.error("quote", at, format!("{first_path}: line {number} of '{source_name}' does not hold this text{other}"));
             }

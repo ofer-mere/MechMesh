@@ -162,6 +162,9 @@ impl Model<'_> {
             if !seen.insert(controller.name) {
                 continue;
             }
+            if !self.checker.work.spend(limits.len()) {
+                return;
+            }
             for (target, most) in limits.iter().filter(|(target, _)| target.name != controller.name) {
                 if clock > *most {
                     let shown = |port: &Value, key: &str| port.get(key).map_or_else(String::new, Value::show);
@@ -178,6 +181,9 @@ impl Model<'_> {
         let Some(((_, first), others)) = speak.split_first().filter(|(_, others)| !others.is_empty() && link.shape != "air") else {
             return;
         };
+        if !self.checker.work.spend(speak.iter().map(|(_, spoken)| spoken.len() + first.len()).sum()) {
+            return;
+        }
         let mut common = first.clone();
         for (_, spoken) in others {
             let spoken: HashSet<&str> = spoken.iter().copied().collect();
@@ -193,6 +199,9 @@ impl Model<'_> {
     fn check_part_settings(&self, path: &str, link: &Link, ends: &[Joined], report: &mut Report) {
         let mut found: IndexMap<(&str, &str), IndexMap<&str, &Value>> = IndexMap::new();
         for end in ends {
+            if !self.checker.work.spend(end.part.def.map("settings").len()) {
+                return;
+            }
             for (setting, spec) in end.part.def.map("settings") {
                 for word in ["must_differ_on", "must_match_on"] {
                     if let Some(value) = end.part.settings.get(setting).filter(|_| self.counts_on(end.port, spec, word)) {

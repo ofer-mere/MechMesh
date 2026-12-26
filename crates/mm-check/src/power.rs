@@ -89,7 +89,11 @@ impl Model<'_> {
         for source in ends.iter().filter(|e| e.port.str("role") == Some("source")) {
             // The same port again says nothing new.
             let Some((low, high)) = self.range(source.port.get("voltage"), "voltage").filter(|_| seen.insert(source.name)) else { continue };
+            let work = &self.checker.work;
             if from_all.is_some_and(|from| low < from) || to_all.is_some_and(|to| high > to) {
+                if !work.spend(loads.len()) {
+                    return;
+                }
                 for (load, to, sink, is_first) in &loads {
                     if *is_first && (low < load.from || high > *to) {
                         let volts = |of: &Joined| joined(of.port.list("voltage"), "..");
@@ -99,6 +103,10 @@ impl Model<'_> {
             }
             let current = source.port.get("current");
             let Some(most) = self.number(current, "current") else { continue };
+            // A sum is a division for each load.
+            if !totals.contains_key(&low) && !work.spend(loads.len().saturating_mul(10)) {
+                return;
+            }
             let total = *totals.entry(low).or_insert_with(|| loads.iter().fold(Decimal::ZERO, |sum, (load, ..)| sum.saturating_add(load.draw(low))));
             if total > most {
                 let message = format!("the loads can draw or ask for {}A, {} gives {}", general(float(total)), source.name, show_or_none(current));

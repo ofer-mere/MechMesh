@@ -36,7 +36,14 @@ type Span = (i128, i128, usize);
 impl Model<'_> {
     /// All scenarios and tests of the project.
     pub(crate) fn check_scenarios(&self, project: &Value, report: &mut Report) {
+        let work = &self.checker.work;
         for (name, scenario) in project.map("scenarios") {
+            // The tests of the project count again in each scenario.
+            let tests = project.map("tests").len() + scenario.map("tests").len();
+            work.begin(|| format!("the scenario {name}"));
+            if !work.look(1 + tests + scenario.list("events").len() + scenario.list("expect_crash").len()) {
+                return;
+            }
             let place = format!("scenarios.{name}");
             let end = match self.time(scenario.get("duration").unwrap_or(&Value::from(""))) {
                 Ok(end) => end,

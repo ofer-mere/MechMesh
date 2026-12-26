@@ -63,6 +63,11 @@ impl Checker {
                 self.check_definition(&one, report, library);
             }
         }
+        self.work.begin(|| format!("the definition {at}"));
+        // The size of the data stands for the comparisons, because most rules look at each value once.
+        if !self.work.spend(weight(d) / 8) {
+            return;
+        }
         match d.text("kind") {
             "assembly" => {
                 check_names(at, [("ports", keys(d.map("ports"))), ("settings", keys(d.map("settings")))], report);

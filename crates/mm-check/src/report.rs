@@ -2,8 +2,10 @@
 
 use crate::place::At;
 use crate::rules::is_rule;
-use std::collections::HashSet;
+use std::collections::HashMap;
+use std::collections::hash_map::{Entry, RandomState};
 use std::fmt;
+use std::hash::BuildHasher;
 
 /// A report keeps so many findings, and so many bytes of their text. No person reads more, and a small file can ask for millions.
 const MAX_FINDINGS: usize = 1_000_000;
@@ -95,11 +97,46 @@ impl fmt::Display for Finding {
 #[derive(Clone, Debug, Default)]
 pub struct Report {
     items: Vec<Finding>,
-    /// The same findings, to see fast whether one is there already.
-    seen: HashSet<Finding>,
+    seen: Seen,
     /// The bytes of text in all findings.
     text: usize,
     is_full: bool,
+}
+
+/// Where each finding stands in the list, by a hash of it, to see fast whether one is there already.
+/// The findings themselves are not kept twice: a million of them are some hundred MiB.
+#[derive(Clone, Debug, Default)]
+struct Seen {
+    hasher: RandomState,
+    first: HashMap<u64, usize>,
+    /// Findings whose hash belongs to another one already. There is almost never one.
+    others: Vec<usize>,
+}
+
+impl Seen {
+    fn holds(&self, items: &[Finding], item: &Finding) -> bool {
+        self.first.get(&self.hasher.hash_one(item)).into_iter().chain(&self.others).any(|n| items[*n] == *item)
+    }
+
+    /// `item` stands at place `n`.
+    fn insert(&mut self, item: &Finding, n: usize) {
+        match self.first.entry(self.hasher.hash_one(item)) {
+            Entry::Vacant(free) => {
+                free.insert(n);
+            }
+            Entry::Occupied(_) => self.others.push(n),
+        }
+    }
+
+    /// `item` does not stand at place `n` any more.
+    fn remove(&mut self, item: &Finding, n: usize) {
+        match self.first.entry(self.hasher.hash_one(item)) {
+            Entry::Occupied(entry) if *entry.get() == n => {
+                entry.remove();
+            }
+            _ => self.others.retain(|other| *other != n),
+        }
+    }
 }
 
 impl Report {
@@ -121,16 +158,16 @@ impl Report {
 
     /// Add a finding that already exists, for example from the report of a library.
     pub fn push(&mut self, item: Finding) {
-        if self.is_full || self.seen.contains(&item) {
+        if self.is_full || self.seen.holds(&self.items, &item) {
             return;
         }
-        if self.has_room(item.at.to_string().len() + item.message.len()) {
+        if self.has_room(item.at.length() + item.message.len()) {
             self.keep(item);
         }
     }
 
     fn keep(&mut self, item: Finding) {
-        self.seen.insert(item.clone());
+        self.seen.insert(&item, self.items.len());
         self.items.push(item);
     }
 
@@ -166,8 +203,8 @@ impl Report {
             }
             let old = &self.items[n];
             let new = Finding { level: Level::Accepted, message: format!("{} (accepted: {reason})", old.message), ..old.clone() };
-            self.seen.remove(old);
-            self.seen.insert(new.clone());
+            self.seen.remove(old, n);
+            self.seen.insert(&new, n);
             self.items[n] = new;
         }
         is_used

@@ -117,7 +117,7 @@
   {
    "level": "notice",
    "rule": "cannot-run-yet",
-   "text": "can be checked, but not run: the code of 16 parts does not exist yet (battery, contact, differential-drive, ethernet-switch, gnss-receiver, imu-registers, lidar-udp, motor-drive, register-device, renode, serial-ip-bridge, test-pattern-camera, transparent-serial-radio, wifi-station)",
+   "text": "can be checked, but not run: the code of 16 parts and 13 links does not exist yet (battery, can-bus, contact, differential-drive, distance-and-airtime, ethernet-switch, ethernet-wire, gnss-receiver, i2c-bus, imu-registers, lidar-udp, motor-drive, register-device, renode, serial-ip-bridge, serial-wire, signal-wire, test-pattern-camera, transparent-serial-radio, usb-wire, wifi-station)",
    "file": "examples/ground-robot/project.yaml",
    "line": null,
    "variant": null,

@@ -158,6 +158,9 @@ impl<'v> Model<'v> {
                 continue;
             }
             let group = group_of[i];
+            if partners[group].is_none() && !self.checker.work.spend(groups.len()) {
+                return;
+            }
             let of_group = partners[group].take().unwrap_or_else(|| (0..groups.len()).filter(|other| !kinds.answer(facts_of(group), facts_of(*other), &rules).is_fine()).collect());
             let after = |members: &Vec<usize>| members.partition_point(|n| *n <= i);
             let mut others: Vec<usize> = of_group.iter().flat_map(|other| &groups[*other][after(&groups[*other])..]).copied().collect();
@@ -212,6 +215,8 @@ impl<'v> Model<'v> {
         let words: IndexSet<&str> = table.iter().filter_map(|x| x.str("error_if_set")).collect();
         let mut names = IndexSet::new();
         let of_end = ends.iter().map(|end| names.insert_full((end.port.text("type"), words.iter().copied().filter(|word| end.port.has(word)).collect::<Vec<_>>())).0).collect();
+        // Each pair of types is searched in the table once.
+        self.checker.work.spend(names.len().saturating_mul(names.len()).saturating_mul(table.len()));
         let answers = names.iter().flat_map(|a| names.iter().map(move |b| self.of_types(table, a, b))).collect();
         (Kinds { names, answers }, of_end)
     }

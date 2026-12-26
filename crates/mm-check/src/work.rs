@@ -11,9 +11,24 @@ use std::cell::{Cell, RefCell};
 /// One step is one comparison of two values or groups of values, or one character of a quote that is read.
 pub const WORK_LIMIT: u64 = 100_000_000;
 
+/// To look at one thing with all rules for it, such as a port on a link or an event, is about as much work as so many comparisons.
+const LOOK: usize = 50;
+
+/// What the steps are counted for.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Budget {
+    Project,
+    Libraries,
+}
+
 /// The steps of one check.
 #[derive(Debug)]
 pub(crate) struct Work {
+    /// The limit for a project. Only tests change it.
+    of_project: u64,
+    /// The limit for libraries. Only tests change it.
+    of_libraries: u64,
+    /// The one that counts now.
     limit: Cell<u64>,
     used: Cell<u64>,
     /// What is checked now, such as "the link X", and the steps that were used before it.
@@ -23,12 +38,16 @@ pub(crate) struct Work {
 }
 
 impl Work {
-    pub(crate) fn new(limit: u64) -> Work {
-        Work { limit: Cell::new(limit), used: Cell::new(0), now: RefCell::default(), largest: RefCell::default() }
+    pub(crate) fn new(of_project: u64, of_libraries: u64) -> Work {
+        Work { of_project, of_libraries, limit: Cell::new(of_project), used: Cell::new(0), now: RefCell::default(), largest: RefCell::default() }
     }
 
-    /// Count from 0 again, for another project.
-    pub(crate) fn restart(&self) {
+    /// Count from 0 again, for something else.
+    pub(crate) fn restart(&self, budget: Budget) {
+        self.limit.set(match budget {
+            Budget::Project => self.of_project,
+            Budget::Libraries => self.of_libraries,
+        });
         self.used.set(0);
         self.now.take();
         self.largest.take();
@@ -46,6 +65,11 @@ impl Work {
         if !what.is_empty() && steps > self.largest.borrow().1 {
             self.largest.replace((what, steps));
         }
+    }
+
+    /// Count the work of looking at so many things with all rules for them. Is there still room for it?
+    pub(crate) fn look(&self, things: usize) -> bool {
+        self.spend(things.saturating_mul(LOOK))
     }
 
     /// Count so many steps. Is there still room for them?
@@ -77,7 +101,7 @@ mod tests {
 
     #[test]
     fn the_largest_part_is_named() {
-        let work = Work::new(10);
+        let work = Work::new(10, 5);
         assert_eq!(work.too_much("x"), None);
         work.begin(|| "the link a".to_string());
         assert!(work.spend(6));
@@ -86,8 +110,9 @@ mod tests {
         assert_eq!(work.too_much("this project"), None);
         assert!(!work.spend(1));
         assert_eq!(work.too_much("this project").unwrap(), "this project needs more work than MechMesh allows; the largest part of it is the link a. The rest was not checked");
-        work.restart();
+        work.restart(Budget::Libraries);
         assert!(!work.is_over());
         assert_eq!(work.used(), 0);
+        assert!(!work.spend(6), "libraries have a limit of their own");
     }
 }

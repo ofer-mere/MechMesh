@@ -4,6 +4,7 @@ use crate::checker::{Checker, resolve};
 use crate::library::{PARTS, check_files, check_id};
 use crate::place::At;
 use crate::report::Report;
+use crate::work::Budget;
 use mm_types::Value;
 use std::path::{Path, PathBuf};
 
@@ -59,6 +60,7 @@ impl Checker {
     /// The whole library, with every remark. A project only hears about its errors and warnings.
     fn check_library_file(&mut self, path: &Path, report: &mut Report) {
         let folder = resolve(&folder_of(path));
+        self.work.restart(Budget::Libraries);
         self.library(&folder, report);
         for item in self.library_report(&folder).into_iter().flat_map(Report::items) {
             report.push(item.clone());
@@ -71,7 +73,9 @@ impl Checker {
         let above = folder_of(&beside);
         let folder = if above.join("library.yaml").exists() { resolve(&above) } else { self.places.core.clone() };
         // The findings about other definitions of the library do not belong here. A mistake in library.yaml does.
+        self.work.restart(Budget::Libraries);
         let library = self.library(&folder, &mut Report::new());
+        self.work.restart(Budget::Project);
         for item in self.library_report(&folder).into_iter().flat_map(Report::errors).filter(|i| i.at.to_string().contains("library.yaml")) {
             report.push(item.clone());
         }
@@ -97,6 +101,9 @@ impl Checker {
         self.marks(&data, report, &library.protocols);
         if data.text("kind") == "assembly" {
             self.check_assembly_inside(At::file(&self.show(path)), &data, &library, report);
+        }
+        if let Some(message) = self.work.too_much("this definition") {
+            report.error("too-large", data.text("id"), message);
         }
     }
 }

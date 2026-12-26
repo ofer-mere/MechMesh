@@ -269,6 +269,10 @@ impl Checker {
         }
         self.read_definitions(&mut library, &mut memory, report);
         self.check_definitions(&mut library, &mut memory, report);
+        // Every library that was not looked at to its end says so, because another project can use it alone.
+        if let Some(message) = self.work.too_much("this library, with the libraries that were read before it,") {
+            report.error("too-large", &shown, message);
+        }
         self.memory = memory;
         library
     }
@@ -350,6 +354,9 @@ impl Checker {
         library.gaps.broken.extend(library.raw.keys().filter(|id| !defs.contains_key(*id)).cloned());
         library.defs = defs;
         for d in library.defs.values() {
+            if self.work.is_over() {
+                return;
+            }
             self.check_definition(d, report, library);
             self.marks(d, report, &library.protocols);
         }

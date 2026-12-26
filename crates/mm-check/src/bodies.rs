@@ -50,8 +50,17 @@ impl Model<'_> {
     /// Is each body moved by one part that can do it, and is every place that a body names there?
     pub(crate) fn check_bodies(&self, report: &mut Report) {
         let mut moved = Moved::new();
+        let work = &self.checker.work;
         for (name, body) in &self.bodies {
+            work.begin(|| format!("the body {name}"));
+            let places = body.facts.map("joints").len() + body.facts.map("frames").len();
+            if !work.look(1 + places) {
+                return;
+            }
             self.check_body(name, body, &mut moved, report);
+            if work.is_over() {
+                return;
+            }
         }
         for (path, part) in &self.parts {
             self.check_place(path, part, &moved, report);
@@ -93,6 +102,10 @@ impl Model<'_> {
         let mut seen: HashSet<String> = [name.to_string()].into_iter().collect();
         let mut carrier = body.facts.str("attached_to");
         while let Some(up) = carrier {
+            // A name is written out and looked up for each step of the way.
+            if !self.checker.work.spend(5) {
+                return;
+            }
             let up = format!("{}{up}", body.prefix);
             let Some(next) = self.bodies.get(&up).filter(|_| !seen.contains(&up)) else {
                 self.error(report, "attached-to", Thing::Body(name), format!("'{up}' does not exist or is a circle"));

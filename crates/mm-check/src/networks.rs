@@ -53,6 +53,8 @@ impl Model<'_> {
     /// Join ports that can exchange frames, through switches and access points, and compare their IP addresses.
     pub(crate) fn check_networks(&self, report: &mut Report) {
         let mut groups = Groups::default();
+        let work = &self.checker.work;
+        work.begin(|| "the networks".to_string());
         for (path, link) in self.links.iter().filter(|(_, l)| l.shape != "service") {
             let ports: Vec<PortName> =
                 link.ends.iter().filter(|e| self.has_setting(&self.parts[&e.part].ports[&e.port], "address")).map(|e| (e.part.as_str(), e.port.as_str())).collect();
@@ -61,6 +63,9 @@ impl Model<'_> {
         }
         for (path, part) in &self.parts {
             let inside = part.def.strings("one_network");
+            if !work.spend(inside.len().saturating_mul(part.ports.len())) {
+                return;
+            }
             let ports: Vec<PortName> = part.ports.iter().filter(|(_, port)| inside.contains(&port.text("base"))).map(|(name, _)| (path.as_str(), name.as_str())).collect();
             groups.join(&ports);
         }

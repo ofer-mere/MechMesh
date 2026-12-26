@@ -11,6 +11,7 @@ use crate::report::{Finding, Level, Report};
 use crate::values::holds_name;
 use crate::view::Drawing;
 use crate::wording::names;
+use crate::work::Budget;
 use mm_types::{Map, Value};
 use std::path::Path;
 use std::rc::Rc;
@@ -59,6 +60,7 @@ impl Checker {
         let at = At::file(&shown);
         let beside = path.parent().unwrap_or(path);
         let mut libraries = Libraries::new();
+        self.work.restart(Budget::Libraries);
         for (alias, source) in project.map("libraries") {
             let source = source.as_str().unwrap_or("");
             if !is_readable_library(alias, source) {
@@ -73,6 +75,7 @@ impl Checker {
             let folder = self.library_folder(source, beside);
             libraries.insert(alias.clone(), self.library(&folder, report));
         }
+        self.work.restart(Budget::Project);
         let (protocols, clashes) = self.protocols.with(None, libraries.values());
         for clash in clashes {
             report.error("name-clash", at.clone().place("libraries"), clash);
@@ -114,7 +117,14 @@ impl Checker {
             }
             model.override_values(changes, "", report);
             model.check(report);
-            model.check_scenarios(project, report);
+            if !self.work.is_over() {
+                model.check_scenarios(project, report);
+            }
+            if let Some(message) = self.work.too_much("this project") {
+                // As above: half of the findings say nothing about the whole.
+                report.error("too-large", At::file(at), message);
+                return None;
+            }
             written += model.size();
             base.get_or_insert(model);
             if written > MAX_ALL_VARIANTS {

@@ -3,11 +3,12 @@
 //! The order of the checks is the order of the findings, so it must stay as it is.
 
 use crate::library::Library;
-use crate::model::{Link, Model, Part};
+use crate::model::{End, Link, Model, Part};
 use crate::place::Thing;
 use crate::ports::POWER_KEYS;
 use crate::report::{Level, Report};
 use crate::wording::{names, names_or_none, show_or_none};
+use crate::work::Budget;
 use indexmap::IndexMap;
 use mm_types::{Map, Value};
 use std::collections::{BTreeSet, HashMap, HashSet};
@@ -21,15 +22,40 @@ impl Model<'_> {
     pub(crate) fn check(&self, report: &mut Report) {
         self.tell_guesses(report);
         let mut used = Used::new();
+        let work = &self.checker.work;
         for (path, link) in &self.links {
+            work.begin(|| format!("the link {path}"));
+            if !work.look(1 + link.ends.len()) {
+                return;
+            }
             self.check_ends(path, link, &Used::new(), &mut used, report);
             self.check_link(path, link, report);
+            if work.is_over() {
+                return;
+            }
+        }
+        // The links at each part, in their order.
+        let mut links_at: HashMap<&str, Vec<(&str, &End)>> = HashMap::new();
+        for (path, link) in &self.links {
+            for end in &link.ends {
+                links_at.entry(&end.part).or_default().push((path, end));
+            }
         }
         for (path, part) in &self.parts {
+            work.begin(|| format!("the part {path}"));
+            if !work.look(1) {
+                return;
+            }
             self.check_shared_pins(path, part, &used, report);
-            self.check_part(path, part, report);
+            self.check_part(path, part, links_at.get(path.as_str()).map_or(&[], Vec::as_slice), report);
+            if work.is_over() {
+                return;
+            }
         }
         self.check_bodies(report);
+        if work.is_over() {
+            return;
+        }
         self.check_chains(report);
         if self.is_alone {
             // Whether these find anything is all that can be said about an assembly without a project.
@@ -45,7 +71,9 @@ impl Model<'_> {
             self.check_world(report);
         }
         self.check_flows(report);
-        self.check_networks(report);
+        if !work.is_over() {
+            self.check_networks(report);
+        }
     }
 
     /// Which ports are on a link, and on which one. For [`Model::check_one_link`].
@@ -58,8 +86,16 @@ impl Model<'_> {
     /// The system stays as it is, so there is nothing to take out again.
     #[allow(dead_code)] // as above
     pub(crate) fn check_one_link(&self, path: &str, link: &Link, uses: &Used, report: &mut Report) {
-        self.check_ends(path, link, uses, &mut Used::new(), report);
-        self.check_link(path, link, report);
+        let work = &self.checker.work;
+        work.restart(Budget::Project);
+        work.begin(|| format!("the link {path}"));
+        if work.look(1 + link.ends.len()) {
+            self.check_ends(path, link, uses, &mut Used::new(), report);
+            self.check_link(path, link, report);
+        }
+        if let Some(message) = work.too_much("this question") {
+            self.error(report, "too-large", Thing::Link(path), message);
+        }
     }
 
     /// The ports of one link: is one of them used twice, and what is not known about them?
@@ -152,6 +188,9 @@ impl Model<'_> {
     fn check_shared_pins(&self, path: &str, part: &Part, used: &Used, report: &mut Report) {
         for group in part.def.list("only_one_of") {
             let members = group.strings("ports");
+            if !self.checker.work.spend(members.len().saturating_mul(part.ports.len())) {
+                return;
+            }
             let is_member = |name: &str, port: &Value| members.contains(&name) || members.contains(&port.text("base"));
             let both: Vec<&str> =
                 part.ports.iter().filter(|(name, port)| is_member(name, port) && used.contains_key(&(path, name.as_str()))).map(|(name, _)| name.as_str()).collect();
@@ -162,7 +201,7 @@ impl Model<'_> {
     }
 
     /// The way to run a part, and what the user loads into it.
-    fn check_part(&self, path: &str, part: &Part, report: &mut Report) {
+    fn check_part(&self, path: &str, part: &Part, links: &[(&str, &End)], report: &mut Report) {
         let (d, id) = (&part.def, part.def.text("id"));
         let ways = d.map("ways");
         if ways.is_empty() {
@@ -178,18 +217,12 @@ impl Model<'_> {
         if usable.is_empty() {
             return;
         }
-        for (link_path, link) in &self.links {
-            for end in link.ends.iter().filter(|e| e.part == path) {
-                let type_ = self.type_of(&part.ports[&end.port]);
-                if type_.str("class") != Some("power") && !usable.contains(&type_.text("medium")) {
-                    let message = format!(
-                        "{} is on {link_path}, but with way '{}' a program cannot use a port of this kind. It can use: {}",
-                        end.port,
-                        way_name(&part.way),
-                        usable.join(", ")
-                    );
-                    self.error(report, "port-not-reachable", Thing::Part(path), message);
-                }
+        for (link_path, end) in links {
+            let type_ = self.type_of(&part.ports[&end.port]);
+            if type_.str("class") != Some("power") && !usable.contains(&type_.text("medium")) {
+                let message =
+                    format!("{} is on {link_path}, but with way '{}' a program cannot use a port of this kind. It can use: {}", end.port, way_name(&part.way), usable.join(", "));
+                self.error(report, "port-not-reachable", Thing::Part(path), message);
             }
         }
     }

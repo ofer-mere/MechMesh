@@ -61,6 +61,7 @@ impl Checker {
         let mut used = HashMap::new();
         // What is left of the limit for the whole definition.
         let mut places = MAX_PLACES;
+        let mut looked_at = 0;
         for (name, register) in map {
             let size = number(register, "size", 1);
             let bits = size.saturating_mul(bytes).saturating_mul(8);
@@ -77,6 +78,9 @@ impl Checker {
             let access = register.text("access");
             let first = number(register, "address", 0);
             places = places.saturating_sub(size.saturating_mul(tables.len() as i128 * 2)).saturating_sub(bits_in_fields(register, bits));
+            // Each of them is looked up in a table.
+            self.work.spend(usize::try_from(MAX_PLACES - places).unwrap_or(usize::MAX).saturating_sub(looked_at).saturating_mul(4));
+            looked_at = usize::try_from(MAX_PLACES - places).unwrap_or(usize::MAX);
             if places < 0 {
                 report.error("too-large", at, format!("registers.{name}: up to here the registers and their fields have more than {MAX_PLACES} addresses and bits"));
                 return;

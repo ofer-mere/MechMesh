@@ -126,6 +126,10 @@ impl Model<'_> {
         for (n, needs) in alone {
             // The groups stand in the order of their first members, so the first of the nearest ones wins.
             let mut nearest: Option<(usize, usize)> = None;
+            // Looking at two radios costs one step, and one more for each thing that they are compared in.
+            if !self.checker.work.spend(groups.len().saturating_mul(1 + needs.must.len() + needs.protocols.len())) {
+                return;
+            }
             for (other, members) in groups.iter().filter(|(_, members)| members[0] != n) {
                 let differences = needs.differences(other);
                 if nearest.is_none_or(|(least, _)| differences < least) {

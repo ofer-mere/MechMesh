@@ -2,3 +2,4 @@ project: examples/ground-robot/project.yaml
 steps: 1000
 expected: error | too-large | * | "link"
 count: 1
+link: gps_eth, because of the links that are looked at before the 1,000 steps are used up it is the only one that joins two different port types (100base-tx and 1000base-t), so four pairs of types are searched in the table and not one.

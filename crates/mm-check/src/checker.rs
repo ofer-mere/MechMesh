@@ -110,13 +110,24 @@ impl Checker {
             places,
             libraries: HashMap::new(),
             memory: 0,
-            work: Work::new(WORK_LIMIT),
+            work: Work::new(WORK_LIMIT, WORK_LIMIT),
         }
     }
 
-    /// The same checker with another limit for its work, for tests.
+    /// The same checker with another limit for the work of a project, for tests. Nothing else should use it:
+    /// the limit is a part of the rules, and with another one a project would get other findings.
     pub fn with_work_limit(self, steps: u64) -> Checker {
-        Checker { work: Work::new(steps), ..self }
+        self.with_work_limits(steps, WORK_LIMIT)
+    }
+
+    /// The same for the work of a project and that of all its libraries.
+    pub fn with_work_limits(self, project: u64, libraries: u64) -> Checker {
+        Checker { work: Work::new(project, libraries), ..self }
+    }
+
+    /// How many steps the last check of a project or of one definition needed, for tests.
+    pub fn steps(&self) -> u64 {
+        self.work.used()
     }
 
     /// A path for a finding: from the root folder on, with `/`. A path outside the root is shown in full.
