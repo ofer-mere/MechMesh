@@ -376,6 +376,8 @@ The engine runs without the app. So it can also run on a lab server or in automa
 
 ## 9. Proven and not proven
 
+*This table shows the state of 24 December 2026, after experiment 1 only. Experiments 2 to 27 have since tried boards, engine-owned links, IP between isolated boards and the clock with several kinds of participant. [The roadmap](../roadmap.md) holds the current evidence for each feature.*
+
 | Claim | Status |
 |---|---|
 | Unchanged programs can run under controlled time with fake serial and I2C ports | **[measured]** |
@@ -391,26 +393,7 @@ The engine runs without the app. So it can also run on a lab server or in automa
 
 ## 10. Order of work
 
-**Two experiments first. Both are small and thrown away afterwards.**
-
-| # | Question | Decides |
-|---|---|---|
-| 2 | **Links for IP.** Two programs on two isolated boards exchange MAVLink, ROS 2 messages and camera images through a link with delay, loss and a 10 second outage. Try design A first, then Shadow as it is. We write our own design B only if both fall short | How IP data is carried, and whether we build the program layer or extend Shadow |
-| 3 | **The core in miniature.** One project file, the clock, one cable and one bus, with a model, a managed program and a stepped engine in the same run | Whether the clock protocol and the contract hold for different kinds of participant |
-
-**Experiment 2 passes** if the output is identical on an idle and on an overloaded PC, the link's delay, loss and outage show up correctly in the programs, and the speed is measured. For Shadow, the first check is whether ROS 2 can find its partners at all, which needs a network feature called multicast.
-
-**Then the real build:**
-
-| Step | Result |
-|---|---|
-| 1. Core | Project file, checker, clock, cable and bus links, contract, Python helper library, recorder, command line. A small mixed network runs and repeats exactly |
-| 2. Real code and valid data | Managed programs on isolated boards with IP links. The world. A GPS with valid data. The first stepped-engine adapter |
-| 3. Whole systems, simple models [decided] | Two very different example systems run from one project file each, with every link breakable |
-| 4. Desktop app [decided] | Canvas, live traffic, time controls, editing the same files |
-| 5. Realism with evidence [decided] | Air and service links that read the world. Each correction backed by sources |
-| 6. Real things | Real boards, GPU code, exact firmware in an emulator |
-| 7. Community | Public component library, sandbox, contribution tools |
+The order of work is now in [the roadmap](../roadmap.md): the features of version 1, twelve milestones, and the gates that the boards must pass. The two experiments that this section first asked for (links for IP, and the core in miniature) are done.
 
 ## 11. Notable choices in this design
 
@@ -421,6 +404,8 @@ The engine runs without the app. So it can also run on a lab server or in automa
 5. **A component can offer several ways to run** (model, replay, real), chosen in the project file.
 
 ## 12. Open questions
+
+*State of 24 December 2026. Since then: IP data is carried by a Linux kernel for each board (the main candidate, with open gates in the roadmap); the app is built with Electron and React; the name is MechMesh.*
 
 - IP networking design (experiment 2).
 - Build the program layer ourselves or extend Shadow (experiment 2).

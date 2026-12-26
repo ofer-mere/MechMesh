@@ -83,13 +83,14 @@ Main ideas:
 
 ## Status
 
-See the status table in `README.md`. In short: the architecture is written, experiment 1 is done, experiments 2 and 3 are in progress, and the first product code exists: the checker in `crates/` (see `docs/checker/README.md` and `docs/development.md`) and the first piece of the desktop app in `app/` (see `docs/app/README.md`). The engine itself is not started.
+See the status table in `README.md`. In short: the architecture is written, experiment 1 is published, experiments 2 to 27 are done but not published yet, and the first product code exists: the checker in `crates/` (see `docs/checker/README.md` and `docs/development.md`) and the first piece of the desktop app in `app/` (see `docs/app/README.md`). The engine itself is not started. The plan from here to version 1 is `docs/roadmap.md`.
 
 ## Layout
 
 | Path | Content |
 |---|---|
 | `README.md` | What the project is and its status |
+| `docs/roadmap.md` | The road to version 1: features, milestones, what is proven |
 | `docs/design/architecture.md` | The architecture |
 | `experiments/` | Experiments with code and measured results |
 | `crates/` | The Rust code: values and units, the strict reader, the checker, the command line |

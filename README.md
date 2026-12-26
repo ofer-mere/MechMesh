@@ -61,8 +61,7 @@ scenario:
 |---|---|
 | Architecture | Written and accepted as the base. It will change when experiments show something is wrong. |
 | Experiment 1: unchanged programs under simulated time with fake ports | Done. See [the results](experiments/01-program-layer/RESULTS.md). |
-| Experiment 2: network data between two isolated simulated boards | In progress |
-| Experiment 3: the core in miniature | In progress |
+| Experiments 2 to 27: boards with their own kernel, links, valid GPS data, ROS 2 on boards, recorder, real-time mode and others | Done, as small throwaway tests. Not published yet: their folders must first be checked for quality and for code under other licences. [The roadmap](docs/roadmap.md) says for each feature which experiment tried it. |
 | Checker (Rust), `mechmesh check` | First version, in `crates/`. It agrees with its Python prototype on every test. [What that proves and what it does not](docs/checker/README.md). |
 | Engine (Rust): the clock, the links, running parts | Not started |
 | Component library | A core library for the examples (`library/`): generic parts with invented values, and six real products whose port values each carry a quoted line from the maker's document. No second person has read those values yet. A larger library of real products is not published yet. |
@@ -78,21 +77,33 @@ What experiment 1 showed: a small test program ran ordinary Python, MAVLink and 
 
 Every component and link will show how realistic it is, and every accuracy claim must be backed by evidence.
 
-## Planned order of work
+## The road to version 1
 
-1. **Core:** project file, checker, clock, cable and bus links, component contract, Python helper library, recorder, command line.
-2. **Real code and valid data:** unchanged programs on isolated simulated boards, IP links, the shared world, a GPS with valid data.
-3. **Whole systems with simple models:** very different example systems, each from one project file, with every link breakable.
-4. **Desktop app:** canvas, live traffic, time controls.
-5. **More realism, with evidence** for each correction.
-6. **Real things in the loop:** real boards, GPU code, exact firmware in an emulator.
-7. **Community component library.**
+Version 1 has every feature working, with a small set of parts and protocols. [The roadmap](docs/roadmap.md) lists the features, the twelve milestones on the way, and what is proven for each.
+
+| Milestone | A user can |
+|---|---|
+| 1. First run | Press Run and watch bytes travel over a serial cable in simulated time |
+| 2. Draw it | Build a system by drag and drop; the checker answers while drawing |
+| 3. Wires, faults and a robot that moves | Run CAN, I2C, Ethernet and signal wires, break any link, write pass-or-fail tests |
+| 4. Networks | Use a bridge, a shared radio channel and a satellite service |
+| 5. The first board | Run unchanged programs on a simulated Linux computer |
+| 6. Valid data | Read a GPS receiver that reports what a real one would |
+| 7. Boards on buses and pins | Drive motors over CAN from an unchanged program |
+| 8. ROS 2 | Run ROS 2 nodes on two simulated computers |
+| 9. Author kit | Add a part with a definition file and one test command |
+| 10. Outside simulators | Use an autopilot simulator and a physics simulator as parts |
+| 11. Replay and a real device | Replace a part by its recording; plug in one real serial device |
+| 12. Version 1 | Install one archive and do all of it, with unchanged programs on every simulated computer |
 
 ## Repository layout
 
 | Path | Content |
 |---|---|
+| `docs/roadmap.md` | The road to version 1: features, milestones, and what is proven |
 | `docs/design/` | The architecture |
+| `crates/`, `format/`, `library/`, `examples/` | The checker in Rust, the file format, the core library of parts, example projects |
+| `app/`, `proto/` | The desktop app, and the form of the data it gets from the engine side |
 | `experiments/` | Small throwaway experiments with their code and measured results |
 | `CLAUDE.md` | Project guide for AI coding assistants and new contributors |
 
