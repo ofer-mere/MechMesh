@@ -630,7 +630,7 @@ fn a_part_ends_with_its_engine() {
 /// Starts the real helper without a host, as a careless engine would.
 fn by_hand(file: &Path, more: &[(&str, &str)]) -> (Child, FromPart) {
     let mut command = Command::new("python3");
-    command.arg(helper().join("run_part.py")).arg(file).env_clear().env("PATH", env::var_os("PATH").unwrap()).env("MECHMESH_PARENT", std::process::id().to_string());
+    command.arg("-B").arg(helper().join("run_part.py")).arg(file).env_clear().env("PATH", env::var_os("PATH").unwrap()).env("MECHMESH_PARENT", std::process::id().to_string());
     let mut child = command.envs(more.iter().copied()).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().unwrap();
     wire::write(child.stdin.as_mut().unwrap(), &start()).unwrap();
     let answer = wire::read(child.stdout.as_mut().unwrap()).unwrap().unwrap();
@@ -694,7 +694,10 @@ fn the_reader_of_the_example() {
     done(say(&mut reader, advance(5, b"a\nb")));
     assert_eq!(fs::read_to_string(&copy).unwrap(), "a\n");
     let nowhere = scratch("copy").join("not-there/lines.txt");
-    assert_eq!(crash(say(&mut host(), start_with(ME, &[("copy_to", nowhere.to_str().unwrap())]))).0, "FileNotFoundError");
+    let mut reader = host();
+    done(say(&mut reader, start_with(ME, &[("copy_to", nowhere.to_str().unwrap())])));
+    done(say(&mut reader, advance(5, b"a")));
+    assert_eq!(crash(say(&mut reader, advance(6, b"\n"))).0, "FileNotFoundError");
 }
 
 /// The part must tell the two orders apart, or the project `tie` proves nothing.
