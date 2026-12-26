@@ -115,7 +115,11 @@ function read(bytes: Buffer): { view: SystemView; findings: Findings } {
   } catch {
     throw bad('it is not JSON text in UTF-8.')
   }
-  if (typeof data !== 'object' || data === null || Object.keys(data).sort().join() !== 'findings,view') throw bad('it must hold a view and findings, and nothing else.')
+  // `values` and `files` may stand beside them. Nothing of them is looked at or used yet: their schemas do not exist.
+  const known = ['view', 'findings', 'values', 'files']
+  if (typeof data !== 'object' || data === null || !['view', 'findings'].every((k) => Object.hasOwn(data, k)) || !Object.keys(data).every((k) => known.includes(k))) {
+    throw bad('it must hold a view and findings, may hold values and files, and nothing else.')
+  }
   const { view, findings } = data as { view: unknown; findings: unknown }
   for (const [part, form, check] of [[view, 'system-view-1', fits.view], [findings, 'findings-1', fits.findings]] as const) {
     const has = (part as { form?: unknown } | null)?.form
