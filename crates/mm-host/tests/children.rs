@@ -691,6 +691,7 @@ fn the_reader_of_the_example() {
     let copy = scratch("copy").join("lines.txt");
     let mut reader = host();
     done(say(&mut reader, start_with(ME, &[("copy_to", copy.to_str().unwrap())])));
+    assert!(copy.exists(), "the file shows that this code has started, also before the first line");
     done(say(&mut reader, advance(5, b"a\nb")));
     assert_eq!(fs::read_to_string(&copy).unwrap(), "a\n");
     let nowhere = scratch("copy").join("not-there/lines.txt");
@@ -825,6 +826,22 @@ fn nothing_starts_without_a_yes() {
         trust(library, "python3 a.py");
         assert_eq!(run(library, "python3 a.py"), yes, "{library}: control, the marker is written");
     }
+    // A library that is a link: trusted is what it led to when the user said yes
+    let link = project.join("linked");
+    let lead_to = |to: &str| {
+        let _ = fs::remove_file(&link);
+        Command::new("ln").arg("-s").arg(top.join(to)).arg(&link).status().unwrap();
+    };
+    for library in ["one", "two"] {
+        fs::create_dir_all(top.join(library)).unwrap();
+        fs::write(top.join(library).join("a.py"), MARKER).unwrap();
+    }
+    lead_to("one");
+    assert_eq!(run("project/linked", "python3 a.py"), no);
+    trust("project/linked", "python3 a.py");
+    assert_eq!(run("project/linked", "python3 a.py"), yes);
+    lead_to("two");
+    assert_eq!(run("project/linked", "python3 a.py"), no);
     // A new line after the mark
     trust("project/lib", "python3 a.py");
     assert_eq!(run("project/lib", "python3 b.py"), no);
