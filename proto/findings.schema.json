@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://mechmesh.invalid/proto/findings.schema.json",
+  "title": "Findings",
+  "description": "What the checker found in one project, for the project as written and for each of its variants. The command line prints each finding as level[rule] FILE:LINE [VARIANT] PLACE: TEXT, and leaves out what is null or empty.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["form", "file", "counts", "findings"],
+  "properties": {
+    "form": { "const": "findings-1", "description": "Name and version of this form. A reader refuses any other value." },
+    "file": { "type": "string", "description": "The project file that was checked, as in SystemView.project.file." },
+    "counts": {
+      "type": "object", "additionalProperties": false,
+      "description": "How many findings of each level. The same numbers as in the last line of the command line. That line does not name the accepted ones.",
+      "required": ["error", "warning", "not-checked", "placeholder", "notice", "accepted"],
+      "properties": {
+        "error": { "type": "integer", "minimum": 0, "description": "Something does not fit, or a file cannot be understood." },
+        "warning": { "type": "integer", "minimum": 0, "description": "Probably a mistake, but the file can be used." },
+        "not-checked": { "type": "integer", "minimum": 0, "description": "A fact is missing, so nobody knows. This never counts as passed." },
+        "placeholder": { "type": "integer", "minimum": 0, "description": "Invented values stand in the place of real ones." },
+        "notice": { "type": "integer", "minimum": 0, "description": "Nothing is wrong, but people should know it." },
+        "accepted": { "type": "integer", "minimum": 0, "description": "The project accepted the finding and says why." }
+      }
+    },
+    "findings": { "type": "array", "items": { "$ref": "#/$defs/Finding" }, "description": "In the order of the command line." }
+  },
+  "$defs": {
+    "Finding": {
+      "type": "object", "additionalProperties": false,
+      "required": ["level", "rule", "text", "file", "line", "variant", "place", "on"],
+      "properties": {
+        "level": { "enum": ["error", "warning", "not-checked", "placeholder", "notice", "accepted"], "description": "See docs/checker/README.md." },
+        "rule": { "type": "string", "minLength": 1, "description": "The name of the rule, for example must-match." },
+        "text": { "type": "string", "description": "One sentence for people. It may hold text from the project file: show it as text, never as HTML." },
+        "file": { "type": ["string", "null"], "description": "The file with the mistake. It can be another file than the project, such as a definition or the layout file. null: the checker names only a definition; 'place' then holds its name." },
+        "line": { "type": ["integer", "null"], "minimum": 0, "description": "null if the checker does not know it. Today only the first two steps, reading and shape, know it." },
+        "variant": { "type": ["string", "null"], "description": "null: the project as written. Else the finding was made with this variant." },
+        "place": { "type": "string", "description": "The exact place, in the words of the command line: gps.uart.baud, or scenarios.one.events[1]. Empty: the whole file." },
+        "on": {
+          "type": "object", "additionalProperties": false, "required": ["kind", "path"],
+          "description": "The thing on the map that this finding is about, or that holds the exact place. It always exists in the system view.",
+          "properties": {
+            "kind": { "enum": ["project", "part", "port", "link", "body"], "description": "Needed beside the path, because a body and a part may have the same name. project: about no single thing on the map (a scenario, the world, a file)." },
+            "path": { "type": "string", "description": "project: empty. port: the path of its part, a dot, and the name of the port: robot1/gps.uart. Port names hold no dot. Else the path as in the system view." }
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,6695 @@
+{
+ "form": "system-view-1",
+ "readable": true,
+ "project": {
+  "name": "field-team",
+  "description": null,
+  "file": "examples/team/project.yaml"
+ },
+ "parts": [
+  {
+   "path": "physics",
+   "label": null,
+   "kind": "component",
+   "type": "lib/wheeled-physics",
+   "type_name": "Two-wheel drive physics",
+   "summary": "Moves robots from the torque of a left and a right wheel",
+   "inside": null,
+   "body": null,
+   "copy_of": null,
+   "way": {
+    "name": "simple",
+    "kind": "model"
+   },
+   "realism": {
+    "lowest": "behaviour",
+    "highest": "behaviour",
+    "aspects": [],
+    "checked": "not-checked",
+    "not_modelled": [
+     "wheel slip",
+     "friction in the bearings",
+     "contact between bodies"
+    ]
+   },
+   "invented": true,
+   "settings": [
+    {
+     "name": "step_rate",
+     "text": "1kHz",
+     "from": "type",
+     "invented": true
+    },
+    {
+     "name": "steps_per_exchange",
+     "text": "10",
+     "from": "type",
+     "invented": true
+    }
+   ],
+   "ports": []
+  },
+  {
+   "path": "robot1",
+   "label": null,
+   "kind": "assembly",
+   "type": "lib/field-robot",
+   "type_name": "Field robot",
+   "summary": "Small wheeled robot with a computer, a GPS, two drives and a mesh radio",
+   "inside": null,
+   "body": null,
+   "copy_of": {
+    "path": "robot",
+    "number": 1
+   },
+   "way": null,
+   "realism": null,
+   "invented": true,
+   "settings": [
+    {
+     "name": "number",
+     "text": "1",
+     "from": "project",
+     "invented": false
+    },
+    {
+     "name": "start",
+     "text": "[10m, 0m, 0m]",
+     "from": "project",
+     "invented": false
+    },
+    {
+     "name": "code",
+     "text": "./agent",
+     "from": "project",
+     "invented": false
+    }
+   ],
+   "ports": [
+    {
+     "name": "radio",
+     "label": null,
+     "type": "rf-antenna",
+     "class": "air",
+     "medium": "rf",
+     "role": null,
+     "values": [
+      {
+       "name": "frequency",
+       "text": "2.4GHz",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "bandwidth",
+       "text": "20MHz",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "tx_power",
+       "text": "27dBm",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "protocols",
+       "text": "[mesh]",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": {
+      "part": "robot1/radio",
+      "port": "antenna"
+     }
+    }
+   ]
+  },
+  {
+   "path": "robot1/computer",
+   "label": null,
+   "kind": "component",
+   "type": "this/linux-computer",
+   "type_name": "Linux computer",
+   "summary": "Runs the user's own programs on normal Linux ports",
+   "inside": "robot1",
+   "body": "robot1/base",
+   "copy_of": null,
+   "way": {
+    "name": "own_kernel",
+    "kind": "program"
+   },
+   "realism": {
+    "lowest": "behaviour",
+    "highest": "behaviour",
+    "aspects": [],
+    "checked": "not-checked",
+    "not_modelled": [
+     "speed of the processor",
+     "more than one processor",
+     "programs built for ARM",
+     "graphics card"
+    ]
+   },
+   "invented": true,
+   "settings": [
+    {
+     "name": "boot_time",
+     "text": "20s",
+     "from": "type",
+     "invented": true
+    },
+    {
+     "name": "clock_offset",
+     "text": "0s",
+     "from": "type",
+     "invented": true
+    },
+    {
+     "name": "clock_drift",
+     "text": "0ppm",
+     "from": "type",
+     "invented": true
+    }
+   ],
+   "ports": [
+    {
+     "name": "eth0",
+     "label": null,
+     "type": "1000base-t",
+     "class": "frames",
+     "medium": "ethernet",
+     "role": null,
+     "values": [
+      {
+       "name": "device",
+       "text": "eth0",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "address",
+       "text": "10.0.0.1/24",
+       "from": "assembly",
+       "invented": false
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "wlan0",
+     "label": null,
+     "type": "rf-antenna",
+     "class": "air",
+     "medium": "rf",
+     "role": null,
+     "values": [
+      {
+       "name": "device",
+       "text": "wlan0",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "protocols",
+       "text": "[wifi]",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "bandwidth",
+       "text": "20MHz",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "tx_power",
+       "text": "20dBm",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "radio",
+       "text": "wifi-station",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "uart0",
+     "label": null,
+     "type": "uart",
+     "class": "bytes",
+     "medium": "uart",
+     "role": null,
+     "values": [
+      {
+       "name": "level",
+       "text": "3.3V",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "device",
+       "text": "/dev/ttyAMA0",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "baud",
+       "text": "38400",
+       "from": "assembly",
+       "invented": false
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "uart1",
+     "label": null,
+     "type": "uart",
+     "class": "bytes",
+     "medium": "uart",
+     "role": null,
+     "values": [
+      {
+       "name": "level",
+       "text": "3.3V",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "device",
+       "text": "/dev/ttyAMA1",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "baud",
+       "text": "115200",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "rs485",
+     "label": null,
+     "type": "rs485",
+     "class": "bytes",
+     "medium": "rs485",
+     "role": null,
+     "values": [
+      {
+       "name": "device",
+       "text": "/dev/ttyRS485",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "baud",
+       "text": "115200",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "can0",
+     "label": null,
+     "type": "can-fd",
+     "class": "frames",
+     "medium": "can",
+     "role": null,
+     "values": [
+      {
+       "name": "device",
+       "text": "can0",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "bitrate",
+       "text": "500000",
+       "from": "assembly",
+       "invented": false
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "can1",
+     "label": null,
+     "type": "can-fd",
+     "class": "frames",
+     "medium": "can",
+     "role": null,
+     "values": [
+      {
+       "name": "device",
+       "text": "can1",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "i2c1",
+     "label": null,
+     "type": "i2c",
+     "class": "transaction",
+     "medium": "i2c",
+     "role": "controller",
+     "values": [
+      {
+       "name": "level",
+       "text": "3.3V",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "device",
+       "text": "/dev/i2c-1",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "clock",
+       "text": "400kHz",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "gpio1",
+     "label": null,
+     "type": "gpio",
+     "class": "signal",
+     "medium": "signal",
+     "role": "both",
+     "values": [
+      {
+       "name": "level",
+       "text": "3.3V",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "gpio2",
+     "label": null,
+     "type": "gpio",
+     "class": "signal",
+     "medium": "signal",
+     "role": "both",
+     "values": [
+      {
+       "name": "level",
+       "text": "3.3V",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "gpio3",
+     "label": null,
+     "type": "gpio",
+     "class": "signal",
+     "medium": "signal",
+     "role": "both",
+     "values": [
+      {
+       "name": "level",
+       "text": "3.3V",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "gpio4",
+     "label": null,
+     "type": "gpio",
+     "class": "signal",
+     "medium": "signal",
+     "role": "both",
+     "values": [
+      {
+       "name": "level",
+       "text": "3.3V",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "gpio5",
+     "label": null,
+     "type": "gpio",
+     "class": "signal",
+     "medium": "signal",
+     "role": "both",
+     "values": [
+      {
+       "name": "level",
+       "text": "3.3V",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "gpio6",
+     "label": null,
+     "type": "gpio",
+     "class": "signal",
+     "medium": "signal",
+     "role": "both",
+     "values": [
+      {
+       "name": "level",
+       "text": "3.3V",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "gpio7",
+     "label": null,
+     "type": "gpio",
+     "class": "signal",
+     "medium": "signal",
+     "role": "both",
+     "values": [
+      {
+       "name": "level",
+       "text": "3.3V",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "gpio8",
+     "label": null,
+     "type": "gpio",
+     "class": "signal",
+     "medium": "signal",
+     "role": "both",
+     "values": [
+      {
+       "name": "level",
+       "text": "3.3V",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "usb1",
+     "label": null,
+     "type": "usb-host",
+     "class": null,
+     "medium": "usb",
+     "role": null,
+     "values": [],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "usb2",
+     "label": null,
+     "type": "usb-host",
+     "class": null,
+     "medium": "usb",
+     "role": null,
+     "values": [],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "usb3",
+     "label": null,
+     "type": "usb-host",
+     "class": null,
+     "medium": "usb",
+     "role": null,
+     "values": [],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "usb4",
+     "label": null,
+     "type": "usb-host",
+     "class": null,
+     "medium": "usb",
+     "role": null,
+     "values": [],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "power",
+     "label": null,
+     "type": "power-dc",
+     "class": "power",
+     "medium": "power",
+     "role": "sink",
+     "values": [
+      {
+       "name": "voltage",
+       "text": "[4.75V, 5.25V]",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "current",
+       "text": "3A",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    }
+   ]
+  },
+  {
+   "path": "robot1/gps",
+   "label": null,
+   "kind": "component",
+   "type": "this/gps-holybro-m8n",
+   "type_name": "Holybro M8N GPS",
+   "summary": "u-blox M8N module with compass, 10-pin cable version",
+   "inside": "robot1",
+   "body": "robot1/base",
+   "copy_of": null,
+   "way": {
+    "name": "model",
+    "kind": "model"
+   },
+   "realism": {
+    "lowest": "behaviour",
+    "highest": "behaviour",
+    "aspects": [],
+    "checked": "not-checked",
+    "not_modelled": []
+   },
+   "invented": true,
+   "settings": [
+    {
+     "name": "rate",
+     "text": "5Hz",
+     "from": "type",
+     "invented": true
+    },
+    {
+     "name": "accuracy",
+     "text": "1.5m",
+     "from": "type",
+     "invented": true
+    },
+    {
+     "name": "drift_time",
+     "text": "15min",
+     "from": "type",
+     "invented": true
+    },
+    {
+     "name": "cold_start",
+     "text": "25s",
+     "from": "type",
+     "invented": true
+    },
+    {
+     "name": "warm_start",
+     "text": "20s",
+     "from": "type",
+     "invented": true
+    },
+    {
+     "name": "hot_start",
+     "text": "1s",
+     "from": "type",
+     "invented": true
+    }
+   ],
+   "ports": [
+    {
+     "name": "uart",
+     "label": null,
+     "type": "uart",
+     "class": "bytes",
+     "medium": "uart",
+     "role": null,
+     "values": [
+      {
+       "name": "level",
+       "text": "3.3V",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "baud",
+       "text": "38400",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "speeds",
+       "text": "[4800, 9600, 19200, 38400, 57600, 115200, 230400, 460800]",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "protocols",
+       "text": "[ubx, nmea]",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "connector",
+       "text": "JST GH 1.25mm 10-pin",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "antenna",
+     "label": null,
+     "type": "gnss-antenna",
+     "class": "air",
+     "medium": "gnss",
+     "role": null,
+     "values": [],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "power",
+     "label": null,
+     "type": "power-dc",
+     "class": "power",
+     "medium": "power",
+     "role": "sink",
+     "values": [
+      {
+       "name": "voltage",
+       "text": "[4.7V, 5.5V]",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "current",
+       "text": "200mA",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    }
+   ]
+  },
+  {
+   "path": "robot1/wheel1",
+   "label": null,
+   "kind": "component",
+   "type": "this/can-motor-drive",
+   "type_name": "CAN motor drive",
+   "summary": "Motor controller on a CAN bus with an encoder",
+   "inside": "robot1",
+   "body": "robot1/base",
+   "copy_of": {
+    "path": "robot1/wheel",
+    "number": 1
+   },
+   "way": {
+    "name": "model",
+    "kind": "model"
+   },
+   "realism": {
+    "lowest": "behaviour",
+    "highest": "behaviour",
+    "aspects": [],
+    "checked": "not-checked",
+    "not_modelled": []
+   },
+   "invented": true,
+   "settings": [
+    {
+     "name": "node_id",
+     "text": "1",
+     "from": "assembly",
+     "invented": false
+    },
+    {
+     "name": "max_torque",
+     "text": "5Nm",
+     "from": "type",
+     "invented": true
+    },
+    {
+     "name": "gear_ratio",
+     "text": "1.0",
+     "from": "type",
+     "invented": true
+    },
+    {
+     "name": "command_timeout",
+     "text": "200ms",
+     "from": "type",
+     "invented": true
+    }
+   ],
+   "ports": [
+    {
+     "name": "can",
+     "label": null,
+     "type": "can",
+     "class": "frames",
+     "medium": "can",
+     "role": null,
+     "values": [
+      {
+       "name": "bitrate",
+       "text": "500000",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "terminator",
+       "text": "false",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "protocols",
+       "text": "[canopen]",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "power",
+     "label": null,
+     "type": "power-dc",
+     "class": "power",
+     "medium": "power",
+     "role": "sink",
+     "values": [
+      {
+       "name": "voltage",
+       "text": "[12V, 56V]",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "current",
+       "text": "10A",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    }
+   ]
+  },
+  {
+   "path": "robot1/wheel2",
+   "label": null,
+   "kind": "component",
+   "type": "this/can-motor-drive",
+   "type_name": "CAN motor drive",
+   "summary": "Motor controller on a CAN bus with an encoder",
+   "inside": "robot1",
+   "body": "robot1/base",
+   "copy_of": {
+    "path": "robot1/wheel",
+    "number": 2
+   },
+   "way": {
+    "name": "model",
+    "kind": "model"
+   },
+   "realism": {
+    "lowest": "behaviour",
+    "highest": "behaviour",
+    "aspects": [],
+    "checked": "not-checked",
+    "not_modelled": []
+   },
+   "invented": true,
+   "settings": [
+    {
+     "name": "node_id",
+     "text": "2",
+     "from": "assembly",
+     "invented": false
+    },
+    {
+     "name": "max_torque",
+     "text": "5Nm",
+     "from": "type",
+     "invented": true
+    },
+    {
+     "name": "gear_ratio",
+     "text": "1.0",
+     "from": "type",
+     "invented": true
+    },
+    {
+     "name": "command_timeout",
+     "text": "200ms",
+     "from": "type",
+     "invented": true
+    }
+   ],
+   "ports": [
+    {
+     "name": "can",
+     "label": null,
+     "type": "can",
+     "class": "frames",
+     "medium": "can",
+     "role": null,
+     "values": [
+      {
+       "name": "bitrate",
+       "text": "500000",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "terminator",
+       "text": "false",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "protocols",
+       "text": "[canopen]",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "power",
+     "label": null,
+     "type": "power-dc",
+     "class": "power",
+     "medium": "power",
+     "role": "sink",
+     "values": [
+      {
+       "name": "voltage",
+       "text": "[12V, 56V]",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "current",
+       "text": "10A",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    }
+   ]
+  },
+  {
+   "path": "robot1/radio",
+   "label": null,
+   "kind": "component",
+   "type": "this/mesh-radio",
+   "type_name": "IP mesh radio",
+   "summary": "Carries Ethernet frames between many radios that share one channel",
+   "inside": "robot1",
+   "body": "robot1/base",
+   "copy_of": null,
+   "way": {
+    "name": "model",
+    "kind": "model"
+   },
+   "realism": {
+    "lowest": "traffic",
+    "highest": "traffic",
+    "aspects": [],
+    "checked": "not-checked",
+    "not_modelled": []
+   },
+   "invented": true,
+   "settings": [
+    {
+     "name": "channel_width",
+     "text": "20MHz",
+     "from": "type",
+     "invented": true
+    },
+    {
+     "name": "mesh_name",
+     "text": "field-team",
+     "from": "assembly",
+     "invented": false
+    }
+   ],
+   "ports": [
+    {
+     "name": "eth",
+     "label": null,
+     "type": "100base-tx",
+     "class": "frames",
+     "medium": "ethernet",
+     "role": null,
+     "values": [],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "antenna",
+     "label": null,
+     "type": "rf-antenna",
+     "class": "air",
+     "medium": "rf",
+     "role": null,
+     "values": [
+      {
+       "name": "frequency",
+       "text": "2.4GHz",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "bandwidth",
+       "text": "20MHz",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "tx_power",
+       "text": "27dBm",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "protocols",
+       "text": "[mesh]",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    }
+   ]
+  },
+  {
+   "path": "robot2",
+   "label": null,
+   "kind": "assembly",
+   "type": "lib/field-robot",
+   "type_name": "Field robot",
+   "summary": "Small wheeled robot with a computer, a GPS, two drives and a mesh radio",
+   "inside": null,
+   "body": null,
+   "copy_of": {
+    "path": "robot",
+    "number": 2
+   },
+   "way": null,
+   "realism": null,
+   "invented": true,
+   "settings": [
+    {
+     "name": "number",
+     "text": "2",
+     "from": "project",
+     "invented": false
+    },
+    {
+     "name": "start",
+     "text": "[20m, 0m, 0m]",
+     "from": "project",
+     "invented": false
+    },
+    {
+     "name": "code",
+     "text": "./agent",
+     "from": "project",
+     "invented": false
+    }
+   ],
+   "ports": [
+    {
+     "name": "radio",
+     "label": null,
+     "type": "rf-antenna",
+     "class": "air",
+     "medium": "rf",
+     "role": null,
+     "values": [
+      {
+       "name": "frequency",
+       "text": "2.4GHz",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "bandwidth",
+       "text": "20MHz",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "tx_power",
+       "text": "27dBm",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "protocols",
+       "text": "[mesh]",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": {
+      "part": "robot2/radio",
+      "port": "antenna"
+     }
+    }
+   ]
+  },
+  {
+   "path": "robot2/computer",
+   "label": null,
+   "kind": "component",
+   "type": "this/linux-computer",
+   "type_name": "Linux computer",
+   "summary": "Runs the user's own programs on normal Linux ports",
+   "inside": "robot2",
+   "body": "robot2/base",
+   "copy_of": null,
+   "way": {
+    "name": "own_kernel",
+    "kind": "program"
+   },
+   "realism": {
+    "lowest": "behaviour",
+    "highest": "behaviour",
+    "aspects": [],
+    "checked": "not-checked",
+    "not_modelled": [
+     "speed of the processor",
+     "more than one processor",
+     "programs built for ARM",
+     "graphics card"
+    ]
+   },
+   "invented": true,
+   "settings": [
+    {
+     "name": "boot_time",
+     "text": "20s",
+     "from": "type",
+     "invented": true
+    },
+    {
+     "name": "clock_offset",
+     "text": "0s",
+     "from": "type",
+     "invented": true
+    },
+    {
+     "name": "clock_drift",
+     "text": "0ppm",
+     "from": "type",
+     "invented": true
+    }
+   ],
+   "ports": [
+    {
+     "name": "eth0",
+     "label": null,
+     "type": "1000base-t",
+     "class": "frames",
+     "medium": "ethernet",
+     "role": null,
+     "values": [
+      {
+       "name": "device",
+       "text": "eth0",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "address",
+       "text": "10.0.0.2/24",
+       "from": "assembly",
+       "invented": false
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "wlan0",
+     "label": null,
+     "type": "rf-antenna",
+     "class": "air",
+     "medium": "rf",
+     "role": null,
+     "values": [
+      {
+       "name": "device",
+       "text": "wlan0",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "protocols",
+       "text": "[wifi]",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "bandwidth",
+       "text": "20MHz",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "tx_power",
+       "text": "20dBm",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "radio",
+       "text": "wifi-station",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "uart0",
+     "label": null,
+     "type": "uart",
+     "class": "bytes",
+     "medium": "uart",
+     "role": null,
+     "values": [
+      {
+       "name": "level",
+       "text": "3.3V",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "device",
+       "text": "/dev/ttyAMA0",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "baud",
+       "text": "38400",
+       "from": "assembly",
+       "invented": false
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "uart1",
+     "label": null,
+     "type": "uart",
+     "class": "bytes",
+     "medium": "uart",
+     "role": null,
+     "values": [
+      {
+       "name": "level",
+       "text": "3.3V",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "device",
+       "text": "/dev/ttyAMA1",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "baud",
+       "text": "115200",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "rs485",
+     "label": null,
+     "type": "rs485",
+     "class": "bytes",
+     "medium": "rs485",
+     "role": null,
+     "values": [
+      {
+       "name": "device",
+       "text": "/dev/ttyRS485",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "baud",
+       "text": "115200",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "can0",
+     "label": null,
+     "type": "can-fd",
+     "class": "frames",
+     "medium": "can",
+     "role": null,
+     "values": [
+      {
+       "name": "device",
+       "text": "can0",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "bitrate",
+       "text": "500000",
+       "from": "assembly",
+       "invented": false
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "can1",
+     "label": null,
+     "type": "can-fd",
+     "class": "frames",
+     "medium": "can",
+     "role": null,
+     "values": [
+      {
+       "name": "device",
+       "text": "can1",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "i2c1",
+     "label": null,
+     "type": "i2c",
+     "class": "transaction",
+     "medium": "i2c",
+     "role": "controller",
+     "values": [
+      {
+       "name": "level",
+       "text": "3.3V",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "device",
+       "text": "/dev/i2c-1",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "clock",
+       "text": "400kHz",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "gpio1",
+     "label": null,
+     "type": "gpio",
+     "class": "signal",
+     "medium": "signal",
+     "role": "both",
+     "values": [
+      {
+       "name": "level",
+       "text": "3.3V",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "gpio2",
+     "label": null,
+     "type": "gpio",
+     "class": "signal",
+     "medium": "signal",
+     "role": "both",
+     "values": [
+      {
+       "name": "level",
+       "text": "3.3V",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "gpio3",
+     "label": null,
+     "type": "gpio",
+     "class": "signal",
+     "medium": "signal",
+     "role": "both",
+     "values": [
+      {
+       "name": "level",
+       "text": "3.3V",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "gpio4",
+     "label": null,
+     "type": "gpio",
+     "class": "signal",
+     "medium": "signal",
+     "role": "both",
+     "values": [
+      {
+       "name": "level",
+       "text": "3.3V",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "gpio5",
+     "label": null,
+     "type": "gpio",
+     "class": "signal",
+     "medium": "signal",
+     "role": "both",
+     "values": [
+      {
+       "name": "level",
+       "text": "3.3V",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "gpio6",
+     "label": null,
+     "type": "gpio",
+     "class": "signal",
+     "medium": "signal",
+     "role": "both",
+     "values": [
+      {
+       "name": "level",
+       "text": "3.3V",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "gpio7",
+     "label": null,
+     "type": "gpio",
+     "class": "signal",
+     "medium": "signal",
+     "role": "both",
+     "values": [
+      {
+       "name": "level",
+       "text": "3.3V",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "gpio8",
+     "label": null,
+     "type": "gpio",
+     "class": "signal",
+     "medium": "signal",
+     "role": "both",
+     "values": [
+      {
+       "name": "level",
+       "text": "3.3V",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "usb1",
+     "label": null,
+     "type": "usb-host",
+     "class": null,
+     "medium": "usb",
+     "role": null,
+     "values": [],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "usb2",
+     "label": null,
+     "type": "usb-host",
+     "class": null,
+     "medium": "usb",
+     "role": null,
+     "values": [],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "usb3",
+     "label": null,
+     "type": "usb-host",
+     "class": null,
+     "medium": "usb",
+     "role": null,
+     "values": [],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "usb4",
+     "label": null,
+     "type": "usb-host",
+     "class": null,
+     "medium": "usb",
+     "role": null,
+     "values": [],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "power",
+     "label": null,
+     "type": "power-dc",
+     "class": "power",
+     "medium": "power",
+     "role": "sink",
+     "values": [
+      {
+       "name": "voltage",
+       "text": "[4.75V, 5.25V]",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "current",
+       "text": "3A",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    }
+   ]
+  },
+  {
+   "path": "robot2/gps",
+   "label": null,
+   "kind": "component",
+   "type": "this/gps-holybro-m8n",
+   "type_name": "Holybro M8N GPS",
+   "summary": "u-blox M8N module with compass, 10-pin cable version",
+   "inside": "robot2",
+   "body": "robot2/base",
+   "copy_of": null,
+   "way": {
+    "name": "model",
+    "kind": "model"
+   },
+   "realism": {
+    "lowest": "behaviour",
+    "highest": "behaviour",
+    "aspects": [],
+    "checked": "not-checked",
+    "not_modelled": []
+   },
+   "invented": true,
+   "settings": [
+    {
+     "name": "rate",
+     "text": "5Hz",
+     "from": "type",
+     "invented": true
+    },
+    {
+     "name": "accuracy",
+     "text": "1.5m",
+     "from": "type",
+     "invented": true
+    },
+    {
+     "name": "drift_time",
+     "text": "15min",
+     "from": "type",
+     "invented": true
+    },
+    {
+     "name": "cold_start",
+     "text": "25s",
+     "from": "type",
+     "invented": true
+    },
+    {
+     "name": "warm_start",
+     "text": "20s",
+     "from": "type",
+     "invented": true
+    },
+    {
+     "name": "hot_start",
+     "text": "1s",
+     "from": "type",
+     "invented": true
+    }
+   ],
+   "ports": [
+    {
+     "name": "uart",
+     "label": null,
+     "type": "uart",
+     "class": "bytes",
+     "medium": "uart",
+     "role": null,
+     "values": [
+      {
+       "name": "level",
+       "text": "3.3V",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "baud",
+       "text": "38400",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "speeds",
+       "text": "[4800, 9600, 19200, 38400, 57600, 115200, 230400, 460800]",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "protocols",
+       "text": "[ubx, nmea]",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "connector",
+       "text": "JST GH 1.25mm 10-pin",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "antenna",
+     "label": null,
+     "type": "gnss-antenna",
+     "class": "air",
+     "medium": "gnss",
+     "role": null,
+     "values": [],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "power",
+     "label": null,
+     "type": "power-dc",
+     "class": "power",
+     "medium": "power",
+     "role": "sink",
+     "values": [
+      {
+       "name": "voltage",
+       "text": "[4.7V, 5.5V]",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "current",
+       "text": "200mA",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    }
+   ]
+  },
+  {
+   "path": "robot2/wheel1",
+   "label": null,
+   "kind": "component",
+   "type": "this/can-motor-drive",
+   "type_name": "CAN motor drive",
+   "summary": "Motor controller on a CAN bus with an encoder",
+   "inside": "robot2",
+   "body": "robot2/base",
+   "copy_of": {
+    "path": "robot2/wheel",
+    "number": 1
+   },
+   "way": {
+    "name": "model",
+    "kind": "model"
+   },
+   "realism": {
+    "lowest": "behaviour",
+    "highest": "behaviour",
+    "aspects": [],
+    "checked": "not-checked",
+    "not_modelled": []
+   },
+   "invented": true,
+   "settings": [
+    {
+     "name": "node_id",
+     "text": "1",
+     "from": "assembly",
+     "invented": false
+    },
+    {
+     "name": "max_torque",
+     "text": "5Nm",
+     "from": "type",
+     "invented": true
+    },
+    {
+     "name": "gear_ratio",
+     "text": "1.0",
+     "from": "type",
+     "invented": true
+    },
+    {
+     "name": "command_timeout",
+     "text": "200ms",
+     "from": "type",
+     "invented": true
+    }
+   ],
+   "ports": [
+    {
+     "name": "can",
+     "label": null,
+     "type": "can",
+     "class": "frames",
+     "medium": "can",
+     "role": null,
+     "values": [
+      {
+       "name": "bitrate",
+       "text": "500000",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "terminator",
+       "text": "false",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "protocols",
+       "text": "[canopen]",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "power",
+     "label": null,
+     "type": "power-dc",
+     "class": "power",
+     "medium": "power",
+     "role": "sink",
+     "values": [
+      {
+       "name": "voltage",
+       "text": "[12V, 56V]",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "current",
+       "text": "10A",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    }
+   ]
+  },
+  {
+   "path": "robot2/wheel2",
+   "label": null,
+   "kind": "component",
+   "type": "this/can-motor-drive",
+   "type_name": "CAN motor drive",
+   "summary": "Motor controller on a CAN bus with an encoder",
+   "inside": "robot2",
+   "body": "robot2/base",
+   "copy_of": {
+    "path": "robot2/wheel",
+    "number": 2
+   },
+   "way": {
+    "name": "model",
+    "kind": "model"
+   },
+   "realism": {
+    "lowest": "behaviour",
+    "highest": "behaviour",
+    "aspects": [],
+    "checked": "not-checked",
+    "not_modelled": []
+   },
+   "invented": true,
+   "settings": [
+    {
+     "name": "node_id",
+     "text": "2",
+     "from": "assembly",
+     "invented": false
+    },
+    {
+     "name": "max_torque",
+     "text": "5Nm",
+     "from": "type",
+     "invented": true
+    },
+    {
+     "name": "gear_ratio",
+     "text": "1.0",
+     "from": "type",
+     "invented": true
+    },
+    {
+     "name": "command_timeout",
+     "text": "200ms",
+     "from": "type",
+     "invented": true
+    }
+   ],
+   "ports": [
+    {
+     "name": "can",
+     "label": null,
+     "type": "can",
+     "class": "frames",
+     "medium": "can",
+     "role": null,
+     "values": [
+      {
+       "name": "bitrate",
+       "text": "500000",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "terminator",
+       "text": "false",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "protocols",
+       "text": "[canopen]",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "power",
+     "label": null,
+     "type": "power-dc",
+     "class": "power",
+     "medium": "power",
+     "role": "sink",
+     "values": [
+      {
+       "name": "voltage",
+       "text": "[12V, 56V]",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "current",
+       "text": "10A",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    }
+   ]
+  },
+  {
+   "path": "robot2/radio",
+   "label": null,
+   "kind": "component",
+   "type": "this/mesh-radio",
+   "type_name": "IP mesh radio",
+   "summary": "Carries Ethernet frames between many radios that share one channel",
+   "inside": "robot2",
+   "body": "robot2/base",
+   "copy_of": null,
+   "way": {
+    "name": "model",
+    "kind": "model"
+   },
+   "realism": {
+    "lowest": "traffic",
+    "highest": "traffic",
+    "aspects": [],
+    "checked": "not-checked",
+    "not_modelled": []
+   },
+   "invented": true,
+   "settings": [
+    {
+     "name": "channel_width",
+     "text": "20MHz",
+     "from": "type",
+     "invented": true
+    },
+    {
+     "name": "mesh_name",
+     "text": "field-team",
+     "from": "assembly",
+     "invented": false
+    }
+   ],
+   "ports": [
+    {
+     "name": "eth",
+     "label": null,
+     "type": "100base-tx",
+     "class": "frames",
+     "medium": "ethernet",
+     "role": null,
+     "values": [],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "antenna",
+     "label": null,
+     "type": "rf-antenna",
+     "class": "air",
+     "medium": "rf",
+     "role": null,
+     "values": [
+      {
+       "name": "frequency",
+       "text": "2.4GHz",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "bandwidth",
+       "text": "20MHz",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "tx_power",
+       "text": "27dBm",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "protocols",
+       "text": "[mesh]",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    }
+   ]
+  },
+  {
+   "path": "robot3",
+   "label": null,
+   "kind": "assembly",
+   "type": "lib/field-robot",
+   "type_name": "Field robot",
+   "summary": "Small wheeled robot with a computer, a GPS, two drives and a mesh radio",
+   "inside": null,
+   "body": null,
+   "copy_of": {
+    "path": "robot",
+    "number": 3
+   },
+   "way": null,
+   "realism": null,
+   "invented": true,
+   "settings": [
+    {
+     "name": "number",
+     "text": "3",
+     "from": "project",
+     "invented": false
+    },
+    {
+     "name": "start",
+     "text": "[30m, 0m, 0m]",
+     "from": "project",
+     "invented": false
+    },
+    {
+     "name": "code",
+     "text": "./agent",
+     "from": "project",
+     "invented": false
+    }
+   ],
+   "ports": [
+    {
+     "name": "radio",
+     "label": null,
+     "type": "rf-antenna",
+     "class": "air",
+     "medium": "rf",
+     "role": null,
+     "values": [
+      {
+       "name": "frequency",
+       "text": "2.4GHz",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "bandwidth",
+       "text": "20MHz",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "tx_power",
+       "text": "27dBm",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "protocols",
+       "text": "[mesh]",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": {
+      "part": "robot3/radio",
+      "port": "antenna"
+     }
+    }
+   ]
+  },
+  {
+   "path": "robot3/computer",
+   "label": null,
+   "kind": "component",
+   "type": "this/linux-computer",
+   "type_name": "Linux computer",
+   "summary": "Runs the user's own programs on normal Linux ports",
+   "inside": "robot3",
+   "body": "robot3/base",
+   "copy_of": null,
+   "way": {
+    "name": "own_kernel",
+    "kind": "program"
+   },
+   "realism": {
+    "lowest": "behaviour",
+    "highest": "behaviour",
+    "aspects": [],
+    "checked": "not-checked",
+    "not_modelled": [
+     "speed of the processor",
+     "more than one processor",
+     "programs built for ARM",
+     "graphics card"
+    ]
+   },
+   "invented": true,
+   "settings": [
+    {
+     "name": "boot_time",
+     "text": "20s",
+     "from": "type",
+     "invented": true
+    },
+    {
+     "name": "clock_offset",
+     "text": "0s",
+     "from": "type",
+     "invented": true
+    },
+    {
+     "name": "clock_drift",
+     "text": "0ppm",
+     "from": "type",
+     "invented": true
+    }
+   ],
+   "ports": [
+    {
+     "name": "eth0",
+     "label": null,
+     "type": "1000base-t",
+     "class": "frames",
+     "medium": "ethernet",
+     "role": null,
+     "values": [
+      {
+       "name": "device",
+       "text": "eth0",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "address",
+       "text": "10.0.0.3/24",
+       "from": "assembly",
+       "invented": false
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "wlan0",
+     "label": null,
+     "type": "rf-antenna",
+     "class": "air",
+     "medium": "rf",
+     "role": null,
+     "values": [
+      {
+       "name": "device",
+       "text": "wlan0",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "protocols",
+       "text": "[wifi]",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "bandwidth",
+       "text": "20MHz",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "tx_power",
+       "text": "20dBm",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "radio",
+       "text": "wifi-station",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "uart0",
+     "label": null,
+     "type": "uart",
+     "class": "bytes",
+     "medium": "uart",
+     "role": null,
+     "values": [
+      {
+       "name": "level",
+       "text": "3.3V",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "device",
+       "text": "/dev/ttyAMA0",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "baud",
+       "text": "38400",
+       "from": "assembly",
+       "invented": false
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "uart1",
+     "label": null,
+     "type": "uart",
+     "class": "bytes",
+     "medium": "uart",
+     "role": null,
+     "values": [
+      {
+       "name": "level",
+       "text": "3.3V",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "device",
+       "text": "/dev/ttyAMA1",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "baud",
+       "text": "115200",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "rs485",
+     "label": null,
+     "type": "rs485",
+     "class": "bytes",
+     "medium": "rs485",
+     "role": null,
+     "values": [
+      {
+       "name": "device",
+       "text": "/dev/ttyRS485",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "baud",
+       "text": "115200",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "can0",
+     "label": null,
+     "type": "can-fd",
+     "class": "frames",
+     "medium": "can",
+     "role": null,
+     "values": [
+      {
+       "name": "device",
+       "text": "can0",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "bitrate",
+       "text": "500000",
+       "from": "assembly",
+       "invented": false
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "can1",
+     "label": null,
+     "type": "can-fd",
+     "class": "frames",
+     "medium": "can",
+     "role": null,
+     "values": [
+      {
+       "name": "device",
+       "text": "can1",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "i2c1",
+     "label": null,
+     "type": "i2c",
+     "class": "transaction",
+     "medium": "i2c",
+     "role": "controller",
+     "values": [
+      {
+       "name": "level",
+       "text": "3.3V",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "device",
+       "text": "/dev/i2c-1",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "clock",
+       "text": "400kHz",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "gpio1",
+     "label": null,
+     "type": "gpio",
+     "class": "signal",
+     "medium": "signal",
+     "role": "both",
+     "values": [
+      {
+       "name": "level",
+       "text": "3.3V",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "gpio2",
+     "label": null,
+     "type": "gpio",
+     "class": "signal",
+     "medium": "signal",
+     "role": "both",
+     "values": [
+      {
+       "name": "level",
+       "text": "3.3V",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "gpio3",
+     "label": null,
+     "type": "gpio",
+     "class": "signal",
+     "medium": "signal",
+     "role": "both",
+     "values": [
+      {
+       "name": "level",
+       "text": "3.3V",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "gpio4",
+     "label": null,
+     "type": "gpio",
+     "class": "signal",
+     "medium": "signal",
+     "role": "both",
+     "values": [
+      {
+       "name": "level",
+       "text": "3.3V",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "gpio5",
+     "label": null,
+     "type": "gpio",
+     "class": "signal",
+     "medium": "signal",
+     "role": "both",
+     "values": [
+      {
+       "name": "level",
+       "text": "3.3V",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "gpio6",
+     "label": null,
+     "type": "gpio",
+     "class": "signal",
+     "medium": "signal",
+     "role": "both",
+     "values": [
+      {
+       "name": "level",
+       "text": "3.3V",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "gpio7",
+     "label": null,
+     "type": "gpio",
+     "class": "signal",
+     "medium": "signal",
+     "role": "both",
+     "values": [
+      {
+       "name": "level",
+       "text": "3.3V",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "gpio8",
+     "label": null,
+     "type": "gpio",
+     "class": "signal",
+     "medium": "signal",
+     "role": "both",
+     "values": [
+      {
+       "name": "level",
+       "text": "3.3V",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "usb1",
+     "label": null,
+     "type": "usb-host",
+     "class": null,
+     "medium": "usb",
+     "role": null,
+     "values": [],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "usb2",
+     "label": null,
+     "type": "usb-host",
+     "class": null,
+     "medium": "usb",
+     "role": null,
+     "values": [],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "usb3",
+     "label": null,
+     "type": "usb-host",
+     "class": null,
+     "medium": "usb",
+     "role": null,
+     "values": [],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "usb4",
+     "label": null,
+     "type": "usb-host",
+     "class": null,
+     "medium": "usb",
+     "role": null,
+     "values": [],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "power",
+     "label": null,
+     "type": "power-dc",
+     "class": "power",
+     "medium": "power",
+     "role": "sink",
+     "values": [
+      {
+       "name": "voltage",
+       "text": "[4.75V, 5.25V]",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "current",
+       "text": "3A",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    }
+   ]
+  },
+  {
+   "path": "robot3/gps",
+   "label": null,
+   "kind": "component",
+   "type": "this/gps-holybro-m8n",
+   "type_name": "Holybro M8N GPS",
+   "summary": "u-blox M8N module with compass, 10-pin cable version",
+   "inside": "robot3",
+   "body": "robot3/base",
+   "copy_of": null,
+   "way": {
+    "name": "model",
+    "kind": "model"
+   },
+   "realism": {
+    "lowest": "behaviour",
+    "highest": "behaviour",
+    "aspects": [],
+    "checked": "not-checked",
+    "not_modelled": []
+   },
+   "invented": true,
+   "settings": [
+    {
+     "name": "rate",
+     "text": "5Hz",
+     "from": "type",
+     "invented": true
+    },
+    {
+     "name": "accuracy",
+     "text": "1.5m",
+     "from": "type",
+     "invented": true
+    },
+    {
+     "name": "drift_time",
+     "text": "15min",
+     "from": "type",
+     "invented": true
+    },
+    {
+     "name": "cold_start",
+     "text": "25s",
+     "from": "type",
+     "invented": true
+    },
+    {
+     "name": "warm_start",
+     "text": "20s",
+     "from": "type",
+     "invented": true
+    },
+    {
+     "name": "hot_start",
+     "text": "1s",
+     "from": "type",
+     "invented": true
+    }
+   ],
+   "ports": [
+    {
+     "name": "uart",
+     "label": null,
+     "type": "uart",
+     "class": "bytes",
+     "medium": "uart",
+     "role": null,
+     "values": [
+      {
+       "name": "level",
+       "text": "3.3V",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "baud",
+       "text": "38400",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "speeds",
+       "text": "[4800, 9600, 19200, 38400, 57600, 115200, 230400, 460800]",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "protocols",
+       "text": "[ubx, nmea]",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "connector",
+       "text": "JST GH 1.25mm 10-pin",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "antenna",
+     "label": null,
+     "type": "gnss-antenna",
+     "class": "air",
+     "medium": "gnss",
+     "role": null,
+     "values": [],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "power",
+     "label": null,
+     "type": "power-dc",
+     "class": "power",
+     "medium": "power",
+     "role": "sink",
+     "values": [
+      {
+       "name": "voltage",
+       "text": "[4.7V, 5.5V]",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "current",
+       "text": "200mA",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    }
+   ]
+  },
+  {
+   "path": "robot3/wheel1",
+   "label": null,
+   "kind": "component",
+   "type": "this/can-motor-drive",
+   "type_name": "CAN motor drive",
+   "summary": "Motor controller on a CAN bus with an encoder",
+   "inside": "robot3",
+   "body": "robot3/base",
+   "copy_of": {
+    "path": "robot3/wheel",
+    "number": 1
+   },
+   "way": {
+    "name": "model",
+    "kind": "model"
+   },
+   "realism": {
+    "lowest": "behaviour",
+    "highest": "behaviour",
+    "aspects": [],
+    "checked": "not-checked",
+    "not_modelled": []
+   },
+   "invented": true,
+   "settings": [
+    {
+     "name": "node_id",
+     "text": "1",
+     "from": "assembly",
+     "invented": false
+    },
+    {
+     "name": "max_torque",
+     "text": "5Nm",
+     "from": "type",
+     "invented": true
+    },
+    {
+     "name": "gear_ratio",
+     "text": "1.0",
+     "from": "type",
+     "invented": true
+    },
+    {
+     "name": "command_timeout",
+     "text": "200ms",
+     "from": "type",
+     "invented": true
+    }
+   ],
+   "ports": [
+    {
+     "name": "can",
+     "label": null,
+     "type": "can",
+     "class": "frames",
+     "medium": "can",
+     "role": null,
+     "values": [
+      {
+       "name": "bitrate",
+       "text": "500000",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "terminator",
+       "text": "false",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "protocols",
+       "text": "[canopen]",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "power",
+     "label": null,
+     "type": "power-dc",
+     "class": "power",
+     "medium": "power",
+     "role": "sink",
+     "values": [
+      {
+       "name": "voltage",
+       "text": "[12V, 56V]",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "current",
+       "text": "10A",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    }
+   ]
+  },
+  {
+   "path": "robot3/wheel2",
+   "label": null,
+   "kind": "component",
+   "type": "this/can-motor-drive",
+   "type_name": "CAN motor drive",
+   "summary": "Motor controller on a CAN bus with an encoder",
+   "inside": "robot3",
+   "body": "robot3/base",
+   "copy_of": {
+    "path": "robot3/wheel",
+    "number": 2
+   },
+   "way": {
+    "name": "model",
+    "kind": "model"
+   },
+   "realism": {
+    "lowest": "behaviour",
+    "highest": "behaviour",
+    "aspects": [],
+    "checked": "not-checked",
+    "not_modelled": []
+   },
+   "invented": true,
+   "settings": [
+    {
+     "name": "node_id",
+     "text": "2",
+     "from": "assembly",
+     "invented": false
+    },
+    {
+     "name": "max_torque",
+     "text": "5Nm",
+     "from": "type",
+     "invented": true
+    },
+    {
+     "name": "gear_ratio",
+     "text": "1.0",
+     "from": "type",
+     "invented": true
+    },
+    {
+     "name": "command_timeout",
+     "text": "200ms",
+     "from": "type",
+     "invented": true
+    }
+   ],
+   "ports": [
+    {
+     "name": "can",
+     "label": null,
+     "type": "can",
+     "class": "frames",
+     "medium": "can",
+     "role": null,
+     "values": [
+      {
+       "name": "bitrate",
+       "text": "500000",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "terminator",
+       "text": "false",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "protocols",
+       "text": "[canopen]",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "power",
+     "label": null,
+     "type": "power-dc",
+     "class": "power",
+     "medium": "power",
+     "role": "sink",
+     "values": [
+      {
+       "name": "voltage",
+       "text": "[12V, 56V]",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "current",
+       "text": "10A",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    }
+   ]
+  },
+  {
+   "path": "robot3/radio",
+   "label": null,
+   "kind": "component",
+   "type": "this/mesh-radio",
+   "type_name": "IP mesh radio",
+   "summary": "Carries Ethernet frames between many radios that share one channel",
+   "inside": "robot3",
+   "body": "robot3/base",
+   "copy_of": null,
+   "way": {
+    "name": "model",
+    "kind": "model"
+   },
+   "realism": {
+    "lowest": "traffic",
+    "highest": "traffic",
+    "aspects": [],
+    "checked": "not-checked",
+    "not_modelled": []
+   },
+   "invented": true,
+   "settings": [
+    {
+     "name": "channel_width",
+     "text": "20MHz",
+     "from": "type",
+     "invented": true
+    },
+    {
+     "name": "mesh_name",
+     "text": "field-team",
+     "from": "assembly",
+     "invented": false
+    }
+   ],
+   "ports": [
+    {
+     "name": "eth",
+     "label": null,
+     "type": "100base-tx",
+     "class": "frames",
+     "medium": "ethernet",
+     "role": null,
+     "values": [],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "antenna",
+     "label": null,
+     "type": "rf-antenna",
+     "class": "air",
+     "medium": "rf",
+     "role": null,
+     "values": [
+      {
+       "name": "frequency",
+       "text": "2.4GHz",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "bandwidth",
+       "text": "20MHz",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "tx_power",
+       "text": "27dBm",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "protocols",
+       "text": "[mesh]",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    }
+   ]
+  },
+  {
+   "path": "robot4",
+   "label": null,
+   "kind": "assembly",
+   "type": "lib/field-robot",
+   "type_name": "Field robot",
+   "summary": "Small wheeled robot with a computer, a GPS, two drives and a mesh radio",
+   "inside": null,
+   "body": null,
+   "copy_of": {
+    "path": "robot",
+    "number": 4
+   },
+   "way": null,
+   "realism": null,
+   "invented": true,
+   "settings": [
+    {
+     "name": "number",
+     "text": "4",
+     "from": "project",
+     "invented": false
+    },
+    {
+     "name": "start",
+     "text": "[40m, 0m, 0m]",
+     "from": "project",
+     "invented": false
+    },
+    {
+     "name": "code",
+     "text": "./agent",
+     "from": "project",
+     "invented": false
+    }
+   ],
+   "ports": [
+    {
+     "name": "radio",
+     "label": null,
+     "type": "rf-antenna",
+     "class": "air",
+     "medium": "rf",
+     "role": null,
+     "values": [
+      {
+       "name": "frequency",
+       "text": "2.4GHz",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "bandwidth",
+       "text": "20MHz",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "tx_power",
+       "text": "27dBm",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "protocols",
+       "text": "[mesh]",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": {
+      "part": "robot4/radio",
+      "port": "antenna"
+     }
+    }
+   ]
+  },
+  {
+   "path": "robot4/computer",
+   "label": null,
+   "kind": "component",
+   "type": "this/linux-computer",
+   "type_name": "Linux computer",
+   "summary": "Runs the user's own programs on normal Linux ports",
+   "inside": "robot4",
+   "body": "robot4/base",
+   "copy_of": null,
+   "way": {
+    "name": "own_kernel",
+    "kind": "program"
+   },
+   "realism": {
+    "lowest": "behaviour",
+    "highest": "behaviour",
+    "aspects": [],
+    "checked": "not-checked",
+    "not_modelled": [
+     "speed of the processor",
+     "more than one processor",
+     "programs built for ARM",
+     "graphics card"
+    ]
+   },
+   "invented": true,
+   "settings": [
+    {
+     "name": "boot_time",
+     "text": "20s",
+     "from": "type",
+     "invented": true
+    },
+    {
+     "name": "clock_offset",
+     "text": "0s",
+     "from": "type",
+     "invented": true
+    },
+    {
+     "name": "clock_drift",
+     "text": "0ppm",
+     "from": "type",
+     "invented": true
+    }
+   ],
+   "ports": [
+    {
+     "name": "eth0",
+     "label": null,
+     "type": "1000base-t",
+     "class": "frames",
+     "medium": "ethernet",
+     "role": null,
+     "values": [
+      {
+       "name": "device",
+       "text": "eth0",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "address",
+       "text": "10.0.0.4/24",
+       "from": "assembly",
+       "invented": false
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "wlan0",
+     "label": null,
+     "type": "rf-antenna",
+     "class": "air",
+     "medium": "rf",
+     "role": null,
+     "values": [
+      {
+       "name": "device",
+       "text": "wlan0",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "protocols",
+       "text": "[wifi]",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "bandwidth",
+       "text": "20MHz",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "tx_power",
+       "text": "20dBm",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "radio",
+       "text": "wifi-station",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "uart0",
+     "label": null,
+     "type": "uart",
+     "class": "bytes",
+     "medium": "uart",
+     "role": null,
+     "values": [
+      {
+       "name": "level",
+       "text": "3.3V",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "device",
+       "text": "/dev/ttyAMA0",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "baud",
+       "text": "38400",
+       "from": "assembly",
+       "invented": false
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "uart1",
+     "label": null,
+     "type": "uart",
+     "class": "bytes",
+     "medium": "uart",
+     "role": null,
+     "values": [
+      {
+       "name": "level",
+       "text": "3.3V",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "device",
+       "text": "/dev/ttyAMA1",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "baud",
+       "text": "115200",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "rs485",
+     "label": null,
+     "type": "rs485",
+     "class": "bytes",
+     "medium": "rs485",
+     "role": null,
+     "values": [
+      {
+       "name": "device",
+       "text": "/dev/ttyRS485",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "baud",
+       "text": "115200",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "can0",
+     "label": null,
+     "type": "can-fd",
+     "class": "frames",
+     "medium": "can",
+     "role": null,
+     "values": [
+      {
+       "name": "device",
+       "text": "can0",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "bitrate",
+       "text": "500000",
+       "from": "assembly",
+       "invented": false
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "can1",
+     "label": null,
+     "type": "can-fd",
+     "class": "frames",
+     "medium": "can",
+     "role": null,
+     "values": [
+      {
+       "name": "device",
+       "text": "can1",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "i2c1",
+     "label": null,
+     "type": "i2c",
+     "class": "transaction",
+     "medium": "i2c",
+     "role": "controller",
+     "values": [
+      {
+       "name": "level",
+       "text": "3.3V",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "device",
+       "text": "/dev/i2c-1",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "clock",
+       "text": "400kHz",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "gpio1",
+     "label": null,
+     "type": "gpio",
+     "class": "signal",
+     "medium": "signal",
+     "role": "both",
+     "values": [
+      {
+       "name": "level",
+       "text": "3.3V",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "gpio2",
+     "label": null,
+     "type": "gpio",
+     "class": "signal",
+     "medium": "signal",
+     "role": "both",
+     "values": [
+      {
+       "name": "level",
+       "text": "3.3V",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "gpio3",
+     "label": null,
+     "type": "gpio",
+     "class": "signal",
+     "medium": "signal",
+     "role": "both",
+     "values": [
+      {
+       "name": "level",
+       "text": "3.3V",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "gpio4",
+     "label": null,
+     "type": "gpio",
+     "class": "signal",
+     "medium": "signal",
+     "role": "both",
+     "values": [
+      {
+       "name": "level",
+       "text": "3.3V",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "gpio5",
+     "label": null,
+     "type": "gpio",
+     "class": "signal",
+     "medium": "signal",
+     "role": "both",
+     "values": [
+      {
+       "name": "level",
+       "text": "3.3V",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "gpio6",
+     "label": null,
+     "type": "gpio",
+     "class": "signal",
+     "medium": "signal",
+     "role": "both",
+     "values": [
+      {
+       "name": "level",
+       "text": "3.3V",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "gpio7",
+     "label": null,
+     "type": "gpio",
+     "class": "signal",
+     "medium": "signal",
+     "role": "both",
+     "values": [
+      {
+       "name": "level",
+       "text": "3.3V",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "gpio8",
+     "label": null,
+     "type": "gpio",
+     "class": "signal",
+     "medium": "signal",
+     "role": "both",
+     "values": [
+      {
+       "name": "level",
+       "text": "3.3V",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "usb1",
+     "label": null,
+     "type": "usb-host",
+     "class": null,
+     "medium": "usb",
+     "role": null,
+     "values": [],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "usb2",
+     "label": null,
+     "type": "usb-host",
+     "class": null,
+     "medium": "usb",
+     "role": null,
+     "values": [],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "usb3",
+     "label": null,
+     "type": "usb-host",
+     "class": null,
+     "medium": "usb",
+     "role": null,
+     "values": [],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "usb4",
+     "label": null,
+     "type": "usb-host",
+     "class": null,
+     "medium": "usb",
+     "role": null,
+     "values": [],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "power",
+     "label": null,
+     "type": "power-dc",
+     "class": "power",
+     "medium": "power",
+     "role": "sink",
+     "values": [
+      {
+       "name": "voltage",
+       "text": "[4.75V, 5.25V]",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "current",
+       "text": "3A",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    }
+   ]
+  },
+  {
+   "path": "robot4/gps",
+   "label": null,
+   "kind": "component",
+   "type": "this/gps-holybro-m8n",
+   "type_name": "Holybro M8N GPS",
+   "summary": "u-blox M8N module with compass, 10-pin cable version",
+   "inside": "robot4",
+   "body": "robot4/base",
+   "copy_of": null,
+   "way": {
+    "name": "model",
+    "kind": "model"
+   },
+   "realism": {
+    "lowest": "behaviour",
+    "highest": "behaviour",
+    "aspects": [],
+    "checked": "not-checked",
+    "not_modelled": []
+   },
+   "invented": true,
+   "settings": [
+    {
+     "name": "rate",
+     "text": "5Hz",
+     "from": "type",
+     "invented": true
+    },
+    {
+     "name": "accuracy",
+     "text": "1.5m",
+     "from": "type",
+     "invented": true
+    },
+    {
+     "name": "drift_time",
+     "text": "15min",
+     "from": "type",
+     "invented": true
+    },
+    {
+     "name": "cold_start",
+     "text": "25s",
+     "from": "type",
+     "invented": true
+    },
+    {
+     "name": "warm_start",
+     "text": "20s",
+     "from": "type",
+     "invented": true
+    },
+    {
+     "name": "hot_start",
+     "text": "1s",
+     "from": "type",
+     "invented": true
+    }
+   ],
+   "ports": [
+    {
+     "name": "uart",
+     "label": null,
+     "type": "uart",
+     "class": "bytes",
+     "medium": "uart",
+     "role": null,
+     "values": [
+      {
+       "name": "level",
+       "text": "3.3V",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "baud",
+       "text": "38400",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "speeds",
+       "text": "[4800, 9600, 19200, 38400, 57600, 115200, 230400, 460800]",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "protocols",
+       "text": "[ubx, nmea]",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "connector",
+       "text": "JST GH 1.25mm 10-pin",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "antenna",
+     "label": null,
+     "type": "gnss-antenna",
+     "class": "air",
+     "medium": "gnss",
+     "role": null,
+     "values": [],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "power",
+     "label": null,
+     "type": "power-dc",
+     "class": "power",
+     "medium": "power",
+     "role": "sink",
+     "values": [
+      {
+       "name": "voltage",
+       "text": "[4.7V, 5.5V]",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "current",
+       "text": "200mA",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    }
+   ]
+  },
+  {
+   "path": "robot4/wheel1",
+   "label": null,
+   "kind": "component",
+   "type": "this/can-motor-drive",
+   "type_name": "CAN motor drive",
+   "summary": "Motor controller on a CAN bus with an encoder",
+   "inside": "robot4",
+   "body": "robot4/base",
+   "copy_of": {
+    "path": "robot4/wheel",
+    "number": 1
+   },
+   "way": {
+    "name": "model",
+    "kind": "model"
+   },
+   "realism": {
+    "lowest": "behaviour",
+    "highest": "behaviour",
+    "aspects": [],
+    "checked": "not-checked",
+    "not_modelled": []
+   },
+   "invented": true,
+   "settings": [
+    {
+     "name": "node_id",
+     "text": "1",
+     "from": "assembly",
+     "invented": false
+    },
+    {
+     "name": "max_torque",
+     "text": "5Nm",
+     "from": "type",
+     "invented": true
+    },
+    {
+     "name": "gear_ratio",
+     "text": "1.0",
+     "from": "type",
+     "invented": true
+    },
+    {
+     "name": "command_timeout",
+     "text": "200ms",
+     "from": "type",
+     "invented": true
+    }
+   ],
+   "ports": [
+    {
+     "name": "can",
+     "label": null,
+     "type": "can",
+     "class": "frames",
+     "medium": "can",
+     "role": null,
+     "values": [
+      {
+       "name": "bitrate",
+       "text": "500000",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "terminator",
+       "text": "false",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "protocols",
+       "text": "[canopen]",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "power",
+     "label": null,
+     "type": "power-dc",
+     "class": "power",
+     "medium": "power",
+     "role": "sink",
+     "values": [
+      {
+       "name": "voltage",
+       "text": "[12V, 56V]",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "current",
+       "text": "10A",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    }
+   ]
+  },
+  {
+   "path": "robot4/wheel2",
+   "label": null,
+   "kind": "component",
+   "type": "this/can-motor-drive",
+   "type_name": "CAN motor drive",
+   "summary": "Motor controller on a CAN bus with an encoder",
+   "inside": "robot4",
+   "body": "robot4/base",
+   "copy_of": {
+    "path": "robot4/wheel",
+    "number": 2
+   },
+   "way": {
+    "name": "model",
+    "kind": "model"
+   },
+   "realism": {
+    "lowest": "behaviour",
+    "highest": "behaviour",
+    "aspects": [],
+    "checked": "not-checked",
+    "not_modelled": []
+   },
+   "invented": true,
+   "settings": [
+    {
+     "name": "node_id",
+     "text": "2",
+     "from": "assembly",
+     "invented": false
+    },
+    {
+     "name": "max_torque",
+     "text": "5Nm",
+     "from": "type",
+     "invented": true
+    },
+    {
+     "name": "gear_ratio",
+     "text": "1.0",
+     "from": "type",
+     "invented": true
+    },
+    {
+     "name": "command_timeout",
+     "text": "200ms",
+     "from": "type",
+     "invented": true
+    }
+   ],
+   "ports": [
+    {
+     "name": "can",
+     "label": null,
+     "type": "can",
+     "class": "frames",
+     "medium": "can",
+     "role": null,
+     "values": [
+      {
+       "name": "bitrate",
+       "text": "500000",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "terminator",
+       "text": "false",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "protocols",
+       "text": "[canopen]",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "power",
+     "label": null,
+     "type": "power-dc",
+     "class": "power",
+     "medium": "power",
+     "role": "sink",
+     "values": [
+      {
+       "name": "voltage",
+       "text": "[12V, 56V]",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "current",
+       "text": "10A",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    }
+   ]
+  },
+  {
+   "path": "robot4/radio",
+   "label": null,
+   "kind": "component",
+   "type": "this/mesh-radio",
+   "type_name": "IP mesh radio",
+   "summary": "Carries Ethernet frames between many radios that share one channel",
+   "inside": "robot4",
+   "body": "robot4/base",
+   "copy_of": null,
+   "way": {
+    "name": "model",
+    "kind": "model"
+   },
+   "realism": {
+    "lowest": "traffic",
+    "highest": "traffic",
+    "aspects": [],
+    "checked": "not-checked",
+    "not_modelled": []
+   },
+   "invented": true,
+   "settings": [
+    {
+     "name": "channel_width",
+     "text": "20MHz",
+     "from": "type",
+     "invented": true
+    },
+    {
+     "name": "mesh_name",
+     "text": "field-team",
+     "from": "assembly",
+     "invented": false
+    }
+   ],
+   "ports": [
+    {
+     "name": "eth",
+     "label": null,
+     "type": "100base-tx",
+     "class": "frames",
+     "medium": "ethernet",
+     "role": null,
+     "values": [],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "antenna",
+     "label": null,
+     "type": "rf-antenna",
+     "class": "air",
+     "medium": "rf",
+     "role": null,
+     "values": [
+      {
+       "name": "frequency",
+       "text": "2.4GHz",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "bandwidth",
+       "text": "20MHz",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "tx_power",
+       "text": "27dBm",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "protocols",
+       "text": "[mesh]",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    }
+   ]
+  },
+  {
+   "path": "robot5",
+   "label": null,
+   "kind": "assembly",
+   "type": "lib/field-robot",
+   "type_name": "Field robot",
+   "summary": "Small wheeled robot with a computer, a GPS, two drives and a mesh radio",
+   "inside": null,
+   "body": null,
+   "copy_of": {
+    "path": "robot",
+    "number": 5
+   },
+   "way": null,
+   "realism": null,
+   "invented": true,
+   "settings": [
+    {
+     "name": "number",
+     "text": "5",
+     "from": "project",
+     "invented": false
+    },
+    {
+     "name": "start",
+     "text": "[50m, 0m, 0m]",
+     "from": "project",
+     "invented": false
+    },
+    {
+     "name": "code",
+     "text": "./agent",
+     "from": "project",
+     "invented": false
+    }
+   ],
+   "ports": [
+    {
+     "name": "radio",
+     "label": null,
+     "type": "rf-antenna",
+     "class": "air",
+     "medium": "rf",
+     "role": null,
+     "values": [
+      {
+       "name": "frequency",
+       "text": "2.4GHz",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "bandwidth",
+       "text": "20MHz",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "tx_power",
+       "text": "27dBm",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "protocols",
+       "text": "[mesh]",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": {
+      "part": "robot5/radio",
+      "port": "antenna"
+     }
+    }
+   ]
+  },
+  {
+   "path": "robot5/computer",
+   "label": null,
+   "kind": "component",
+   "type": "this/linux-computer",
+   "type_name": "Linux computer",
+   "summary": "Runs the user's own programs on normal Linux ports",
+   "inside": "robot5",
+   "body": "robot5/base",
+   "copy_of": null,
+   "way": {
+    "name": "own_kernel",
+    "kind": "program"
+   },
+   "realism": {
+    "lowest": "behaviour",
+    "highest": "behaviour",
+    "aspects": [],
+    "checked": "not-checked",
+    "not_modelled": [
+     "speed of the processor",
+     "more than one processor",
+     "programs built for ARM",
+     "graphics card"
+    ]
+   },
+   "invented": true,
+   "settings": [
+    {
+     "name": "boot_time",
+     "text": "20s",
+     "from": "type",
+     "invented": true
+    },
+    {
+     "name": "clock_offset",
+     "text": "0s",
+     "from": "type",
+     "invented": true
+    },
+    {
+     "name": "clock_drift",
+     "text": "0ppm",
+     "from": "type",
+     "invented": true
+    }
+   ],
+   "ports": [
+    {
+     "name": "eth0",
+     "label": null,
+     "type": "1000base-t",
+     "class": "frames",
+     "medium": "ethernet",
+     "role": null,
+     "values": [
+      {
+       "name": "device",
+       "text": "eth0",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "address",
+       "text": "10.0.0.5/24",
+       "from": "assembly",
+       "invented": false
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "wlan0",
+     "label": null,
+     "type": "rf-antenna",
+     "class": "air",
+     "medium": "rf",
+     "role": null,
+     "values": [
+      {
+       "name": "device",
+       "text": "wlan0",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "protocols",
+       "text": "[wifi]",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "bandwidth",
+       "text": "20MHz",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "tx_power",
+       "text": "20dBm",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "radio",
+       "text": "wifi-station",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "uart0",
+     "label": null,
+     "type": "uart",
+     "class": "bytes",
+     "medium": "uart",
+     "role": null,
+     "values": [
+      {
+       "name": "level",
+       "text": "3.3V",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "device",
+       "text": "/dev/ttyAMA0",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "baud",
+       "text": "38400",
+       "from": "assembly",
+       "invented": false
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "uart1",
+     "label": null,
+     "type": "uart",
+     "class": "bytes",
+     "medium": "uart",
+     "role": null,
+     "values": [
+      {
+       "name": "level",
+       "text": "3.3V",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "device",
+       "text": "/dev/ttyAMA1",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "baud",
+       "text": "115200",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "rs485",
+     "label": null,
+     "type": "rs485",
+     "class": "bytes",
+     "medium": "rs485",
+     "role": null,
+     "values": [
+      {
+       "name": "device",
+       "text": "/dev/ttyRS485",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "baud",
+       "text": "115200",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "can0",
+     "label": null,
+     "type": "can-fd",
+     "class": "frames",
+     "medium": "can",
+     "role": null,
+     "values": [
+      {
+       "name": "device",
+       "text": "can0",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "bitrate",
+       "text": "500000",
+       "from": "assembly",
+       "invented": false
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "can1",
+     "label": null,
+     "type": "can-fd",
+     "class": "frames",
+     "medium": "can",
+     "role": null,
+     "values": [
+      {
+       "name": "device",
+       "text": "can1",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "i2c1",
+     "label": null,
+     "type": "i2c",
+     "class": "transaction",
+     "medium": "i2c",
+     "role": "controller",
+     "values": [
+      {
+       "name": "level",
+       "text": "3.3V",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "device",
+       "text": "/dev/i2c-1",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "clock",
+       "text": "400kHz",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "gpio1",
+     "label": null,
+     "type": "gpio",
+     "class": "signal",
+     "medium": "signal",
+     "role": "both",
+     "values": [
+      {
+       "name": "level",
+       "text": "3.3V",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "gpio2",
+     "label": null,
+     "type": "gpio",
+     "class": "signal",
+     "medium": "signal",
+     "role": "both",
+     "values": [
+      {
+       "name": "level",
+       "text": "3.3V",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "gpio3",
+     "label": null,
+     "type": "gpio",
+     "class": "signal",
+     "medium": "signal",
+     "role": "both",
+     "values": [
+      {
+       "name": "level",
+       "text": "3.3V",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "gpio4",
+     "label": null,
+     "type": "gpio",
+     "class": "signal",
+     "medium": "signal",
+     "role": "both",
+     "values": [
+      {
+       "name": "level",
+       "text": "3.3V",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "gpio5",
+     "label": null,
+     "type": "gpio",
+     "class": "signal",
+     "medium": "signal",
+     "role": "both",
+     "values": [
+      {
+       "name": "level",
+       "text": "3.3V",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "gpio6",
+     "label": null,
+     "type": "gpio",
+     "class": "signal",
+     "medium": "signal",
+     "role": "both",
+     "values": [
+      {
+       "name": "level",
+       "text": "3.3V",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "gpio7",
+     "label": null,
+     "type": "gpio",
+     "class": "signal",
+     "medium": "signal",
+     "role": "both",
+     "values": [
+      {
+       "name": "level",
+       "text": "3.3V",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "gpio8",
+     "label": null,
+     "type": "gpio",
+     "class": "signal",
+     "medium": "signal",
+     "role": "both",
+     "values": [
+      {
+       "name": "level",
+       "text": "3.3V",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "usb1",
+     "label": null,
+     "type": "usb-host",
+     "class": null,
+     "medium": "usb",
+     "role": null,
+     "values": [],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "usb2",
+     "label": null,
+     "type": "usb-host",
+     "class": null,
+     "medium": "usb",
+     "role": null,
+     "values": [],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "usb3",
+     "label": null,
+     "type": "usb-host",
+     "class": null,
+     "medium": "usb",
+     "role": null,
+     "values": [],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "usb4",
+     "label": null,
+     "type": "usb-host",
+     "class": null,
+     "medium": "usb",
+     "role": null,
+     "values": [],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "power",
+     "label": null,
+     "type": "power-dc",
+     "class": "power",
+     "medium": "power",
+     "role": "sink",
+     "values": [
+      {
+       "name": "voltage",
+       "text": "[4.75V, 5.25V]",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "current",
+       "text": "3A",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    }
+   ]
+  },
+  {
+   "path": "robot5/gps",
+   "label": null,
+   "kind": "component",
+   "type": "this/gps-holybro-m8n",
+   "type_name": "Holybro M8N GPS",
+   "summary": "u-blox M8N module with compass, 10-pin cable version",
+   "inside": "robot5",
+   "body": "robot5/base",
+   "copy_of": null,
+   "way": {
+    "name": "model",
+    "kind": "model"
+   },
+   "realism": {
+    "lowest": "behaviour",
+    "highest": "behaviour",
+    "aspects": [],
+    "checked": "not-checked",
+    "not_modelled": []
+   },
+   "invented": true,
+   "settings": [
+    {
+     "name": "rate",
+     "text": "5Hz",
+     "from": "type",
+     "invented": true
+    },
+    {
+     "name": "accuracy",
+     "text": "4m",
+     "from": "project",
+     "invented": false
+    },
+    {
+     "name": "drift_time",
+     "text": "15min",
+     "from": "type",
+     "invented": true
+    },
+    {
+     "name": "cold_start",
+     "text": "25s",
+     "from": "type",
+     "invented": true
+    },
+    {
+     "name": "warm_start",
+     "text": "20s",
+     "from": "type",
+     "invented": true
+    },
+    {
+     "name": "hot_start",
+     "text": "1s",
+     "from": "type",
+     "invented": true
+    }
+   ],
+   "ports": [
+    {
+     "name": "uart",
+     "label": null,
+     "type": "uart",
+     "class": "bytes",
+     "medium": "uart",
+     "role": null,
+     "values": [
+      {
+       "name": "level",
+       "text": "3.3V",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "baud",
+       "text": "38400",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "speeds",
+       "text": "[4800, 9600, 19200, 38400, 57600, 115200, 230400, 460800]",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "protocols",
+       "text": "[ubx, nmea]",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "connector",
+       "text": "JST GH 1.25mm 10-pin",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "antenna",
+     "label": null,
+     "type": "gnss-antenna",
+     "class": "air",
+     "medium": "gnss",
+     "role": null,
+     "values": [],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "power",
+     "label": null,
+     "type": "power-dc",
+     "class": "power",
+     "medium": "power",
+     "role": "sink",
+     "values": [
+      {
+       "name": "voltage",
+       "text": "[4.7V, 5.5V]",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "current",
+       "text": "200mA",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    }
+   ]
+  },
+  {
+   "path": "robot5/wheel1",
+   "label": null,
+   "kind": "component",
+   "type": "this/can-motor-drive",
+   "type_name": "CAN motor drive",
+   "summary": "Motor controller on a CAN bus with an encoder",
+   "inside": "robot5",
+   "body": "robot5/base",
+   "copy_of": {
+    "path": "robot5/wheel",
+    "number": 1
+   },
+   "way": {
+    "name": "model",
+    "kind": "model"
+   },
+   "realism": {
+    "lowest": "behaviour",
+    "highest": "behaviour",
+    "aspects": [],
+    "checked": "not-checked",
+    "not_modelled": []
+   },
+   "invented": true,
+   "settings": [
+    {
+     "name": "node_id",
+     "text": "1",
+     "from": "assembly",
+     "invented": false
+    },
+    {
+     "name": "max_torque",
+     "text": "5Nm",
+     "from": "type",
+     "invented": true
+    },
+    {
+     "name": "gear_ratio",
+     "text": "1.0",
+     "from": "type",
+     "invented": true
+    },
+    {
+     "name": "command_timeout",
+     "text": "200ms",
+     "from": "type",
+     "invented": true
+    }
+   ],
+   "ports": [
+    {
+     "name": "can",
+     "label": null,
+     "type": "can",
+     "class": "frames",
+     "medium": "can",
+     "role": null,
+     "values": [
+      {
+       "name": "bitrate",
+       "text": "500000",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "terminator",
+       "text": "false",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "protocols",
+       "text": "[canopen]",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "power",
+     "label": null,
+     "type": "power-dc",
+     "class": "power",
+     "medium": "power",
+     "role": "sink",
+     "values": [
+      {
+       "name": "voltage",
+       "text": "[12V, 56V]",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "current",
+       "text": "10A",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    }
+   ]
+  },
+  {
+   "path": "robot5/wheel2",
+   "label": null,
+   "kind": "component",
+   "type": "this/can-motor-drive",
+   "type_name": "CAN motor drive",
+   "summary": "Motor controller on a CAN bus with an encoder",
+   "inside": "robot5",
+   "body": "robot5/base",
+   "copy_of": {
+    "path": "robot5/wheel",
+    "number": 2
+   },
+   "way": {
+    "name": "model",
+    "kind": "model"
+   },
+   "realism": {
+    "lowest": "behaviour",
+    "highest": "behaviour",
+    "aspects": [],
+    "checked": "not-checked",
+    "not_modelled": []
+   },
+   "invented": true,
+   "settings": [
+    {
+     "name": "node_id",
+     "text": "2",
+     "from": "assembly",
+     "invented": false
+    },
+    {
+     "name": "max_torque",
+     "text": "5Nm",
+     "from": "type",
+     "invented": true
+    },
+    {
+     "name": "gear_ratio",
+     "text": "1.0",
+     "from": "type",
+     "invented": true
+    },
+    {
+     "name": "command_timeout",
+     "text": "200ms",
+     "from": "type",
+     "invented": true
+    }
+   ],
+   "ports": [
+    {
+     "name": "can",
+     "label": null,
+     "type": "can",
+     "class": "frames",
+     "medium": "can",
+     "role": null,
+     "values": [
+      {
+       "name": "bitrate",
+       "text": "500000",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "terminator",
+       "text": "false",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "protocols",
+       "text": "[canopen]",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "power",
+     "label": null,
+     "type": "power-dc",
+     "class": "power",
+     "medium": "power",
+     "role": "sink",
+     "values": [
+      {
+       "name": "voltage",
+       "text": "[12V, 56V]",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "current",
+       "text": "10A",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    }
+   ]
+  },
+  {
+   "path": "robot5/radio",
+   "label": null,
+   "kind": "component",
+   "type": "this/mesh-radio",
+   "type_name": "IP mesh radio",
+   "summary": "Carries Ethernet frames between many radios that share one channel",
+   "inside": "robot5",
+   "body": "robot5/base",
+   "copy_of": null,
+   "way": {
+    "name": "model",
+    "kind": "model"
+   },
+   "realism": {
+    "lowest": "traffic",
+    "highest": "traffic",
+    "aspects": [],
+    "checked": "not-checked",
+    "not_modelled": []
+   },
+   "invented": true,
+   "settings": [
+    {
+     "name": "channel_width",
+     "text": "20MHz",
+     "from": "type",
+     "invented": true
+    },
+    {
+     "name": "mesh_name",
+     "text": "field-team",
+     "from": "assembly",
+     "invented": false
+    }
+   ],
+   "ports": [
+    {
+     "name": "eth",
+     "label": null,
+     "type": "100base-tx",
+     "class": "frames",
+     "medium": "ethernet",
+     "role": null,
+     "values": [],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "antenna",
+     "label": null,
+     "type": "rf-antenna",
+     "class": "air",
+     "medium": "rf",
+     "role": null,
+     "values": [
+      {
+       "name": "frequency",
+       "text": "2.4GHz",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "bandwidth",
+       "text": "20MHz",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "tx_power",
+       "text": "27dBm",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "protocols",
+       "text": "[mesh]",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    }
+   ]
+  },
+  {
+   "path": "station_radio",
+   "label": null,
+   "kind": "component",
+   "type": "lib/mesh-radio",
+   "type_name": "IP mesh radio",
+   "summary": "Carries Ethernet frames between many radios that share one channel",
+   "inside": null,
+   "body": "mast",
+   "copy_of": null,
+   "way": {
+    "name": "model",
+    "kind": "model"
+   },
+   "realism": {
+    "lowest": "traffic",
+    "highest": "traffic",
+    "aspects": [],
+    "checked": "not-checked",
+    "not_modelled": []
+   },
+   "invented": true,
+   "settings": [
+    {
+     "name": "channel_width",
+     "text": "20MHz",
+     "from": "type",
+     "invented": true
+    },
+    {
+     "name": "mesh_name",
+     "text": "field-team",
+     "from": "project",
+     "invented": false
+    }
+   ],
+   "ports": [
+    {
+     "name": "eth",
+     "label": null,
+     "type": "100base-tx",
+     "class": "frames",
+     "medium": "ethernet",
+     "role": null,
+     "values": [],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "antenna",
+     "label": null,
+     "type": "rf-antenna",
+     "class": "air",
+     "medium": "rf",
+     "role": null,
+     "values": [
+      {
+       "name": "frequency",
+       "text": "2.4GHz",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "bandwidth",
+       "text": "20MHz",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "tx_power",
+       "text": "27dBm",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "protocols",
+       "text": "[mesh]",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    }
+   ]
+  },
+  {
+   "path": "station",
+   "label": null,
+   "kind": "component",
+   "type": "lib/linux-computer",
+   "type_name": "Linux computer",
+   "summary": "Runs the user's own programs on normal Linux ports",
+   "inside": null,
+   "body": "mast",
+   "copy_of": null,
+   "way": {
+    "name": "own_kernel",
+    "kind": "program"
+   },
+   "realism": {
+    "lowest": "behaviour",
+    "highest": "behaviour",
+    "aspects": [],
+    "checked": "not-checked",
+    "not_modelled": [
+     "speed of the processor",
+     "more than one processor",
+     "programs built for ARM",
+     "graphics card"
+    ]
+   },
+   "invented": true,
+   "settings": [
+    {
+     "name": "boot_time",
+     "text": "20s",
+     "from": "type",
+     "invented": true
+    },
+    {
+     "name": "clock_offset",
+     "text": "0s",
+     "from": "type",
+     "invented": true
+    },
+    {
+     "name": "clock_drift",
+     "text": "0ppm",
+     "from": "type",
+     "invented": true
+    }
+   ],
+   "ports": [
+    {
+     "name": "eth0",
+     "label": null,
+     "type": "1000base-t",
+     "class": "frames",
+     "medium": "ethernet",
+     "role": null,
+     "values": [
+      {
+       "name": "device",
+       "text": "eth0",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "address",
+       "text": "10.0.0.100/24",
+       "from": "project",
+       "invented": false
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "wlan0",
+     "label": null,
+     "type": "rf-antenna",
+     "class": "air",
+     "medium": "rf",
+     "role": null,
+     "values": [
+      {
+       "name": "device",
+       "text": "wlan0",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "protocols",
+       "text": "[wifi]",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "bandwidth",
+       "text": "20MHz",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "tx_power",
+       "text": "20dBm",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "radio",
+       "text": "wifi-station",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "uart0",
+     "label": null,
+     "type": "uart",
+     "class": "bytes",
+     "medium": "uart",
+     "role": null,
+     "values": [
+      {
+       "name": "level",
+       "text": "3.3V",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "device",
+       "text": "/dev/ttyAMA0",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "baud",
+       "text": "115200",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "uart1",
+     "label": null,
+     "type": "uart",
+     "class": "bytes",
+     "medium": "uart",
+     "role": null,
+     "values": [
+      {
+       "name": "level",
+       "text": "3.3V",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "device",
+       "text": "/dev/ttyAMA1",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "baud",
+       "text": "115200",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "rs485",
+     "label": null,
+     "type": "rs485",
+     "class": "bytes",
+     "medium": "rs485",
+     "role": null,
+     "values": [
+      {
+       "name": "device",
+       "text": "/dev/ttyRS485",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "baud",
+       "text": "115200",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "can0",
+     "label": null,
+     "type": "can-fd",
+     "class": "frames",
+     "medium": "can",
+     "role": null,
+     "values": [
+      {
+       "name": "device",
+       "text": "can0",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "can1",
+     "label": null,
+     "type": "can-fd",
+     "class": "frames",
+     "medium": "can",
+     "role": null,
+     "values": [
+      {
+       "name": "device",
+       "text": "can1",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "i2c1",
+     "label": null,
+     "type": "i2c",
+     "class": "transaction",
+     "medium": "i2c",
+     "role": "controller",
+     "values": [
+      {
+       "name": "level",
+       "text": "3.3V",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "device",
+       "text": "/dev/i2c-1",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "clock",
+       "text": "400kHz",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "gpio1",
+     "label": null,
+     "type": "gpio",
+     "class": "signal",
+     "medium": "signal",
+     "role": "both",
+     "values": [
+      {
+       "name": "level",
+       "text": "3.3V",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "gpio2",
+     "label": null,
+     "type": "gpio",
+     "class": "signal",
+     "medium": "signal",
+     "role": "both",
+     "values": [
+      {
+       "name": "level",
+       "text": "3.3V",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "gpio3",
+     "label": null,
+     "type": "gpio",
+     "class": "signal",
+     "medium": "signal",
+     "role": "both",
+     "values": [
+      {
+       "name": "level",
+       "text": "3.3V",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "gpio4",
+     "label": null,
+     "type": "gpio",
+     "class": "signal",
+     "medium": "signal",
+     "role": "both",
+     "values": [
+      {
+       "name": "level",
+       "text": "3.3V",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "gpio5",
+     "label": null,
+     "type": "gpio",
+     "class": "signal",
+     "medium": "signal",
+     "role": "both",
+     "values": [
+      {
+       "name": "level",
+       "text": "3.3V",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "gpio6",
+     "label": null,
+     "type": "gpio",
+     "class": "signal",
+     "medium": "signal",
+     "role": "both",
+     "values": [
+      {
+       "name": "level",
+       "text": "3.3V",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "gpio7",
+     "label": null,
+     "type": "gpio",
+     "class": "signal",
+     "medium": "signal",
+     "role": "both",
+     "values": [
+      {
+       "name": "level",
+       "text": "3.3V",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "gpio8",
+     "label": null,
+     "type": "gpio",
+     "class": "signal",
+     "medium": "signal",
+     "role": "both",
+     "values": [
+      {
+       "name": "level",
+       "text": "3.3V",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "usb1",
+     "label": null,
+     "type": "usb-host",
+     "class": null,
+     "medium": "usb",
+     "role": null,
+     "values": [],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "usb2",
+     "label": null,
+     "type": "usb-host",
+     "class": null,
+     "medium": "usb",
+     "role": null,
+     "values": [],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "usb3",
+     "label": null,
+     "type": "usb-host",
+     "class": null,
+     "medium": "usb",
+     "role": null,
+     "values": [],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "usb4",
+     "label": null,
+     "type": "usb-host",
+     "class": null,
+     "medium": "usb",
+     "role": null,
+     "values": [],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "power",
+     "label": null,
+     "type": "power-dc",
+     "class": "power",
+     "medium": "power",
+     "role": "sink",
+     "values": [
+      {
+       "name": "voltage",
+       "text": "[4.75V, 5.25V]",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "current",
+       "text": "3A",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    }
+   ]
+  },
+  {
+   "path": "jammer",
+   "label": null,
+   "kind": "component",
+   "type": "lib/jammer",
+   "type_name": "Radio jammer",
+   "summary": "Sends noise. An ordinary component with an antenna",
+   "inside": null,
+   "body": "van",
+   "copy_of": null,
+   "way": {
+    "name": "model",
+    "kind": "model"
+   },
+   "realism": {
+    "lowest": "traffic",
+    "highest": "traffic",
+    "aspects": [],
+    "checked": "not-checked",
+    "not_modelled": []
+   },
+   "invented": true,
+   "settings": [
+    {
+     "name": "active",
+     "text": "false",
+     "from": "type",
+     "invented": true
+    }
+   ],
+   "ports": [
+    {
+     "name": "antenna",
+     "label": null,
+     "type": "rf-antenna",
+     "class": "air",
+     "medium": "rf",
+     "role": null,
+     "values": [
+      {
+       "name": "frequency",
+       "text": "2.4GHz",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "bandwidth",
+       "text": "20MHz",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "tx_power",
+       "text": "30dBm",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    }
+   ]
+  }
+ ],
+ "links": [
+  {
+   "path": "robot1/gps_cable",
+   "label": null,
+   "shape": "cable",
+   "class": "bytes",
+   "type": "this/serial-cable",
+   "type_name": "Serial cable",
+   "summary": "Point-to-point wires between two serial ports",
+   "inside": "robot1",
+   "way": {
+    "name": "model",
+    "kind": "model"
+   },
+   "realism": {
+    "lowest": "behaviour",
+    "highest": "behaviour",
+    "aspects": [],
+    "checked": "not-checked",
+    "not_modelled": []
+   },
+   "invented": true,
+   "settings": [
+    {
+     "name": "length",
+     "text": "0.3m",
+     "from": "type",
+     "invented": true
+    }
+   ],
+   "ends": [
+    {
+     "part": "robot1/gps",
+     "port": "uart",
+     "side": null,
+     "fits": true
+    },
+    {
+     "part": "robot1/computer",
+     "port": "uart0",
+     "side": null,
+     "fits": true
+    }
+   ],
+   "lost_ends": []
+  },
+  {
+   "path": "robot1/drive_can",
+   "label": null,
+   "shape": "bus",
+   "class": "frames",
+   "type": "this/can-bus",
+   "type_name": "CAN bus",
+   "summary": "Two wires shared by many devices",
+   "inside": "robot1",
+   "way": {
+    "name": "model",
+    "kind": "model"
+   },
+   "realism": {
+    "lowest": "traffic",
+    "highest": "behaviour",
+    "aspects": [
+     {
+      "name": "timing",
+      "level": "behaviour"
+     },
+     {
+      "name": "sharing",
+      "level": "behaviour"
+     },
+     {
+      "name": "faults",
+      "level": "traffic"
+     }
+    ],
+    "checked": "not-checked",
+    "not_modelled": [
+     "error states of a node",
+     "a node that is alone on the bus"
+    ]
+   },
+   "invented": true,
+   "settings": [
+    {
+     "name": "length",
+     "text": "1m",
+     "from": "type",
+     "invented": true
+    }
+   ],
+   "ends": [
+    {
+     "part": "robot1/computer",
+     "port": "can0",
+     "side": null,
+     "fits": true
+    },
+    {
+     "part": "robot1/wheel1",
+     "port": "can",
+     "side": null,
+     "fits": true
+    },
+    {
+     "part": "robot1/wheel2",
+     "port": "can",
+     "side": null,
+     "fits": true
+    }
+   ],
+   "lost_ends": []
+  },
+  {
+   "path": "robot1/radio_cable",
+   "label": null,
+   "shape": "cable",
+   "class": "frames",
+   "type": "this/ethernet-cable",
+   "type_name": "Ethernet cable",
+   "summary": "Copper network cable",
+   "inside": "robot1",
+   "way": {
+    "name": "model",
+    "kind": "model"
+   },
+   "realism": {
+    "lowest": "behaviour",
+    "highest": "behaviour",
+    "aspects": [],
+    "checked": "not-checked",
+    "not_modelled": [
+     "agreeing on a speed"
+    ]
+   },
+   "invented": true,
+   "settings": [
+    {
+     "name": "length",
+     "text": "1m",
+     "from": "type",
+     "invented": true
+    }
+   ],
+   "ends": [
+    {
+     "part": "robot1/computer",
+     "port": "eth0",
+     "side": null,
+     "fits": true
+    },
+    {
+     "part": "robot1/radio",
+     "port": "eth",
+     "side": null,
+     "fits": true
+    }
+   ],
+   "lost_ends": []
+  },
+  {
+   "path": "robot2/gps_cable",
+   "label": null,
+   "shape": "cable",
+   "class": "bytes",
+   "type": "this/serial-cable",
+   "type_name": "Serial cable",
+   "summary": "Point-to-point wires between two serial ports",
+   "inside": "robot2",
+   "way": {
+    "name": "model",
+    "kind": "model"
+   },
+   "realism": {
+    "lowest": "behaviour",
+    "highest": "behaviour",
+    "aspects": [],
+    "checked": "not-checked",
+    "not_modelled": []
+   },
+   "invented": true,
+   "settings": [
+    {
+     "name": "length",
+     "text": "0.3m",
+     "from": "type",
+     "invented": true
+    }
+   ],
+   "ends": [
+    {
+     "part": "robot2/gps",
+     "port": "uart",
+     "side": null,
+     "fits": true
+    },
+    {
+     "part": "robot2/computer",
+     "port": "uart0",
+     "side": null,
+     "fits": true
+    }
+   ],
+   "lost_ends": []
+  },
+  {
+   "path": "robot2/drive_can",
+   "label": null,
+   "shape": "bus",
+   "class": "frames",
+   "type": "this/can-bus",
+   "type_name": "CAN bus",
+   "summary": "Two wires shared by many devices",
+   "inside": "robot2",
+   "way": {
+    "name": "model",
+    "kind": "model"
+   },
+   "realism": {
+    "lowest": "traffic",
+    "highest": "behaviour",
+    "aspects": [
+     {
+      "name": "timing",
+      "level": "behaviour"
+     },
+     {
+      "name": "sharing",
+      "level": "behaviour"
+     },
+     {
+      "name": "faults",
+      "level": "traffic"
+     }
+    ],
+    "checked": "not-checked",
+    "not_modelled": [
+     "error states of a node",
+     "a node that is alone on the bus"
+    ]
+   },
+   "invented": true,
+   "settings": [
+    {
+     "name": "length",
+     "text": "1m",
+     "from": "type",
+     "invented": true
+    }
+   ],
+   "ends": [
+    {
+     "part": "robot2/computer",
+     "port": "can0",
+     "side": null,
+     "fits": true
+    },
+    {
+     "part": "robot2/wheel1",
+     "port": "can",
+     "side": null,
+     "fits": true
+    },
+    {
+     "part": "robot2/wheel2",
+     "port": "can",
+     "side": null,
+     "fits": true
+    }
+   ],
+   "lost_ends": []
+  },
+  {
+   "path": "robot2/radio_cable",
+   "label": null,
+   "shape": "cable",
+   "class": "frames",
+   "type": "this/ethernet-cable",
+   "type_name": "Ethernet cable",
+   "summary": "Copper network cable",
+   "inside": "robot2",
+   "way": {
+    "name": "model",
+    "kind": "model"
+   },
+   "realism": {
+    "lowest": "behaviour",
+    "highest": "behaviour",
+    "aspects": [],
+    "checked": "not-checked",
+    "not_modelled": [
+     "agreeing on a speed"
+    ]
+   },
+   "invented": true,
+   "settings": [
+    {
+     "name": "length",
+     "text": "1m",
+     "from": "type",
+     "invented": true
+    }
+   ],
+   "ends": [
+    {
+     "part": "robot2/computer",
+     "port": "eth0",
+     "side": null,
+     "fits": true
+    },
+    {
+     "part": "robot2/radio",
+     "port": "eth",
+     "side": null,
+     "fits": true
+    }
+   ],
+   "lost_ends": []
+  },
+  {
+   "path": "robot3/gps_cable",
+   "label": null,
+   "shape": "cable",
+   "class": "bytes",
+   "type": "this/serial-cable",
+   "type_name": "Serial cable",
+   "summary": "Point-to-point wires between two serial ports",
+   "inside": "robot3",
+   "way": {
+    "name": "model",
+    "kind": "model"
+   },
+   "realism": {
+    "lowest": "behaviour",
+    "highest": "behaviour",
+    "aspects": [],
+    "checked": "not-checked",
+    "not_modelled": []
+   },
+   "invented": true,
+   "settings": [
+    {
+     "name": "length",
+     "text": "0.3m",
+     "from": "type",
+     "invented": true
+    }
+   ],
+   "ends": [
+    {
+     "part": "robot3/gps",
+     "port": "uart",
+     "side": null,
+     "fits": true
+    },
+    {
+     "part": "robot3/computer",
+     "port": "uart0",
+     "side": null,
+     "fits": true
+    }
+   ],
+   "lost_ends": []
+  },
+  {
+   "path": "robot3/drive_can",
+   "label": null,
+   "shape": "bus",
+   "class": "frames",
+   "type": "this/can-bus",
+   "type_name": "CAN bus",
+   "summary": "Two wires shared by many devices",
+   "inside": "robot3",
+   "way": {
+    "name": "model",
+    "kind": "model"
+   },
+   "realism": {
+    "lowest": "traffic",
+    "highest": "behaviour",
+    "aspects": [
+     {
+      "name": "timing",
+      "level": "behaviour"
+     },
+     {
+      "name": "sharing",
+      "level": "behaviour"
+     },
+     {
+      "name": "faults",
+      "level": "traffic"
+     }
+    ],
+    "checked": "not-checked",
+    "not_modelled": [
+     "error states of a node",
+     "a node that is alone on the bus"
+    ]
+   },
+   "invented": true,
+   "settings": [
+    {
+     "name": "length",
+     "text": "1m",
+     "from": "type",
+     "invented": true
+    }
+   ],
+   "ends": [
+    {
+     "part": "robot3/computer",
+     "port": "can0",
+     "side": null,
+     "fits": true
+    },
+    {
+     "part": "robot3/wheel1",
+     "port": "can",
+     "side": null,
+     "fits": true
+    },
+    {
+     "part": "robot3/wheel2",
+     "port": "can",
+     "side": null,
+     "fits": true
+    }
+   ],
+   "lost_ends": []
+  },
+  {
+   "path": "robot3/radio_cable",
+   "label": null,
+   "shape": "cable",
+   "class": "frames",
+   "type": "this/ethernet-cable",
+   "type_name": "Ethernet cable",
+   "summary": "Copper network cable",
+   "inside": "robot3",
+   "way": {
+    "name": "model",
+    "kind": "model"
+   },
+   "realism": {
+    "lowest": "behaviour",
+    "highest": "behaviour",
+    "aspects": [],
+    "checked": "not-checked",
+    "not_modelled": [
+     "agreeing on a speed"
+    ]
+   },
+   "invented": true,
+   "settings": [
+    {
+     "name": "length",
+     "text": "1m",
+     "from": "type",
+     "invented": true
+    }
+   ],
+   "ends": [
+    {
+     "part": "robot3/computer",
+     "port": "eth0",
+     "side": null,
+     "fits": true
+    },
+    {
+     "part": "robot3/radio",
+     "port": "eth",
+     "side": null,
+     "fits": true
+    }
+   ],
+   "lost_ends": []
+  },
+  {
+   "path": "robot4/gps_cable",
+   "label": null,
+   "shape": "cable",
+   "class": "bytes",
+   "type": "this/serial-cable",
+   "type_name": "Serial cable",
+   "summary": "Point-to-point wires between two serial ports",
+   "inside": "robot4",
+   "way": {
+    "name": "model",
+    "kind": "model"
+   },
+   "realism": {
+    "lowest": "behaviour",
+    "highest": "behaviour",
+    "aspects": [],
+    "checked": "not-checked",
+    "not_modelled": []
+   },
+   "invented": true,
+   "settings": [
+    {
+     "name": "length",
+     "text": "0.3m",
+     "from": "type",
+     "invented": true
+    }
+   ],
+   "ends": [
+    {
+     "part": "robot4/gps",
+     "port": "uart",
+     "side": null,
+     "fits": true
+    },
+    {
+     "part": "robot4/computer",
+     "port": "uart0",
+     "side": null,
+     "fits": true
+    }
+   ],
+   "lost_ends": []
+  },
+  {
+   "path": "robot4/drive_can",
+   "label": null,
+   "shape": "bus",
+   "class": "frames",
+   "type": "this/can-bus",
+   "type_name": "CAN bus",
+   "summary": "Two wires shared by many devices",
+   "inside": "robot4",
+   "way": {
+    "name": "model",
+    "kind": "model"
+   },
+   "realism": {
+    "lowest": "traffic",
+    "highest": "behaviour",
+    "aspects": [
+     {
+      "name": "timing",
+      "level": "behaviour"
+     },
+     {
+      "name": "sharing",
+      "level": "behaviour"
+     },
+     {
+      "name": "faults",
+      "level": "traffic"
+     }
+    ],
+    "checked": "not-checked",
+    "not_modelled": [
+     "error states of a node",
+     "a node that is alone on the bus"
+    ]
+   },
+   "invented": true,
+   "settings": [
+    {
+     "name": "length",
+     "text": "1m",
+     "from": "type",
+     "invented": true
+    }
+   ],
+   "ends": [
+    {
+     "part": "robot4/computer",
+     "port": "can0",
+     "side": null,
+     "fits": true
+    },
+    {
+     "part": "robot4/wheel1",
+     "port": "can",
+     "side": null,
+     "fits": true
+    },
+    {
+     "part": "robot4/wheel2",
+     "port": "can",
+     "side": null,
+     "fits": true
+    }
+   ],
+   "lost_ends": []
+  },
+  {
+   "path": "robot4/radio_cable",
+   "label": null,
+   "shape": "cable",
+   "class": "frames",
+   "type": "this/ethernet-cable",
+   "type_name": "Ethernet cable",
+   "summary": "Copper network cable",
+   "inside": "robot4",
+   "way": {
+    "name": "model",
+    "kind": "model"
+   },
+   "realism": {
+    "lowest": "behaviour",
+    "highest": "behaviour",
+    "aspects": [],
+    "checked": "not-checked",
+    "not_modelled": [
+     "agreeing on a speed"
+    ]
+   },
+   "invented": true,
+   "settings": [
+    {
+     "name": "length",
+     "text": "1m",
+     "from": "type",
+     "invented": true
+    }
+   ],
+   "ends": [
+    {
+     "part": "robot4/computer",
+     "port": "eth0",
+     "side": null,
+     "fits": true
+    },
+    {
+     "part": "robot4/radio",
+     "port": "eth",
+     "side": null,
+     "fits": true
+    }
+   ],
+   "lost_ends": []
+  },
+  {
+   "path": "robot5/gps_cable",
+   "label": null,
+   "shape": "cable",
+   "class": "bytes",
+   "type": "this/serial-cable",
+   "type_name": "Serial cable",
+   "summary": "Point-to-point wires between two serial ports",
+   "inside": "robot5",
+   "way": {
+    "name": "model",
+    "kind": "model"
+   },
+   "realism": {
+    "lowest": "behaviour",
+    "highest": "behaviour",
+    "aspects": [],
+    "checked": "not-checked",
+    "not_modelled": []
+   },
+   "invented": true,
+   "settings": [
+    {
+     "name": "length",
+     "text": "0.3m",
+     "from": "type",
+     "invented": true
+    }
+   ],
+   "ends": [
+    {
+     "part": "robot5/gps",
+     "port": "uart",
+     "side": null,
+     "fits": true
+    },
+    {
+     "part": "robot5/computer",
+     "port": "uart0",
+     "side": null,
+     "fits": true
+    }
+   ],
+   "lost_ends": []
+  },
+  {
+   "path": "robot5/drive_can",
+   "label": null,
+   "shape": "bus",
+   "class": "frames",
+   "type": "this/can-bus",
+   "type_name": "CAN bus",
+   "summary": "Two wires shared by many devices",
+   "inside": "robot5",
+   "way": {
+    "name": "model",
+    "kind": "model"
+   },
+   "realism": {
+    "lowest": "traffic",
+    "highest": "behaviour",
+    "aspects": [
+     {
+      "name": "timing",
+      "level": "behaviour"
+     },
+     {
+      "name": "sharing",
+      "level": "behaviour"
+     },
+     {
+      "name": "faults",
+      "level": "traffic"
+     }
+    ],
+    "checked": "not-checked",
+    "not_modelled": [
+     "error states of a node",
+     "a node that is alone on the bus"
+    ]
+   },
+   "invented": true,
+   "settings": [
+    {
+     "name": "length",
+     "text": "1m",
+     "from": "type",
+     "invented": true
+    }
+   ],
+   "ends": [
+    {
+     "part": "robot5/computer",
+     "port": "can0",
+     "side": null,
+     "fits": true
+    },
+    {
+     "part": "robot5/wheel1",
+     "port": "can",
+     "side": null,
+     "fits": true
+    },
+    {
+     "part": "robot5/wheel2",
+     "port": "can",
+     "side": null,
+     "fits": true
+    }
+   ],
+   "lost_ends": []
+  },
+  {
+   "path": "robot5/radio_cable",
+   "label": null,
+   "shape": "cable",
+   "class": "frames",
+   "type": "this/ethernet-cable",
+   "type_name": "Ethernet cable",
+   "summary": "Copper network cable",
+   "inside": "robot5",
+   "way": {
+    "name": "model",
+    "kind": "model"
+   },
+   "realism": {
+    "lowest": "behaviour",
+    "highest": "behaviour",
+    "aspects": [],
+    "checked": "not-checked",
+    "not_modelled": [
+     "agreeing on a speed"
+    ]
+   },
+   "invented": true,
+   "settings": [
+    {
+     "name": "length",
+     "text": "1m",
+     "from": "type",
+     "invented": true
+    }
+   ],
+   "ends": [
+    {
+     "part": "robot5/computer",
+     "port": "eth0",
+     "side": null,
+     "fits": true
+    },
+    {
+     "part": "robot5/radio",
+     "port": "eth",
+     "side": null,
+     "fits": true
+    }
+   ],
+   "lost_ends": []
+  },
+  {
+   "path": "station_eth",
+   "label": null,
+   "shape": "cable",
+   "class": "frames",
+   "type": "lib/ethernet-cable",
+   "type_name": "Ethernet cable",
+   "summary": "Copper network cable",
+   "inside": null,
+   "way": {
+    "name": "model",
+    "kind": "model"
+   },
+   "realism": {
+    "lowest": "behaviour",
+    "highest": "behaviour",
+    "aspects": [],
+    "checked": "not-checked",
+    "not_modelled": [
+     "agreeing on a speed"
+    ]
+   },
+   "invented": true,
+   "settings": [
+    {
+     "name": "length",
+     "text": "1m",
+     "from": "type",
+     "invented": true
+    }
+   ],
+   "ends": [
+    {
+     "part": "station",
+     "port": "eth0",
+     "side": null,
+     "fits": true
+    },
+    {
+     "part": "station_radio",
+     "port": "eth",
+     "side": null,
+     "fits": true
+    }
+   ],
+   "lost_ends": []
+  },
+  {
+   "path": "shared_air",
+   "label": null,
+   "shape": "air",
+   "class": "air",
+   "type": "lib/radio-channel",
+   "type_name": "Radio channel",
+   "summary": "The air between the antennas of radios that can hear each other",
+   "inside": null,
+   "way": {
+    "name": "model",
+    "kind": "model"
+   },
+   "realism": {
+    "lowest": "placeholder",
+    "highest": "traffic",
+    "aspects": [
+     {
+      "name": "timing",
+      "level": "traffic"
+     },
+     {
+      "name": "sharing",
+      "level": "traffic"
+     },
+     {
+      "name": "faults",
+      "level": "placeholder"
+     }
+    ],
+    "checked": "not-checked",
+    "not_modelled": [
+     "terrain",
+     "antenna gain",
+     "other users of the band"
+    ]
+   },
+   "invented": true,
+   "settings": [
+    {
+     "name": "range",
+     "text": "800m",
+     "from": "project",
+     "invented": false
+    }
+   ],
+   "ends": [
+    {
+     "part": "robot1/radio",
+     "port": "antenna",
+     "side": null,
+     "fits": true
+    },
+    {
+     "part": "robot2/radio",
+     "port": "antenna",
+     "side": null,
+     "fits": true
+    },
+    {
+     "part": "robot3/radio",
+     "port": "antenna",
+     "side": null,
+     "fits": true
+    },
+    {
+     "part": "robot4/radio",
+     "port": "antenna",
+     "side": null,
+     "fits": true
+    },
+    {
+     "part": "robot5/radio",
+     "port": "antenna",
+     "side": null,
+     "fits": true
+    },
+    {
+     "part": "station_radio",
+     "port": "antenna",
+     "side": null,
+     "fits": true
+    },
+    {
+     "part": "jammer",
+     "port": "antenna",
+     "side": null,
+     "fits": true
+    }
+   ],
+   "lost_ends": []
+  }
+ ],
+ "bodies": [
+  {
+   "path": "mast",
+   "inside": null,
+   "motion": "fixed",
+   "moved_by": null,
+   "attached_to": null
+  },
+  {
+   "path": "van",
+   "inside": null,
+   "motion": "fixed",
+   "moved_by": null,
+   "attached_to": null
+  },
+  {
+   "path": "robot1/base",
+   "inside": "robot1",
+   "motion": "moved",
+   "moved_by": "physics",
+   "attached_to": null
+  },
+  {
+   "path": "robot2/base",
+   "inside": "robot2",
+   "motion": "moved",
+   "moved_by": "physics",
+   "attached_to": null
+  },
+  {
+   "path": "robot3/base",
+   "inside": "robot3",
+   "motion": "moved",
+   "moved_by": "physics",
+   "attached_to": null
+  },
+  {
+   "path": "robot4/base",
+   "inside": "robot4",
+   "motion": "moved",
+   "moved_by": "physics",
+   "attached_to": null
+  },
+  {
+   "path": "robot5/base",
+   "inside": "robot5",
+   "motion": "moved",
+   "moved_by": "physics",
+   "attached_to": null
+  }
+ ],
+ "variants": [],
+ "scenarios": [
+  "one_robot_dies"
+ ],
+ "layout": {
+  "parts": [],
+  "links": []
+ }
+}

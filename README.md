@@ -66,7 +66,7 @@ scenario:
 | Checker (Rust), `mechmesh check` | First version, in `crates/`. It agrees with its Python prototype on every test. [What that proves and what it does not](docs/checker/README.md). |
 | Engine (Rust): the clock, the links, running parts | Not started |
 | Component library | A core library for the examples (`library/`): generic parts with invented values, and six real products whose port values each carry a quoted line from the maker's document. No second person has read those values yet. A larger library of real products is not published yet. |
-| Desktop app | Not started |
+| Desktop app | First piece, in `app/`: a window that draws a project as a map and shows the checker's findings on it. It opens prepared examples only; it cannot edit or run anything yet. [What it does and what is proven](docs/app/README.md). |
 
 What experiment 1 showed: a small test program ran ordinary Python, MAVLink and ROS 2 programs under simulated time, with a serial port and an I2C device that do not exist on the machine. Five workloads gave byte-identical output in 12 of 12 runs, including on an overloaded PC. It also found real limits, which are listed in the results.
 

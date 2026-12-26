@@ -1,0 +1,215 @@
+{
+ "form": "system-view-1",
+ "readable": true,
+ "project": {
+  "name": "broken",
+  "description": null,
+  "file": "examples/broken/15-event-path.yaml"
+ },
+ "parts": [
+  {
+   "path": "switch",
+   "label": null,
+   "kind": "component",
+   "type": "lib/ethernet-switch",
+   "type_name": "Ethernet switch",
+   "summary": "Forwards Ethernet frames between its ports",
+   "inside": null,
+   "body": null,
+   "copy_of": null,
+   "way": {
+    "name": "model",
+    "kind": "model"
+   },
+   "realism": {
+    "lowest": "behaviour",
+    "highest": "behaviour",
+    "aspects": [],
+    "checked": "not-checked",
+    "not_modelled": []
+   },
+   "invented": true,
+   "settings": [],
+   "ports": [
+    {
+     "name": "p1",
+     "label": null,
+     "type": "1000base-t",
+     "class": "frames",
+     "medium": "ethernet",
+     "role": null,
+     "values": [
+      {
+       "name": "send_queue",
+       "text": "128KiB",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "p2",
+     "label": null,
+     "type": "1000base-t",
+     "class": "frames",
+     "medium": "ethernet",
+     "role": null,
+     "values": [
+      {
+       "name": "send_queue",
+       "text": "128KiB",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "p3",
+     "label": null,
+     "type": "1000base-t",
+     "class": "frames",
+     "medium": "ethernet",
+     "role": null,
+     "values": [
+      {
+       "name": "send_queue",
+       "text": "128KiB",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "p4",
+     "label": null,
+     "type": "1000base-t",
+     "class": "frames",
+     "medium": "ethernet",
+     "role": null,
+     "values": [
+      {
+       "name": "send_queue",
+       "text": "128KiB",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "p5",
+     "label": null,
+     "type": "1000base-t",
+     "class": "frames",
+     "medium": "ethernet",
+     "role": null,
+     "values": [
+      {
+       "name": "send_queue",
+       "text": "128KiB",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "p6",
+     "label": null,
+     "type": "1000base-t",
+     "class": "frames",
+     "medium": "ethernet",
+     "role": null,
+     "values": [
+      {
+       "name": "send_queue",
+       "text": "128KiB",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "p7",
+     "label": null,
+     "type": "1000base-t",
+     "class": "frames",
+     "medium": "ethernet",
+     "role": null,
+     "values": [
+      {
+       "name": "send_queue",
+       "text": "128KiB",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "p8",
+     "label": null,
+     "type": "1000base-t",
+     "class": "frames",
+     "medium": "ethernet",
+     "role": null,
+     "values": [
+      {
+       "name": "send_queue",
+       "text": "128KiB",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "power",
+     "label": null,
+     "type": "power-dc",
+     "class": "power",
+     "medium": "power",
+     "role": "sink",
+     "values": [
+      {
+       "name": "voltage",
+       "text": "[5V, 60V]",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "current",
+       "text": "500mA",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    }
+   ]
+  }
+ ],
+ "links": [],
+ "bodies": [],
+ "variants": [],
+ "scenarios": [
+  "one"
+ ],
+ "layout": {
+  "parts": [],
+  "links": []
+ }
+}

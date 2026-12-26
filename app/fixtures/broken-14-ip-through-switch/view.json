@@ -1,0 +1,538 @@
+{
+ "form": "system-view-1",
+ "readable": true,
+ "project": {
+  "name": "broken",
+  "description": null,
+  "file": "examples/broken/14-ip-through-switch.yaml"
+ },
+ "parts": [
+  {
+   "path": "lidar_front",
+   "label": null,
+   "kind": "component",
+   "type": "lib/ethernet-lidar",
+   "type_name": "Ethernet lidar",
+   "summary": "Laser scanner that sends point data as UDP packets",
+   "inside": null,
+   "body": "box",
+   "copy_of": null,
+   "way": {
+    "name": "model",
+    "kind": "model"
+   },
+   "realism": {
+    "lowest": "traffic",
+    "highest": "traffic",
+    "aspects": [],
+    "checked": "not-checked",
+    "not_modelled": []
+   },
+   "invented": true,
+   "settings": [
+    {
+     "name": "send_to",
+     "text": "192.168.1.100:7502",
+     "from": "type",
+     "invented": true
+    },
+    {
+     "name": "points_per_second",
+     "text": "200000",
+     "from": "type",
+     "invented": true
+    },
+    {
+     "name": "rotation",
+     "text": "10Hz",
+     "from": "type",
+     "invented": true
+    },
+    {
+     "name": "range",
+     "text": "40m",
+     "from": "type",
+     "invented": true
+    }
+   ],
+   "ports": [
+    {
+     "name": "eth",
+     "label": null,
+     "type": "1000base-t",
+     "class": "frames",
+     "medium": "ethernet",
+     "role": null,
+     "values": [
+      {
+       "name": "address",
+       "text": "192.168.1.201/24",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "pps",
+     "label": "Pulse per second",
+     "type": "gpio",
+     "class": "signal",
+     "medium": "signal",
+     "role": "input",
+     "values": [
+      {
+       "name": "level",
+       "text": "3.3V",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "power",
+     "label": null,
+     "type": "power-dc",
+     "class": "power",
+     "medium": "power",
+     "role": "sink",
+     "values": [
+      {
+       "name": "voltage",
+       "text": "[9V, 27V]",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "current",
+       "text": "1.5A",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    }
+   ]
+  },
+  {
+   "path": "lidar_rear",
+   "label": null,
+   "kind": "component",
+   "type": "lib/ethernet-lidar",
+   "type_name": "Ethernet lidar",
+   "summary": "Laser scanner that sends point data as UDP packets",
+   "inside": null,
+   "body": "box",
+   "copy_of": null,
+   "way": {
+    "name": "model",
+    "kind": "model"
+   },
+   "realism": {
+    "lowest": "traffic",
+    "highest": "traffic",
+    "aspects": [],
+    "checked": "not-checked",
+    "not_modelled": []
+   },
+   "invented": true,
+   "settings": [
+    {
+     "name": "send_to",
+     "text": "192.168.1.100:7502",
+     "from": "type",
+     "invented": true
+    },
+    {
+     "name": "points_per_second",
+     "text": "200000",
+     "from": "type",
+     "invented": true
+    },
+    {
+     "name": "rotation",
+     "text": "10Hz",
+     "from": "type",
+     "invented": true
+    },
+    {
+     "name": "range",
+     "text": "40m",
+     "from": "type",
+     "invented": true
+    }
+   ],
+   "ports": [
+    {
+     "name": "eth",
+     "label": null,
+     "type": "1000base-t",
+     "class": "frames",
+     "medium": "ethernet",
+     "role": null,
+     "values": [
+      {
+       "name": "address",
+       "text": "192.168.1.201/24",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "pps",
+     "label": "Pulse per second",
+     "type": "gpio",
+     "class": "signal",
+     "medium": "signal",
+     "role": "input",
+     "values": [
+      {
+       "name": "level",
+       "text": "3.3V",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "power",
+     "label": null,
+     "type": "power-dc",
+     "class": "power",
+     "medium": "power",
+     "role": "sink",
+     "values": [
+      {
+       "name": "voltage",
+       "text": "[9V, 27V]",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "current",
+       "text": "1.5A",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    }
+   ]
+  },
+  {
+   "path": "switch",
+   "label": null,
+   "kind": "component",
+   "type": "lib/ethernet-switch",
+   "type_name": "Ethernet switch",
+   "summary": "Forwards Ethernet frames between its ports",
+   "inside": null,
+   "body": null,
+   "copy_of": null,
+   "way": {
+    "name": "model",
+    "kind": "model"
+   },
+   "realism": {
+    "lowest": "behaviour",
+    "highest": "behaviour",
+    "aspects": [],
+    "checked": "not-checked",
+    "not_modelled": []
+   },
+   "invented": true,
+   "settings": [],
+   "ports": [
+    {
+     "name": "p1",
+     "label": null,
+     "type": "1000base-t",
+     "class": "frames",
+     "medium": "ethernet",
+     "role": null,
+     "values": [
+      {
+       "name": "send_queue",
+       "text": "128KiB",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "p2",
+     "label": null,
+     "type": "1000base-t",
+     "class": "frames",
+     "medium": "ethernet",
+     "role": null,
+     "values": [
+      {
+       "name": "send_queue",
+       "text": "128KiB",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "p3",
+     "label": null,
+     "type": "1000base-t",
+     "class": "frames",
+     "medium": "ethernet",
+     "role": null,
+     "values": [
+      {
+       "name": "send_queue",
+       "text": "128KiB",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "p4",
+     "label": null,
+     "type": "1000base-t",
+     "class": "frames",
+     "medium": "ethernet",
+     "role": null,
+     "values": [
+      {
+       "name": "send_queue",
+       "text": "128KiB",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "p5",
+     "label": null,
+     "type": "1000base-t",
+     "class": "frames",
+     "medium": "ethernet",
+     "role": null,
+     "values": [
+      {
+       "name": "send_queue",
+       "text": "128KiB",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "p6",
+     "label": null,
+     "type": "1000base-t",
+     "class": "frames",
+     "medium": "ethernet",
+     "role": null,
+     "values": [
+      {
+       "name": "send_queue",
+       "text": "128KiB",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "p7",
+     "label": null,
+     "type": "1000base-t",
+     "class": "frames",
+     "medium": "ethernet",
+     "role": null,
+     "values": [
+      {
+       "name": "send_queue",
+       "text": "128KiB",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "p8",
+     "label": null,
+     "type": "1000base-t",
+     "class": "frames",
+     "medium": "ethernet",
+     "role": null,
+     "values": [
+      {
+       "name": "send_queue",
+       "text": "128KiB",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "power",
+     "label": null,
+     "type": "power-dc",
+     "class": "power",
+     "medium": "power",
+     "role": "sink",
+     "values": [
+      {
+       "name": "voltage",
+       "text": "[5V, 60V]",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "current",
+       "text": "500mA",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    }
+   ]
+  }
+ ],
+ "links": [
+  {
+   "path": "front",
+   "label": null,
+   "shape": "cable",
+   "class": "frames",
+   "type": "lib/ethernet-cable",
+   "type_name": "Ethernet cable",
+   "summary": "Copper network cable",
+   "inside": null,
+   "way": {
+    "name": "model",
+    "kind": "model"
+   },
+   "realism": {
+    "lowest": "behaviour",
+    "highest": "behaviour",
+    "aspects": [],
+    "checked": "not-checked",
+    "not_modelled": [
+     "agreeing on a speed"
+    ]
+   },
+   "invented": true,
+   "settings": [
+    {
+     "name": "length",
+     "text": "1m",
+     "from": "type",
+     "invented": true
+    }
+   ],
+   "ends": [
+    {
+     "part": "lidar_front",
+     "port": "eth",
+     "side": null,
+     "fits": true
+    },
+    {
+     "part": "switch",
+     "port": "p1",
+     "side": null,
+     "fits": true
+    }
+   ],
+   "lost_ends": []
+  },
+  {
+   "path": "rear",
+   "label": null,
+   "shape": "cable",
+   "class": "frames",
+   "type": "lib/ethernet-cable",
+   "type_name": "Ethernet cable",
+   "summary": "Copper network cable",
+   "inside": null,
+   "way": {
+    "name": "model",
+    "kind": "model"
+   },
+   "realism": {
+    "lowest": "behaviour",
+    "highest": "behaviour",
+    "aspects": [],
+    "checked": "not-checked",
+    "not_modelled": [
+     "agreeing on a speed"
+    ]
+   },
+   "invented": true,
+   "settings": [
+    {
+     "name": "length",
+     "text": "1m",
+     "from": "type",
+     "invented": true
+    }
+   ],
+   "ends": [
+    {
+     "part": "lidar_rear",
+     "port": "eth",
+     "side": null,
+     "fits": true
+    },
+    {
+     "part": "switch",
+     "port": "p2",
+     "side": null,
+     "fits": true
+    }
+   ],
+   "lost_ends": []
+  }
+ ],
+ "bodies": [
+  {
+   "path": "box",
+   "inside": null,
+   "motion": "fixed",
+   "moved_by": null,
+   "attached_to": null
+  }
+ ],
+ "variants": [],
+ "scenarios": [],
+ "layout": {
+  "parts": [],
+  "links": []
+ }
+}

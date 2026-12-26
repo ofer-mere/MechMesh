@@ -1,0 +1,71 @@
+# A made-up rover that is reached through a satellite service. It exists for the tests of the
+# app: it has what the four examples do not have (a service link, an unknown part, places
+# chosen by a person, variants and an accepted finding).
+format: 1
+kind: project
+name: remote-rover
+description: A rover far away, reached through a satellite service
+
+libraries: { lib: core }
+
+world:
+  start: "2026-06-01T10:00:00Z"
+  seed: 5
+  origin: { latitude: 60.0deg, longitude: 10.0deg, altitude: 200m }
+
+bodies:
+  rover: { motion: { by: physics }, mass: 60kg, size: [1m, 0.6m, 0.5m], joints: { wheel1: { at: [0m, 0.3m, 0.1m], axis: left, radius: 0.12m }, wheel2: { at: [0m, -0.3m, 0.1m], axis: left, radius: 0.12m } } }
+  provider: { motion: fixed, at: [900m, 0m, 0m] }
+  desk: { motion: fixed, at: [800m, 0m, 0m] }
+
+components:
+  physics: { type: lib/wheeled-physics }
+  computer:
+    type: lib/linux-computer
+    label: Rover computer
+    body: rover
+    run: { image: ubuntu:24.04, files: { /app: ./rover }, programs: { rover: python3 /app/rover.py } }
+    ports: { eth0: { address: 192.168.10.1/24, gateway: 192.168.10.3 }, can0: { bitrate: 500000 } }
+  switch: { type: lib/ethernet-switch, body: rover }
+  wheel: { type: lib/can-motor-drive, body: rover, count: 2, joint: wheel$(index), settings: { node_id: $(index) } }
+  dish: { type: lib/satellite-terminal, label: Satellite dish, body: rover, ports: { eth: { address: 192.168.10.3/24 } } }
+  battery: { type: lib/battery, body: rover }
+  instrument:
+    type: unknown
+    label: Customer's instrument
+    body: rover
+    has_ports: { eth: { type: 100base-tx, address: 192.168.10.40/24 } }
+  gateway: { type: lib/satellite-gateway, body: provider }
+  router: { type: lib/network-router, body: desk }
+  desk_computer:
+    type: lib/linux-computer
+    body: desk
+    run: { image: ubuntu:24.04, files: { /app: ./desk }, programs: { map: python3 /app/map.py } }
+    ports: { eth0: { address: 192.168.1.20/24, gateway: 192.168.1.1 } }
+
+links:
+  computer_eth: { cable: lib/ethernet-cable, ports: [computer.eth0, switch.p1] }
+  dish_eth: { cable: lib/ethernet-cable, ports: [dish.eth, switch.p2] }
+  instrument_eth: { cable: lib/ethernet-cable, ports: [instrument.eth, switch.p3] }
+  wheels: { bus: lib/can-bus, intended: { bitrate: 500000 }, ports: [computer.can0, wheel.can] }
+  power: { bus: lib/power-wiring, ports: [battery.main, dish.power, switch.power, wheel.power] }
+  satellite:
+    service: lib/satellite-broadband
+    label: Satellite service
+    ports: { space: [dish.antenna], ground: [gateway.feed] }
+    delay: 40ms
+    from: { space: { loss: 1% } }
+  internet: { service: lib/internet, ports: { hosts: [gateway.internet, router.wan] }, delay: 15ms }
+  desk_eth: { cable: lib/ethernet-cable, ports: [desk_computer.eth0, router.lan1] }
+
+accepted:
+  - { rule: silent, at: instrument, reason: The customer has not described this box yet }
+
+variants:
+  slow_bus: { wheel2.can.bitrate: 250000 }
+  parked: { bodies.rover.motion: fixed, physics.way: none }
+
+scenarios:
+  link_lost:
+    duration: 5min
+    events: [ { at: 60s, cut: satellite, for: 30s } ]

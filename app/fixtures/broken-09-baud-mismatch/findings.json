@@ -1,0 +1,79 @@
+{
+ "form": "findings-1",
+ "file": "examples/broken/09-baud-mismatch.yaml",
+ "counts": {
+  "error": 1,
+  "warning": 0,
+  "not-checked": 1,
+  "placeholder": 1,
+  "notice": 2,
+  "accepted": 0
+ },
+ "findings": [
+  {
+   "level": "placeholder",
+   "rule": "generic-parts",
+   "text": "2 parts are generic. All their values are invented: gps, bridge",
+   "file": "examples/broken/09-baud-mismatch.yaml",
+   "line": null,
+   "variant": null,
+   "place": "",
+   "on": {
+    "kind": "project",
+    "path": ""
+   }
+  },
+  {
+   "level": "notice",
+   "rule": "generic-links",
+   "text": "1 links have a type with invented default values: gps_cable (serial-cable)",
+   "file": "examples/broken/09-baud-mismatch.yaml",
+   "line": null,
+   "variant": null,
+   "place": "",
+   "on": {
+    "kind": "project",
+    "path": ""
+   }
+  },
+  {
+   "level": "error",
+   "rule": "must-match",
+   "text": "baud must be the same everywhere: gps.uart has 38400, bridge.serial has 115200",
+   "file": "examples/broken/09-baud-mismatch.yaml",
+   "line": null,
+   "variant": null,
+   "place": "gps_cable",
+   "on": {
+    "kind": "link",
+    "path": "gps_cable"
+   }
+  },
+  {
+   "level": "not-checked",
+   "rule": "sky",
+   "text": "world.sky.positioning is not given, so nobody knows which satellites it will see",
+   "file": "examples/broken/09-baud-mismatch.yaml",
+   "line": null,
+   "variant": null,
+   "place": "gps",
+   "on": {
+    "kind": "part",
+    "path": "gps"
+   }
+  },
+  {
+   "level": "notice",
+   "rule": "cannot-run-yet",
+   "text": "can be checked, but not run: the code of 2 parts does not exist yet (gnss-receiver, serial-ip-bridge)",
+   "file": "examples/broken/09-baud-mismatch.yaml",
+   "line": null,
+   "variant": null,
+   "place": "",
+   "on": {
+    "kind": "project",
+    "path": ""
+   }
+  }
+ ]
+}

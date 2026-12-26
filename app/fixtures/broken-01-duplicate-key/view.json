@@ -1,0 +1,18 @@
+{
+ "form": "system-view-1",
+ "readable": false,
+ "project": {
+  "name": null,
+  "description": null,
+  "file": "examples/broken/01-duplicate-key.yaml"
+ },
+ "parts": [],
+ "links": [],
+ "bodies": [],
+ "variants": [],
+ "scenarios": [],
+ "layout": {
+  "parts": [],
+  "links": []
+ }
+}

@@ -1,0 +1,92 @@
+{
+ "form": "findings-1",
+ "file": "examples/broken/10-same-node-id.yaml",
+ "counts": {
+  "error": 1,
+  "warning": 0,
+  "not-checked": 2,
+  "placeholder": 1,
+  "notice": 2,
+  "accepted": 0
+ },
+ "findings": [
+  {
+   "level": "placeholder",
+   "rule": "generic-parts",
+   "text": "3 parts are generic. All their values are invented: physics, drive_left, drive_right",
+   "file": "examples/broken/10-same-node-id.yaml",
+   "line": null,
+   "variant": null,
+   "place": "",
+   "on": {
+    "kind": "project",
+    "path": ""
+   }
+  },
+  {
+   "level": "notice",
+   "rule": "generic-links",
+   "text": "1 links have a type with invented default values: drives (can-bus)",
+   "file": "examples/broken/10-same-node-id.yaml",
+   "line": null,
+   "variant": null,
+   "place": "",
+   "on": {
+    "kind": "project",
+    "path": ""
+   }
+  },
+  {
+   "level": "error",
+   "rule": "must-differ",
+   "text": "drive_left and drive_right both use node_id 1",
+   "file": "examples/broken/10-same-node-id.yaml",
+   "line": null,
+   "variant": null,
+   "place": "drives",
+   "on": {
+    "kind": "link",
+    "path": "drives"
+   }
+  },
+  {
+   "level": "not-checked",
+   "rule": "termination",
+   "text": "two terminators, but without 'ports_in_order' nobody knows whether they are at the ends",
+   "file": "examples/broken/10-same-node-id.yaml",
+   "line": null,
+   "variant": null,
+   "place": "drives",
+   "on": {
+    "kind": "link",
+    "path": "drives"
+   }
+  },
+  {
+   "level": "not-checked",
+   "rule": "body-mass",
+   "text": "has no 'mass' and no 'model', so physics must invent how heavy it is",
+   "file": "examples/broken/10-same-node-id.yaml",
+   "line": null,
+   "variant": null,
+   "place": "robot",
+   "on": {
+    "kind": "body",
+    "path": "robot"
+   }
+  },
+  {
+   "level": "notice",
+   "rule": "cannot-run-yet",
+   "text": "can be checked, but not run: the code of 3 parts does not exist yet (differential-drive, motor-drive)",
+   "file": "examples/broken/10-same-node-id.yaml",
+   "line": null,
+   "variant": null,
+   "place": "",
+   "on": {
+    "kind": "project",
+    "path": ""
+   }
+  }
+ ]
+}

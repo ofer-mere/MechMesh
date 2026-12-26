@@ -1,0 +1,27 @@
+{
+ "form": "findings-1",
+ "file": "examples/broken/01-duplicate-key.yaml",
+ "counts": {
+  "error": 1,
+  "warning": 0,
+  "not-checked": 0,
+  "placeholder": 0,
+  "notice": 0,
+  "accepted": 0
+ },
+ "findings": [
+  {
+   "level": "error",
+   "rule": "yaml",
+   "text": "the key 'gps' appears twice",
+   "file": "examples/broken/01-duplicate-key.yaml",
+   "line": 10,
+   "variant": null,
+   "place": "",
+   "on": {
+    "kind": "project",
+    "path": ""
+   }
+  }
+ ]
+}

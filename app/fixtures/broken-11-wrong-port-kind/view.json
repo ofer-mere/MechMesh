@@ -1,0 +1,403 @@
+{
+ "form": "system-view-1",
+ "readable": true,
+ "project": {
+  "name": "broken",
+  "description": null,
+  "file": "examples/broken/11-wrong-port-kind.yaml"
+ },
+ "parts": [
+  {
+   "path": "gps",
+   "label": null,
+   "kind": "component",
+   "type": "lib/gps-receiver",
+   "type_name": "GPS receiver",
+   "summary": "Satellite positioning receiver with a serial port",
+   "inside": null,
+   "body": "box",
+   "copy_of": null,
+   "way": {
+    "name": "model",
+    "kind": "model"
+   },
+   "realism": {
+    "lowest": "behaviour",
+    "highest": "behaviour",
+    "aspects": [],
+    "checked": "not-checked",
+    "not_modelled": []
+   },
+   "invented": true,
+   "settings": [
+    {
+     "name": "rate",
+     "text": "5Hz",
+     "from": "type",
+     "invented": true
+    },
+    {
+     "name": "accuracy",
+     "text": "1.5m",
+     "from": "type",
+     "invented": true
+    },
+    {
+     "name": "drift_time",
+     "text": "15min",
+     "from": "type",
+     "invented": true
+    },
+    {
+     "name": "cold_start",
+     "text": "25s",
+     "from": "type",
+     "invented": true
+    },
+    {
+     "name": "warm_start",
+     "text": "20s",
+     "from": "type",
+     "invented": true
+    },
+    {
+     "name": "hot_start",
+     "text": "1s",
+     "from": "type",
+     "invented": true
+    }
+   ],
+   "ports": [
+    {
+     "name": "uart",
+     "label": null,
+     "type": "uart",
+     "class": "bytes",
+     "medium": "uart",
+     "role": null,
+     "values": [
+      {
+       "name": "level",
+       "text": "3.3V",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "baud",
+       "text": "38400",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "speeds",
+       "text": "[9600, 38400, 57600, 115200, 230400, 460800]",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "protocols",
+       "text": "[ubx, nmea]",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "antenna",
+     "label": null,
+     "type": "gnss-antenna",
+     "class": "air",
+     "medium": "gnss",
+     "role": null,
+     "values": [],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "power",
+     "label": null,
+     "type": "power-dc",
+     "class": "power",
+     "medium": "power",
+     "role": "sink",
+     "values": [
+      {
+       "name": "voltage",
+       "text": "[4.7V, 5.5V]",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "current",
+       "text": "200mA",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    }
+   ]
+  },
+  {
+   "path": "switch",
+   "label": null,
+   "kind": "component",
+   "type": "lib/ethernet-switch",
+   "type_name": "Ethernet switch",
+   "summary": "Forwards Ethernet frames between its ports",
+   "inside": null,
+   "body": null,
+   "copy_of": null,
+   "way": {
+    "name": "model",
+    "kind": "model"
+   },
+   "realism": {
+    "lowest": "behaviour",
+    "highest": "behaviour",
+    "aspects": [],
+    "checked": "not-checked",
+    "not_modelled": []
+   },
+   "invented": true,
+   "settings": [],
+   "ports": [
+    {
+     "name": "p1",
+     "label": null,
+     "type": "1000base-t",
+     "class": "frames",
+     "medium": "ethernet",
+     "role": null,
+     "values": [
+      {
+       "name": "send_queue",
+       "text": "128KiB",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "p2",
+     "label": null,
+     "type": "1000base-t",
+     "class": "frames",
+     "medium": "ethernet",
+     "role": null,
+     "values": [
+      {
+       "name": "send_queue",
+       "text": "128KiB",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "p3",
+     "label": null,
+     "type": "1000base-t",
+     "class": "frames",
+     "medium": "ethernet",
+     "role": null,
+     "values": [
+      {
+       "name": "send_queue",
+       "text": "128KiB",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "p4",
+     "label": null,
+     "type": "1000base-t",
+     "class": "frames",
+     "medium": "ethernet",
+     "role": null,
+     "values": [
+      {
+       "name": "send_queue",
+       "text": "128KiB",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "p5",
+     "label": null,
+     "type": "1000base-t",
+     "class": "frames",
+     "medium": "ethernet",
+     "role": null,
+     "values": [
+      {
+       "name": "send_queue",
+       "text": "128KiB",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "p6",
+     "label": null,
+     "type": "1000base-t",
+     "class": "frames",
+     "medium": "ethernet",
+     "role": null,
+     "values": [
+      {
+       "name": "send_queue",
+       "text": "128KiB",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "p7",
+     "label": null,
+     "type": "1000base-t",
+     "class": "frames",
+     "medium": "ethernet",
+     "role": null,
+     "values": [
+      {
+       "name": "send_queue",
+       "text": "128KiB",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "p8",
+     "label": null,
+     "type": "1000base-t",
+     "class": "frames",
+     "medium": "ethernet",
+     "role": null,
+     "values": [
+      {
+       "name": "send_queue",
+       "text": "128KiB",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "power",
+     "label": null,
+     "type": "power-dc",
+     "class": "power",
+     "medium": "power",
+     "role": "sink",
+     "values": [
+      {
+       "name": "voltage",
+       "text": "[5V, 60V]",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "current",
+       "text": "500mA",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    }
+   ]
+  }
+ ],
+ "links": [
+  {
+   "path": "wire",
+   "label": null,
+   "shape": "cable",
+   "class": "frames",
+   "type": "lib/ethernet-cable",
+   "type_name": "Ethernet cable",
+   "summary": "Copper network cable",
+   "inside": null,
+   "way": {
+    "name": "model",
+    "kind": "model"
+   },
+   "realism": {
+    "lowest": "behaviour",
+    "highest": "behaviour",
+    "aspects": [],
+    "checked": "not-checked",
+    "not_modelled": [
+     "agreeing on a speed"
+    ]
+   },
+   "invented": true,
+   "settings": [
+    {
+     "name": "length",
+     "text": "1m",
+     "from": "type",
+     "invented": true
+    }
+   ],
+   "ends": [
+    {
+     "part": "gps",
+     "port": "uart",
+     "side": null,
+     "fits": false
+    },
+    {
+     "part": "switch",
+     "port": "p1",
+     "side": null,
+     "fits": true
+    }
+   ],
+   "lost_ends": []
+  }
+ ],
+ "bodies": [
+  {
+   "path": "box",
+   "inside": null,
+   "motion": "fixed",
+   "moved_by": null,
+   "attached_to": null
+  }
+ ],
+ "variants": [],
+ "scenarios": [],
+ "layout": {
+  "parts": [],
+  "links": []
+ }
+}

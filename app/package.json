@@ -1,0 +1,43 @@
+{
+  "name": "mechmesh-app",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The MechMesh desktop app: a map of a project with the findings of the checker on it",
+  "license": "Apache-2.0",
+  "main": "dist/shell/shell/main.js",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "setup": "node node_modules/electron/install.js",
+    "types": "node scripts/make-types.mjs",
+    "build": "vite build && tsc -p tsconfig.shell.json",
+    "start": "npm run build && electron .",
+    "lint": "eslint .",
+    "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.shell.json --noEmit",
+    "test": "vitest run",
+    "test:window": "npm run build && playwright test"
+  },
+  "dependencies": {
+    "@xyflow/react": "13.1.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "zustand": "5.1.1"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1",
+    "@types/node": "26.6.12",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.4.0",
+    "ajv": "8.20.0",
+    "electron": "45.8.2",
+    "eslint": "10.17.0",
+    "eslint-plugin-react-hooks": "7.1.1",
+    "json-schema-to-typescript": "17.0.1",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.77.0",
+    "vite": "8.4.6",
+    "vitest": "5.1.2"
+  }
+}

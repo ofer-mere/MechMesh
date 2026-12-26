@@ -1,0 +1,496 @@
+{
+ "form": "system-view-1",
+ "readable": true,
+ "project": {
+  "name": "broken",
+  "description": null,
+  "file": "examples/broken/12-motion-source.yaml"
+ },
+ "parts": [
+  {
+   "path": "fc",
+   "label": null,
+   "kind": "component",
+   "type": "lib/flight-controller",
+   "type_name": "Flight controller",
+   "summary": "Autopilot board that runs the user's autopilot firmware",
+   "inside": null,
+   "body": "drone",
+   "copy_of": null,
+   "way": {
+    "name": "sitl",
+    "kind": "stepped"
+   },
+   "realism": {
+    "lowest": "behaviour",
+    "highest": "behaviour",
+    "aspects": [],
+    "checked": "not-checked",
+    "not_modelled": []
+   },
+   "invented": true,
+   "settings": [
+    {
+     "name": "step_rate",
+     "text": "400Hz",
+     "from": "type",
+     "invented": true
+    },
+    {
+     "name": "steps_per_exchange",
+     "text": "1",
+     "from": "type",
+     "invented": true
+    },
+    {
+     "name": "node_id",
+     "text": "10",
+     "from": "type",
+     "invented": true
+    },
+    {
+     "name": "frame",
+     "text": "quad",
+     "from": "type",
+     "invented": true
+    }
+   ],
+   "ports": [
+    {
+     "name": "telem1",
+     "label": "TELEM1",
+     "type": "uart",
+     "class": "bytes",
+     "medium": "uart",
+     "role": null,
+     "values": [
+      {
+       "name": "level",
+       "text": "3.3V",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "baud",
+       "text": "57600",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "protocols",
+       "text": "[mavlink]",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "telem2",
+     "label": "TELEM2",
+     "type": "uart",
+     "class": "bytes",
+     "medium": "uart",
+     "role": null,
+     "values": [
+      {
+       "name": "level",
+       "text": "3.3V",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "baud",
+       "text": "921600",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "protocols",
+       "text": "[mavlink]",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "gps1",
+     "label": "GPS 1",
+     "type": "uart",
+     "class": "bytes",
+     "medium": "uart",
+     "role": null,
+     "values": [
+      {
+       "name": "level",
+       "text": "3.3V",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "baud",
+       "text": "115200",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "protocols",
+       "text": "[ubx, nmea]",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "gps2",
+     "label": "GPS 2",
+     "type": "uart",
+     "class": "bytes",
+     "medium": "uart",
+     "role": null,
+     "values": [
+      {
+       "name": "level",
+       "text": "3.3V",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "baud",
+       "text": "115200",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "protocols",
+       "text": "[ubx, nmea]",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "uart4",
+     "label": "UART4 & I2C",
+     "type": "uart",
+     "class": "bytes",
+     "medium": "uart",
+     "role": null,
+     "values": [
+      {
+       "name": "level",
+       "text": "3.3V",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "baud",
+       "text": "57600",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "can1",
+     "label": "CAN1",
+     "type": "can",
+     "class": "frames",
+     "medium": "can",
+     "role": null,
+     "values": [
+      {
+       "name": "bitrate",
+       "text": "1000000",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "terminator",
+       "text": "true",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "protocols",
+       "text": "[dronecan]",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "can2",
+     "label": "CAN2",
+     "type": "can",
+     "class": "frames",
+     "medium": "can",
+     "role": null,
+     "values": [
+      {
+       "name": "bitrate",
+       "text": "1000000",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "terminator",
+       "text": "true",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "protocols",
+       "text": "[dronecan]",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "eth",
+     "label": "ETH",
+     "type": "100base-tx",
+     "class": "frames",
+     "medium": "ethernet",
+     "role": null,
+     "values": [],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "i2c",
+     "label": "I2C",
+     "type": "i2c",
+     "class": "transaction",
+     "medium": "i2c",
+     "role": "controller",
+     "values": [
+      {
+       "name": "level",
+       "text": "3.3V",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "clock",
+       "text": "400kHz",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "pwm1",
+     "label": "PWM OUT",
+     "type": "pwm",
+     "class": "signal",
+     "medium": "signal",
+     "role": "output",
+     "values": [
+      {
+       "name": "level",
+       "text": "3.3V",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "pwm2",
+     "label": "PWM OUT",
+     "type": "pwm",
+     "class": "signal",
+     "medium": "signal",
+     "role": "output",
+     "values": [
+      {
+       "name": "level",
+       "text": "3.3V",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "pwm3",
+     "label": "PWM OUT",
+     "type": "pwm",
+     "class": "signal",
+     "medium": "signal",
+     "role": "output",
+     "values": [
+      {
+       "name": "level",
+       "text": "3.3V",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "pwm4",
+     "label": "PWM OUT",
+     "type": "pwm",
+     "class": "signal",
+     "medium": "signal",
+     "role": "output",
+     "values": [
+      {
+       "name": "level",
+       "text": "3.3V",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "pwm5",
+     "label": "PWM OUT",
+     "type": "pwm",
+     "class": "signal",
+     "medium": "signal",
+     "role": "output",
+     "values": [
+      {
+       "name": "level",
+       "text": "3.3V",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "pwm6",
+     "label": "PWM OUT",
+     "type": "pwm",
+     "class": "signal",
+     "medium": "signal",
+     "role": "output",
+     "values": [
+      {
+       "name": "level",
+       "text": "3.3V",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "pwm7",
+     "label": "PWM OUT",
+     "type": "pwm",
+     "class": "signal",
+     "medium": "signal",
+     "role": "output",
+     "values": [
+      {
+       "name": "level",
+       "text": "3.3V",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "pwm8",
+     "label": "PWM OUT",
+     "type": "pwm",
+     "class": "signal",
+     "medium": "signal",
+     "role": "output",
+     "values": [
+      {
+       "name": "level",
+       "text": "3.3V",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "usb",
+     "label": "USB",
+     "type": "usb-serial",
+     "class": "bytes",
+     "medium": "usb",
+     "role": null,
+     "values": [],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "power",
+     "label": "POWER1",
+     "type": "power-dc",
+     "class": "power",
+     "medium": "power",
+     "role": "sink",
+     "values": [
+      {
+       "name": "voltage",
+       "text": "[4.9V, 5.5V]",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "current",
+       "text": "1A",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    }
+   ]
+  }
+ ],
+ "links": [],
+ "bodies": [
+  {
+   "path": "drone",
+   "inside": null,
+   "motion": "moved",
+   "moved_by": "fc",
+   "attached_to": null
+  }
+ ],
+ "variants": [],
+ "scenarios": [],
+ "layout": {
+  "parts": [],
+  "links": []
+ }
+}

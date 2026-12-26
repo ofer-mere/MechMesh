@@ -1,0 +1,12 @@
+# Places chosen by a person. The parts that are not named here are placed by the app.
+format: 1
+kind: layout
+components:
+  computer: { at: [360, 120] }
+  switch: { at: [720, 120] }
+  dish: { at: [1080, 120] }
+  instrument: { at: [1080, 380] }
+  wheel1: { at: [0, 60] }
+  wheel2: { at: [0, 260] }
+links:
+  wheels: { at: [140, 470] }

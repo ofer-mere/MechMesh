@@ -1,0 +1,196 @@
+{
+ "form": "findings-1",
+ "file": "examples/team/project.yaml",
+ "counts": {
+  "error": 0,
+  "warning": 0,
+  "not-checked": 11,
+  "placeholder": 1,
+  "notice": 2,
+  "accepted": 0
+ },
+ "findings": [
+  {
+   "level": "placeholder",
+   "rule": "generic-parts",
+   "text": "29 parts are generic. All their values are invented: physics, robot1/computer, robot1/gps, robot1/wheel1, robot1/wheel2, robot1/radio, robot2/computer, robot2/gps, robot2/wheel1, robot2/wheel2, robot2/radio, robot3/computer, robot3/gps, robot3/wheel1, robot3/wheel2, robot3/radio, robot4/computer, robot4/gps, robot4/wheel1, robot4/wheel2, robot4/radio, robot5/computer, robot5/gps, robot5/wheel1, robot5/wheel2, robot5/radio, station_radio, station, jammer",
+   "file": "examples/team/project.yaml",
+   "line": null,
+   "variant": null,
+   "place": "",
+   "on": {
+    "kind": "project",
+    "path": ""
+   }
+  },
+  {
+   "level": "notice",
+   "rule": "generic-links",
+   "text": "17 links have a type with invented default values: robot1/gps_cable (serial-cable), robot1/drive_can (can-bus), robot1/radio_cable (ethernet-cable), robot2/gps_cable (serial-cable), robot2/drive_can (can-bus), robot2/radio_cable (ethernet-cable), robot3/gps_cable (serial-cable), robot3/drive_can (can-bus), robot3/radio_cable (ethernet-cable), robot4/gps_cable (serial-cable), robot4/drive_can (can-bus), robot4/radio_cable (ethernet-cable), robot5/gps_cable (serial-cable), robot5/drive_can (can-bus), robot5/radio_cable (ethernet-cable), station_eth (ethernet-cable), shared_air (radio-channel)",
+   "file": "examples/team/project.yaml",
+   "line": null,
+   "variant": null,
+   "place": "",
+   "on": {
+    "kind": "project",
+    "path": ""
+   }
+  },
+  {
+   "level": "not-checked",
+   "rule": "termination",
+   "text": "nobody says whether robot1/computer.can0 has a terminator",
+   "file": "examples/team/project.yaml",
+   "line": null,
+   "variant": null,
+   "place": "robot1/drive_can",
+   "on": {
+    "kind": "link",
+    "path": "robot1/drive_can"
+   }
+  },
+  {
+   "level": "not-checked",
+   "rule": "termination",
+   "text": "nobody says whether robot2/computer.can0 has a terminator",
+   "file": "examples/team/project.yaml",
+   "line": null,
+   "variant": null,
+   "place": "robot2/drive_can",
+   "on": {
+    "kind": "link",
+    "path": "robot2/drive_can"
+   }
+  },
+  {
+   "level": "not-checked",
+   "rule": "termination",
+   "text": "nobody says whether robot3/computer.can0 has a terminator",
+   "file": "examples/team/project.yaml",
+   "line": null,
+   "variant": null,
+   "place": "robot3/drive_can",
+   "on": {
+    "kind": "link",
+    "path": "robot3/drive_can"
+   }
+  },
+  {
+   "level": "not-checked",
+   "rule": "termination",
+   "text": "nobody says whether robot4/computer.can0 has a terminator",
+   "file": "examples/team/project.yaml",
+   "line": null,
+   "variant": null,
+   "place": "robot4/drive_can",
+   "on": {
+    "kind": "link",
+    "path": "robot4/drive_can"
+   }
+  },
+  {
+   "level": "not-checked",
+   "rule": "termination",
+   "text": "nobody says whether robot5/computer.can0 has a terminator",
+   "file": "examples/team/project.yaml",
+   "line": null,
+   "variant": null,
+   "place": "robot5/drive_can",
+   "on": {
+    "kind": "link",
+    "path": "robot5/drive_can"
+   }
+  },
+  {
+   "level": "not-checked",
+   "rule": "sky",
+   "text": "world.sky.positioning is not given, so nobody knows which satellites it will see",
+   "file": "examples/team/project.yaml",
+   "line": null,
+   "variant": null,
+   "place": "robot1/gps",
+   "on": {
+    "kind": "part",
+    "path": "robot1/gps"
+   }
+  },
+  {
+   "level": "not-checked",
+   "rule": "sky",
+   "text": "world.sky.positioning is not given, so nobody knows which satellites it will see",
+   "file": "examples/team/project.yaml",
+   "line": null,
+   "variant": null,
+   "place": "robot2/gps",
+   "on": {
+    "kind": "part",
+    "path": "robot2/gps"
+   }
+  },
+  {
+   "level": "not-checked",
+   "rule": "sky",
+   "text": "world.sky.positioning is not given, so nobody knows which satellites it will see",
+   "file": "examples/team/project.yaml",
+   "line": null,
+   "variant": null,
+   "place": "robot3/gps",
+   "on": {
+    "kind": "part",
+    "path": "robot3/gps"
+   }
+  },
+  {
+   "level": "not-checked",
+   "rule": "sky",
+   "text": "world.sky.positioning is not given, so nobody knows which satellites it will see",
+   "file": "examples/team/project.yaml",
+   "line": null,
+   "variant": null,
+   "place": "robot4/gps",
+   "on": {
+    "kind": "part",
+    "path": "robot4/gps"
+   }
+  },
+  {
+   "level": "not-checked",
+   "rule": "sky",
+   "text": "world.sky.positioning is not given, so nobody knows which satellites it will see",
+   "file": "examples/team/project.yaml",
+   "line": null,
+   "variant": null,
+   "place": "robot5/gps",
+   "on": {
+    "kind": "part",
+    "path": "robot5/gps"
+   }
+  },
+  {
+   "level": "not-checked",
+   "rule": "bandwidth",
+   "text": "nobody says how much this link can carry",
+   "file": "examples/team/project.yaml",
+   "line": null,
+   "variant": null,
+   "place": "shared_air",
+   "on": {
+    "kind": "link",
+    "path": "shared_air"
+   }
+  },
+  {
+   "level": "notice",
+   "rule": "cannot-run-yet",
+   "text": "can be checked, but not run: the code of 23 parts does not exist yet (differential-drive, gnss-receiver, ip-mesh-radio, motor-drive, noise-source)",
+   "file": "examples/team/project.yaml",
+   "line": null,
+   "variant": null,
+   "place": "",
+   "on": {
+    "kind": "project",
+    "path": ""
+   }
+  }
+ ]
+}

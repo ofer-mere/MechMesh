@@ -1,0 +1,2763 @@
+{
+ "form": "system-view-1",
+ "readable": true,
+ "project": {
+  "name": "mobile-manipulator",
+  "description": null,
+  "file": "examples/arm/project.yaml"
+ },
+ "parts": [
+  {
+   "path": "physics",
+   "label": null,
+   "kind": "component",
+   "type": "lib/multibody-physics",
+   "type_name": "Physics for many bodies",
+   "summary": "Moves several bodies and their joints from the torque of the drives",
+   "inside": null,
+   "body": null,
+   "copy_of": null,
+   "way": {
+    "name": "mujoco",
+    "kind": "stepped"
+   },
+   "realism": {
+    "lowest": "behaviour",
+    "highest": "behaviour",
+    "aspects": [],
+    "checked": "not-checked",
+    "not_modelled": []
+   },
+   "invented": true,
+   "settings": [
+    {
+     "name": "step_rate",
+     "text": "4kHz",
+     "from": "project",
+     "invented": false
+    },
+    {
+     "name": "steps_per_exchange",
+     "text": "4",
+     "from": "project",
+     "invented": false
+    }
+   ],
+   "ports": []
+  },
+  {
+   "path": "controller",
+   "label": "Real-time controller",
+   "kind": "component",
+   "type": "lib/linux-computer",
+   "type_name": "Linux computer",
+   "summary": "Runs the user's own programs on normal Linux ports",
+   "inside": null,
+   "body": "base",
+   "copy_of": null,
+   "way": {
+    "name": "own_kernel",
+    "kind": "program"
+   },
+   "realism": {
+    "lowest": "behaviour",
+    "highest": "behaviour",
+    "aspects": [],
+    "checked": "not-checked",
+    "not_modelled": [
+     "speed of the processor",
+     "more than one processor",
+     "programs built for ARM",
+     "graphics card"
+    ]
+   },
+   "invented": true,
+   "settings": [
+    {
+     "name": "boot_time",
+     "text": "20s",
+     "from": "type",
+     "invented": true
+    },
+    {
+     "name": "clock_offset",
+     "text": "0s",
+     "from": "type",
+     "invented": true
+    },
+    {
+     "name": "clock_drift",
+     "text": "0ppm",
+     "from": "type",
+     "invented": true
+    }
+   ],
+   "ports": [
+    {
+     "name": "eth0",
+     "label": null,
+     "type": "1000base-t",
+     "class": "frames",
+     "medium": "ethernet",
+     "role": null,
+     "values": [
+      {
+       "name": "device",
+       "text": "eth0",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "protocol",
+       "text": "ethercat",
+       "from": "project",
+       "invented": false
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "wlan0",
+     "label": null,
+     "type": "rf-antenna",
+     "class": "air",
+     "medium": "rf",
+     "role": null,
+     "values": [
+      {
+       "name": "device",
+       "text": "wlan0",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "protocols",
+       "text": "[wifi]",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "bandwidth",
+       "text": "20MHz",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "tx_power",
+       "text": "20dBm",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "radio",
+       "text": "wifi-station",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "uart0",
+     "label": null,
+     "type": "uart",
+     "class": "bytes",
+     "medium": "uart",
+     "role": null,
+     "values": [
+      {
+       "name": "level",
+       "text": "3.3V",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "device",
+       "text": "/dev/ttyAMA0",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "baud",
+       "text": "115200",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "uart1",
+     "label": null,
+     "type": "uart",
+     "class": "bytes",
+     "medium": "uart",
+     "role": null,
+     "values": [
+      {
+       "name": "level",
+       "text": "3.3V",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "device",
+       "text": "/dev/ttyAMA1",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "baud",
+       "text": "115200",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "rs485",
+     "label": null,
+     "type": "rs485",
+     "class": "bytes",
+     "medium": "rs485",
+     "role": null,
+     "values": [
+      {
+       "name": "device",
+       "text": "/dev/ttyRS485",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "baud",
+       "text": "115200",
+       "from": "project",
+       "invented": false
+      },
+      {
+       "name": "protocol",
+       "text": "modbus-rtu",
+       "from": "project",
+       "invented": false
+      },
+      {
+       "name": "timeout",
+       "text": "50ms",
+       "from": "project",
+       "invented": false
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "can0",
+     "label": null,
+     "type": "can-fd",
+     "class": "frames",
+     "medium": "can",
+     "role": null,
+     "values": [
+      {
+       "name": "device",
+       "text": "can0",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "bitrate",
+       "text": "500000",
+       "from": "project",
+       "invented": false
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "can1",
+     "label": null,
+     "type": "can-fd",
+     "class": "frames",
+     "medium": "can",
+     "role": null,
+     "values": [
+      {
+       "name": "device",
+       "text": "can1",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "i2c1",
+     "label": null,
+     "type": "i2c",
+     "class": "transaction",
+     "medium": "i2c",
+     "role": "controller",
+     "values": [
+      {
+       "name": "level",
+       "text": "3.3V",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "device",
+       "text": "/dev/i2c-1",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "clock",
+       "text": "400kHz",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "gpio1",
+     "label": null,
+     "type": "gpio",
+     "class": "signal",
+     "medium": "signal",
+     "role": "both",
+     "values": [
+      {
+       "name": "level",
+       "text": "3.3V",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "gpio2",
+     "label": null,
+     "type": "gpio",
+     "class": "signal",
+     "medium": "signal",
+     "role": "both",
+     "values": [
+      {
+       "name": "level",
+       "text": "3.3V",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "gpio3",
+     "label": null,
+     "type": "gpio",
+     "class": "signal",
+     "medium": "signal",
+     "role": "both",
+     "values": [
+      {
+       "name": "level",
+       "text": "3.3V",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "gpio4",
+     "label": null,
+     "type": "gpio",
+     "class": "signal",
+     "medium": "signal",
+     "role": "both",
+     "values": [
+      {
+       "name": "level",
+       "text": "3.3V",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "gpio5",
+     "label": null,
+     "type": "gpio",
+     "class": "signal",
+     "medium": "signal",
+     "role": "both",
+     "values": [
+      {
+       "name": "level",
+       "text": "3.3V",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "gpio6",
+     "label": null,
+     "type": "gpio",
+     "class": "signal",
+     "medium": "signal",
+     "role": "both",
+     "values": [
+      {
+       "name": "level",
+       "text": "3.3V",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "gpio7",
+     "label": null,
+     "type": "gpio",
+     "class": "signal",
+     "medium": "signal",
+     "role": "both",
+     "values": [
+      {
+       "name": "level",
+       "text": "3.3V",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "gpio8",
+     "label": null,
+     "type": "gpio",
+     "class": "signal",
+     "medium": "signal",
+     "role": "both",
+     "values": [
+      {
+       "name": "level",
+       "text": "3.3V",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "usb1",
+     "label": null,
+     "type": "usb-host",
+     "class": null,
+     "medium": "usb",
+     "role": null,
+     "values": [],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "usb2",
+     "label": null,
+     "type": "usb-host",
+     "class": null,
+     "medium": "usb",
+     "role": null,
+     "values": [],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "usb3",
+     "label": null,
+     "type": "usb-host",
+     "class": null,
+     "medium": "usb",
+     "role": null,
+     "values": [],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "usb4",
+     "label": null,
+     "type": "usb-host",
+     "class": null,
+     "medium": "usb",
+     "role": null,
+     "values": [],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "power",
+     "label": null,
+     "type": "power-dc",
+     "class": "power",
+     "medium": "power",
+     "role": "sink",
+     "values": [
+      {
+       "name": "voltage",
+       "text": "[4.75V, 5.25V]",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "current",
+       "text": "3A",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    }
+   ]
+  },
+  {
+   "path": "planner",
+   "label": null,
+   "kind": "component",
+   "type": "lib/linux-computer",
+   "type_name": "Linux computer",
+   "summary": "Runs the user's own programs on normal Linux ports",
+   "inside": null,
+   "body": "base",
+   "copy_of": null,
+   "way": {
+    "name": "own_kernel",
+    "kind": "program"
+   },
+   "realism": {
+    "lowest": "behaviour",
+    "highest": "behaviour",
+    "aspects": [],
+    "checked": "not-checked",
+    "not_modelled": [
+     "speed of the processor",
+     "more than one processor",
+     "programs built for ARM",
+     "graphics card"
+    ]
+   },
+   "invented": true,
+   "settings": [
+    {
+     "name": "boot_time",
+     "text": "20s",
+     "from": "type",
+     "invented": true
+    },
+    {
+     "name": "clock_offset",
+     "text": "0s",
+     "from": "type",
+     "invented": true
+    },
+    {
+     "name": "clock_drift",
+     "text": "0ppm",
+     "from": "type",
+     "invented": true
+    }
+   ],
+   "ports": [
+    {
+     "name": "eth0",
+     "label": null,
+     "type": "1000base-t",
+     "class": "frames",
+     "medium": "ethernet",
+     "role": null,
+     "values": [
+      {
+       "name": "device",
+       "text": "eth0",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "address",
+       "text": "192.168.10.20/24",
+       "from": "project",
+       "invented": false
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "wlan0",
+     "label": null,
+     "type": "rf-antenna",
+     "class": "air",
+     "medium": "rf",
+     "role": null,
+     "values": [
+      {
+       "name": "device",
+       "text": "wlan0",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "protocols",
+       "text": "[wifi]",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "bandwidth",
+       "text": "20MHz",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "tx_power",
+       "text": "20dBm",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "radio",
+       "text": "wifi-station",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "uart0",
+     "label": null,
+     "type": "uart",
+     "class": "bytes",
+     "medium": "uart",
+     "role": null,
+     "values": [
+      {
+       "name": "level",
+       "text": "3.3V",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "device",
+       "text": "/dev/ttyAMA0",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "baud",
+       "text": "115200",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "uart1",
+     "label": null,
+     "type": "uart",
+     "class": "bytes",
+     "medium": "uart",
+     "role": null,
+     "values": [
+      {
+       "name": "level",
+       "text": "3.3V",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "device",
+       "text": "/dev/ttyAMA1",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "baud",
+       "text": "115200",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "rs485",
+     "label": null,
+     "type": "rs485",
+     "class": "bytes",
+     "medium": "rs485",
+     "role": null,
+     "values": [
+      {
+       "name": "device",
+       "text": "/dev/ttyRS485",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "baud",
+       "text": "115200",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "can0",
+     "label": null,
+     "type": "can-fd",
+     "class": "frames",
+     "medium": "can",
+     "role": null,
+     "values": [
+      {
+       "name": "device",
+       "text": "can0",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "can1",
+     "label": null,
+     "type": "can-fd",
+     "class": "frames",
+     "medium": "can",
+     "role": null,
+     "values": [
+      {
+       "name": "device",
+       "text": "can1",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "i2c1",
+     "label": null,
+     "type": "i2c",
+     "class": "transaction",
+     "medium": "i2c",
+     "role": "controller",
+     "values": [
+      {
+       "name": "level",
+       "text": "3.3V",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "device",
+       "text": "/dev/i2c-1",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "clock",
+       "text": "400kHz",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "gpio1",
+     "label": null,
+     "type": "gpio",
+     "class": "signal",
+     "medium": "signal",
+     "role": "both",
+     "values": [
+      {
+       "name": "level",
+       "text": "3.3V",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "gpio2",
+     "label": null,
+     "type": "gpio",
+     "class": "signal",
+     "medium": "signal",
+     "role": "both",
+     "values": [
+      {
+       "name": "level",
+       "text": "3.3V",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "gpio3",
+     "label": null,
+     "type": "gpio",
+     "class": "signal",
+     "medium": "signal",
+     "role": "both",
+     "values": [
+      {
+       "name": "level",
+       "text": "3.3V",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "gpio4",
+     "label": null,
+     "type": "gpio",
+     "class": "signal",
+     "medium": "signal",
+     "role": "both",
+     "values": [
+      {
+       "name": "level",
+       "text": "3.3V",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "gpio5",
+     "label": null,
+     "type": "gpio",
+     "class": "signal",
+     "medium": "signal",
+     "role": "both",
+     "values": [
+      {
+       "name": "level",
+       "text": "3.3V",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "gpio6",
+     "label": null,
+     "type": "gpio",
+     "class": "signal",
+     "medium": "signal",
+     "role": "both",
+     "values": [
+      {
+       "name": "level",
+       "text": "3.3V",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "gpio7",
+     "label": null,
+     "type": "gpio",
+     "class": "signal",
+     "medium": "signal",
+     "role": "both",
+     "values": [
+      {
+       "name": "level",
+       "text": "3.3V",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "gpio8",
+     "label": null,
+     "type": "gpio",
+     "class": "signal",
+     "medium": "signal",
+     "role": "both",
+     "values": [
+      {
+       "name": "level",
+       "text": "3.3V",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "usb1",
+     "label": null,
+     "type": "usb-host",
+     "class": null,
+     "medium": "usb",
+     "role": null,
+     "values": [],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "usb2",
+     "label": null,
+     "type": "usb-host",
+     "class": null,
+     "medium": "usb",
+     "role": null,
+     "values": [],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "usb3",
+     "label": null,
+     "type": "usb-host",
+     "class": null,
+     "medium": "usb",
+     "role": null,
+     "values": [],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "usb4",
+     "label": null,
+     "type": "usb-host",
+     "class": null,
+     "medium": "usb",
+     "role": null,
+     "values": [],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "power",
+     "label": null,
+     "type": "power-dc",
+     "class": "power",
+     "medium": "power",
+     "role": "sink",
+     "values": [
+      {
+       "name": "voltage",
+       "text": "[4.75V, 5.25V]",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "current",
+       "text": "3A",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    }
+   ]
+  },
+  {
+   "path": "joint1",
+   "label": null,
+   "kind": "component",
+   "type": "lib/ethercat-drive",
+   "type_name": "EtherCAT joint drive",
+   "summary": "Servo drive in an EtherCAT chain",
+   "inside": null,
+   "body": "arm",
+   "copy_of": {
+    "path": "joint",
+    "number": 1
+   },
+   "way": {
+    "name": "model",
+    "kind": "model"
+   },
+   "realism": {
+    "lowest": "traffic",
+    "highest": "traffic",
+    "aspects": [],
+    "checked": "not-checked",
+    "not_modelled": []
+   },
+   "invented": true,
+   "settings": [
+    {
+     "name": "max_torque",
+     "text": "80Nm",
+     "from": "project",
+     "invented": false
+    },
+    {
+     "name": "pass_delay",
+     "text": "1us",
+     "from": "type",
+     "invented": true
+    },
+    {
+     "name": "watchdog",
+     "text": "10ms",
+     "from": "type",
+     "invented": true
+    }
+   ],
+   "ports": [
+    {
+     "name": "in",
+     "label": null,
+     "type": "100base-tx",
+     "class": "frames",
+     "medium": "ethernet",
+     "role": null,
+     "values": [
+      {
+       "name": "protocols",
+       "text": "[ethercat]",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "out",
+     "label": null,
+     "type": "100base-tx",
+     "class": "frames",
+     "medium": "ethernet",
+     "role": null,
+     "values": [
+      {
+       "name": "protocols",
+       "text": "[ethercat]",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "power",
+     "label": null,
+     "type": "power-dc",
+     "class": "power",
+     "medium": "power",
+     "role": "sink",
+     "values": [
+      {
+       "name": "voltage",
+       "text": "[24V, 60V]",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "current",
+       "text": "5A",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    }
+   ]
+  },
+  {
+   "path": "joint2",
+   "label": null,
+   "kind": "component",
+   "type": "lib/ethercat-drive",
+   "type_name": "EtherCAT joint drive",
+   "summary": "Servo drive in an EtherCAT chain",
+   "inside": null,
+   "body": "arm",
+   "copy_of": {
+    "path": "joint",
+    "number": 2
+   },
+   "way": {
+    "name": "model",
+    "kind": "model"
+   },
+   "realism": {
+    "lowest": "traffic",
+    "highest": "traffic",
+    "aspects": [],
+    "checked": "not-checked",
+    "not_modelled": []
+   },
+   "invented": true,
+   "settings": [
+    {
+     "name": "max_torque",
+     "text": "80Nm",
+     "from": "project",
+     "invented": false
+    },
+    {
+     "name": "pass_delay",
+     "text": "1us",
+     "from": "type",
+     "invented": true
+    },
+    {
+     "name": "watchdog",
+     "text": "10ms",
+     "from": "type",
+     "invented": true
+    }
+   ],
+   "ports": [
+    {
+     "name": "in",
+     "label": null,
+     "type": "100base-tx",
+     "class": "frames",
+     "medium": "ethernet",
+     "role": null,
+     "values": [
+      {
+       "name": "protocols",
+       "text": "[ethercat]",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "out",
+     "label": null,
+     "type": "100base-tx",
+     "class": "frames",
+     "medium": "ethernet",
+     "role": null,
+     "values": [
+      {
+       "name": "protocols",
+       "text": "[ethercat]",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "power",
+     "label": null,
+     "type": "power-dc",
+     "class": "power",
+     "medium": "power",
+     "role": "sink",
+     "values": [
+      {
+       "name": "voltage",
+       "text": "[24V, 60V]",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "current",
+       "text": "5A",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    }
+   ]
+  },
+  {
+   "path": "joint3",
+   "label": null,
+   "kind": "component",
+   "type": "lib/ethercat-drive",
+   "type_name": "EtherCAT joint drive",
+   "summary": "Servo drive in an EtherCAT chain",
+   "inside": null,
+   "body": "arm",
+   "copy_of": {
+    "path": "joint",
+    "number": 3
+   },
+   "way": {
+    "name": "model",
+    "kind": "model"
+   },
+   "realism": {
+    "lowest": "traffic",
+    "highest": "traffic",
+    "aspects": [],
+    "checked": "not-checked",
+    "not_modelled": []
+   },
+   "invented": true,
+   "settings": [
+    {
+     "name": "max_torque",
+     "text": "80Nm",
+     "from": "project",
+     "invented": false
+    },
+    {
+     "name": "pass_delay",
+     "text": "1us",
+     "from": "type",
+     "invented": true
+    },
+    {
+     "name": "watchdog",
+     "text": "10ms",
+     "from": "type",
+     "invented": true
+    }
+   ],
+   "ports": [
+    {
+     "name": "in",
+     "label": null,
+     "type": "100base-tx",
+     "class": "frames",
+     "medium": "ethernet",
+     "role": null,
+     "values": [
+      {
+       "name": "protocols",
+       "text": "[ethercat]",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "out",
+     "label": null,
+     "type": "100base-tx",
+     "class": "frames",
+     "medium": "ethernet",
+     "role": null,
+     "values": [
+      {
+       "name": "protocols",
+       "text": "[ethercat]",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "power",
+     "label": null,
+     "type": "power-dc",
+     "class": "power",
+     "medium": "power",
+     "role": "sink",
+     "values": [
+      {
+       "name": "voltage",
+       "text": "[24V, 60V]",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "current",
+       "text": "5A",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    }
+   ]
+  },
+  {
+   "path": "joint4",
+   "label": null,
+   "kind": "component",
+   "type": "lib/ethercat-drive",
+   "type_name": "EtherCAT joint drive",
+   "summary": "Servo drive in an EtherCAT chain",
+   "inside": null,
+   "body": "arm",
+   "copy_of": {
+    "path": "joint",
+    "number": 4
+   },
+   "way": {
+    "name": "model",
+    "kind": "model"
+   },
+   "realism": {
+    "lowest": "traffic",
+    "highest": "traffic",
+    "aspects": [],
+    "checked": "not-checked",
+    "not_modelled": []
+   },
+   "invented": true,
+   "settings": [
+    {
+     "name": "max_torque",
+     "text": "25Nm",
+     "from": "project",
+     "invented": false
+    },
+    {
+     "name": "pass_delay",
+     "text": "1us",
+     "from": "type",
+     "invented": true
+    },
+    {
+     "name": "watchdog",
+     "text": "10ms",
+     "from": "type",
+     "invented": true
+    }
+   ],
+   "ports": [
+    {
+     "name": "in",
+     "label": null,
+     "type": "100base-tx",
+     "class": "frames",
+     "medium": "ethernet",
+     "role": null,
+     "values": [
+      {
+       "name": "protocols",
+       "text": "[ethercat]",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "out",
+     "label": null,
+     "type": "100base-tx",
+     "class": "frames",
+     "medium": "ethernet",
+     "role": null,
+     "values": [
+      {
+       "name": "protocols",
+       "text": "[ethercat]",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "power",
+     "label": null,
+     "type": "power-dc",
+     "class": "power",
+     "medium": "power",
+     "role": "sink",
+     "values": [
+      {
+       "name": "voltage",
+       "text": "[24V, 60V]",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "current",
+       "text": "5A",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    }
+   ]
+  },
+  {
+   "path": "joint5",
+   "label": null,
+   "kind": "component",
+   "type": "lib/ethercat-drive",
+   "type_name": "EtherCAT joint drive",
+   "summary": "Servo drive in an EtherCAT chain",
+   "inside": null,
+   "body": "arm",
+   "copy_of": {
+    "path": "joint",
+    "number": 5
+   },
+   "way": {
+    "name": "model",
+    "kind": "model"
+   },
+   "realism": {
+    "lowest": "traffic",
+    "highest": "traffic",
+    "aspects": [],
+    "checked": "not-checked",
+    "not_modelled": []
+   },
+   "invented": true,
+   "settings": [
+    {
+     "name": "max_torque",
+     "text": "25Nm",
+     "from": "project",
+     "invented": false
+    },
+    {
+     "name": "pass_delay",
+     "text": "1us",
+     "from": "type",
+     "invented": true
+    },
+    {
+     "name": "watchdog",
+     "text": "10ms",
+     "from": "type",
+     "invented": true
+    }
+   ],
+   "ports": [
+    {
+     "name": "in",
+     "label": null,
+     "type": "100base-tx",
+     "class": "frames",
+     "medium": "ethernet",
+     "role": null,
+     "values": [
+      {
+       "name": "protocols",
+       "text": "[ethercat]",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "out",
+     "label": null,
+     "type": "100base-tx",
+     "class": "frames",
+     "medium": "ethernet",
+     "role": null,
+     "values": [
+      {
+       "name": "protocols",
+       "text": "[ethercat]",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "power",
+     "label": null,
+     "type": "power-dc",
+     "class": "power",
+     "medium": "power",
+     "role": "sink",
+     "values": [
+      {
+       "name": "voltage",
+       "text": "[24V, 60V]",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "current",
+       "text": "5A",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    }
+   ]
+  },
+  {
+   "path": "joint6",
+   "label": null,
+   "kind": "component",
+   "type": "lib/ethercat-drive",
+   "type_name": "EtherCAT joint drive",
+   "summary": "Servo drive in an EtherCAT chain",
+   "inside": null,
+   "body": "arm",
+   "copy_of": {
+    "path": "joint",
+    "number": 6
+   },
+   "way": {
+    "name": "model",
+    "kind": "model"
+   },
+   "realism": {
+    "lowest": "traffic",
+    "highest": "traffic",
+    "aspects": [],
+    "checked": "not-checked",
+    "not_modelled": []
+   },
+   "invented": true,
+   "settings": [
+    {
+     "name": "max_torque",
+     "text": "12Nm",
+     "from": "project",
+     "invented": false
+    },
+    {
+     "name": "pass_delay",
+     "text": "1us",
+     "from": "type",
+     "invented": true
+    },
+    {
+     "name": "watchdog",
+     "text": "10ms",
+     "from": "type",
+     "invented": true
+    }
+   ],
+   "ports": [
+    {
+     "name": "in",
+     "label": null,
+     "type": "100base-tx",
+     "class": "frames",
+     "medium": "ethernet",
+     "role": null,
+     "values": [
+      {
+       "name": "protocols",
+       "text": "[ethercat]",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "out",
+     "label": null,
+     "type": "100base-tx",
+     "class": "frames",
+     "medium": "ethernet",
+     "role": null,
+     "values": [
+      {
+       "name": "protocols",
+       "text": "[ethercat]",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "power",
+     "label": null,
+     "type": "power-dc",
+     "class": "power",
+     "medium": "power",
+     "role": "sink",
+     "values": [
+      {
+       "name": "voltage",
+       "text": "[24V, 60V]",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "current",
+       "text": "5A",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    }
+   ]
+  },
+  {
+   "path": "wheel1",
+   "label": null,
+   "kind": "component",
+   "type": "lib/can-motor-drive",
+   "type_name": "CAN motor drive",
+   "summary": "Motor controller on a CAN bus with an encoder",
+   "inside": null,
+   "body": "base",
+   "copy_of": {
+    "path": "wheel",
+    "number": 1
+   },
+   "way": {
+    "name": "model",
+    "kind": "model"
+   },
+   "realism": {
+    "lowest": "behaviour",
+    "highest": "behaviour",
+    "aspects": [],
+    "checked": "not-checked",
+    "not_modelled": []
+   },
+   "invented": true,
+   "settings": [
+    {
+     "name": "node_id",
+     "text": "1",
+     "from": "project",
+     "invented": false
+    },
+    {
+     "name": "max_torque",
+     "text": "20Nm",
+     "from": "project",
+     "invented": false
+    },
+    {
+     "name": "gear_ratio",
+     "text": "1.0",
+     "from": "type",
+     "invented": true
+    },
+    {
+     "name": "command_timeout",
+     "text": "200ms",
+     "from": "type",
+     "invented": true
+    }
+   ],
+   "ports": [
+    {
+     "name": "can",
+     "label": null,
+     "type": "can",
+     "class": "frames",
+     "medium": "can",
+     "role": null,
+     "values": [
+      {
+       "name": "bitrate",
+       "text": "500000",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "terminator",
+       "text": "false",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "protocols",
+       "text": "[canopen]",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "power",
+     "label": null,
+     "type": "power-dc",
+     "class": "power",
+     "medium": "power",
+     "role": "sink",
+     "values": [
+      {
+       "name": "voltage",
+       "text": "[12V, 56V]",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "current",
+       "text": "10A",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    }
+   ]
+  },
+  {
+   "path": "wheel2",
+   "label": null,
+   "kind": "component",
+   "type": "lib/can-motor-drive",
+   "type_name": "CAN motor drive",
+   "summary": "Motor controller on a CAN bus with an encoder",
+   "inside": null,
+   "body": "base",
+   "copy_of": {
+    "path": "wheel",
+    "number": 2
+   },
+   "way": {
+    "name": "model",
+    "kind": "model"
+   },
+   "realism": {
+    "lowest": "behaviour",
+    "highest": "behaviour",
+    "aspects": [],
+    "checked": "not-checked",
+    "not_modelled": []
+   },
+   "invented": true,
+   "settings": [
+    {
+     "name": "node_id",
+     "text": "2",
+     "from": "project",
+     "invented": false
+    },
+    {
+     "name": "max_torque",
+     "text": "20Nm",
+     "from": "project",
+     "invented": false
+    },
+    {
+     "name": "gear_ratio",
+     "text": "1.0",
+     "from": "type",
+     "invented": true
+    },
+    {
+     "name": "command_timeout",
+     "text": "200ms",
+     "from": "type",
+     "invented": true
+    }
+   ],
+   "ports": [
+    {
+     "name": "can",
+     "label": null,
+     "type": "can",
+     "class": "frames",
+     "medium": "can",
+     "role": null,
+     "values": [
+      {
+       "name": "bitrate",
+       "text": "500000",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "terminator",
+       "text": "false",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "protocols",
+       "text": "[canopen]",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "power",
+     "label": null,
+     "type": "power-dc",
+     "class": "power",
+     "medium": "power",
+     "role": "sink",
+     "values": [
+      {
+       "name": "voltage",
+       "text": "[12V, 56V]",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "current",
+       "text": "10A",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    }
+   ]
+  },
+  {
+   "path": "gripper",
+   "label": null,
+   "kind": "component",
+   "type": "lib/robotiq-2f85",
+   "type_name": "Robotiq 2F-85 gripper",
+   "summary": "Two-finger gripper with 85 mm stroke, Modbus RTU on RS-485",
+   "inside": null,
+   "body": "arm",
+   "copy_of": null,
+   "way": {
+    "name": "model",
+    "kind": "model"
+   },
+   "realism": {
+    "lowest": "none",
+    "highest": "traffic",
+    "aspects": [
+     {
+      "name": "timing",
+      "level": "placeholder"
+     },
+     {
+      "name": "content",
+      "level": "none"
+     },
+     {
+      "name": "conversation",
+      "level": "traffic"
+     }
+    ],
+    "checked": "not-checked",
+    "not_modelled": [
+     "movement of the fingers",
+     "grip force",
+     "motor current",
+     "fault when nobody talks to it"
+    ]
+   },
+   "invented": false,
+   "settings": [
+    {
+     "name": "stroke",
+     "text": "85mm",
+     "from": "type",
+     "invented": false
+    },
+    {
+     "name": "slowest",
+     "text": "20mm/s",
+     "from": "type",
+     "invented": false
+    },
+    {
+     "name": "fastest",
+     "text": "150mm/s",
+     "from": "type",
+     "invented": false
+    },
+    {
+     "name": "max_force",
+     "text": "235N",
+     "from": "type",
+     "invented": false
+    },
+    {
+     "name": "activation_time",
+     "text": "2s",
+     "from": "type",
+     "invented": true
+    }
+   ],
+   "ports": [
+    {
+     "name": "bus",
+     "label": null,
+     "type": "rs485",
+     "class": "bytes",
+     "medium": "rs485",
+     "role": null,
+     "values": [
+      {
+       "name": "baud",
+       "text": "115200",
+       "from": "type",
+       "invented": false
+      },
+      {
+       "name": "data_bits",
+       "text": "8",
+       "from": "type",
+       "invented": false
+      },
+      {
+       "name": "parity",
+       "text": "none",
+       "from": "type",
+       "invented": false
+      },
+      {
+       "name": "stop_bits",
+       "text": "1",
+       "from": "type",
+       "invented": false
+      },
+      {
+       "name": "address",
+       "text": "9",
+       "from": "type",
+       "invented": false
+      },
+      {
+       "name": "protocols",
+       "text": "[modbus-rtu]",
+       "from": "type",
+       "invented": false
+      },
+      {
+       "name": "terminator",
+       "text": "true",
+       "from": "type",
+       "invented": false
+      },
+      {
+       "name": "answer_delay",
+       "text": "1ms",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "power",
+     "label": null,
+     "type": "power-dc",
+     "class": "power",
+     "medium": "power",
+     "role": "sink",
+     "values": [
+      {
+       "name": "voltage",
+       "text": "[21.6V, 26.4V]",
+       "from": "type",
+       "invented": false
+      },
+      {
+       "name": "nominal",
+       "text": "24V",
+       "from": "type",
+       "invented": false
+      },
+      {
+       "name": "current",
+       "text": "1A",
+       "from": "type",
+       "invented": false
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    }
+   ]
+  },
+  {
+   "path": "force_sensor",
+   "label": null,
+   "kind": "component",
+   "type": "lib/unlisted-sensor",
+   "type_name": "Force sensor (not modelled yet)",
+   "summary": "Placeholder box for a part that nobody has described",
+   "inside": null,
+   "body": "arm",
+   "copy_of": null,
+   "way": null,
+   "realism": null,
+   "invented": true,
+   "settings": [],
+   "ports": [
+    {
+     "name": "eth",
+     "label": null,
+     "type": "100base-tx",
+     "class": "frames",
+     "medium": "ethernet",
+     "role": null,
+     "values": [
+      {
+       "name": "address",
+       "text": "192.168.10.30/24",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "power",
+     "label": null,
+     "type": "power-dc",
+     "class": "power",
+     "medium": "power",
+     "role": "sink",
+     "values": [
+      {
+       "name": "voltage",
+       "text": "[12V, 24V]",
+       "from": "type",
+       "invented": true
+      },
+      {
+       "name": "current",
+       "text": "200mA",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    }
+   ]
+  },
+  {
+   "path": "wrist_camera",
+   "label": null,
+   "kind": "component",
+   "type": "lib/usb-camera",
+   "type_name": "USB camera",
+   "summary": "Colour camera seen by programs as a video device",
+   "inside": null,
+   "body": "arm",
+   "copy_of": null,
+   "way": {
+    "name": "model",
+    "kind": "model"
+   },
+   "realism": {
+    "lowest": "placeholder",
+    "highest": "placeholder",
+    "aspects": [],
+    "checked": "not-checked",
+    "not_modelled": []
+   },
+   "invented": true,
+   "settings": [
+    {
+     "name": "width",
+     "text": "640",
+     "from": "type",
+     "invented": true
+    },
+    {
+     "name": "height",
+     "text": "480",
+     "from": "type",
+     "invented": true
+    },
+    {
+     "name": "frame_rate",
+     "text": "30Hz",
+     "from": "type",
+     "invented": true
+    }
+   ],
+   "ports": [
+    {
+     "name": "usb",
+     "label": null,
+     "type": "usb-device",
+     "class": "frames",
+     "medium": "usb",
+     "role": null,
+     "values": [
+      {
+       "name": "protocols",
+       "text": "[uvc]",
+       "from": "type",
+       "invented": true
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    }
+   ]
+  },
+  {
+   "path": "stop_button",
+   "label": null,
+   "kind": "component",
+   "type": "lib/emergency-stop",
+   "type_name": "Emergency stop button",
+   "summary": "A contact that opens when the button is pressed",
+   "inside": null,
+   "body": "wall",
+   "copy_of": null,
+   "way": {
+    "name": "model",
+    "kind": "model"
+   },
+   "realism": {
+    "lowest": "behaviour",
+    "highest": "behaviour",
+    "aspects": [],
+    "checked": "not-checked",
+    "not_modelled": []
+   },
+   "invented": true,
+   "settings": [
+    {
+     "name": "pressed",
+     "text": "false",
+     "from": "type",
+     "invented": true
+    }
+   ],
+   "ports": [
+    {
+     "name": "contact",
+     "label": null,
+     "type": "dry-contact",
+     "class": "signal",
+     "medium": "signal",
+     "role": "output",
+     "values": [],
+     "not_known": [],
+     "stands_for": null
+    }
+   ]
+  }
+ ],
+ "links": [
+  {
+   "path": "ec1",
+   "label": null,
+   "shape": "cable",
+   "class": "frames",
+   "type": "lib/ethercat-cable",
+   "type_name": "EtherCAT cable",
+   "summary": "Network cable between two parts of an EtherCAT chain",
+   "inside": null,
+   "way": {
+    "name": "model",
+    "kind": "model"
+   },
+   "realism": {
+    "lowest": "traffic",
+    "highest": "traffic",
+    "aspects": [],
+    "checked": "not-checked",
+    "not_modelled": []
+   },
+   "invented": true,
+   "settings": [
+    {
+     "name": "length",
+     "text": "0.5m",
+     "from": "type",
+     "invented": true
+    }
+   ],
+   "ends": [
+    {
+     "part": "controller",
+     "port": "eth0",
+     "side": null,
+     "fits": true
+    },
+    {
+     "part": "joint1",
+     "port": "in",
+     "side": null,
+     "fits": true
+    }
+   ],
+   "lost_ends": []
+  },
+  {
+   "path": "ec2",
+   "label": null,
+   "shape": "cable",
+   "class": "frames",
+   "type": "lib/ethercat-cable",
+   "type_name": "EtherCAT cable",
+   "summary": "Network cable between two parts of an EtherCAT chain",
+   "inside": null,
+   "way": {
+    "name": "model",
+    "kind": "model"
+   },
+   "realism": {
+    "lowest": "traffic",
+    "highest": "traffic",
+    "aspects": [],
+    "checked": "not-checked",
+    "not_modelled": []
+   },
+   "invented": true,
+   "settings": [
+    {
+     "name": "length",
+     "text": "0.5m",
+     "from": "type",
+     "invented": true
+    }
+   ],
+   "ends": [
+    {
+     "part": "joint1",
+     "port": "out",
+     "side": null,
+     "fits": true
+    },
+    {
+     "part": "joint2",
+     "port": "in",
+     "side": null,
+     "fits": true
+    }
+   ],
+   "lost_ends": []
+  },
+  {
+   "path": "ec3",
+   "label": null,
+   "shape": "cable",
+   "class": "frames",
+   "type": "lib/ethercat-cable",
+   "type_name": "EtherCAT cable",
+   "summary": "Network cable between two parts of an EtherCAT chain",
+   "inside": null,
+   "way": {
+    "name": "model",
+    "kind": "model"
+   },
+   "realism": {
+    "lowest": "traffic",
+    "highest": "traffic",
+    "aspects": [],
+    "checked": "not-checked",
+    "not_modelled": []
+   },
+   "invented": true,
+   "settings": [
+    {
+     "name": "length",
+     "text": "0.5m",
+     "from": "type",
+     "invented": true
+    }
+   ],
+   "ends": [
+    {
+     "part": "joint2",
+     "port": "out",
+     "side": null,
+     "fits": true
+    },
+    {
+     "part": "joint3",
+     "port": "in",
+     "side": null,
+     "fits": true
+    }
+   ],
+   "lost_ends": []
+  },
+  {
+   "path": "ec4",
+   "label": null,
+   "shape": "cable",
+   "class": "frames",
+   "type": "lib/ethercat-cable",
+   "type_name": "EtherCAT cable",
+   "summary": "Network cable between two parts of an EtherCAT chain",
+   "inside": null,
+   "way": {
+    "name": "model",
+    "kind": "model"
+   },
+   "realism": {
+    "lowest": "traffic",
+    "highest": "traffic",
+    "aspects": [],
+    "checked": "not-checked",
+    "not_modelled": []
+   },
+   "invented": true,
+   "settings": [
+    {
+     "name": "length",
+     "text": "0.5m",
+     "from": "type",
+     "invented": true
+    }
+   ],
+   "ends": [
+    {
+     "part": "joint3",
+     "port": "out",
+     "side": null,
+     "fits": true
+    },
+    {
+     "part": "joint4",
+     "port": "in",
+     "side": null,
+     "fits": true
+    }
+   ],
+   "lost_ends": []
+  },
+  {
+   "path": "ec5",
+   "label": null,
+   "shape": "cable",
+   "class": "frames",
+   "type": "lib/ethercat-cable",
+   "type_name": "EtherCAT cable",
+   "summary": "Network cable between two parts of an EtherCAT chain",
+   "inside": null,
+   "way": {
+    "name": "model",
+    "kind": "model"
+   },
+   "realism": {
+    "lowest": "traffic",
+    "highest": "traffic",
+    "aspects": [],
+    "checked": "not-checked",
+    "not_modelled": []
+   },
+   "invented": true,
+   "settings": [
+    {
+     "name": "length",
+     "text": "0.5m",
+     "from": "type",
+     "invented": true
+    }
+   ],
+   "ends": [
+    {
+     "part": "joint4",
+     "port": "out",
+     "side": null,
+     "fits": true
+    },
+    {
+     "part": "joint5",
+     "port": "in",
+     "side": null,
+     "fits": true
+    }
+   ],
+   "lost_ends": []
+  },
+  {
+   "path": "ec6",
+   "label": null,
+   "shape": "cable",
+   "class": "frames",
+   "type": "lib/ethercat-cable",
+   "type_name": "EtherCAT cable",
+   "summary": "Network cable between two parts of an EtherCAT chain",
+   "inside": null,
+   "way": {
+    "name": "model",
+    "kind": "model"
+   },
+   "realism": {
+    "lowest": "traffic",
+    "highest": "traffic",
+    "aspects": [],
+    "checked": "not-checked",
+    "not_modelled": []
+   },
+   "invented": true,
+   "settings": [
+    {
+     "name": "length",
+     "text": "0.5m",
+     "from": "type",
+     "invented": true
+    }
+   ],
+   "ends": [
+    {
+     "part": "joint5",
+     "port": "out",
+     "side": null,
+     "fits": true
+    },
+    {
+     "part": "joint6",
+     "port": "in",
+     "side": null,
+     "fits": true
+    }
+   ],
+   "lost_ends": []
+  },
+  {
+   "path": "wheel_can",
+   "label": null,
+   "shape": "bus",
+   "class": "frames",
+   "type": "lib/can-bus",
+   "type_name": "CAN bus",
+   "summary": "Two wires shared by many devices",
+   "inside": null,
+   "way": {
+    "name": "model",
+    "kind": "model"
+   },
+   "realism": {
+    "lowest": "traffic",
+    "highest": "behaviour",
+    "aspects": [
+     {
+      "name": "timing",
+      "level": "behaviour"
+     },
+     {
+      "name": "sharing",
+      "level": "behaviour"
+     },
+     {
+      "name": "faults",
+      "level": "traffic"
+     }
+    ],
+    "checked": "not-checked",
+    "not_modelled": [
+     "error states of a node",
+     "a node that is alone on the bus"
+    ]
+   },
+   "invented": true,
+   "settings": [
+    {
+     "name": "length",
+     "text": "1m",
+     "from": "type",
+     "invented": true
+    }
+   ],
+   "ends": [
+    {
+     "part": "controller",
+     "port": "can0",
+     "side": null,
+     "fits": true
+    },
+    {
+     "part": "wheel1",
+     "port": "can",
+     "side": null,
+     "fits": true
+    },
+    {
+     "part": "wheel2",
+     "port": "can",
+     "side": null,
+     "fits": true
+    }
+   ],
+   "lost_ends": []
+  },
+  {
+   "path": "gripper_bus",
+   "label": null,
+   "shape": "bus",
+   "class": "bytes",
+   "type": "lib/rs485-bus",
+   "type_name": "RS-485 bus",
+   "summary": "Serial bus where only one device may talk at a time",
+   "inside": null,
+   "way": {
+    "name": "model",
+    "kind": "model"
+   },
+   "realism": {
+    "lowest": "behaviour",
+    "highest": "behaviour",
+    "aspects": [],
+    "checked": "not-checked",
+    "not_modelled": []
+   },
+   "invented": true,
+   "settings": [
+    {
+     "name": "length",
+     "text": "2m",
+     "from": "type",
+     "invented": true
+    }
+   ],
+   "ends": [
+    {
+     "part": "controller",
+     "port": "rs485",
+     "side": null,
+     "fits": true
+    },
+    {
+     "part": "gripper",
+     "port": "bus",
+     "side": null,
+     "fits": true
+    }
+   ],
+   "lost_ends": []
+  },
+  {
+   "path": "camera_usb",
+   "label": null,
+   "shape": "cable",
+   "class": null,
+   "type": "lib/usb-cable",
+   "type_name": "USB cable",
+   "summary": "Joins a host port to one device",
+   "inside": null,
+   "way": {
+    "name": "model",
+    "kind": "model"
+   },
+   "realism": {
+    "lowest": "traffic",
+    "highest": "traffic",
+    "aspects": [],
+    "checked": "not-checked",
+    "not_modelled": []
+   },
+   "invented": true,
+   "settings": [
+    {
+     "name": "length",
+     "text": "3m",
+     "from": "project",
+     "invented": false
+    }
+   ],
+   "ends": [
+    {
+     "part": "planner",
+     "port": "usb1",
+     "side": null,
+     "fits": true
+    },
+    {
+     "part": "wrist_camera",
+     "port": "usb",
+     "side": null,
+     "fits": true
+    }
+   ],
+   "lost_ends": []
+  },
+  {
+   "path": "sensor_eth",
+   "label": null,
+   "shape": "cable",
+   "class": "frames",
+   "type": "lib/ethernet-cable",
+   "type_name": "Ethernet cable",
+   "summary": "Copper network cable",
+   "inside": null,
+   "way": {
+    "name": "model",
+    "kind": "model"
+   },
+   "realism": {
+    "lowest": "behaviour",
+    "highest": "behaviour",
+    "aspects": [],
+    "checked": "not-checked",
+    "not_modelled": [
+     "agreeing on a speed"
+    ]
+   },
+   "invented": true,
+   "settings": [
+    {
+     "name": "length",
+     "text": "1m",
+     "from": "type",
+     "invented": true
+    }
+   ],
+   "ends": [
+    {
+     "part": "planner",
+     "port": "eth0",
+     "side": null,
+     "fits": true
+    },
+    {
+     "part": "force_sensor",
+     "port": "eth",
+     "side": null,
+     "fits": true
+    }
+   ],
+   "lost_ends": []
+  },
+  {
+   "path": "stop_wire",
+   "label": null,
+   "shape": "cable",
+   "class": "signal",
+   "type": "lib/signal-wire",
+   "type_name": "Signal wire",
+   "summary": "One wire that carries a level or a pulse",
+   "inside": null,
+   "way": {
+    "name": "model",
+    "kind": "model"
+   },
+   "realism": {
+    "lowest": "behaviour",
+    "highest": "behaviour",
+    "aspects": [],
+    "checked": "not-checked",
+    "not_modelled": []
+   },
+   "invented": true,
+   "settings": [],
+   "ends": [
+    {
+     "part": "stop_button",
+     "port": "contact",
+     "side": null,
+     "fits": true
+    },
+    {
+     "part": "controller",
+     "port": "gpio1",
+     "side": null,
+     "fits": true
+    }
+   ],
+   "lost_ends": []
+  }
+ ],
+ "bodies": [
+  {
+   "path": "base",
+   "inside": null,
+   "motion": "moved",
+   "moved_by": "physics",
+   "attached_to": null
+  },
+  {
+   "path": "arm",
+   "inside": null,
+   "motion": "moved",
+   "moved_by": "physics",
+   "attached_to": "base"
+  },
+  {
+   "path": "wall",
+   "inside": null,
+   "motion": "fixed",
+   "moved_by": null,
+   "attached_to": null
+  }
+ ],
+ "variants": [],
+ "scenarios": [
+  "pick_with_faults"
+ ],
+ "layout": {
+  "parts": [],
+  "links": []
+ }
+}

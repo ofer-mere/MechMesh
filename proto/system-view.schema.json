@@ -1,0 +1,162 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://mechmesh.invalid/proto/system-view.schema.json",
+  "title": "SystemView",
+  "description": "A project written out, so that a program can draw it without knowing the file format. Every assembly and every counted part is written out. It describes the project as it is written, without any variant. Texts come from project files and may come from strangers: show them as text, never as HTML.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["form", "readable", "project", "parts", "links", "bodies", "variants", "scenarios", "layout"],
+  "properties": {
+    "form": { "const": "system-view-1", "description": "Name and version of this form. A reader refuses any other value." },
+    "readable": { "type": "boolean", "description": "false: the project file could not be read, so nothing can be drawn. All lists are then empty and the findings say why." },
+    "project": { "$ref": "#/$defs/Project", "description": "Its name, description and file." },
+    "parts": { "type": "array", "items": { "$ref": "#/$defs/Part" }, "description": "In the order of the project file. An assembly stands before the parts inside it." },
+    "links": { "type": "array", "items": { "$ref": "#/$defs/Link" }, "description": "In the order of the project file, with the links inside assemblies." },
+    "bodies": { "type": "array", "items": { "$ref": "#/$defs/Body" }, "description": "The things that stand or move in the world and carry the parts, with the bodies inside assemblies." },
+    "variants": { "type": "array", "items": { "type": "string" }, "description": "Names only." },
+    "scenarios": { "type": "array", "items": { "type": "string" }, "description": "Names only." },
+    "layout": { "$ref": "#/$defs/Layout" }
+  },
+  "$defs": {
+    "Path": { "type": "string", "minLength": 1, "description": "The full name of a part, link or body, as in the project file format. '/' goes into an assembly: robot1/gps." },
+    "Project": {
+      "type": "object", "additionalProperties": false,
+      "required": ["name", "description", "file"],
+      "properties": {
+        "name": { "type": ["string", "null"], "description": "null if the file could not be read." },
+        "description": { "type": ["string", "null"], "description": "What the project file says about the project. null: nothing." },
+        "file": { "type": "string", "description": "The project file as the checker names it in its findings, with '/' between folders." }
+      }
+    },
+    "Part": {
+      "type": "object", "additionalProperties": false,
+      "required": ["path", "label", "kind", "type", "type_name", "summary", "inside", "body", "copy_of", "way", "realism", "invented", "settings", "ports"],
+      "properties": {
+        "path": { "$ref": "#/$defs/Path" },
+        "label": { "type": ["string", "null"], "description": "The label that the project gives. null: show the last word of the path." },
+        "kind": { "enum": ["component", "assembly", "unknown", "not-found"], "description": "component: an ordinary part. assembly: a group with parts inside; its ports are the ones it hands on. unknown: the project says that nobody has described this part yet. not-found: the checker could not write this part out, for example because its type does not exist; a finding says why. Its ports are then not known." },
+        "type": { "type": "string", "description": "The type as written: lib/gps-receiver, or unknown." },
+        "type_name": { "type": ["string", "null"], "description": "The name of the type for people: GPS receiver. null if the type is unknown or was not found." },
+        "summary": { "type": ["string", "null"], "description": "One sentence from the definition." },
+        "inside": { "type": ["string", "null"], "description": "Path of the assembly that holds it. null: the project itself." },
+        "body": { "type": ["string", "null"], "description": "Path of the body that it sits on, as written. The body may be missing, if a finding says so." },
+        "copy_of": {
+          "description": "Set for a copy of a counted part. null: the part is written once.",
+          "oneOf": [
+            { "type": "null" },
+            { "type": "object", "additionalProperties": false, "required": ["path", "number"], "properties": {
+              "path": { "$ref": "#/$defs/Path", "description": "The counted name in the file, for example joint for joint1 to joint6." },
+              "number": { "type": "integer", "minimum": 1, "description": "Which copy it is, counted from 1." } } }
+          ]
+        },
+        "way": { "$ref": "#/$defs/Way" },
+        "realism": { "$ref": "#/$defs/Realism" },
+        "invented": { "type": "boolean", "description": "true: the definition says that all its values are invented. A real part with single invented values has false here; see 'invented' of each value." },
+        "settings": { "type": "array", "items": { "$ref": "#/$defs/Value" }, "description": "Every setting of the part itself, also those that nobody changed. The values of ports stand at the ports." },
+        "ports": { "type": "array", "items": { "$ref": "#/$defs/Port" }, "description": "All of them, in the order of the definition, also those that no link uses." }
+      }
+    },
+    "Port": {
+      "type": "object", "additionalProperties": false,
+      "required": ["name", "label", "type", "class", "medium", "role", "values", "not_known", "stands_for"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "description": "Its name in the definition, for example uart0. The full name is the path of the part, a dot, and this name." },
+        "label": { "type": ["string", "null"], "description": "The text printed on the case." },
+        "type": { "type": "string", "description": "A port type of the vocabulary, for example uart." },
+        "class": { "$ref": "#/$defs/Class" },
+        "medium": { "type": ["string", "null"], "description": "What the signal physically is. Link types join media. null if the type is not in the vocabulary." },
+        "role": { "type": ["string", "null"], "description": "controller, target, source, sink, output, input or both." },
+        "values": { "type": "array", "items": { "$ref": "#/$defs/Value" }, "description": "Every value that the port has: baud, address, level, protocols and so on." },
+        "not_known": { "type": "array", "items": { "type": "string" }, "description": "Facts that somebody looked for and did not find." },
+        "stands_for": { "oneOf": [ { "type": "null" }, { "$ref": "#/$defs/PortRef" } ], "description": "Only for a port of an assembly: the port of the part inside that it hands on, followed to the end if assemblies are nested. Links name that port. null for all other parts, and if the port inside does not exist." }
+      }
+    },
+    "PortRef": {
+      "type": "object", "additionalProperties": false, "required": ["part", "port"],
+      "properties": { "part": { "$ref": "#/$defs/Path" }, "port": { "type": "string", "minLength": 1, "description": "Name of the port on that part." } }
+    },
+    "Class": { "enum": ["bytes", "frames", "transaction", "signal", "air", "power", null], "description": "What travels, from the vocabulary of port types. null: the type is not known, or it can be more than one." },
+    "Value": {
+      "type": "object", "additionalProperties": false,
+      "required": ["name", "text", "from", "invented"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "description": "For example baud. For one direction of a link: from.space.loss. What the user meant for a bus: intended.bitrate." },
+        "text": { "type": "string", "description": "The value as it would stand in the file: 5Hz, 115200, true, [4.7V, 5.5V]. Always text, so that a reader does not need to know units." },
+        "from": { "enum": ["project", "assembly", "type", "setting"], "description": "Who says it. project: the project file. assembly: the definition of the assembly around the part. type: the definition of the part or link (its factory value). setting: it follows from another setting, such as a frequency from a channel number." },
+        "invented": { "type": "boolean", "description": "true: nobody measured this value and no document says it." }
+      }
+    },
+    "Way": {
+      "description": "The chosen way to run. null: the type has no way to run, so it is silent in a run.",
+      "oneOf": [
+        { "type": "null" },
+        { "type": "object", "additionalProperties": false, "required": ["name", "kind"], "properties": {
+          "name": { "type": "string", "minLength": 1, "description": "The name of the way in the definition." },
+          "kind": { "enum": ["model", "program", "stepped", "replay", "real", "left-out", "not-found"], "description": "model: our own model. program: real Linux programs. stepped: an outside simulator. replay: a recording. real: the real device. left-out: the project says 'none', so it takes no part in the run. not-found: the type has no way with this name; a finding says so." } } }
+      ]
+    },
+    "Realism": {
+      "description": "The two realism labels. null: the chosen way has none, because it is a recording, a real device, left out, or silent.",
+      "oneOf": [
+        { "type": "null" },
+        { "type": "object", "additionalProperties": false, "required": ["lowest", "highest", "aspects", "checked", "not_modelled"], "properties": {
+          "lowest": { "$ref": "#/$defs/Level" },
+          "highest": { "$ref": "#/$defs/Level" },
+          "aspects": { "type": "array", "description": "How much is modelled for each aspect, if the definition says it one by one. Empty: one level for everything, and lowest and highest are equal.", "items": {
+            "type": "object", "additionalProperties": false, "required": ["name", "level"], "properties": {
+              "name": { "enum": ["timing", "content", "conversation", "sharing", "faults"], "description": "The aspect: format/vocabulary/realism.yaml." }, "level": { "$ref": "#/$defs/Level" } } } },
+          "checked": { "enum": ["not-checked", "documentation", "recordings", "real-device"], "description": "How that was checked." },
+          "not_modelled": { "type": "array", "items": { "type": "string" }, "description": "What the definition says is left out, in its words." } } }
+      ]
+    },
+    "Level": { "enum": ["none", "placeholder", "traffic", "behaviour"], "description": "From low to high: format/vocabulary/realism.yaml." },
+    "Link": {
+      "type": "object", "additionalProperties": false,
+      "required": ["path", "label", "shape", "class", "type", "type_name", "summary", "inside", "way", "realism", "invented", "settings", "ends", "lost_ends"],
+      "properties": {
+        "path": { "$ref": "#/$defs/Path" },
+        "label": { "type": ["string", "null"], "description": "The label that the project gives. null: show the last word of the path." },
+        "shape": { "enum": ["cable", "bus", "air", "service"], "description": "cable: joins two ports. bus: many ports on the same wires. air: radios that share a channel. service: a network that somebody else runs." },
+        "class": { "$ref": "#/$defs/Class" },
+        "type": { "type": "string", "description": "The type as written, for example lib/can-bus." },
+        "type_name": { "type": ["string", "null"], "description": "The name of the type for people: CAN bus. null if the type was not found." },
+        "summary": { "type": ["string", "null"], "description": "One sentence from the definition." },
+        "inside": { "type": ["string", "null"], "description": "Path of the assembly that holds it. null: the project itself." },
+        "way": { "$ref": "#/$defs/Way" },
+        "realism": { "$ref": "#/$defs/Realism" },
+        "invented": { "type": "boolean", "description": "true: the definition says that all its values are invented." },
+        "settings": { "type": "array", "items": { "$ref": "#/$defs/Value" }, "description": "Settings and conditions (delay, loss and so on) together." },
+        "ends": { "type": "array", "description": "Every port that it joins, with counted names written out. Always the port of the part inside, never the port that an assembly hands on.", "items": {
+          "type": "object", "additionalProperties": false, "required": ["part", "port", "side", "fits"], "properties": {
+            "part": { "$ref": "#/$defs/Path" },
+            "port": { "type": "string", "minLength": 1, "description": "Name of the port on that part." },
+            "side": { "type": ["string", "null"], "description": "Only for a service link: the name of the side, for example ground." },
+            "fits": { "type": "boolean", "description": "false: this type of link cannot join this port. It must still be drawn; a finding says why." } } } },
+        "lost_ends": { "type": "array", "items": { "type": "string" }, "description": "Ends as written that lead to nothing, because the part or the port does not exist. They cannot be drawn; a finding says why." }
+      }
+    },
+    "Body": {
+      "type": "object", "additionalProperties": false,
+      "required": ["path", "inside", "motion", "moved_by", "attached_to"],
+      "properties": {
+        "path": { "$ref": "#/$defs/Path", "description": "Without the word 'bodies'. Bodies have names of their own: a body and a part may have the same path." },
+        "inside": { "type": ["string", "null"], "description": "Path of the assembly that holds it. null: the project itself." },
+        "motion": { "enum": ["fixed", "moved", "not-said"], "description": "fixed: it stands still, or rides along with the body it is attached to. moved: the part in 'moved_by' moves it. not-said: nobody says what moves it." },
+        "moved_by": { "type": ["string", "null"], "description": "Path of the part that moves it. The part may be missing, if a finding says so." },
+        "attached_to": { "type": ["string", "null"], "description": "Path of the body that carries it." }
+      }
+    },
+    "Layout": {
+      "type": "object", "additionalProperties": false, "required": ["parts", "links"],
+      "description": "Places from project.layout.yaml, in units of the drawing: x to the right, y down, the upper left corner of the box. Things without a place are not listed; the reader places them.",
+      "properties": {
+        "parts": { "type": "array", "items": { "$ref": "#/$defs/Place" }, "description": "Only parts directly in the project, not those inside an assembly." },
+        "links": { "type": "array", "items": { "$ref": "#/$defs/Place" }, "description": "Only for a bus, an air or a service, which are drawn as a node." }
+      }
+    },
+    "Place": {
+      "type": "object", "additionalProperties": false, "required": ["path", "x", "y"],
+      "properties": { "path": { "$ref": "#/$defs/Path" }, "x": { "type": "number", "description": "Left side of the box." }, "y": { "type": "number", "description": "Upper side of the box." } }
+    }
+  }
+}

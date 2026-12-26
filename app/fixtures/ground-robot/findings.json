@@ -1,0 +1,131 @@
+{
+ "form": "findings-1",
+ "file": "examples/ground-robot/project.yaml",
+ "counts": {
+  "error": 0,
+  "warning": 0,
+  "not-checked": 5,
+  "placeholder": 2,
+  "notice": 2,
+  "accepted": 0
+ },
+ "findings": [
+  {
+   "level": "not-checked",
+   "rule": "weak-evidence",
+   "text": "bosch-bmp388: the quotes do not show these values. A person must judge them: registers.pressure, registers.temperature",
+   "file": "examples/ground-robot/project.yaml",
+   "line": null,
+   "variant": null,
+   "place": "barometer",
+   "on": {
+    "kind": "part",
+    "path": "barometer"
+   }
+  },
+  {
+   "level": "placeholder",
+   "rule": "invented-values",
+   "text": "bosch-bmp388 is a real part, but these values are invented: settings.factory_trim",
+   "file": "examples/ground-robot/project.yaml",
+   "line": null,
+   "variant": null,
+   "place": "barometer",
+   "on": {
+    "kind": "part",
+    "path": "barometer"
+   }
+  },
+  {
+   "level": "not-checked",
+   "rule": "weak-evidence",
+   "text": "ebyte-e22-400t22s: the quotes do not show these values. A person must judge them: ports.antenna.channels, settings.network_id, settings.gap",
+   "file": "examples/ground-robot/project.yaml",
+   "line": null,
+   "variant": null,
+   "place": "stop_radio",
+   "on": {
+    "kind": "part",
+    "path": "stop_radio"
+   }
+  },
+  {
+   "level": "not-checked",
+   "rule": "weak-evidence",
+   "text": "ebyte-e22-400t22s: the quotes do not show these values. A person must judge them: ports.antenna.channels, settings.network_id, settings.gap",
+   "file": "examples/ground-robot/project.yaml",
+   "line": null,
+   "variant": null,
+   "place": "hand_radio",
+   "on": {
+    "kind": "part",
+    "path": "hand_radio"
+   }
+  },
+  {
+   "level": "placeholder",
+   "rule": "generic-parts",
+   "text": "15 parts are generic. All their values are invented: physics, computer, switch, lidar, camera, imu, drive_left, drive_right, gps, gps_bridge, wifi, battery, safety_board, bumper, laptop",
+   "file": "examples/ground-robot/project.yaml",
+   "line": null,
+   "variant": null,
+   "place": "",
+   "on": {
+    "kind": "project",
+    "path": ""
+   }
+  },
+  {
+   "level": "notice",
+   "rule": "generic-links",
+   "text": "11 links have a type with invented default values: computer_eth (ethernet-cable), lidar_eth (ethernet-cable), gps_eth (ethernet-cable), wifi_eth (ethernet-cable), gps_cable (serial-cable), camera_usb (usb-cable), stop_radio_cable (serial-cable), hand_radio_cable (serial-cable), stop_air (radio-channel), drive_can (can-bus), wifi_air (radio-channel)",
+   "file": "examples/ground-robot/project.yaml",
+   "line": null,
+   "variant": null,
+   "place": "",
+   "on": {
+    "kind": "project",
+    "path": ""
+   }
+  },
+  {
+   "level": "not-checked",
+   "rule": "termination",
+   "text": "nobody says whether computer.can0, safety_board.can has a terminator",
+   "file": "examples/ground-robot/project.yaml",
+   "line": null,
+   "variant": null,
+   "place": "drive_can",
+   "on": {
+    "kind": "link",
+    "path": "drive_can"
+   }
+  },
+  {
+   "level": "not-checked",
+   "rule": "sky",
+   "text": "world.sky.positioning is not given, so nobody knows which satellites it will see",
+   "file": "examples/ground-robot/project.yaml",
+   "line": null,
+   "variant": null,
+   "place": "gps",
+   "on": {
+    "kind": "part",
+    "path": "gps"
+   }
+  },
+  {
+   "level": "notice",
+   "rule": "cannot-run-yet",
+   "text": "can be checked, but not run: the code of 16 parts does not exist yet (battery, contact, differential-drive, ethernet-switch, gnss-receiver, imu-registers, lidar-udp, motor-drive, register-device, renode, serial-ip-bridge, test-pattern-camera, transparent-serial-radio, wifi-station)",
+   "file": "examples/ground-robot/project.yaml",
+   "line": null,
+   "variant": null,
+   "place": "",
+   "on": {
+    "kind": "project",
+    "path": ""
+   }
+  }
+ ]
+}

@@ -83,7 +83,7 @@ Main ideas:
 
 ## Status
 
-See the status table in `README.md`. In short: the architecture is written, experiment 1 is done, experiments 2 and 3 are in progress, and the first product code exists: the checker in `crates/` (see `docs/checker/README.md` and `docs/development.md`). The engine itself is not started.
+See the status table in `README.md`. In short: the architecture is written, experiment 1 is done, experiments 2 and 3 are in progress, and the first product code exists: the checker in `crates/` (see `docs/checker/README.md` and `docs/development.md`) and the first piece of the desktop app in `app/` (see `docs/app/README.md`). The engine itself is not started.
 
 ## Layout
 
@@ -98,5 +98,8 @@ See the status table in `README.md`. In short: the architecture is written, expe
 | `examples/` | Example projects, and `examples/broken` with files that are each wrong in one way |
 | `docs/checker/` | What the checker does, how far it is proven, and where it differs from its prototype |
 | `docs/development.md` | How to build and test |
+| `app/` | The desktop app (Electron, React, TypeScript): today a read-only map of a project with the checker's findings |
+| `proto/` | The form of the data that the engine side gives to the app, as JSON Schema |
+| `docs/app/` | What the app does, how to build it, and what is proven |
 | `CONTRIBUTING.md` | How to contribute |
 | `CLAUDE.local.md` | Your own local notes. Not committed |

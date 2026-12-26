@@ -16,5 +16,9 @@ __pycache__/
 *.pyc
 .venv/
 
+# Caches of the app build and pictures that its tests write
+.cache/
+app/screenshots/
+
 # Experiment scratch space
 experiments/**/tmp/

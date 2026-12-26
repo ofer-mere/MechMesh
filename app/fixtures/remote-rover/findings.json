@@ -1,0 +1,235 @@
+{
+ "form": "findings-1",
+ "file": "app/samples/remote-rover/project.yaml",
+ "counts": {
+  "error": 1,
+  "warning": 0,
+  "not-checked": 6,
+  "placeholder": 3,
+  "notice": 4,
+  "accepted": 3
+ },
+ "findings": [
+  {
+   "level": "placeholder",
+   "rule": "generic-parts",
+   "text": "10 parts are generic. All their values are invented: physics, computer, switch, wheel1, wheel2, dish, battery, gateway, router, desk_computer",
+   "file": "app/samples/remote-rover/project.yaml",
+   "line": null,
+   "variant": null,
+   "place": "",
+   "on": {
+    "kind": "project",
+    "path": ""
+   }
+  },
+  {
+   "level": "notice",
+   "rule": "generic-links",
+   "text": "7 links have a type with invented default values: computer_eth (ethernet-cable), dish_eth (ethernet-cable), instrument_eth (ethernet-cable), wheels (can-bus), satellite (satellite-broadband), internet (internet), desk_eth (ethernet-cable)",
+   "file": "app/samples/remote-rover/project.yaml",
+   "line": null,
+   "variant": null,
+   "place": "",
+   "on": {
+    "kind": "project",
+    "path": ""
+   }
+  },
+  {
+   "level": "not-checked",
+   "rule": "termination",
+   "text": "nobody says whether computer.can0 has a terminator",
+   "file": "app/samples/remote-rover/project.yaml",
+   "line": null,
+   "variant": null,
+   "place": "wheels",
+   "on": {
+    "kind": "link",
+    "path": "wheels"
+   }
+  },
+  {
+   "level": "accepted",
+   "rule": "silent",
+   "text": "has no way to run yet. It will be silent in a run (accepted: The customer has not described this box yet)",
+   "file": "app/samples/remote-rover/project.yaml",
+   "line": null,
+   "variant": null,
+   "place": "instrument",
+   "on": {
+    "kind": "part",
+    "path": "instrument"
+   }
+  },
+  {
+   "level": "not-checked",
+   "rule": "sky",
+   "text": "world.sky.communication is not given, so nobody knows which satellites it will see",
+   "file": "app/samples/remote-rover/project.yaml",
+   "line": null,
+   "variant": null,
+   "place": "dish",
+   "on": {
+    "kind": "part",
+    "path": "dish"
+   }
+  },
+  {
+   "level": "placeholder",
+   "rule": "generic-parts",
+   "text": "10 parts are generic. All their values are invented: physics, computer, switch, wheel1, wheel2, dish, battery, gateway, router, desk_computer",
+   "file": "app/samples/remote-rover/project.yaml",
+   "line": null,
+   "variant": "slow_bus",
+   "place": "",
+   "on": {
+    "kind": "project",
+    "path": ""
+   }
+  },
+  {
+   "level": "notice",
+   "rule": "generic-links",
+   "text": "7 links have a type with invented default values: computer_eth (ethernet-cable), dish_eth (ethernet-cable), instrument_eth (ethernet-cable), wheels (can-bus), satellite (satellite-broadband), internet (internet), desk_eth (ethernet-cable)",
+   "file": "app/samples/remote-rover/project.yaml",
+   "line": null,
+   "variant": "slow_bus",
+   "place": "",
+   "on": {
+    "kind": "project",
+    "path": ""
+   }
+  },
+  {
+   "level": "error",
+   "rule": "must-match",
+   "text": "wheel2.can has bitrate 250000, but this bus is meant to use 500000",
+   "file": "app/samples/remote-rover/project.yaml",
+   "line": null,
+   "variant": "slow_bus",
+   "place": "wheels",
+   "on": {
+    "kind": "link",
+    "path": "wheels"
+   }
+  },
+  {
+   "level": "not-checked",
+   "rule": "termination",
+   "text": "nobody says whether computer.can0 has a terminator",
+   "file": "app/samples/remote-rover/project.yaml",
+   "line": null,
+   "variant": "slow_bus",
+   "place": "wheels",
+   "on": {
+    "kind": "link",
+    "path": "wheels"
+   }
+  },
+  {
+   "level": "accepted",
+   "rule": "silent",
+   "text": "has no way to run yet. It will be silent in a run (accepted: The customer has not described this box yet)",
+   "file": "app/samples/remote-rover/project.yaml",
+   "line": null,
+   "variant": "slow_bus",
+   "place": "instrument",
+   "on": {
+    "kind": "part",
+    "path": "instrument"
+   }
+  },
+  {
+   "level": "not-checked",
+   "rule": "sky",
+   "text": "world.sky.communication is not given, so nobody knows which satellites it will see",
+   "file": "app/samples/remote-rover/project.yaml",
+   "line": null,
+   "variant": "slow_bus",
+   "place": "dish",
+   "on": {
+    "kind": "part",
+    "path": "dish"
+   }
+  },
+  {
+   "level": "placeholder",
+   "rule": "generic-parts",
+   "text": "10 parts are generic. All their values are invented: physics, computer, switch, wheel1, wheel2, dish, battery, gateway, router, desk_computer",
+   "file": "app/samples/remote-rover/project.yaml",
+   "line": null,
+   "variant": "parked",
+   "place": "",
+   "on": {
+    "kind": "project",
+    "path": ""
+   }
+  },
+  {
+   "level": "notice",
+   "rule": "generic-links",
+   "text": "7 links have a type with invented default values: computer_eth (ethernet-cable), dish_eth (ethernet-cable), instrument_eth (ethernet-cable), wheels (can-bus), satellite (satellite-broadband), internet (internet), desk_eth (ethernet-cable)",
+   "file": "app/samples/remote-rover/project.yaml",
+   "line": null,
+   "variant": "parked",
+   "place": "",
+   "on": {
+    "kind": "project",
+    "path": ""
+   }
+  },
+  {
+   "level": "not-checked",
+   "rule": "termination",
+   "text": "nobody says whether computer.can0 has a terminator",
+   "file": "app/samples/remote-rover/project.yaml",
+   "line": null,
+   "variant": "parked",
+   "place": "wheels",
+   "on": {
+    "kind": "link",
+    "path": "wheels"
+   }
+  },
+  {
+   "level": "accepted",
+   "rule": "silent",
+   "text": "has no way to run yet. It will be silent in a run (accepted: The customer has not described this box yet)",
+   "file": "app/samples/remote-rover/project.yaml",
+   "line": null,
+   "variant": "parked",
+   "place": "instrument",
+   "on": {
+    "kind": "part",
+    "path": "instrument"
+   }
+  },
+  {
+   "level": "not-checked",
+   "rule": "sky",
+   "text": "world.sky.communication is not given, so nobody knows which satellites it will see",
+   "file": "app/samples/remote-rover/project.yaml",
+   "line": null,
+   "variant": "parked",
+   "place": "dish",
+   "on": {
+    "kind": "part",
+    "path": "dish"
+   }
+  },
+  {
+   "level": "notice",
+   "rule": "cannot-run-yet",
+   "text": "can be checked, but not run: the code of 8 parts does not exist yet (battery, differential-drive, ethernet-switch, ip-gateway, leo-terminal, motor-drive, nat-router)",
+   "file": "app/samples/remote-rover/project.yaml",
+   "line": null,
+   "variant": null,
+   "place": "",
+   "on": {
+    "kind": "project",
+    "path": ""
+   }
+  }
+ ]
+}

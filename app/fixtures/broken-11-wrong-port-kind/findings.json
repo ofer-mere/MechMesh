@@ -1,0 +1,79 @@
+{
+ "form": "findings-1",
+ "file": "examples/broken/11-wrong-port-kind.yaml",
+ "counts": {
+  "error": 1,
+  "warning": 0,
+  "not-checked": 1,
+  "placeholder": 1,
+  "notice": 2,
+  "accepted": 0
+ },
+ "findings": [
+  {
+   "level": "error",
+   "rule": "wrong-port-kind",
+   "text": "gps.uart is uart. Ethernet cable joins ethernet",
+   "file": "examples/broken/11-wrong-port-kind.yaml",
+   "line": null,
+   "variant": null,
+   "place": "wire",
+   "on": {
+    "kind": "link",
+    "path": "wire"
+   }
+  },
+  {
+   "level": "placeholder",
+   "rule": "generic-parts",
+   "text": "2 parts are generic. All their values are invented: gps, switch",
+   "file": "examples/broken/11-wrong-port-kind.yaml",
+   "line": null,
+   "variant": null,
+   "place": "",
+   "on": {
+    "kind": "project",
+    "path": ""
+   }
+  },
+  {
+   "level": "notice",
+   "rule": "generic-links",
+   "text": "1 links have a type with invented default values: wire (ethernet-cable)",
+   "file": "examples/broken/11-wrong-port-kind.yaml",
+   "line": null,
+   "variant": null,
+   "place": "",
+   "on": {
+    "kind": "project",
+    "path": ""
+   }
+  },
+  {
+   "level": "not-checked",
+   "rule": "sky",
+   "text": "world.sky.positioning is not given, so nobody knows which satellites it will see",
+   "file": "examples/broken/11-wrong-port-kind.yaml",
+   "line": null,
+   "variant": null,
+   "place": "gps",
+   "on": {
+    "kind": "part",
+    "path": "gps"
+   }
+  },
+  {
+   "level": "notice",
+   "rule": "cannot-run-yet",
+   "text": "can be checked, but not run: the code of 2 parts does not exist yet (ethernet-switch, gnss-receiver)",
+   "file": "examples/broken/11-wrong-port-kind.yaml",
+   "line": null,
+   "variant": null,
+   "place": "",
+   "on": {
+    "kind": "project",
+    "path": ""
+   }
+  }
+ ]
+}
