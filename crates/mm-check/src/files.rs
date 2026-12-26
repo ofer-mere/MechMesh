@@ -75,7 +75,8 @@ impl Checker {
         for item in self.library_report(&folder).into_iter().flat_map(Report::errors).filter(|i| i.at.to_string().contains("library.yaml")) {
             report.push(item.clone());
         }
-        self.check_evidence(&mut data, report, if is_in_part_folder(path) { &above } else { &beside }, &library.protocols);
+        let base = self.base_types(&data, &library);
+        self.check_evidence(&mut data, &base, report, if is_in_part_folder(path) { &above } else { &beside }, &library.protocols);
         check_files(&data, &folder, report);
         if data.has("based_on") {
             match self.extend(&data, &library, report) {

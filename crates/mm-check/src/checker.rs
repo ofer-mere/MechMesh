@@ -10,6 +10,7 @@ use crate::library::Loading;
 use crate::place::At;
 use crate::protocols::Protocols;
 use crate::report::Report;
+use crate::work::{WORK_LIMIT, Work};
 use crate::written_units::WrittenUnits;
 use mm_format::{Lines, Schemas, Step, load};
 use mm_types::{Units, Value};
@@ -60,6 +61,8 @@ pub struct Checker {
     pub(crate) libraries: HashMap<PathBuf, Loading>,
     /// About how many bytes their definitions take.
     pub(crate) memory: usize,
+    /// The steps of the check that runs now.
+    pub(crate) work: Work,
 }
 
 /// An absolute path without `.` and `..`. Links are followed if the path exists.
@@ -97,7 +100,23 @@ impl Checker {
         let quantities = all_units.get("quantities").cloned().unwrap_or_else(Value::new_map);
         let units = Units::from_value(&quantities).unwrap_or_else(|e| panic!("the built-in vocabulary file units.yaml is wrong: {e}"));
         let places = Places { root: resolve(&places.root), core: resolve(&places.core), sources: places.sources };
-        Checker { schemas: Schemas::built_in(), vocab, protocols: Protocols::from_vocabulary(&words), quantities, units, written, places, libraries: HashMap::new(), memory: 0 }
+        Checker {
+            schemas: Schemas::built_in(),
+            vocab,
+            protocols: Protocols::from_vocabulary(&words),
+            quantities,
+            units,
+            written,
+            places,
+            libraries: HashMap::new(),
+            memory: 0,
+            work: Work::new(WORK_LIMIT),
+        }
+    }
+
+    /// The same checker with another limit for its work, for tests.
+    pub fn with_work_limit(self, steps: u64) -> Checker {
+        Checker { work: Work::new(steps), ..self }
     }
 
     /// A path for a finding: from the root folder on, with `/`. A path outside the root is shown in full.

@@ -76,6 +76,43 @@ also_written:
   meters: m
   grams: g
   "°C": degC
+  # Raised signs. These follow the writing rules of the SI (the SI Brochure, 5.4), and were not looked up in a source of a part.
+  "N·m": Nm
+  "N⋅m": Nm
+  "s⁻¹": Hz
+  "m·s⁻¹": m/s
+  "m⋅s⁻¹": m/s
+  "m/s²": m/s2
+  "m/s^2": m/s2
+  "m·s⁻²": m/s2
+  "m⋅s⁻²": m/s2
+  "deg/s²": deg/s2
+  "rad/s²": rad/s2
+
+# Words behind a number that look like a unit and are none of the names above. The checker does not guess what they
+# mean: if a value follows from such a number only, a person must look ("the unit could not be read"). A word that
+# is one of the names above but for its capitals, such as "Vdc" for "VDC", needs no line here.
+looks_like:
+  time: [millisecond, milliseconds, msecs, microsecond, microseconds, nanosecond, nanoseconds, second, secs, minute, mins, hour, hours, hr, hrs]
+  frequency: [hertz, kilohertz, megahertz, gigahertz]
+  data-rate: [kbits/s, Mbits/s, Gbits/s, kbit/sec, kilobits/s, megabits/s, kilobaud, megabaud]
+  data-size: [kilobyte, kilobytes, megabyte, megabytes, gigabyte, gigabytes, kbytes, mbytes, gbytes]
+  length: [millimeter, millimeters, millimetre, millimetres, centimeter, centimeters, centimetre, centimetres, meter, metre, metres, kilometer, kilometers, kilometre, kilometres, inch, inches, feet]
+  angle: [radian, radians, mil, mils]
+  speed: [kph, kmh, mph, knots, m/sec]
+  angular-speed: ["°/s", "°/sec", dps, deg/sec, rps]
+  pressure: [pascal, pascals, psi, atm]
+  voltage: [volt, millivolt, millivolts, kilovolt, kilovolts, Vac, Vpp, Vrms]
+  current: [ampere, amperes, milliamp, milliamps, milliampere, milliamperes, microamp, microamps, microampere, microamperes]
+  power: [watt, milliwatt, milliwatts, kilowatt, kilowatts, hp]
+  mass: [gram, kilogram, kilograms, lb, lbs, oz]
+  force: [newton, newtons, kgf, lbf]
+  torque: ["kg·cm", "kgf·cm"]
+  magnetic-field: [tesla, millitesla, microtesla]
+
+# Spellings with two meanings that differ from a name above only in a capital. They stay as they were: the number
+# counts as one without a unit.
+two_meanings: [KB]
 
 # SI prefixes. For quotes only, like "also_written". A number in a quote with a prefix and one of the symbols
 # below has a unit of that quantity, also where the format has no such unit: "800 µA" is a current, so it is
@@ -102,7 +139,7 @@ take_prefix:
   power: { symbols: [W] }
   mass: { symbols: [g] }
   force: { symbols: ["N"] }
-  acceleration: { symbols: [m/s2] }
-  torque: { symbols: [Nm] }
+  acceleration: { symbols: [m/s2, "m/s²"] }
+  torque: { symbols: [Nm, "N·m", "N⋅m"] }
   magnetic-field: { symbols: [T] }
   charge: { symbols: [Ah] }

@@ -6,11 +6,11 @@ use crate::folders::{NoPath, contained, inside, outside_library, yaml_files};
 use crate::place::At;
 use crate::protocols::Protocols;
 use crate::quotes::numbers_in;
-use crate::report::{Level, Report};
+use crate::report::{Finding, Level, Report};
 use crate::values::{overlay, weight};
 use indexmap::IndexMap;
 use mm_types::{Map, Value};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -128,7 +128,9 @@ impl Checker {
                 Arc::new(Library::empty(folder))
             }
             Loading::Done(library, own) => {
-                for item in own.items().iter().filter(|i| matches!(i.level, Level::Error | Level::Warning)) {
+                // A unit that nobody can read is a gap of this program, so whoever uses the value must hear of it.
+                let concerns_all = |i: &&Finding| matches!(i.level, Level::Error | Level::Warning) || i.level == Level::NotChecked && i.rule == "quote";
+                for item in own.items().iter().filter(concerns_all) {
                     report.push(item.clone());
                 }
                 Arc::clone(library)
@@ -243,10 +245,11 @@ impl Checker {
 
     /// Check all definitions of a library, and fill `library.defs`.
     fn check_definitions(&self, library: &mut Library, memory: &mut usize, report: &mut Report) {
+        let bases: Vec<HashMap<String, String>> = library.raw.values().map(|d| self.base_types(d, library)).collect();
         let Library { folder, raw, protocols, .. } = library;
-        for d in raw.values_mut() {
+        for (d, base) in raw.values_mut().zip(&bases) {
             // This also writes down which values have weak evidence. A definition that is based on this one needs to know it.
-            self.check_evidence(d, report, folder, protocols);
+            self.check_evidence(d, base, report, folder, protocols);
             check_files(d, folder, report);
         }
         let mut defs = IndexMap::new();
@@ -276,6 +279,13 @@ impl Checker {
                 }
             }
         }
+    }
+
+    /// The types of the settings that `d` changes without saying their type, because its base says it.
+    pub(crate) fn base_types(&self, d: &Value, library: &Library) -> HashMap<String, String> {
+        let Some(base) = self.base_of(d, library) else { return HashMap::new() };
+        let names = d.map("settings").keys().chain(d.map("versions").values().flat_map(|changes| changes.map("settings").keys()));
+        names.filter_map(|name| Some((name.clone(), base.map("settings").get(name)?.str("type")?.to_string()))).collect()
     }
 
     /// The definition that `d` starts from, if it is there.

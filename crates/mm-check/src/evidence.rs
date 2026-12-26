@@ -7,7 +7,7 @@
 use crate::checker::Checker;
 use crate::folders::{MAX_STORED, NoPath, NotRead, contained, read_file};
 use crate::protocols::Protocols;
-use crate::quotes::{AllHeld, Amount, Doubt, is_name, missing_words, plain_text};
+use crate::quotes::{AllHeld, Amount, Doubt, MAX_QUOTE, Quote, is_name, plain_text};
 use crate::report::{Level, Report};
 use crate::wording::{general, names, show_or_none};
 use indexmap::{IndexMap, IndexSet};
@@ -104,19 +104,19 @@ pub(crate) fn text_of(bytes: &[u8]) -> String {
 
 /// What the check of one definition has learned from its evidence entries.
 #[derive(Default)]
-struct Support {
-    /// All quotes for a path together. Nothing if a person read or decided the value, and the entry says so itself.
-    held: IndexMap<String, Option<String>>,
+struct Support<'c> {
+    /// The quotes of each entry, read once.
+    quotes: Vec<Quote<'c>>,
+    /// The places in `quotes` of all quotes for a path. Nothing if a person read or decided the value, and the entry says so itself.
+    held: IndexMap<String, Option<Vec<usize>>>,
+    /// The values whose quote has a unit that cannot be read, and why.
+    unread: IndexMap<String, String>,
     /// What is weak about the evidence for a path.
     weak: IndexMap<String, String>,
     /// Sources that do not say which variant of the product they speak of.
     unsaid: BTreeSet<String>,
-    /// The bytes of all quotes in `held`.
-    text: usize,
 }
 
-/// The quotes of one definition can have so many bytes, counted once for each value that a quote is for.
-const MAX_QUOTES: usize = 64 * 1024 * 1024;
 /// The stored copies for one definition can have so many bytes together.
 const MAX_COPIES: usize = 128 * 1024 * 1024;
 
@@ -192,13 +192,14 @@ impl Checker {
 
     /// Every value has an entry, and every quote is really in the stored copy.
     ///
-    /// `folder` is the folder of the library. The paths with weak evidence are written into `x-weak` of the definition.
-    pub(crate) fn check_evidence(&self, d: &mut Value, report: &mut Report, folder: &Path, known: &Protocols) {
+    /// `folder` is the folder of the library, and `base` the definition that this one starts from. The paths with weak evidence are written into `x-weak` of the definition.
+    pub(crate) fn check_evidence(&self, d: &mut Value, base: &HashMap<String, String>, report: &mut Report, folder: &Path, known: &Protocols) {
         if let Some(map) = d.as_map_mut() {
             // Only [`Checker::extend`] may write this word. In a file it would switch off the check for evidence.
             map.shift_remove("x-supported");
         }
         let at = d.text("id").to_string();
+        self.work.begin(|| format!("the quotes of {at}"));
         let entries = d.list("evidence");
         if !d.flag("placeholder_values") {
             let have: HashSet<&str> = entries.iter().filter(|e| !e.has("disagrees")).flat_map(paths_of).collect();
@@ -209,21 +210,24 @@ impl Checker {
         let copies = self.read_sources(d, report, folder);
         let mut support = Support::default();
         for entry in entries {
-            self.check_entry(d, entry, &copies, known, &mut support, report);
+            self.check_entry(d, base, entry, &copies, known, &mut support, report);
         }
-        self.weigh_together(d, known, &mut support);
+        self.weigh_together(d, base, known, &mut support);
+        for (path, why) in &support.unread {
+            report.add(Level::NotChecked, "quote", &at, format!("{path}: {why}"));
+        }
         for name in &support.unsaid {
             let message = format!("this product has several variants, and source '{name}' does not say which one it speaks of ('about')");
             report.add(Level::NotChecked, "source-variant", &at, message);
         }
-        if support.weak.is_empty() {
+        if support.weak.is_empty() && support.unread.is_empty() {
             return;
         }
         for (path, why) in &support.weak {
             report.add(Level::NotChecked, "weak-evidence", &at, format!("{path}: {why}"));
         }
         if let Some(map) = d.as_map_mut() {
-            map.insert("x-weak".to_string(), Value::List(support.weak.into_keys().map(Value::from).collect()));
+            map.insert("x-weak".to_string(), Value::List(support.weak.into_keys().chain(support.unread.into_keys()).map(Value::from).collect()));
         }
     }
 
@@ -258,7 +262,16 @@ impl Checker {
     }
 
     /// One evidence entry: its source, the variant that it speaks of, its quotes and what follows from them.
-    fn check_entry(&self, d: &Value, entry: &Value, copies: &HashMap<String, Copied>, known: &Protocols, support: &mut Support, report: &mut Report) {
+    fn check_entry<'c>(
+        &'c self,
+        d: &Value,
+        base: &HashMap<String, String>,
+        entry: &Value,
+        copies: &HashMap<String, Copied>,
+        known: &Protocols,
+        support: &mut Support<'c>,
+        report: &mut Report,
+    ) {
         let at = d.text("id");
         let paths = paths_of(entry);
         let first_path = paths.first().copied().unwrap_or("");
@@ -303,33 +316,42 @@ impl Checker {
                 }
             }
         }
-        let quotes: Vec<(i128, String)> =
-            std::iter::once(entry).chain(entry.list("also")).map(|q| (q.get("line").and_then(Value::as_int).unwrap_or(0), plain_text(q.text("quote")))).collect();
+        let written: Vec<(i128, &str)> = std::iter::once(entry).chain(entry.list("also")).map(|q| (q.get("line").and_then(Value::as_int).unwrap_or(0), q.text("quote"))).collect();
+        let too_long = written.iter().filter(|(_, quote)| quote.len() > MAX_QUOTE);
+        let messages: Vec<String> = too_long
+            .map(|(line, quote)| format!("{first_path}: the quote of line {line} has {} bytes, and at most {MAX_QUOTE} are allowed. It was not read", quote.len()))
+            .collect();
+        if !messages.is_empty() {
+            messages.into_iter().for_each(|message| report.error("too-large", at, message));
+            support.held.extend(paths.iter().map(|p| (p.to_string(), None)));
+            return;
+        }
+        let quotes: Vec<(i128, String)> = written.into_iter().map(|(line, quote)| (line, plain_text(quote))).collect();
         if !disagrees {
-            let together = quotes.iter().map(|(_, q)| q.as_str()).collect::<Vec<_>>().join(" \n ");
-            support.text = support.text.saturating_add(together.len().saturating_add(3).saturating_mul(values.len()));
-            if support.text > MAX_QUOTES {
-                let message =
-                    format!("{first_path}: up to here the quotes have more than {} MiB, counted once for each value. The rest was not compared", MAX_QUOTES / 1024 / 1024);
-                report.error("too-large", at, message);
-                return;
-            }
+            let together = self.quote(quotes.iter().map(|(_, q)| q.as_str()).collect::<Vec<_>>().join(" \n "));
+            let place = support.quotes.len();
             for (path, value) in values {
+                if self.work.is_over() {
+                    return;
+                }
                 if path.strip_prefix("ports.").is_some_and(|name| d.map("ports").contains_key(name)) {
                     continue; // It says what the port is, and its type is a word of ours.
                 }
-                if let Some(held) = support.held.entry(path.to_string()).or_insert_with(|| Some(String::new())) {
-                    held.push_str(" \n ");
-                    held.push_str(&together);
+                if let Some(held) = support.held.entry(path.to_string()).or_insert_with(|| Some(Vec::new())) {
+                    held.push(place);
                 }
-                match self.judge(path, value.as_ref(), self.bare_quantity(d, path), known, entry, &together) {
+                match self.judge(path, value.as_ref(), self.bare_quantity(d, base, path), known, entry, &together) {
                     Some(Doubt::Wrong(why)) => report.error("quote", at, format!("{path} is {}, but {why}", show_or_none(value.as_ref()))),
                     Some(Doubt::Weak(why)) => {
                         support.weak.insert(path.to_string(), why);
                     }
+                    Some(Doubt::Unread(why)) => {
+                        support.unread.insert(path.to_string(), why);
+                    }
                     None => {}
                 }
             }
+            support.quotes.push(together);
         }
         let Some(lines) = copies.get(source_name) else {
             return;
@@ -344,22 +366,28 @@ impl Checker {
 
     /// Look at all quotes for one value together: a second entry can hold what the first one does not.
     /// And the limits and choices of a setting must be in its quotes too.
-    fn weigh_together(&self, d: &Value, known: &Protocols, support: &mut Support) {
-        let Support { held, weak, .. } = support;
-        for (path, quote) in held {
-            let Some(quote) = quote else {
+    fn weigh_together(&self, d: &Value, base: &HashMap<String, String>, known: &Protocols, support: &mut Support) {
+        let Support { quotes, held, weak, unread, .. } = support;
+        for (path, places) in held {
+            if self.work.is_over() {
+                return;
+            }
+            let Some(places) = places else {
                 weak.shift_remove(path);
+                unread.shift_remove(path);
                 continue;
             };
+            let quotes: Vec<&Quote> = places.iter().map(|place| &quotes[*place]).collect();
             let Ok(value) = value_at(d, path) else {
                 continue;
             };
-            let bare = self.bare_quantity(d, path);
-            if weak.contains_key(path) {
+            let bare = self.bare_quantity(d, base, path);
+            if weak.contains_key(path) || unread.contains_key(path) {
                 let amounts = self.amounts(value.as_ref(), bare);
-                let named = is_name(path) && missing_words(path, value.as_ref(), quote, known).is_empty();
-                if named || !amounts.is_empty() && matches!(self.all_held(&amounts, quote), AllHeld::Yes) {
+                let named = is_name(path) && self.has_words(path, value.as_ref(), &quotes, known);
+                if named || !amounts.is_empty() && matches!(self.all_held(&amounts, &quotes), AllHeld::Yes) {
                     weak.shift_remove(path);
+                    unread.shift_remove(path);
                 }
             }
             let parts: Vec<&str> = path.split('.').collect();
@@ -372,8 +400,12 @@ impl Checker {
             let limits = ["min", "max", "choices"].iter().flat_map(|k| self.amounts(setting.get(k), bare));
             // A limit of 0 is no fact about the part.
             let limits: Vec<Amount> = limits.filter(|a| !a.number.is_zero()).collect();
-            let (first, fault, why) = match self.all_held(&limits, quote) {
+            let (first, fault, why) = match self.all_held(&limits, &quotes) {
                 AllHeld::Yes => continue,
+                AllHeld::Unread(why) => {
+                    unread.entry(path.clone()).or_insert(why);
+                    continue;
+                }
                 AllHeld::Unclear(first, why) => (first, "not clear", Some(why)),
                 AllHeld::Missing(first, why) => (first, "not", why),
             };
@@ -475,24 +507,26 @@ mod tests {
         assert!(!quote_starts_at(&lines, 99, "the"));
     }
 
-    #[test]
-    fn quotes_are_not_copied_without_end() {
-        // One quote of 1 MB for a thousand settings, all in one file.
-        let settings: String = (0..1000).map(|n| format!("s{n}: {{ type: whole, default: 1 }}, ")).collect();
-        let paths: String = (0..1000).map(|n| format!("settings.s{n}, ")).collect();
-        let quote = "1 ".repeat(500_000);
+    /// One entry for ten settings. The findings for a quote with so many bytes.
+    fn long_quote(bytes: usize) -> Vec<String> {
+        let settings: String = (0..10).map(|n| format!("s{n}: {{ type: whole, default: 1 }}, ")).collect();
+        let paths: String = (0..10).map(|n| format!("settings.s{n}, ")).collect();
+        let quote = format!("1{}", "x".repeat(bytes - 1));
         let mut d = data(&format!(
             "id: part\nplaceholder_values: false\nsources: {{ a: {{ url: x }} }}\nsettings: {{ {settings} }}\nevidence: [{{ for: [{paths}], source: a, line: 1, quote: \"{quote}\" }}]"
         ));
         let mut report = Report::new();
         {
             let c = checker();
-            c.check_evidence(&mut d, &mut report, Path::new("/nowhere"), &c.protocols);
+            c.check_evidence(&mut d, &HashMap::new(), &mut report, Path::new("/nowhere"), &c.protocols);
         }
-        assert_eq!(
-            lines(&report)[1..],
-            ["error[too-large] part: settings.s0: up to here the quotes have more than 64 MiB, counted once for each value. The rest was not compared"]
-        );
+        lines(&report)[1..].to_vec()
+    }
+
+    #[test]
+    fn a_quote_has_a_largest_size() {
+        assert!(long_quote(MAX_QUOTE).is_empty());
+        assert_eq!(long_quote(MAX_QUOTE + 1), ["error[too-large] part: settings.s0: the quote of line 1 has 4097 bytes, and at most 4096 are allowed. It was not read"]);
     }
 
     #[test]
@@ -516,7 +550,7 @@ mod tests {
         let mut report = Report::new();
         {
             let c = checker();
-            c.check_evidence(&mut d, &mut report, &top, &c.protocols);
+            c.check_evidence(&mut d, &HashMap::new(), &mut report, &top, &c.protocols);
         }
         assert_eq!(
             lines(&report),

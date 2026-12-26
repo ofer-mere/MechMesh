@@ -352,6 +352,7 @@ The lead of the project decided some points where a document and the program did
 
 - All findings of this rule have the `id` of the definition as their place. **[chosen for the repair of 27 December 2026; the code differs until the repair]**
 - A quote that holds the number of a value with a unit that the checker cannot read, such as `5 Vdc` or `5 milliseconds`, gives `not-checked`, and the message says that a unit in the quote could not be read. **[chosen for the repair of 27 December 2026; the code differs until the repair]**
+- Projects that use the library hear of this too, although it is no error and no warning. **[chosen for the repair of 27 December 2026; the code differs until the repair]**
 - What looks like a unit is a list in `format/vocabulary/units.yaml`; the raised signs `·`, `⁻¹` and `²` are read, so `500 mN·m` is 0.5Nm. **[chosen for the repair of 27 December 2026; the code differs until the repair]**
 - A minus sign directly before a number counts, as `-` and as `−`: `-40 °C` is no evidence for 40degC. **[chosen for the repair of 27 December 2026; the code differs until the repair]**
 - The sign between two numbers (`3.0-3.6 V`) and after a letter (`Supply-3.3 V`) is a hyphen and no minus. **[chosen for the repair of 27 December 2026; the code differs until the repair]**

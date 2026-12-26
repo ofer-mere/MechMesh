@@ -40,6 +40,7 @@ pub mod values;
 pub mod view;
 mod wiring;
 pub mod wording;
+pub mod work;
 mod written_units;
 
 pub use checker::{Checker, Places, resolve};
