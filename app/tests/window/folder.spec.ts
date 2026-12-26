@@ -33,10 +33,16 @@ const dialogAnswers = (app: ElectronApplication, folder: string | null) =>
     dialog.showOpenDialog = () => Promise.resolve({ canceled: chosen === null, filePaths: chosen === null ? [] : [chosen] })
   }, folder)
 
-const clickMenu = (app: ElectronApplication, id: string) =>
+const clickMenuNow = (app: ElectronApplication, id: string) =>
   app.evaluate(({ Menu }, item) => {
     Menu.getApplicationMenu()?.getMenuItemById(item)?.click()
   }, id)
+
+/** A menu entry does nothing while a check is still running, so wait until the last one is over. */
+async function clickMenu(app: ElectronApplication, id: string, page?: Page) {
+  if (page) await expect(page.getByText('Checking…')).toHaveCount(0)
+  await clickMenuNow(app, id)
+}
 
 const open = (page: Page) => page.getByRole('button', { name: 'Open a project folder…' })
 const counts = (page: Page) => page.getByTestId('counts')
@@ -81,7 +87,8 @@ test('open a folder, check again, and find it on the first page next time', asyn
   await expect(counts(page)).toHaveText(countsOf('ground-robot'))
   await page.getByRole('button', { name: 'Show everything' }).click()
   project('my rover & co', 'ground-robot', 'wrong-shape')
-  await clickMenu(app, 'check-again')
+  await expect(page.getByRole('button', { name: 'Check again' })).toBeEnabled() // the check before is over
+  await clickMenu(app, 'check-again', page)
   await expect(page.getByRole('alert')).toContainText('does not have the form system-view-1')
   await expect(page.getByRole('alert')).toContainText('What you see is from the last check.')
   await expect(counts(page)).toHaveText(countsOf('ground-robot'))
@@ -111,11 +118,11 @@ test('the menu opens a folder, also from an open project; a bad one is explained
   await expect(counts(page)).toHaveText(countsOf('team'))
 
   await dialogAnswers(app, project('second', 'arm'))
-  await clickMenu(app, 'open-folder')
+  await clickMenu(app, 'open-folder', page)
   await expect(page.locator('h1')).toHaveText(fixture('arm').view.project.name ?? '')
 
   await dialogAnswers(app, resolve(APP, 'src')) // no project.yaml there
-  await clickMenu(app, 'open-folder')
+  await clickMenu(app, 'open-folder', page)
   await expect(page.getByRole('alert')).toContainText('There is no project.yaml in the folder “src”')
   await expect(page.locator('h1')).toHaveText(fixture('arm').view.project.name ?? '') // what was open stays
 
