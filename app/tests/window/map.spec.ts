@@ -68,7 +68,12 @@ for (const { name, view, findings } of fixtures) {
 
     // Everything opened: every part, body, link and line of the project is there.
     for (let button; await (button = page.getByRole('button', { name: 'Show what is inside' }).and(page.locator('.open')).first()).count(); ) await button.dispatchEvent('click')
-    if (view.readable) expect(await shown(page)).toEqual(expected(view, () => true))
+    if (view.readable) {
+      // The lines are drawn one step after the boxes, when the boxes have been measured. So wait for them:
+      // a count taken at once failed one run in five on a slow machine.
+      await settled(page)
+      await expect(async () => expect(await shown(page)).toEqual(expected(view, () => true))).toPass({ timeout: 5000 })
+    }
     expect(complaints).toEqual([])
     await app.close()
   })
