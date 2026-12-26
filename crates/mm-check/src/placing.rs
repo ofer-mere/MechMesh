@@ -3,7 +3,7 @@
 use crate::evidence::invented;
 use crate::model::{Model, Part};
 use crate::place::Thing;
-use crate::ports::expand_ports;
+use crate::ports::{expand_ports, roles_to_choose};
 use crate::report::{Level, Report};
 use crate::values::{merge, overlay, weight};
 use crate::wording::{names, names_or_none, show_or_none};
@@ -27,8 +27,8 @@ impl Model<'_> {
                 self.error(report, "unknown-port", place, format!("{} has no port '{name}'", d.text("id")));
                 continue;
             };
-            if values.contains_key("role") && !port.has("roles") {
-                self.error(report, "port-role", place, format!("the role of this port is fixed ({})", port.str("role").unwrap_or("it has none")));
+            if let Some(Err(why)) = values.get("role").map(|_| roles_to_choose(port, self.type_of(port), false)) {
+                self.error(report, "port-role", place, why);
             }
             if let Some(channels) = port.get("channels").filter(|_| values.contains_key("frequency")) {
                 self.error(report, "channels", place, format!("the frequency follows from the setting '{}'. Set that", channels.text("setting")));

@@ -4,8 +4,10 @@ use crate::model::Model;
 use crate::paths::What;
 use crate::place::Thing;
 use crate::report::Report;
+use crate::values::compare;
 use indexmap::IndexMap;
 use mm_types::{Decimal, Value, with_article};
+use std::cmp::Ordering;
 
 /// What an event can do.
 const VERBS: [&str; 11] = ["set", "cut", "restore", "power_off", "power_on", "stop", "start", "restart", "unplug", "plug_in", "note"];
@@ -19,6 +21,11 @@ fn rule_for(message: &str) -> &'static str {
     if ["exist", "there is no", "copies"].iter().any(|words| message.contains(words)) { "bad-path" } else { "bad-value" }
 }
 
+/// The type of a value in words: "a time", "a list of voltages".
+fn a_value_of(type_: &str) -> String {
+    if type_ == "voltages" { "a list of voltages".to_string() } else { with_article(type_) }
+}
+
 fn verb_of(event: &Value) -> Option<&'static str> {
     VERBS.into_iter().find(|verb| event.has(verb))
 }
@@ -30,14 +37,14 @@ impl Model<'_> {
     /// All scenarios and tests of the project.
     pub(crate) fn check_scenarios(&self, project: &Value, report: &mut Report) {
         for (name, scenario) in project.map("scenarios") {
-            let end = match self.checker.units.parse(scenario.get("duration").unwrap_or(&Value::from("")), "time") {
+            let place = format!("scenarios.{name}");
+            let end = match self.time(scenario.get("duration").unwrap_or(&Value::from(""))) {
                 Ok(end) => end,
                 Err(e) => {
-                    self.error(report, "bad-value", Thing::Place(name, None), format!("duration: {e}"));
+                    self.error(report, "bad-value", Thing::Place(&place, None), format!("duration: {e}"));
                     continue;
                 }
             };
-            let place = format!("scenarios.{name}");
             let events = scenario.list("events");
             for (i, event) in events.iter().enumerate() {
                 self.check_event(&format!("{place}.events[{}]", i + 1), event, end, report);
@@ -60,6 +67,11 @@ impl Model<'_> {
         }
     }
 
+    /// A time in a scenario, in seconds. A scenario starts at 0, so no time in it is below that.
+    fn time(&self, value: &Value) -> Result<Decimal, String> {
+        self.checker.measure(value, "scenario-time")
+    }
+
     fn check_event(&self, place: &str, event: &Value, end: Decimal, report: &mut Report) {
         if let Err(e) = self.event_problem(place, event, end, report) {
             self.error(report, rule_for(&e), Thing::Place(place, None), e);
@@ -72,12 +84,15 @@ impl Model<'_> {
         let times: Vec<(&str, &Value)> = ["at", "for", "over"].into_iter().filter_map(|key| Some((key, event.get(key)?))).collect();
         for (_, time) in &times {
             units.nanoseconds(time)?;
+            self.time(time)?;
         }
-        let at = event.get("at").map_or(Ok(Decimal::ZERO), |at| units.parse(at, "time"))?;
+        let at = event.get("at").map_or(Ok(Decimal::ZERO), |at| self.time(at))?;
         for (key, time) in times {
             let from = if key == "at" { Decimal::ZERO } else { at };
-            if units.parse(time, "time")?.saturating_add(from) > end {
+            if self.time(time)?.saturating_add(from) > end {
                 self.error(report, "after-the-end", Thing::Place(place, None), format!("'{key}: {}' is after the end of the scenario", time.show()));
+                // An event that starts after the end also ends there. That says nothing new.
+                break;
             }
         }
         let Some(verb) = verb_of(event).filter(|v| *v != "note") else {
@@ -130,7 +145,7 @@ impl Model<'_> {
                 }
             }
             if event.has("over") && !self.is_a_number(type_) {
-                return Err(format!("{} cannot change gradually", with_article(type_)));
+                return Err(format!("{} cannot change gradually", a_value_of(type_)));
             }
         }
         Ok(())
@@ -183,9 +198,12 @@ impl Model<'_> {
     /// Check one test. The error is a problem with a path or a value; other findings go to the report.
     fn test_problem(&self, place: &str, test: &Value, end: Decimal, report: &mut Report) -> Result<(), String> {
         if let [from, to] = test.list("during") {
-            let (from, to) = (self.checker.units.parse(from, "time")?, self.checker.units.parse(to, "time")?);
-            if from >= to || to > end {
-                self.error(report, "after-the-end", Thing::Place(place, None), "'during' must be inside the scenario and in order");
+            let (from, to) = (self.time(from).map_err(|e| format!("during: {e}"))?, self.time(to).map_err(|e| format!("during: {e}"))?);
+            if from > to {
+                return Err("during: the first time is later than the second".to_string());
+            }
+            if to > end {
+                self.error(report, "after-the-end", Thing::Place(place, None), "'during' must be inside the scenario");
             }
         }
         let path = test.text("check");
@@ -197,16 +215,56 @@ impl Model<'_> {
             return Ok(());
         };
         if !matches!(comparison, "equals" | "not") && !self.is_a_number(type_) {
-            return Err(format!("'{comparison}' needs a number, but {path} is {}", with_article(type_)));
+            return Err(format!("'{comparison}' needs a number, but {path} is {}", a_value_of(type_)));
         }
         // A test may ask for a value outside the limits of a setting, but not for a word that is no choice.
         let choices = target.spec.as_ref().and_then(|s| s.get("choices"));
         let spec = Value::Map(choices.map(|c| ("choices".to_string(), c.clone())).into_iter().collect());
         let both = if comparison == "between" { wanted.as_list().unwrap_or(&[]) } else { std::slice::from_ref(wanted) };
-        for value in both {
-            self.checker.check_value(value, type_, Some(&spec))?;
+        let read: Vec<Value> = both.iter().map(|value| self.checker.check_value(value, type_, Some(&spec))).collect::<Result<_, _>>()?;
+        if let Some(why) = self.never_true(comparison, both, &read, type_, target.spec.as_ref()) {
+            let wanted = both.iter().map(Value::show).collect::<Vec<_>>().join(" and ");
+            self.warning(report, "bad-value", Thing::Place(place, None), format!("'{comparison}: {wanted}' can never be true, because {why}"));
         }
         Ok(())
+    }
+
+    /// Why a test can never be true, if that is so: it asks for a value that this thing cannot have.
+    /// `read` has the values that it asks for in base units.
+    fn never_true(&self, comparison: &str, wanted: &[Value], read: &[Value], type_: &str, spec: Option<&Value>) -> Option<String> {
+        if !self.is_a_number(type_) {
+            return None;
+        }
+        // The narrower limit counts. A limit that cannot be read was reported with the definition.
+        let limit = |key: &str| {
+            let written = spec.and_then(|spec| spec.get(key)).or_else(|| self.checker.least(type_).filter(|_| key == "min"))?;
+            Some((written, self.checker.check_value(written, type_, None).ok()?))
+        };
+        let (min, max) = (limit("min"), limit("max"));
+        let is = |value: &Value, limit: &Option<(&Value, Value)>, order: &[Ordering]| {
+            limit.as_ref().is_some_and(|(_, limit)| compare(value, limit).is_some_and(|found| order.contains(&found)))
+        };
+        let below = |shown: &Value| format!("it is never below {}", shown.show());
+        let above = |shown: &Value| format!("it is never above {}", shown.show());
+        use Ordering::{Equal, Greater, Less};
+        let (first, last) = (read.first()?, read.last()?);
+        if comparison == "between" && compare(first, last) == Some(Greater) {
+            return Some(format!("{} is more than {}", wanted.first()?.show(), wanted.last()?.show()));
+        }
+        // What the test asks for reaches from `first` to `last`, or goes on without an end on one side.
+        let (is_too_low, is_too_high) = match comparison {
+            "equals" | "between" => (is(last, &min, &[Less]), is(first, &max, &[Greater])),
+            "at_most" => (is(last, &min, &[Less]), false),
+            "below" => (is(last, &min, &[Less, Equal]), false),
+            "at_least" => (false, is(first, &max, &[Greater])),
+            "above" => (false, is(first, &max, &[Greater, Equal])),
+            _ => (false, false),
+        };
+        match (min, max) {
+            (Some((min, _)), _) if is_too_low => Some(below(min)),
+            (_, Some((max, _))) if is_too_high => Some(above(max)),
+            _ => None,
+        }
     }
 }
 
@@ -267,7 +325,7 @@ scenarios: {{ s: {{ duration: 0.3s, events: [{events}], tests: {{ {tests} }} }} 
                 "error[bad-value] tests.b: 'above' needs a number, but l.up is a switch",
                 "error[bad-value] tests.c: 'l' is a link, not a value",
                 "error[bad-value] tests.d: '5V' is a voltage, but a time is needed",
-                "error[after-the-end] tests.e: 'during' must be inside the scenario and in order",
+                "error[bad-value] tests.e: during: the first time is later than the second",
             ]
         );
     }

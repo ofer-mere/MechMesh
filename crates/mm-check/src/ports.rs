@@ -62,19 +62,20 @@ struct Listed<T> {
 /// Nothing can change these lists in a system, so they are read once, when a setting is first compared with them.
 #[derive(Default)]
 pub(crate) struct PortLists {
-    speeds: OnceCell<Result<Listed<Decimal>, String>>,
+    /// Nothing if one of them cannot be read.
+    speeds: OnceCell<Option<Listed<Decimal>>>,
     protocols: OnceCell<Listed<String>>,
     addresses: OnceCell<HashSet<Same>>,
 }
 
 impl PortLists {
-    fn speeds(&self, checker: &Checker, port: &Value) -> Result<&Listed<Decimal>, String> {
+    fn speeds(&self, checker: &Checker, port: &Value) -> Option<&Listed<Decimal>> {
         let read = || {
             let speeds = port.list("speeds");
-            let all = speeds.iter().map(|s| checker.units.parse(s, "data-rate")).collect::<Result<_, _>>()?;
-            Ok(Listed { all, shown: joined(speeds, ", ") })
+            let all = speeds.iter().map(|s| checker.units.parse(s, "data-rate")).collect::<Result<_, _>>().ok()?;
+            Some(Listed { all, shown: joined(speeds, ", ") })
         };
-        self.speeds.get_or_init(read).as_ref().map_err(String::clone)
+        self.speeds.get_or_init(read).as_ref()
     }
 
     fn protocols(&self, port: &Value) -> &Listed<String> {
@@ -142,11 +143,17 @@ impl Checker {
         if port.has("speeds") && port.has("speed_range") {
             report.error("bad-value", at, "speeds and speed_range: write only one of them");
         }
-        for e in port.list("speeds").iter().filter_map(|speed| self.data_rate(speed).err()) {
+        // The speeds of a serial port have the limits of its baud.
+        let baud = self.vocab.map("port_settings").get("baud").filter(|_| settings.contains(&"baud"));
+        let read = |speed: &Value| match baud {
+            Some(spec) => self.check_value(speed, "data-rate", Some(spec)).map(|v| v.as_decimal().unwrap_or_default()),
+            None => self.data_rate(speed),
+        };
+        for e in port.list("speeds").iter().filter_map(|speed| read(speed).err()) {
             report.error("bad-value", at, format!("speeds: {e}"));
         }
         if let Some(range) = port.get("speed_range") {
-            match two_speeds(range, |speed| self.data_rate(speed)) {
+            match two_speeds(range, read) {
                 Ok((low, high)) if low >= high => report.error("bad-value", at, "speed_range: the lowest speed comes first"),
                 Ok(_) => {}
                 Err(e) => report.error("bad-value", at, format!("speed_range: {e}")),
@@ -195,14 +202,14 @@ impl Checker {
         if matches!(key, "baud" | "bitrate") {
             let speed = checked.as_decimal().unwrap_or_default();
             if let Some(range) = port.get("speed_range") {
-                let (low, high) = two_speeds(range, |speed| self.units.parse(speed, "data-rate"))?;
-                if speed < low || speed > high {
+                // A range or a list that cannot be read is reported for itself. Nothing can be compared with it.
+                let range_of = two_speeds(range, |speed| self.units.parse(speed, "data-rate"));
+                if range_of.is_ok_and(|(low, high)| speed < low || speed > high) {
                     return Err(format!("{shown} is outside the speeds of this port ({})", joined(range.as_list().unwrap_or(&[]), " to ")));
                 }
             }
             if port.has("speeds") {
-                let speeds = lists.speeds(self, port)?;
-                if !speeds.all.contains(&speed) {
+                if let Some(speeds) = lists.speeds(self, port).filter(|speeds| !speeds.all.contains(&speed)) {
                     return Err(format!("{shown} is not one of the speeds of this port ({})", speeds.shown));
                 }
             }
@@ -249,12 +256,25 @@ impl Checker {
             [("current", "current"), ("rated_current", "current"), ("typical_current", "current"), ("supply_needed", "current"), ("power_draw", "power"), ("nominal", "voltage")]
         {
             let Some(value) = port.get(key) else { continue };
-            let number = self.units.parse(value, quantity)?;
+            let number = match quantity {
+                "current" => self.measure(value, "supply-current")?,
+                "power" => self.measure(value, "supply-power")?,
+                _ => self.units.parse(value, quantity)?,
+            };
             if key == "nominal" && range.is_some_and(|(low, high)| number < low || number > high) {
                 return Err(format!("nominal: {} is outside {}", value.show(), joined(written, " to ")));
             }
         }
         Ok(())
+    }
+}
+
+/// The roles that a project may give to this port. `is_own` = the project wrote the port itself. The error says why there are none.
+pub(crate) fn roles_to_choose<'v>(port: &'v Value, type_: &'v Value, is_own: bool) -> Result<Vec<&'v str>, String> {
+    match (port.has("roles"), is_own) {
+        (true, _) => Ok(port.strings("roles")),
+        (false, true) => Ok(type_.strings("roles")),
+        (false, false) => Err(format!("the role of this port is fixed ({})", port.str("role").unwrap_or("it has none"))),
     }
 }
 

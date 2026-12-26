@@ -104,18 +104,19 @@ impl Model<'_> {
 
     /// Mass, size, joints and frames: units, and names that belong together.
     fn check_body_values(&self, name: &str, facts: &Value, report: &mut Report) {
-        for (key, type_) in [("mass", "mass"), ("size", "position")] {
-            if let Some(value) = facts.get(key) {
-                self.check_quantity(report, Thing::Body(name), key, value, type_, None);
-            }
+        if let Some(value) = facts.get("mass") {
+            self.check_quantity(report, Thing::Body(name), "mass", value, "mass", None);
+        }
+        if let Some(Err(e)) = facts.get("size").map(|size| self.checker.check_size(size)) {
+            self.error(report, "bad-value", Thing::Body(name), format!("size: {e}"));
         }
         for group in ["joints", "frames"] {
             for (entry, place) in facts.map(group) {
                 for problem in self.checker.place_problems(place) {
                     self.error(report, "bad-value", Thing::Body(name), format!("{group}.{entry}.{problem}"));
                 }
-                if let Some(value) = place.get("radius") {
-                    self.check_quantity(report, Thing::Body(name), &format!("{group}.{entry}.radius"), value, "length", None);
+                if let Some(Err(e)) = place.get("radius").map(|radius| self.checker.measure(radius, "joint-radius")) {
+                    self.error(report, "bad-value", Thing::Body(name), format!("{group}.{entry}.radius: {e}"));
                 }
             }
         }

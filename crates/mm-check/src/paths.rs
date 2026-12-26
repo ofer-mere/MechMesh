@@ -4,6 +4,7 @@
 
 use crate::model::{Model, Motion};
 use crate::place::{On, Thing};
+use crate::ports::roles_to_choose;
 use crate::report::Report;
 use crate::wording::names;
 use mm_types::{Map, Value};
@@ -105,7 +106,7 @@ pub(crate) struct Target {
     pub what: What,
     /// The type of the value. Nothing if this is no value, or a value that only its own rule can check.
     pub type_: Option<String>,
-    /// Limits and choices of the value.
+    /// Limits and choices of the value. For a value that can only be read, what it can be.
     pub spec: Option<Value>,
     /// Nothing if this cannot be set.
     pub put: Option<Put>,
@@ -122,7 +123,7 @@ impl Target {
 
     /// A value that can only be read. `facts` may name its type; without one it is a switch.
     fn output(facts: &Value) -> Target {
-        Target { what: What::Output, type_: Some(type_or_switch(facts)), spec: None, put: None }
+        Target { what: What::Output, type_: Some(type_or_switch(facts)), spec: Some(facts.clone()), put: None }
     }
 
     fn fault(facts: &Value, put: Put) -> Target {
@@ -259,6 +260,12 @@ impl Model<'_> {
                 if let Some(channels) = port.get("channels").filter(|_| *key == "frequency") {
                     return Err(format!("the frequency follows from the setting '{}'. Set that", channels.text("setting")));
                 }
+                let roles = self.type_of(port).strings("roles");
+                if *key == "role" && !roles.is_empty() {
+                    let spec = [("choices".to_string(), Value::List(roles.into_iter().map(Value::from).collect())), ("fixed_in_run".to_string(), Value::Bool(true))];
+                    let put = Put::PortSetting { part: owned(name), port: owned(port_name), key: owned(key) };
+                    return Ok(Some(Target { what: What::PortSetting, type_: Some(owned("choice")), spec: Some(Value::Map(spec.into_iter().collect())), put: Some(put) }));
+                }
                 let spec = self.checker.vocab.map("port_settings").get(*key).filter(|_| self.has_setting(port, key));
                 spec.map(|spec| Target::setting(What::PortSetting, spec, Put::PortSetting { part: owned(name), port: owned(port_name), key: owned(key) }))
             }
@@ -312,6 +319,14 @@ impl Model<'_> {
         let Some(put) = target.put.filter(|_| target.what != What::World) else {
             return Err("this cannot be set".to_string());
         };
+        if let Put::PortSetting { part, port, key } = &put {
+            if key == "role" {
+                if let Err(why) = self.check_changed_role(part, port, value) {
+                    self.error(report, "port-role", Thing::Place(path, Some(&On::Port(part.clone(), port.clone()))), why);
+                    return Ok(());
+                }
+            }
+        }
         if let Some(type_) = &target.type_ {
             self.checker.check_value(value, type_, target.spec.as_ref())?;
         }
@@ -322,6 +337,28 @@ impl Model<'_> {
         self.put(put, value)?;
         if let Some(drawing) = &mut self.drawing {
             drawing.set(&changed, prefix);
+        }
+        Ok(())
+    }
+
+    /// Can the project give this role to the port?
+    fn check_changed_role(&self, part: &str, port: &str, value: &Value) -> Result<(), String> {
+        let part = &self.parts[part];
+        let facts = &part.ports[port];
+        // A port that the definition does not have was written by the project: a part of an unknown type, or free pins.
+        let base = facts.text("base");
+        let is_of_definition = part
+            .library
+            .as_ref()
+            .and_then(|library| library.defs.get(part.def.text("id")))
+            .is_some_and(|d| d.map("ports").contains_key(base) || d.map("versions").values().any(|version| version.map("ports").contains_key(base)));
+        let roles = roles_to_choose(facts, self.type_of(facts), !is_of_definition)?;
+        let role = value.show();
+        if !roles.contains(&role.as_str()) {
+            return Err(format!("this port can be {}, not {role}", roles.join(" or ")));
+        }
+        if role == "target" && facts.has("clock") {
+            return Err("this port has a clock, and only a controller makes one. For a target, write max_clock".to_string());
         }
         Ok(())
     }

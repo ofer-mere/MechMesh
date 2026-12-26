@@ -132,7 +132,8 @@ impl Checker {
             values.extend(obstacle.map("facing").iter().map(|(k, v)| (format!("obstacles.{name}.facing.{k}"), v, "angle")));
         }
         for (name, value, type_) in values {
-            if let Err(e) = self.check_value(value, type_, None) {
+            let is_size = name.starts_with("obstacles.") && name.ends_with(".size");
+            if let Err(e) = if is_size { self.check_size(value) } else { self.check_value(value, type_, None).map(|_| ()) } {
                 report.error("bad-value", at.clone().place(format!("world.{name}")), e);
             }
         }
