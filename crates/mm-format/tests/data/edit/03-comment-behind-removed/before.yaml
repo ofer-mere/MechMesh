@@ -1,0 +1,6 @@
+format: 1
+kind: project
+name: t
+components:
+  gps: { type: lib/gps-receiver }
+  old: { type: lib/gps-receiver }   # the one that broke

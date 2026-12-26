@@ -1,0 +1,15 @@
+format: 1
+kind: project
+name: t
+components:
+  gps:
+    type: lib/gps-receiver
+    a: "? x"
+    b: ": x"
+    c: "| x"
+    d: "> x"
+    e: "@x"
+    f: "`x"
+    g: "% x"
+    h: "one #two"
+    i: "one: two"

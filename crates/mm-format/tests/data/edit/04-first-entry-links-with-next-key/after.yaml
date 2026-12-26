@@ -1,0 +1,11 @@
+format: 1
+kind: project
+name: t
+components:
+  a: { type: lib/x }
+  b: { type: lib/x }
+
+links:
+  a_b: { cable: lib/serial-cable, ports: [a.uart, b.uart] }
+
+accepted: []

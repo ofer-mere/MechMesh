@@ -1,0 +1,10 @@
+format: 1
+kind: project
+name: t
+components:
+  a: { type: lib/x }
+  b: { type: lib/x }
+
+links: {}
+
+accepted: []

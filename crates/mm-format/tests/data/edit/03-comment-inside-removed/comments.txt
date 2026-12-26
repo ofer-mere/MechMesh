@@ -1,0 +1,2 @@
+gone 7 facing up
+gone 8 the good one

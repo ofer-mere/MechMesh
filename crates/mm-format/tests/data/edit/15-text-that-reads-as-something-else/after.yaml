@@ -1,0 +1,11 @@
+format: 1
+kind: project
+name: t
+components:
+  gps:
+    type: lib/gps-receiver
+    label: "115200"
+    a: "yes"
+    b: "2026-06-01"
+    c: ""
+    d: "null"

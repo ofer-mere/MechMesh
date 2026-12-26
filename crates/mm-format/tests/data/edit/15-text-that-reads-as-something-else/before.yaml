@@ -1,0 +1,11 @@
+format: 1
+kind: project
+name: t
+components:
+  gps:
+    type: lib/gps-receiver
+    label: old
+    a: old
+    b: old
+    c: old
+    d: old

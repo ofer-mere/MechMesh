@@ -1,0 +1,1 @@
+{"changes": [{"put": ["components","gps","ports","uart","baud"], "value": 115200}], "covers": ["put-value"], "takes": ["9600"]}

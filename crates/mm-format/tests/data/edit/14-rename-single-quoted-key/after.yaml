@@ -1,0 +1,6 @@
+format: 1
+kind: project
+name: t
+components:
+  'front_gps':   # the receiver
+    type: lib/gps-receiver

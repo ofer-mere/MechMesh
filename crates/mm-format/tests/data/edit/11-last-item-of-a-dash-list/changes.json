@@ -1,0 +1,1 @@
+{"changes": [{"remove": ["accepted",0]}], "covers": ["remove-last-of-block"], "takes": ["  - { rule: silent, at: a, reason: not used }\n"]}

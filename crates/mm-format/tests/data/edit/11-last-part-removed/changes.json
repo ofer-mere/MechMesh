@@ -1,0 +1,1 @@
+{"changes": [{"remove": ["components","gps"]}], "covers": ["remove-last-of-block"], "takes": ["  gps: { type: lib/gps-receiver }\n"]}

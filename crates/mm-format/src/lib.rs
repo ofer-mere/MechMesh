@@ -2,6 +2,7 @@
 //!
 //! This crate knows nothing about the clock or about the rules of the checker.
 
+pub mod edit;
 pub mod schema;
 pub mod strict;
 

@@ -1,0 +1,12 @@
+format: 1
+kind: project
+name: t
+components: {}
+scenarios:
+  s:
+    events:
+      - { at: 1s, note: a }
+      - { at: 3s, note: c }
+      - { at: 4s, note: d }
+      - { at: 5s, note: e }
+      - { at: 6s, note: f }

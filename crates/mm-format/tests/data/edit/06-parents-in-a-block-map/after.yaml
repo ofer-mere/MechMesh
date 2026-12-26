@@ -1,0 +1,8 @@
+format: 1
+kind: project
+name: t
+components:
+  gps:
+    type: lib/gps-receiver
+    ports: { uart: { baud: 9600 } }
+  computer: { type: lib/linux-computer }
