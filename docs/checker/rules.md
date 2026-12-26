@@ -33,7 +33,7 @@ The lead of the project decided some points where a document and the program did
 - The place is `scenarios.NAME.events[N]`, and N counts from 1. **[code only]**
 - An event exactly at the end of the duration still happens, so it is no mistake. **[design notes]**
 - For a test, the end of `during` is compared with the duration; the place is `scenarios.NAME.tests.TEST`, and a test of the project itself is compared with each scenario. **[code only]**
-- A `during` whose first time is later than its second is not this rule but `bad-value`. **[decided 27 December 2026; the code differs until the repair]**
+- A `during` whose first time is later than its second is `bad-value` and not this rule, and two equal times are a moment and no mistake. **[decided 27 December 2026; the code differs until the repair]**
 - Times below 0 are not reported. **[document: docs/checker/differences-from-the-reference.md]**
 - Two events that touch the same thing at one time are `events-clash`, and a time that cannot be read is `bad-value`. **[code only]**
 - Needs a scenario. **[code only]**
@@ -104,7 +104,7 @@ The lead of the project decided some points where a document and the program did
 - The order of the names and the value of `from` do not matter. **[code only]**
 - A lock file records exact library versions. **[document: docs/design/architecture.md]**
 - Another `version` than that of the library in use is an error. **[decided 27 December 2026; the code differs until the repair]**
-- A `hash` in the lock file gives `not-checked` with this rule, until a command exists that writes lock files. **[decided 27 December 2026; the code differs until the repair]**
+- The hashes in a lock file give one `not-checked` with this rule for the whole file, not one for each library, until a command exists that writes lock files. **[decided 27 December 2026; the code differs until the repair]**
 - A project without a lock file is not reported. **[code only]**
 - A lock file of another `kind` is `schema`. **[document: docs/checker/differences-from-the-reference.md]**
 - Needs a lock file. **[code only]**
@@ -144,7 +144,7 @@ The lead of the project decided some points where a document and the program did
 - A part with `way: none` is not reported. **[code only]**
 - A part that itself moves bodies, such as a physics simulator, is not reported. **[code only]**
 - A `body` that does not exist is `unknown-body`. **[code only]**
-- A `joint` or `frame` on a part without a body gives a `warning` with this rule. **[decided 27 December 2026; the code differs until the repair]**
+- A `joint` or `frame` on a part without a body gives a `warning` with this rule, but `joint: none` and `frame: none` do not. **[decided 27 December 2026; the code differs until the repair]**
 - Needs no second library, layout, lock or scenario. **[code only]**
 
 ## `port-used-twice`
@@ -190,7 +190,7 @@ The lead of the project decided some points where a document and the program did
 - The layout file is called `project.layout.yaml` for `project.yaml`, and it is the place of the finding; each such name gives one. **[code only]**
 - Good names are links, parts, assemblies, counted names (`wheel`), their copies (`wheel1`) and things inside an assembly (`robot/gps`). **[code only]**
 - The project as written counts, so a variant changes nothing here. **[code only]**
-- A part that is in the project, but whose type was not found or whose definition is broken, gives no finding here. **[decided 27 December 2026; the code differs until the repair]**
+- A part or link that is in the project, but whose type or library was not found or whose definition is broken, gives no finding here. **[decided 27 December 2026; the code differs until the repair]**
 - Notes and the view in the layout file are not looked at. **[code only]**
 - Needs a layout file. **[code only]**
 
@@ -210,7 +210,7 @@ The lead of the project decided some points where a document and the program did
 - A link names a port of a component that does not exist; the place is the link. **[code only]**
 - An assembly hands on a port of a component that it does not have; the place is the `id` of the assembly, then `ports.` and the outside name. **[code only]**
 - An assembly is checked for this also when no link uses the port. **[document: docs/checker/differences-from-the-reference.md]**
-- If the component exists, but its type was not found or its definition is broken, a link to it gives no finding about that. **[decided 27 December 2026; the code differs until the repair]**
+- If the component exists, but its type or library was not found or its definition is broken, a link to it gives no finding about that. **[decided 27 December 2026; the code differs until the repair]**
 - If the component exists and the port does not, it is `unknown-port`. **[document: examples/broken/157-assembly-without-this-port.yaml]**
 - A wrong name in an event, a test, a variant or a flow is `bad-path`. **[code only]**
 - A wrong name in `motion` is `motion-source`. **[code only]**
@@ -231,7 +231,8 @@ The lead of the project decided some points where a document and the program did
 
 - A type is written as `library/part`. **[document: format/schema/common.schema.json]**
 - The project has no library with this short name. **[code only]**
-- It is reported for the `type` of a component and for the type of a link; the place is the part (each copy of a counted one) or the link. **[code only]**
+- It is reported for the `type` of a component and for the type of a link; the place is the part or the link. **[code only]**
+- A counted part writes the name once, so it gives one finding, with the counted name (`wheel`) as the place. **[decided 27 December 2026; the code differs until the repair]**
 - In an assembly the short names are those of its own `library.yaml`, and `this` is its own library. **[code only]**
 - In a project `this` has no meaning, so it is reported there. **[code only]**
 - The library exists but has no such part: `unknown-type`. **[code only]**
@@ -257,18 +258,18 @@ The lead of the project decided some points where a document and the program did
 - To write a plain `$(`, for example in a command for a shell, the user writes `$$(`; it becomes `$(`, nothing is replaced there, and it is no mistake. **[decided 27 December 2026; the code differs until the repair]**
 - Inside an assembly its settings are known too, for example `$(number)`. **[document: library/assemblies/field-robot.yaml]**
 - A setting of the assembly that is `optional` and has no value is an error too, and the message says that it has no value, not that it is not known. **[decided 27 December 2026; the code differs until the repair]**
-- The place is the part, the link or the body that holds the text. **[code only]**
+- For a text in a component, a link or a body, the place is that part, link or body. **[code only]**
 - The unknown name is replaced by nothing, so other findings about the value can follow. **[code only]**
 - A command of the user such as `echo $(date)` is an error, and the message says how to write a plain `$(`. **[decided 27 December 2026; the code differs until the repair]**
-- In variants, scenarios, flows and the world nothing is replaced, and a `$(` there is an error that says so. **[decided 27 December 2026; the code differs until the repair]**
+- In variants, scenarios, flows and the world nothing is replaced, and a `$(` there is an error that says so; its place is the value that holds the `$(`. **[decided 27 December 2026; the code differs until the repair]**
 - Needs no second library, layout, lock or scenario. **[code only]**
 
 ## `unknown-type`
 
 - A component or a link has a type that its library does not have. **[code only]**
 - The place is the part or the link. **[code only]**
-- The mistake is reported once: other parts of the same unknown type, also the other copies of a counted part, give no further finding. **[decided 27 December 2026; the code differs until the repair]**
-- A definition file that exists but is broken has its own finding, and the parts of this type give none. **[decided 27 December 2026; the code differs until the repair]**
+- It is reported at each part or link that writes the type, but only once for a counted part, with the counted name (`wheel`) as the place. **[decided 27 December 2026; the code differs until the repair]**
+- A definition file that exists but is broken is reported once, at the file, and the parts that use it give no finding with this rule. **[decided 27 December 2026; the code differs until the repair]**
 - The type exists but is of the wrong kind, such as a link type for a component: `wrong-kind`. **[code only]**
 - A definition that is only a base for others is `base-only`. **[document: examples/broken/31-base-only.yaml]**
 - A short name that is not under `libraries` is `unknown-library`. **[code only]**
