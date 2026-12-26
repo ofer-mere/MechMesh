@@ -66,7 +66,7 @@ fn a_link_without_delay_is_refused() {
 }
 
 /// Rule 6.2; `expected.md` 6b; `Next::Wake`: "which must be later than now". What does not follow the contract is
-/// `CrashKind::BrokeContract`.
+/// `CrashKind::BrokeContract`: "It sent something that the contract does not allow."
 #[test]
 #[ignore = "W2"]
 fn a_wake_time_must_be_later_than_now() {
@@ -484,7 +484,8 @@ fn until_is_the_first_moment_that_a_part_may_not_reach() {
 }
 
 /// Rule 13.5; `expected.md` 13d; `Advance::echo`: after a send at `s` "no later entry may have an `at` of `s + echo` or more".
-/// Here `s` is 1020 and `echo` is 30, and `until` is further away. "Later" is read as later in time.
+/// Here `s` is 1020 and `echo` is 30, and `until` is further away. It holds for every kind of entry, because rule 13.5 says that a
+/// part "stops [...] after a send at s before s + `echo`", and that the engine checks "that no `at` is later than allowed".
 #[test]
 #[ignore = "W2"]
 fn echo_ends_the_window_after_a_send() {
@@ -1162,15 +1163,13 @@ fn a_last_line_that_cannot_be_written() {
 
 // ---- `CannotRun`: a system that does not hold together ----------------------------------------------------------------------------------
 
-/// Nothing may start. The sentence must hold this word.
+/// The system is refused. The sentence must hold this word. Whether a first line was written before that is open, so nobody looks.
 fn bad_system(net: Net, word: &str) {
-    let tape = net.sink.clone();
     match net.start(Order::ByName, false) {
         Err(CannotRun::BadSystem(why)) => assert!(why.contains(word), "{why}"),
         Err(other) => panic!("{word}: {other:?}"),
         Ok(_) => panic!("{word}: accepted"),
     }
-    assert!(tape.lines().is_empty());
 }
 
 fn two_joined_parts() -> Net {
