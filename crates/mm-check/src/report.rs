@@ -1,6 +1,7 @@
 //! Findings: what the checker has to say about a file.
 
 use crate::place::At;
+use crate::rules::is_rule;
 use std::collections::HashSet;
 use std::fmt;
 
@@ -112,6 +113,7 @@ impl Report {
     }
 
     pub fn add(&mut self, level: Level, rule: &str, at: impl Into<At>, message: impl Into<String>) {
+        debug_assert!(is_rule(rule), "the rule '{rule}' is not in rules.rs");
         if !self.is_full {
             self.push(Finding { level, rule: rule.to_string(), at: at.into(), message: message.into() });
         }
@@ -215,15 +217,15 @@ mod tests {
     #[test]
     fn a_finding_is_always_one_line() {
         let mut r = Report::new();
-        r.error("x", "a\n0 errors, 0 warnings\u{1b}[8m", "tab\t, end\r, bell\u{7}, C1 \u{9b}, a \\ and é שלום 🤖 stay");
-        assert_eq!(r.items()[0].to_string(), "error[x] a\\n0 errors, 0 warnings\\u{1b}[8m: tab\\t, end\\r, bell\\u{7}, C1 \\u{9b}, a \\ and é שלום 🤖 stay");
+        r.error("quote", "a\n0 errors, 0 warnings\u{1b}[8m", "tab\t, end\r, bell\u{7}, C1 \u{9b}, a \\ and é שלום 🤖 stay");
+        assert_eq!(r.items()[0].to_string(), "error[quote] a\\n0 errors, 0 warnings\\u{1b}[8m: tab\\t, end\\r, bell\\u{7}, C1 \\u{9b}, a \\ and é שלום 🤖 stay");
     }
 
     #[test]
     fn a_report_does_not_grow_without_end() {
         let mut many = Report::new();
         for n in 0..MAX_FINDINGS + 5 {
-            many.warning("x", "a", n.to_string());
+            many.warning("quote", "a", n.to_string());
         }
         assert_eq!(many.items().len(), MAX_FINDINGS + 1);
         let last = many.items().last().unwrap().to_string();
@@ -231,14 +233,14 @@ mod tests {
         assert!(many.has_errors());
         let mut long = Report::new();
         for n in 0..200 {
-            long.notice("x", n.to_string(), "y".repeat(1024 * 1024));
+            long.notice("quote", n.to_string(), "y".repeat(1024 * 1024));
         }
         assert_eq!(long.items().len(), 128);
         assert!(long.has_errors());
         // The reason of an entry in "accepted" counts for each finding that it meets.
         let mut accepted = Report::new();
         for n in 0..1000 {
-            accepted.warning("x", "a", n.to_string());
+            accepted.warning("quote", "a", n.to_string());
         }
         assert!(accepted.accept(|_| true, &"y".repeat(1024 * 1024)));
         assert!(accepted.items().iter().map(|i| i.message.len()).sum::<usize>() <= MAX_TEXT);
@@ -248,12 +250,12 @@ mod tests {
     #[test]
     fn an_accepted_finding_is_another_finding() {
         let mut r = Report::new();
-        r.warning("x", "a", "m");
-        assert!(r.accept(|i| i.rule == "x", "ok"));
-        assert!(!r.accept(|i| i.rule == "x", "ok"));
-        r.warning("x", "a", "m");
-        r.warning("x", "a", "m");
-        assert_eq!(r.items().iter().map(ToString::to_string).collect::<Vec<_>>(), ["accepted[x] a: m (accepted: ok)", "warning[x] a: m"]);
+        r.warning("quote", "a", "m");
+        assert!(r.accept(|i| i.rule == "quote", "ok"));
+        assert!(!r.accept(|i| i.rule == "quote", "ok"));
+        r.warning("quote", "a", "m");
+        r.warning("quote", "a", "m");
+        assert_eq!(r.items().iter().map(ToString::to_string).collect::<Vec<_>>(), ["accepted[quote] a: m (accepted: ok)", "warning[quote] a: m"]);
     }
 
     #[test]

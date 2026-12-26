@@ -28,6 +28,7 @@ pub mod protocols;
 pub mod quotes;
 mod registers;
 pub mod report;
+pub mod rules;
 mod scenarios;
 #[cfg(test)]
 mod testing;
