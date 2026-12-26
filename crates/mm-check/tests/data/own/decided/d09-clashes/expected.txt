@@ -1,0 +1,2 @@
+error | name-clash | wire
+error | name-clash | odd | "world"

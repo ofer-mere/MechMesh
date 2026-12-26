@@ -1,0 +1,6 @@
+format: 1
+kind: library
+name: t/two
+version: 0.1.0
+license: Apache-2.0
+protocols: { zed: { help: y } }

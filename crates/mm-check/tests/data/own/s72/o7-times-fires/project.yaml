@@ -1,0 +1,17 @@
+format: 1
+kind: project
+name: p
+libraries: { core: core }
+world: { start: "2026-06-01T10:00:00Z", seed: 1 }
+components: { a: { type: unknown, has_ports: { p: { type: can } } }, b: { type: unknown, has_ports: { p: { type: can } } } }
+links: { w: { bus: core/can-bus, ports: [a.p, b.p] } }
+scenarios:
+  s:
+    duration: 10s
+    events:
+      - { at: -1s, note: x }
+      - { at: 1s, cut: w, for: -2s }
+      - { at: 5s, set: w.delay, to: 1ms, over: -3s }
+    tests:
+      t: { check: w.sent, equals: 0, during: [-4s, 3s] }
+  u: { duration: -5s }

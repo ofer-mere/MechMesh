@@ -1,0 +1,8 @@
+format: 1
+kind: component
+id: motor
+name: A
+summary: B
+placeholder_values: true
+ports: { p: { type: can } }
+settings: { node_id: { type: whole, min: 1 } }

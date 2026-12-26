@@ -1,0 +1,4 @@
+project: examples/ground-robot/project.yaml
+steps: 1000
+expected: error | too-large | * | "link"
+count: 1

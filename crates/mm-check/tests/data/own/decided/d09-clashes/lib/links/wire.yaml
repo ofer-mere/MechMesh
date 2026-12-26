@@ -1,0 +1,14 @@
+format: 1
+kind: link
+id: wire
+name: A
+summary: B
+placeholder_values: true
+shape: cable
+joins: [uart]
+smallest_delay: 1us
+ports_notice_cut: false
+default_way: model
+ways: { model: { kind: model, behaviour: b, modelled: behaviour, checked: not-checked } }
+settings: { x: { type: whole, default: 1 } }
+faults: { x: { type: switch } }

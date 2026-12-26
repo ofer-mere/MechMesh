@@ -1,0 +1,2 @@
+errors
+error | duplicate-id | ~links/x.yaml

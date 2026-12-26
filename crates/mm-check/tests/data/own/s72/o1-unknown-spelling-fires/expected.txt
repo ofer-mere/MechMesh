@@ -1,0 +1,5 @@
+errors
+watch quote
+watch weak-evidence
+not-checked,error | weak-evidence,quote | vdc | "not read"
+not-checked,error | weak-evidence,quote | words | "not read"

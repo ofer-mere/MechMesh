@@ -1,0 +1,1 @@
+THIN: no description of this rule exists. common.schema.json says frame is "a moving frame of the body"; a name that the body does not have must be wrong. Name from the list of rules, place by analogy with unknown-body.

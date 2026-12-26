@@ -1,0 +1,9 @@
+format: 1
+kind: component
+id: probe
+name: A
+summary: B
+placeholder_values: true
+ports: { p: { type: can } }
+default_way: model
+ways: { model: { kind: model, behaviour: b, modelled: behaviour, checked: not-checked, reads: [temperature] } }

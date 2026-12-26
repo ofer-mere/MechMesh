@@ -1,0 +1,8 @@
+format: 1
+kind: project
+name: p
+libraries: { core: core }
+world: { start: "2026-06-01T10:00:00Z", seed: 1 }
+components: { a: { type: unknown, has_ports: { p: { type: can } } }, b: { type: unknown, has_ports: { p: { type: can } } } }
+links: { w: { bus: core/can-bus, ports: [a.p, b.p] } }
+scenarios: { s: { duration: 10s, tests: { late: { check: w.delay_max, below: -1ms }, ratio: { check: w.delivered_ratio, above: 100% } } } }

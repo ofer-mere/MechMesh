@@ -1,0 +1,12 @@
+format: 1
+kind: component
+id: minus-one
+name: A
+summary: B
+placeholder_values: false
+ports: { p: { type: rs485 } }
+settings: { x: { type: frequency, default: 50Hz } }
+sources: { s: { url: "https://example.com/made-up", opened: "2026-12-27", file: s.txt, sha256: 1dc6edee32ffb17b242665a9b8557f91076a7281c17ef775e268fb130d5fe163 } }
+evidence:
+  - { for: settings.x, source: s, line: 2, quote: "50 s⁻¹" }
+  - { for: ports.p, how: guess, why: x }

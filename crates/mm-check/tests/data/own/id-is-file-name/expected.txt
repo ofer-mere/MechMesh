@@ -1,0 +1,1 @@
+error | id-is-file-name | ~components/file-name.yaml
