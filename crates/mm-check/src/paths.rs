@@ -3,6 +3,7 @@
 //! `set` on an assembly, `variants`, scenarios and tests all name things in this way.
 
 use crate::model::{Model, Motion};
+use crate::place::{On, Thing};
 use crate::report::Report;
 use crate::wording::names;
 use mm_types::{Map, Value};
@@ -183,6 +184,33 @@ impl Model<'_> {
         found.ok_or_else(|| format!("'{path}' does not exist"))
     }
 
+    /// The thing that a path leads to, or that holds the place, also if the rest of the path is wrong.
+    /// A name with a count stands for its first copy.
+    fn thing_at(&self, path: &str) -> Option<On> {
+        let (prefix, last) = path.rfind('/').map_or(("", path), |slash| path.split_at(slash + 1));
+        let mut words = last.split('.');
+        let full = format!("{prefix}{}", words.next()?);
+        let next = words.next().map(str::to_string);
+        if last.starts_with("bodies.") {
+            return Some(format!("{prefix}{}", next?)).filter(|body| self.bodies.contains_key(body)).map(On::Body);
+        }
+        if let Some(copies) = self.groups.get(&full) {
+            return copies.first().cloned().map(On::Part);
+        }
+        if self.links.contains_key(&full) {
+            return Some(On::Link(full));
+        }
+        let has_port = |port: &String| match self.parts.get(&full) {
+            Some(part) => part.ports.contains_key(port),
+            None => self.assemblies.get(&full).is_some_and(|ports| ports.contains(port)),
+        };
+        // Also for a name that is not in the model: its type may be missing, and it is on the map all the same.
+        Some(match next.filter(has_port) {
+            Some(port) => On::Port(full, port),
+            None => On::Part(full),
+        })
+    }
+
     fn resolve_body(&self, prefix: &str, rest: &[&str]) -> Option<Target> {
         let [name, member] = rest else { return None };
         let body = format!("{prefix}{name}");
@@ -273,13 +301,13 @@ impl Model<'_> {
     pub(crate) fn override_values(&mut self, changes: &Map, prefix: &str, report: &mut Report) {
         for (path, value) in changes {
             let path = format!("{prefix}{path}");
-            if let Err(e) = self.override_value(&path, value, report) {
-                self.error(report, "bad-path", &path, e);
+            if let Err(e) = self.override_value(&path, value, prefix, report) {
+                self.error(report, "bad-path", Thing::Place(&path, self.thing_at(&path).as_ref()), e);
             }
         }
     }
 
-    fn override_value(&mut self, path: &str, value: &Value, report: &mut Report) -> Result<(), String> {
+    fn override_value(&mut self, path: &str, value: &Value, prefix: &str, report: &mut Report) -> Result<(), String> {
         let target = self.resolve(path)?;
         let Some(put) = target.put.filter(|_| target.what != What::World) else {
             return Err("this cannot be set".to_string());
@@ -287,13 +315,20 @@ impl Model<'_> {
         if let Some(type_) = &target.type_ {
             self.checker.check_value(value, type_, target.spec.as_ref())?;
         }
-        self.check_changed_port(&put, value, path, report);
-        self.put(put, value)
+        if let Put::PortSetting { part, port, .. } = &put {
+            self.check_changed_port(&put, value, Thing::Place(path, Some(&On::Port(part.clone(), port.clone()))), report);
+        }
+        let changed = put.clone();
+        self.put(put, value)?;
+        if let Some(drawing) = &mut self.drawing {
+            drawing.set(&changed, prefix);
+        }
+        Ok(())
     }
 
     /// A new value of a port must follow the same rules as the value in the file, for example `speeds`.
     /// `place` is where the change is written. Only what this change makes wrong is told there.
-    pub(crate) fn check_changed_port(&self, put: &Put, value: &Value, place: &str, report: &mut Report) {
+    pub(crate) fn check_changed_port(&self, put: &Put, value: &Value, place: Thing, report: &mut Report) {
         let Put::PortSetting { part, port, key } = put else { return };
         let Some(facts) = self.parts.get(part).and_then(|p| p.ports.get(port)) else { return };
         let lists = Rc::clone(self.port_lists.borrow_mut().entry((part.clone(), port.clone())).or_default());
@@ -403,7 +438,7 @@ links: { w: { cable: lib/wire, ports: [a.u, b.u] } }
         let checker = checker();
         let libraries: Libraries = [("lib".to_string(), parts_and_links())].into_iter().collect();
         let system = data(SYSTEM);
-        let model = checker.check_variants("p", &system, &libraries, &checker.protocols, &mut Report::new()).unwrap();
+        let model = checker.check_variants("p", &system, &libraries, &checker.protocols, false, &mut Report::new()).unwrap();
         let what = |path: &str| model.resolve(path).map(|t| (t.what, t.type_.unwrap_or_default(), t.put.is_some()));
         for (path, thing, type_, can_be_set) in [
             ("r", What::Assembly, "", false),

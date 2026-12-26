@@ -1,6 +1,8 @@
 //! Damaged copies of the example files. The checker may find anything in them, but it must not panic.
 
 use mm_check::{Checker, Places, Report, resolve};
+use serde_json::Value as Json;
+use std::collections::HashSet;
 use std::fs;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
@@ -131,6 +133,40 @@ fn copy(from: &Path, to: &Path) {
     }
 }
 
+/// The view of a project: it can be read, it holds the same findings, and every finding is about something that is there.
+fn check_view(checker: &mut Checker, target: &Path, found: &[String]) {
+    let Ok(view) = checker.view(target) else {
+        // Not a project. A file that cannot be read has a view, so nothing is hidden here.
+        assert!(!fs::read_to_string(target).unwrap().lines().any(|line| line == "kind: project"));
+        return;
+    };
+    assert_eq!(view.report().items().iter().map(ToString::to_string).collect::<Vec<_>>(), found);
+    let mut text = Vec::new();
+    view.write(&mut text).unwrap();
+    let all: Json = serde_json::from_slice(&text).unwrap();
+    let mut things: HashSet<(&str, String)> = HashSet::from([("project", String::new())]);
+    for (list, kind) in [("parts", "part"), ("links", "link"), ("bodies", "body")] {
+        for thing in all["view"][list].as_array().unwrap() {
+            let path = thing["path"].as_str().unwrap();
+            assert!(!path.is_empty());
+            assert!(things.insert((kind, path.to_string())), "two of {kind} {path}");
+            for port in thing["ports"].as_array().into_iter().flatten() {
+                assert!(things.insert(("port", format!("{path}.{}", port["name"].as_str().unwrap()))), "two ports with one name in {path}");
+            }
+        }
+    }
+    for link in all["view"]["links"].as_array().unwrap() {
+        for end in link["ends"].as_array().unwrap() {
+            let port = format!("{}.{}", end["part"].as_str().unwrap(), end["port"].as_str().unwrap());
+            assert!(things.contains(&("port", port)), "an end that leads nowhere: {end}");
+        }
+    }
+    for finding in all["findings"]["findings"].as_array().unwrap() {
+        let on = &finding["on"];
+        assert!(things.contains(&(on["kind"].as_str().unwrap(), on["path"].as_str().unwrap().to_string())), "{finding}");
+    }
+}
+
 /// Damage the files in `of` one at a time in a copy of `library/` and `examples/`, and check the file and what uses it.
 fn check_damaged(name: &str, seed: u64, rounds: usize, of: &str, also: &[&str]) {
     let top = std::env::temp_dir().join(format!("mm-damaged-{}-{name}", std::process::id()));
@@ -152,17 +188,20 @@ fn check_damaged(name: &str, seed: u64, rounds: usize, of: &str, also: &[&str]) 
         fs::write(&file, &bad).unwrap();
         for target in std::iter::once(file.clone()).chain(also.iter().map(|a| top.join(a))) {
             let run = || {
-                let mut checker = Checker::new(Places { root: top.clone(), core: top.join("library"), sources: None });
+                let new_checker = || Checker::new(Places { root: top.clone(), core: top.join("library"), sources: None });
+                let mut checker = new_checker();
                 let mut report = Report::new();
                 checker.check_file(&target, &mut report);
-                report.items().iter().map(ToString::to_string).collect::<Vec<_>>()
+                let lines = report.items().iter().map(ToString::to_string).collect::<Vec<_>>();
+                check_view(&mut new_checker(), &target, &lines);
+                lines
             };
             match catch_unwind(AssertUnwindSafe(run)) {
                 Ok(lines) => {
                     assert!(lines.iter().all(|l| !l.contains('\n')));
                     understood += usize::from(!lines.iter().any(|l| l.contains("error[yaml]") || l.contains("error[schema]")));
                 }
-                Err(_) => panic!("round {round}: the checker panics on {} with {} damaged like this:\n{bad}", target.display(), file.display()),
+                Err(_) => panic!("round {round}: the checker panics, or its view is wrong, on {} with {} damaged like this:\n{bad}", target.display(), file.display()),
             }
         }
         fs::write(&file, &good).unwrap();

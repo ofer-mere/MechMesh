@@ -2,6 +2,7 @@
 
 use crate::model::Model;
 use crate::paths::What;
+use crate::place::Thing;
 use crate::report::Report;
 use indexmap::IndexMap;
 use mm_types::{Decimal, Value, with_article};
@@ -32,7 +33,7 @@ impl Model<'_> {
             let end = match self.checker.units.parse(scenario.get("duration").unwrap_or(&Value::from("")), "time") {
                 Ok(end) => end,
                 Err(e) => {
-                    self.error(report, "bad-value", name, format!("duration: {e}"));
+                    self.error(report, "bad-value", Thing::Place(name, None), format!("duration: {e}"));
                     continue;
                 }
             };
@@ -47,7 +48,7 @@ impl Model<'_> {
                     Ok(_) => format!("'{path}' is not a program or a component"),
                     Err(e) => e,
                 };
-                self.error(report, "bad-path", &place, format!("expect_crash: {problem}"));
+                self.error(report, "bad-path", Thing::Place(&place, None), format!("expect_crash: {problem}"));
             }
             self.check_clashes(&place, events, report);
             // A test of the scenario replaces the one with the same name for the whole project.
@@ -61,7 +62,7 @@ impl Model<'_> {
 
     fn check_event(&self, place: &str, event: &Value, end: Decimal, report: &mut Report) {
         if let Err(e) = self.event_problem(place, event, end, report) {
-            self.error(report, rule_for(&e), place, e);
+            self.error(report, rule_for(&e), Thing::Place(place, None), e);
         }
     }
 
@@ -76,7 +77,7 @@ impl Model<'_> {
         for (key, time) in times {
             let from = if key == "at" { Decimal::ZERO } else { at };
             if units.parse(time, "time")?.saturating_add(from) > end {
-                self.error(report, "after-the-end", place, format!("'{key}: {}' is after the end of the scenario", time.show()));
+                self.error(report, "after-the-end", Thing::Place(place, None), format!("'{key}: {}' is after the end of the scenario", time.show()));
             }
         }
         let Some(verb) = verb_of(event).filter(|v| *v != "note") else {
@@ -98,7 +99,12 @@ impl Model<'_> {
         }
         if let Some(part) = self.parts.get(path).filter(|_| matches!(verb, "power_off" | "restart")) {
             if part.moves() != "nothing" && part.def.map("ports").is_empty() {
-                self.error(report, "motion-source", place, format!("'{path}' is physics and no device, so it cannot be switched off. The world would stand still"));
+                self.error(
+                    report,
+                    "motion-source",
+                    Thing::Place(place, None),
+                    format!("'{path}' is physics and no device, so it cannot be switched off. The world would stand still"),
+                );
                 return Ok(());
             }
             if let Some(kind) = event.str("as").filter(|_| verb == "restart") {
@@ -113,14 +119,14 @@ impl Model<'_> {
         }
         if verb == "set" {
             if target.spec.as_ref().is_some_and(|s| s.flag("fixed_in_run")) {
-                self.error(report, "fixed-in-run", place, format!("'{path}' cannot change during a run. Use a variant"));
+                self.error(report, "fixed-in-run", Thing::Place(place, None), format!("'{path}' cannot change during a run. Use a variant"));
                 return Ok(());
             }
             let type_ = target.type_.as_deref().unwrap_or("");
             if let Some(value) = event.get("to") {
                 self.checker.check_value(value, type_, target.spec.as_ref())?;
                 if let Some(put) = &target.put {
-                    self.check_changed_port(put, value, place, report);
+                    self.check_changed_port(put, value, Thing::Place(place, None), report);
                 }
             }
             if event.has("over") && !self.is_a_number(type_) {
@@ -159,7 +165,7 @@ impl Model<'_> {
             for pair in spans.windows(2) {
                 let ((from, to, first), (next, _, second)) = (pair[0], pair[1]);
                 if next == from || next < to {
-                    self.error(report, "events-clash", place, format!("events {first} and {second} both change {changes} at the same time"));
+                    self.error(report, "events-clash", Thing::Place(place, None), format!("events {first} and {second} both change {changes} at the same time"));
                 }
             }
         }
@@ -170,7 +176,7 @@ impl Model<'_> {
             return;
         }
         if let Err(e) = self.test_problem(place, test, end, report) {
-            self.error(report, rule_for(&e), place, e);
+            self.error(report, rule_for(&e), Thing::Place(place, None), e);
         }
     }
 
@@ -179,7 +185,7 @@ impl Model<'_> {
         if let [from, to] = test.list("during") {
             let (from, to) = (self.checker.units.parse(from, "time")?, self.checker.units.parse(to, "time")?);
             if from >= to || to > end {
-                self.error(report, "after-the-end", place, "'during' must be inside the scenario and in order");
+                self.error(report, "after-the-end", Thing::Place(place, None), "'during' must be inside the scenario and in order");
             }
         }
         let path = test.text("check");

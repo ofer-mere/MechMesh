@@ -94,7 +94,7 @@ pub fn project(text: &str) -> Vec<String> {
     let libraries = [("lib".to_string(), parts_and_links())].into_iter().collect();
     let mut report = Report::new();
     let checker = checker();
-    checker.check_variants("p", &data(text), &libraries, &checker.protocols, &mut report);
+    checker.check_variants("p", &data(text), &libraries, &checker.protocols, false, &mut report);
 
     report.items().iter().filter(|i| i.rule != "silent").map(ToString::to_string).collect()
 }

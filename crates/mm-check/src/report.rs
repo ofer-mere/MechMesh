@@ -1,5 +1,6 @@
 //! Findings: what the checker has to say about a file.
 
+use crate::place::At;
 use std::collections::HashSet;
 use std::fmt;
 
@@ -55,7 +56,7 @@ pub struct Finding {
     /// The short name of the rule, for example `must-match`. A user can accept some rules by this name.
     pub rule: String,
     /// The place: a file with a line, a part, a port or a link.
-    pub at: String,
+    pub at: At,
     pub message: String,
 }
 
@@ -83,7 +84,7 @@ impl fmt::Display for Visible<'_> {
 impl fmt::Display for Finding {
     /// One line, whatever the file holds.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{}[{}] {}: {}", self.level, Visible(&self.rule), Visible(&self.at), Visible(&self.message))
+        write!(f, "{}[{}] {}: {}", self.level, Visible(&self.rule), Visible(&self.at.to_string()), Visible(&self.message))
     }
 }
 
@@ -110,7 +111,7 @@ impl Report {
         &self.items
     }
 
-    pub fn add(&mut self, level: Level, rule: &str, at: impl Into<String>, message: impl Into<String>) {
+    pub fn add(&mut self, level: Level, rule: &str, at: impl Into<At>, message: impl Into<String>) {
         if !self.is_full {
             self.push(Finding { level, rule: rule.to_string(), at: at.into(), message: message.into() });
         }
@@ -121,7 +122,7 @@ impl Report {
         if self.is_full || self.seen.contains(&item) {
             return;
         }
-        if self.has_room(item.at.len() + item.message.len()) {
+        if self.has_room(item.at.to_string().len() + item.message.len()) {
             self.keep(item);
         }
     }
@@ -145,7 +146,7 @@ impl Report {
         if !self.is_full {
             self.is_full = true;
             let message = format!("there are more than {MAX_FINDINGS} findings, or their text is longer than {} MiB. The rest is not shown", MAX_TEXT / 1024 / 1024);
-            self.keep(Finding { level: Level::Error, rule: "too-large".to_string(), at: "findings".to_string(), message });
+            self.keep(Finding { level: Level::Error, rule: "too-large".to_string(), at: "findings".into(), message });
         }
         false
     }
@@ -170,15 +171,15 @@ impl Report {
         is_used
     }
 
-    pub fn error(&mut self, rule: &str, at: impl Into<String>, message: impl Into<String>) {
+    pub fn error(&mut self, rule: &str, at: impl Into<At>, message: impl Into<String>) {
         self.add(Level::Error, rule, at, message);
     }
 
-    pub fn warning(&mut self, rule: &str, at: impl Into<String>, message: impl Into<String>) {
+    pub fn warning(&mut self, rule: &str, at: impl Into<At>, message: impl Into<String>) {
         self.add(Level::Warning, rule, at, message);
     }
 
-    pub fn notice(&mut self, rule: &str, at: impl Into<String>, message: impl Into<String>) {
+    pub fn notice(&mut self, rule: &str, at: impl Into<At>, message: impl Into<String>) {
         self.add(Level::Notice, rule, at, message);
     }
 

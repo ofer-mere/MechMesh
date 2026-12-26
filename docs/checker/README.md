@@ -17,6 +17,12 @@ mechmesh check path/to/components/x.yaml   # one definition
 
 Each finding is one line: `level[rule] place: message`. The last line counts them. The exit code is 1 if there is an error.
 
+```sh
+mechmesh view path/to/project              # for programs: the project written out, and the findings, as JSON
+```
+
+`view` prints one JSON object on one line: `{"view": ..., "findings": ...}`. The view is the project as the checker sees it: every part with its ports, every link with its ends, bodies, the names of variants and scenarios. Each finding says what it is about (a part, a port, a link, a body, or the project). The desktop app draws its map from this. The form is fixed by the JSON Schema files in [`proto/`](../../proto/README.md). The exit code is 0 when the object was printed, also for a project with errors or one that cannot be read (the view then says `readable: false`); it is 2, with one sentence on standard error, when there is nothing to read.
+
 | Level | Meaning |
 |---|---|
 | `error` | Something does not fit, or a file cannot be understood |
@@ -46,6 +52,7 @@ The checker was first written as a prototype in Python ("the reference"). The co
 - **Measured:** a fresh reader then attacked the changed rules with hostile inputs, twice. The first read found two new defects of the fix (a limit that could be passed, and work that was repeated for every event), a gap in one rule (an input pin drives nothing) and holes that were left in the worst mistake. The second read found that one new rule refused right values. All of this is corrected. What both reads found and nobody fixed yet is in the list "Known and open in both checkers" of the differences file: 17 points.
 - **Not proven:** that the reference itself is right. The port shows that the two agree, not that they are correct. The list above is what is known; a comparison between the two can never show a mistake that both have.
 - **Not proven:** that no file can make the checker slow. Memory is limited (the rule `too-large`), time is not. Most large inputs inside the limits take about one second (a definition with 9,000 ports, one with 9,000 settings, a system of 99,000 parts without links). But the ports of one link are compared pair by pair: a link with 2,000 ports takes about 4 seconds, and one with 10,000 ports, which the limit allows, about 90 seconds. Ten quotes of about 7 MB each take about 20 seconds. Tests now fail if three known heavy inputs take longer than 30 seconds, but nobody has searched for the worst case.
+- **Not proven:** that `view` fits the two schemas for every input. It was compared once with a schema checker (342 outputs, none broke the form), and the app checks every answer before it draws; no test in this repository repeats the comparison. A very large system needs more memory for `view` than for `check`: 20,000 computers worked with 2 GB and failed with 1.5 GB, and a program that runs out of memory ends without an answer.
 - **Open:** the helper files beside a project (`project.lock.yaml` and the others) may still be symbolic links that lead out of the project folder. They are read only as normal files and up to the size limit.
 - **Not proven:** anything about real hardware. A project that passes the checker has no known mismatch in what its files say. Whether the files say the truth about the parts is a separate question; see the evidence rule in `CONTRIBUTING.md`.
 - **Not done:** no person has yet corrected the list of expected findings by hand, as the build plan asks before a first release.
@@ -59,9 +66,10 @@ The checker was first written as a prototype in Python ("the reference"). The co
 | `crates/mm-check/tests/reference_findings.rs` | The whole checker against the reference, 232 targets from `library/` and `examples/`; and each file of `examples/broken` fails with exactly the rule that its first line names |
 | `crates/mm-check/tests/copied_mistakes.rs` | The 16 mistakes that were fixed in both checkers, and what the fresh reader found: each test fails on the code from before its fix |
 | `crates/mm-format/tests/any_text.rs` | The reader never panics: 48,000 random texts |
-| `crates/mm-check/tests/damaged_files.rs` | The checker never panics: 750 damaged copies of the examples and the core library |
+| `crates/mm-check/tests/damaged_files.rs` | The checker never panics: 750 damaged copies of the examples and the core library. `view` runs on the same copies: no panic, the same findings as `check`, and every finding and every end of a link leads to something that exists |
 | `crates/mm-check/tests/strangers_files.rs` | Files that try to read elsewhere, to fill the memory, or to take a very long time |
 | `crates/mechmesh/tests/command_line.rs` | The command itself: a closed pipe, control characters, exit codes |
+| `crates/mechmesh/tests/view.rs` | `mechmesh view` against the 16 prepared examples of the app (`app/fixtures/`), its exit codes, a file that cannot be read, a system that is too large, strange text |
 | Unit tests in each crate | The helpers: numbers in messages, units, addresses, paths and so on |
 
 The expected files under `tests/data/` were written by the reference. The reference and the scripts that run it are not in this repository yet. Until they are, the expected files can only be made again by the maintainers.

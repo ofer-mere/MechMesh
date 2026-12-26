@@ -2,6 +2,7 @@
 
 use crate::links::Joined;
 use crate::model::Model;
+use crate::place::Thing;
 use crate::report::{Level, Report};
 use crate::wording::{float, general, joined, names, show_or_none};
 use mm_types::{Decimal, Value};
@@ -33,12 +34,12 @@ impl Model<'_> {
             let (Some(accepts), Some(gets)) = (end.port.get("accepts_level"), gets) else { continue };
             if self.range(Some(accepts), "voltage").is_some_and(|(low, high)| gets < low || gets > high) {
                 let range = joined(accepts.as_list().unwrap_or(&[]), " to ");
-                self.error(report, RULE, path, format!("{} uses {}V, but {} accepts {range}", other.name, general(float(gets)), end.name));
+                self.error(report, RULE, Thing::Link(path), format!("{} uses {}V, but {} accepts {range}", other.name, general(float(gets)), end.name));
             }
         }
         let silent: Vec<&str> = [a, b].iter().filter(|e| !e.port.has("level")).map(|e| e.name).collect();
         if !silent.is_empty() {
-            self.note(report, RULE, path, format!("nobody knows the signal voltage of {}", silent.join(" and ")));
+            self.note(report, RULE, Thing::Link(path), format!("nobody knows the signal voltage of {}", silent.join(" and ")));
             return;
         }
         let (Some(volts_a), Some(volts_b)) = (volts_a, volts_b) else { return };
@@ -54,11 +55,11 @@ impl Model<'_> {
         };
         let text = format!("{} uses {}, {} uses {}.", a.name, show_or_none(a.port.get("level")), b.name, show_or_none(b.port.get("level")));
         match self.checker.vocab.list("level_rules").iter().find(is_for) {
-            None => self.note(report, RULE, path, format!("{text} There is no rule for these two voltages")),
+            None => self.note(report, RULE, Thing::Link(path), format!("{text} There is no rule for these two voltages")),
             Some(rule) => {
                 // "ok" is no level.
                 if let Some(level) = Level::from_name(rule.text("result")) {
-                    self.add_finding(report, level, RULE, path, format!("{text} {}", rule.text("note")));
+                    self.add_finding(report, level, RULE, Thing::Link(path), format!("{text} {}", rule.text("note")));
                 }
             }
         }
@@ -69,7 +70,7 @@ impl Model<'_> {
         let open: Vec<&Joined> = ends.iter().filter(|e| e.port.has("roles") && !e.port.has("role")).collect();
         for end in &open {
             let message = format!("{} can be {}. The project must choose with 'role'", end.name, end.port.strings("roles").join(" or "));
-            self.error(report, "port-role", path, message);
+            self.error(report, "port-role", Thing::Link(path), message);
         }
         let Some(first) = ends.first().filter(|_| open.is_empty()) else {
             return;
@@ -85,7 +86,7 @@ impl Model<'_> {
         let (leads, both) = (count(single), count("both"));
         if leads > 1 || leads + both < 1 {
             let roles = names(ends.iter().map(|e| format!("{} is {}", e.name, show_or_none(e.port.get("role")))));
-            self.error(report, "port-role", path, format!("needs exactly one {single}, found {leads}: {roles}"));
+            self.error(report, "port-role", Thing::Link(path), format!("needs exactly one {single}, found {leads}: {roles}"));
         }
         if family == "power" {
             self.check_supply(path, ends, report);
@@ -102,7 +103,7 @@ impl Model<'_> {
         let blank: Vec<&str> = ends.iter().filter(is_blank).map(|e| e.name).collect();
         if !blank.is_empty() {
             let message = format!("voltage or current of {} is unknown, so this wiring was only partly checked", blank.join(", "));
-            self.note(report, "power", path, message);
+            self.note(report, "power", Thing::Link(path), message);
         }
         let known: Vec<&Joined> = ends.iter().filter(|e| !blank.contains(&e.name)).collect();
         for source in known.iter().filter(|e| e.port.str("role") == Some("source")) {
@@ -113,13 +114,13 @@ impl Model<'_> {
                 total = total.saturating_add(self.draw(sink.port, low.max(from)));
                 if low < from || high > to {
                     let volts = |of: &Joined| joined(of.port.list("voltage"), "..");
-                    self.error(report, "power-voltage", path, format!("{} gives {}, {} accepts {}", source.name, volts(source), sink.name, volts(sink)));
+                    self.error(report, "power-voltage", Thing::Link(path), format!("{} gives {}, {} accepts {}", source.name, volts(source), sink.name, volts(sink)));
                 }
             }
             let current = source.port.get("current");
             if self.number(current, "current").is_some_and(|most| total > most) {
                 let message = format!("the loads can draw or ask for {}A, {} gives {}", general(float(total)), source.name, show_or_none(current));
-                self.error(report, "power-current", path, message);
+                self.error(report, "power-current", Thing::Link(path), message);
             }
         }
     }

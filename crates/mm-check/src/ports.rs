@@ -1,6 +1,7 @@
 //! The ports of a part: is each fact allowed on this type of port, and does it make sense?
 
 use crate::checker::Checker;
+use crate::place::At;
 use crate::protocols::Protocols;
 use crate::report::Report;
 use crate::values::map_weight;
@@ -122,7 +123,7 @@ impl Checker {
     }
 
     /// Check the facts of one port. `known` are the protocol names that its file can use.
-    pub(crate) fn check_port(&self, at: &str, port: &Value, known: &Protocols, report: &mut Report) {
+    pub(crate) fn check_port(&self, at: &At, port: &Value, known: &Protocols, report: &mut Report) {
         let type_name = show_or_none(port.get("type"));
         let Some(type_) = self.port_type(&type_name) else {
             report.error("unknown-port-type", at, format!("'{type_name}' is not in vocabulary/port-types.yaml"));
@@ -198,8 +199,8 @@ impl Checker {
             }
         }
         match (key, value.as_str()) {
-            ("protocol", Some(name)) if port.str("protocol") != Some(name) && !lists.protocols(port).all.contains(name) => known.check(name, "", report),
-            ("clock", _) if !port.has("clock") => check_clock("", port, report),
+            ("protocol", Some(name)) if port.str("protocol") != Some(name) && !lists.protocols(port).all.contains(name) => known.check(name, &At::default(), report),
+            ("clock", _) if !port.has("clock") => check_clock(&At::default(), port, report),
             _ => {}
         }
     }
@@ -243,7 +244,7 @@ impl Checker {
     }
 
     /// The facts of a power port.
-    fn check_power(&self, at: &str, port: &Value, report: &mut Report) {
+    fn check_power(&self, at: &At, port: &Value, report: &mut Report) {
         let unknown = port.strings("unknown");
         let is_known = |key: &str| port.has(key) || unknown.contains(&key);
         if !is_known("voltage") || !(is_known("current") || is_known("power_draw")) {
@@ -275,7 +276,7 @@ impl Checker {
 }
 
 /// The role of a port: which roles its type allows, and which of them this port can have.
-fn check_role(at: &str, port: &Value, type_: &Value, report: &mut Report) {
+fn check_role(at: &At, port: &Value, type_: &Value, report: &mut Report) {
     let type_name = port.text("type");
     let (allowed, own) = (type_.strings("roles"), port.strings("roles"));
     let role = port.str("role");
@@ -294,7 +295,7 @@ fn check_role(at: &str, port: &Value, type_: &Value, report: &mut Report) {
 }
 
 /// A port with a clock must be one that makes it.
-fn check_clock(at: &str, port: &Value, report: &mut Report) {
+fn check_clock(at: &At, port: &Value, report: &mut Report) {
     if port.str("role") == Some("target") {
         report.error("bad-value", at, "clock: the controller makes the clock. For a target, write max_clock");
     }
@@ -316,7 +317,7 @@ mod tests {
     fn port(text: &str) -> Vec<String> {
         let mut report = Report::new();
         let checker = checker();
-        checker.check_port("part.p", &data(text), &checker.protocols, &mut report);
+        checker.check_port(&"part.p".into(), &data(text), &checker.protocols, &mut report);
         lines(&report)
     }
 
@@ -395,7 +396,7 @@ mod tests {
                 new.as_map_mut().unwrap().insert(key.to_string(), value.clone());
                 let whole = |port: &Value| {
                     let mut report = Report::new();
-                    c.check_port("", port, &c.protocols, &mut report);
+                    c.check_port(&At::default(), port, &c.protocols, &mut report);
                     lines(&report)
                 };
                 let before = whole(&old);

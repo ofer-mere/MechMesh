@@ -2,6 +2,7 @@
 
 use crate::library::Library;
 use crate::model::{End, Libraries, Link, Model};
+use crate::place::Thing;
 use crate::report::Report;
 use crate::values::map_weight;
 use crate::wording::{names, names_or_none};
@@ -9,7 +10,7 @@ use mm_types::{Map, Value, with_article};
 use std::sync::Arc;
 
 /// One link can join so many ports.
-const MAX_ENDS: usize = 10_000;
+pub(crate) const MAX_ENDS: usize = 10_000;
 
 /// The four shapes of a link.
 const SHAPES: [&str; 4] = ["cable", "bus", "air", "service"];
@@ -26,16 +27,17 @@ impl Model<'_> {
         let Some(shape) = SHAPES.into_iter().find(|s| link.has(s)) else {
             return;
         };
-        let found: Option<(&Arc<Value>, &Arc<Library>)> = self.find(link.text(shape), libraries, &path, report);
+        self.draw_link(prefix, name, shape, link, libraries);
+        let found: Option<(&Arc<Value>, &Arc<Library>)> = self.find(link.text(shape), libraries, Thing::Link(&path), report);
         let Some((d, _)) = found else {
             return;
         };
         if d.text("kind") != "link" || d.text("shape") != shape {
-            self.error(report, "wrong-kind", &path, format!("{} is not {}", link.text(shape), with_article(shape)));
+            self.error(report, "wrong-kind", Thing::Link(&path), format!("{} is not {}", link.text(shape), with_article(shape)));
             return;
         }
         if self.count_ends(prefix, link) > MAX_ENDS {
-            self.stop(report, &path, format!("a link can join at most {MAX_ENDS} ports, with all counts written out"));
+            self.stop(report, Thing::Link(&path), format!("a link can join at most {MAX_ENDS} ports, with all counts written out"));
             return;
         }
         let conditions = self.conditions(&path, link, d, report);
@@ -47,7 +49,7 @@ impl Model<'_> {
                 } else {
                     format!("from: '{end}' is not one of {}", senders.join(", "))
                 };
-                self.error(report, "bad-direction", &path, message);
+                self.error(report, "bad-direction", Thing::Link(&path), message);
             }
             self.conditions(&path, values, d, report);
         }
@@ -57,7 +59,7 @@ impl Model<'_> {
             // First the sides that do not exist, then the sides that are missing. Both in the order of their file.
             for side in used.keys().filter(|s| !sides.contains_key(*s)).chain(sides.keys().filter(|s| !used.contains_key(*s))) {
                 let message = format!("the sides of {} are {}; problem with '{side}'", d.text("name"), names(sides.keys()));
-                self.error(report, "service-side", &path, message);
+                self.error(report, "service-side", Thing::Link(&path), message);
             }
             for (side, ports) in used {
                 if let Some(facts) = sides.get(side) {
@@ -67,9 +69,9 @@ impl Model<'_> {
         } else if let Some(ports) = link.get("ports") {
             self.join(&path, prefix, shape, d.text("name"), &d.strings("joins"), ports, None, &mut ends, report);
         }
-        let settings = self.settings(&path, link.map("settings"), d, report);
+        let settings = self.settings(Thing::Link(&path), link.map("settings"), d, report);
         let names: usize = ends.iter().map(|end| end.part.len() + end.port.len()).sum();
-        self.charge(report, &path, map_weight(&settings) + 2 * names + 256 * ends.len());
+        self.charge(report, Thing::Link(&path), map_weight(&settings) + 2 * names + 256 * ends.len());
         let added = Link {
             def: Arc::clone(d),
             shape,
@@ -86,7 +88,7 @@ impl Model<'_> {
     }
 
     /// How many ports a link joins, with all counts written out. It stops counting at the first one above the limit.
-    fn count_ends(&self, prefix: &str, link: &Value) -> usize {
+    pub(crate) fn count_ends(&self, prefix: &str, link: &Value) -> usize {
         let sides = link.map("ports").values().flat_map(|side| side.as_list().unwrap_or_default());
         let references = link.list("ports").iter().chain(sides).filter_map(Value::as_str);
         let mut count = 0;
@@ -124,7 +126,7 @@ impl Model<'_> {
                 if media.contains(&type_.text("medium")) {
                     ends.push(End { part, port, side: side.cloned() });
                 } else {
-                    self.error(report, "wrong-port-kind", path, format!("{part}.{port} is {type_name}. {link_name} joins {}", media.join(", ")));
+                    self.error(report, "wrong-port-kind", Thing::Link(path), format!("{part}.{port} is {type_name}. {link_name} joins {}", media.join(", ")));
                 }
             }
         }
@@ -139,9 +141,9 @@ impl Model<'_> {
             out.insert(name.clone(), value.clone());
             if name != "cut" && !known.contains_key(name) {
                 let has = names(known.keys().map(String::as_str).chain(["cut"]));
-                self.error(report, "unknown-condition", path, format!("{} has no '{name}'. It has: {has}", d.text("name")));
+                self.error(report, "unknown-condition", Thing::Link(path), format!("{} has no '{name}'. It has: {has}", d.text("name")));
             }
-            self.check_quantity(report, path, name, value, spec.text("type"), Some(spec));
+            self.check_quantity(report, Thing::Link(path), name, value, spec.text("type"), Some(spec));
         }
         out
     }
@@ -167,12 +169,12 @@ impl Model<'_> {
     }
 
     /// The ports that a port path means. A name with a count means every copy.
-    fn ports_behind(&self, reference: &str, shape: &str, link: &str, report: &mut Report) -> Vec<(String, String)> {
+    pub(crate) fn ports_behind(&self, reference: &str, shape: &str, link: &str, report: &mut Report) -> Vec<(String, String)> {
         let (part, port) = split_port(reference);
         if let Some(copies) = self.groups.get(part) {
             if shape == "cable" {
                 let first = copies.first().map_or("", String::as_str);
-                self.error(report, "unknown-port", link, format!("{part} has several copies. A cable needs one, for example {first}.{port}"));
+                self.error(report, "unknown-port", Thing::Link(link), format!("{part} has several copies. A cable needs one, for example {first}.{port}"));
                 return Vec::new();
             }
             return copies.iter().flat_map(|copy| self.ports_behind(&format!("{copy}.{port}"), shape, link, report)).collect();
@@ -185,11 +187,11 @@ impl Model<'_> {
         match self.parts.get(part) {
             None if self.assemblies.contains_key(part) => {
                 let has = names_or_none(&self.assemblies[part]);
-                self.error(report, "unknown-port", link, format!("{part} is an assembly, and it has no port '{port}'. It has: {has}"));
+                self.error(report, "unknown-port", Thing::Link(link), format!("{part} is an assembly, and it has no port '{port}'. It has: {has}"));
             }
-            None => self.error(report, "unknown-component", link, format!("there is no component '{part}'")),
+            None => self.error(report, "unknown-component", Thing::Link(link), format!("there is no component '{part}'")),
             Some(found) if !found.ports.contains_key(port) => {
-                self.error(report, "unknown-port", link, format!("{part} has no port '{port}'. It has: {}", names(found.ports.keys())));
+                self.error(report, "unknown-port", Thing::Link(link), format!("{part} has no port '{port}'. It has: {}", names(found.ports.keys())));
             }
             Some(_) => return vec![(part.to_string(), port.to_string())],
         }

@@ -2,6 +2,7 @@
 
 use crate::fit::way_name;
 use crate::model::{Body, Model, Motion, Part};
+use crate::place::Thing;
 use crate::report::Report;
 use indexmap::IndexMap;
 use mm_types::Value;
@@ -21,7 +22,7 @@ fn names_one(group: Option<&Value>, name: &str) -> bool {
 
 impl Model<'_> {
     /// The full name of the part that moves this body. Nothing if it is fixed.
-    fn motion(&self, body: &Body) -> Option<String> {
+    pub(crate) fn motion(&self, body: &Body) -> Option<String> {
         match &body.motion {
             Motion::Fixed => None,
             Motion::By(name) => Some(format!("{}{name}", body.prefix)),
@@ -61,21 +62,21 @@ impl Model<'_> {
         if body.motion == Motion::Free && matches!(self.moved_by.get(&body.prefix), Some(None | Some(Motion::Free))) {
             let assembly = body.prefix.trim_end_matches('/');
             let message = format!("nobody says who moves its body '{name}'. Write motion: {{ by: <the physics part> }} on this assembly, or motion: fixed");
-            self.error(report, "motion-source", assembly, message);
+            self.error(report, "motion-source", Thing::Part(assembly), message);
         }
         self.check_body_values(name, &body.facts, report);
         if let Some(by) = self.motion(body) {
             match self.parts.get(&by) {
-                None => self.error(report, "motion-source", name, format!("is moved by '{by}', which does not exist")),
+                None => self.error(report, "motion-source", Thing::Body(name), format!("is moved by '{by}', which does not exist")),
                 Some(part) if part.moves() == "nothing" => {
                     let message = format!("is moved by {by}, but {} with way '{}' does not compute motion", part.def.text("id"), way_name(&part.way));
-                    self.error(report, "motion-source", name, message);
+                    self.error(report, "motion-source", Thing::Body(name), message);
                 }
                 Some(part) => {
                     moved.entry(by.clone()).or_default().push(name);
                     let is_physics = !part.def.strings("reads").is_empty() && part.def.map("ports").is_empty();
                     if !body.facts.has("mass") && !body.facts.has("model") && is_physics {
-                        self.note(report, "body-mass", name, format!("has no 'mass' and no 'model', so {by} must invent how heavy it is"));
+                        self.note(report, "body-mass", Thing::Body(name), format!("has no 'mass' and no 'model', so {by} must invent how heavy it is"));
                     }
                 }
             }
@@ -84,7 +85,7 @@ impl Model<'_> {
                     let message = format!(
                         "is moved by {by}, but it rides on {carrier_body}, which is moved by {carrier}. Joined bodies push on each other, so one physics part must move both"
                     );
-                    self.error(report, "joined-bodies", name, message);
+                    self.error(report, "joined-bodies", Thing::Body(name), message);
                 }
             }
         }
@@ -93,7 +94,7 @@ impl Model<'_> {
         while let Some(up) = carrier {
             let up = format!("{}{up}", body.prefix);
             let Some(next) = self.bodies.get(&up).filter(|_| !seen.contains(&up)) else {
-                self.error(report, "attached-to", name, format!("'{up}' does not exist or is a circle"));
+                self.error(report, "attached-to", Thing::Body(name), format!("'{up}' does not exist or is a circle"));
                 break;
             };
             carrier = next.facts.str("attached_to");
@@ -105,25 +106,25 @@ impl Model<'_> {
     fn check_body_values(&self, name: &str, facts: &Value, report: &mut Report) {
         for (key, type_) in [("mass", "mass"), ("size", "position")] {
             if let Some(value) = facts.get(key) {
-                self.check_quantity(report, name, key, value, type_, None);
+                self.check_quantity(report, Thing::Body(name), key, value, type_, None);
             }
         }
         for group in ["joints", "frames"] {
             for (entry, place) in facts.map(group) {
                 for problem in self.checker.place_problems(place) {
-                    self.error(report, "bad-value", name, format!("{group}.{entry}.{problem}"));
+                    self.error(report, "bad-value", Thing::Body(name), format!("{group}.{entry}.{problem}"));
                 }
                 if let Some(value) = place.get("radius") {
-                    self.check_quantity(report, name, &format!("{group}.{entry}.radius"), value, "length", None);
+                    self.check_quantity(report, Thing::Body(name), &format!("{group}.{entry}.radius"), value, "length", None);
                 }
             }
         }
         for problem in self.checker.place_problems(facts) {
-            self.error(report, "bad-value", name, problem);
+            self.error(report, "bad-value", Thing::Body(name), problem);
         }
         for (frame, place) in facts.map("frames") {
             if let Some(joint) = place.str("joint").filter(|j| !names_one(facts.get("joints"), j)) {
-                self.error(report, "unknown-joint", name, format!("frame {frame}: there is no joint '{joint}'"));
+                self.error(report, "unknown-joint", Thing::Body(name), format!("frame {frame}: there is no joint '{joint}'"));
             }
         }
     }
@@ -134,35 +135,35 @@ impl Model<'_> {
         let moves = moved.get(path).map_or(&[][..], Vec::as_slice);
         if can != "nothing" && moves.is_empty() {
             let message = format!("computes motion with way '{}', but no body is moved by it. Name it in 'motion', or set its way to none", way_name(&part.way));
-            self.error(report, "motion-source", path, message);
+            self.error(report, "motion-source", Thing::Part(path), message);
         }
         if can == "one-body" && moves.len() > 1 {
-            self.error(report, "motion-source", path, format!("can move one body, but moves {}", moves.join(", ")));
+            self.error(report, "motion-source", Thing::Part(path), format!("can move one body, but moves {}", moves.join(", ")));
         }
         if !moves.is_empty() && !part.def.map("ports").is_empty() {
             let message = "moves its body with physics inside its own program. A fault in a motor, battery or bus on the canvas will not change the motion";
-            self.warning(report, "built-in-physics", path, message);
+            self.warning(report, "built-in-physics", Thing::Part(path), message);
         }
         let body = part.body.as_ref().and_then(|name| self.bodies.get(name));
         if let (Some(name), None) = (&part.body, body) {
-            self.error(report, "unknown-body", path, format!("there is no body '{name}'"));
+            self.error(report, "unknown-body", Thing::Part(path), format!("there is no body '{name}'"));
         }
         let writes: BTreeSet<&str> = part.def.strings("writes").into_iter().chain(part.way_facts().strings("writes")).collect();
         let mut needs = writes.clone();
         needs.extend(part.def.strings("reads"));
         if part.body.is_none() && !needs.is_empty() && can == "nothing" && !part.is_off() {
             let needs: Vec<&str> = needs.into_iter().collect();
-            self.error(report, "needs-body", path, format!("uses {} from the world, so it must be on a body", needs.join(", ")));
+            self.error(report, "needs-body", Thing::Part(path), format!("uses {} from the world, so it must be on a body", needs.join(", ")));
         }
         for (word, name) in [("joint", &part.joint), ("frame", &part.frame)] {
             let (Some(name), Some(on), Some(body)) = (name, &part.body, body) else { continue };
             let is_on_a_bench = word == "joint" && name == "none";
             if !is_on_a_bench && !names_one(body.facts.get(&format!("{word}s")), name) {
-                self.error(report, &format!("unknown-{word}"), path, format!("body {on} has no {word} '{name}'"));
+                self.error(report, &format!("unknown-{word}"), Thing::Part(path), format!("body {on} has no {word} '{name}'"));
             }
         }
         if part.joint.is_none() && ["joint_torque", "joint_velocity", "joint_position"].iter().any(|w| writes.contains(w)) {
-            self.error(report, "needs-joint", path, "drives a joint, so it needs 'joint'. On a bench without an arm, write joint: none");
+            self.error(report, "needs-joint", Thing::Part(path), "drives a joint, so it needs 'joint'. On a bench without an arm, write joint: none");
         }
     }
 }

@@ -7,6 +7,7 @@
 
 use crate::folders::{MAX_YAML, NotRead, read_file};
 use crate::library::Loading;
+use crate::place::At;
 use crate::protocols::Protocols;
 use crate::report::Report;
 use crate::written_units::WrittenUnits;
@@ -64,7 +65,7 @@ pub struct Checker {
 /// An absolute path without `.` and `..`. Links are followed if the path exists.
 pub fn resolve(path: &Path) -> PathBuf {
     if let Ok(real) = path.canonicalize() {
-        return real;
+        return usual(real);
     }
     let absolute = if path.is_absolute() { path.to_path_buf() } else { std::env::current_dir().unwrap_or_default().join(path) };
     let mut out = PathBuf::new();
@@ -78,6 +79,12 @@ pub fn resolve(path: &Path) -> PathBuf {
         }
     }
     out
+}
+
+/// Windows writes a real path as `\\?\D:\robots`. This gives the way in which people write it, `D:\robots`.
+fn usual(path: PathBuf) -> PathBuf {
+    let drive = if cfg!(windows) { path.to_str().and_then(|text| text.strip_prefix(r"\\?\")).filter(|rest| rest.as_bytes().get(1) == Some(&b':')) } else { None };
+    drive.map(PathBuf::from).unwrap_or(path)
 }
 
 impl Checker {
@@ -97,48 +104,50 @@ impl Checker {
     pub fn show(&self, path: &Path) -> String {
         match path.strip_prefix(&self.places.root) {
             Ok(inside) => inside.to_string_lossy().replace('\\', "/"),
+            // Not on Linux, where a file name can hold a `\`.
+            Err(_) if cfg!(windows) => path.to_string_lossy().replace('\\', "/"),
             Err(_) => path.to_string_lossy().into_owned(),
         }
     }
 
     /// Strict reading and the shape check. Returns the data and its lines, or nothing after reporting why.
     pub fn read(&self, path: &Path, report: &mut Report) -> Option<(Value, Lines)> {
-        let at = self.show(path);
+        let at = At::file(&self.show(path));
         let (rule, why) = match read_file(path, MAX_YAML).map(String::from_utf8) {
-            Ok(Ok(text)) => return self.read_text(&at, &text, report),
+            Ok(Ok(text)) => return self.read_text(at, &text, report),
             Ok(Err(_)) => ("yaml", "the file cannot be read as UTF-8 text: stream did not contain valid UTF-8".to_string()),
             Err(NotRead::Unreadable(why)) => ("yaml", format!("the file cannot be read as UTF-8 text: {why}")),
             Err(NotRead::TooLarge(why)) => ("too-large", why),
         };
-        report.error(rule, format!("{at}:0"), why);
+        report.error(rule, at.line(0), why);
         None
     }
 
-    fn read_text(&self, at: &str, text: &str, report: &mut Report) -> Option<(Value, Lines)> {
+    fn read_text(&self, at: At, text: &str, report: &mut Report) -> Option<(Value, Lines)> {
         let (data, lines) = match load(text) {
             Ok(read) => read,
             Err(e) => {
-                report.error("yaml", format!("{at}:{}", e.line), e.message);
+                report.error("yaml", at.line(e.line), e.message);
                 return None;
             }
         };
         let kind = data.str("kind").unwrap_or("");
         if !SCHEMA_FOR.iter().any(|(k, _)| *k == kind) {
             let kinds: Vec<&str> = SCHEMA_FOR.iter().map(|(k, _)| *k).collect();
-            report.error("schema", format!("{at}:1"), format!("'kind' must be one of {}", kinds.join(", ")));
+            report.error("schema", at.line(1), format!("'kind' must be one of {}", kinds.join(", ")));
             return None;
         }
-        self.check_schema(&data, kind, report, at, Some(&lines)).then_some((data, lines))
+        self.check_schema(&data, kind, report, &at, Some(&lines)).then_some((data, lines))
     }
 
     /// The shape check. `lines` is nothing for a definition that was put together from two files.
-    pub fn check_schema(&self, data: &Value, kind: &str, report: &mut Report, at: &str, lines: Option<&Lines>) -> bool {
+    pub fn check_schema(&self, data: &Value, kind: &str, report: &mut Report, at: &At, lines: Option<&Lines>) -> bool {
         let schema = SCHEMA_FOR.iter().find(|(k, _)| *k == kind).map(|(_, s)| *s).expect("a kind without a schema");
         let found = self.schemas.findings(schema, data);
         for (path, message) in &found {
-            let line = lines.map(|l| l.nearest(path).to_string()).unwrap_or_else(|| "merged".to_string());
+            let here = lines.map_or_else(|| format!("{at}:merged").into(), |l| at.clone().line(l.nearest(path)));
             let place = if path.is_empty() { "file".to_string() } else { path.iter().map(Step::to_string).collect::<Vec<_>>().join(".") };
-            report.error("schema", format!("{at}:{line}"), format!("{place}: {message}"));
+            report.error("schema", here, format!("{place}: {message}"));
         }
         found.is_empty()
     }

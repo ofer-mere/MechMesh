@@ -5,6 +5,7 @@
 //! findings for a file do not depend on what was read before it.
 
 use crate::library::Library;
+use crate::place::At;
 use crate::report::Report;
 use crate::values::map_weight;
 use crate::wording::joined;
@@ -134,7 +135,7 @@ impl Protocols {
     }
 
     /// Is this a known protocol name? If not, the report says what to write.
-    pub(crate) fn check(&self, name: &str, at: &str, report: &mut Report) {
+    pub(crate) fn check(&self, name: &str, at: &At, report: &mut Report) {
         if self.names.contains_key(name) || name.starts_with("x-") {
             return;
         }
@@ -175,7 +176,7 @@ mod tests {
     fn protocol_names() {
         let mut report = Report::new();
         for name in ["ubx", "x-mine", "modbus", "nmea-0183", "nonsense"] {
-            checker().protocols.check(name, "p", &mut report);
+            checker().protocols.check(name, &"p".into(), &mut report);
         }
         assert_eq!(
             lines(&report),

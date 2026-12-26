@@ -3,6 +3,7 @@
 //! The order of the checks is the order of the findings, so it must stay as it is.
 
 use crate::model::{Model, Part};
+use crate::place::Thing;
 use crate::ports::POWER_KEYS;
 use crate::report::{Level, Report};
 use crate::wording::{names, names_or_none, show_or_none};
@@ -20,16 +21,16 @@ impl Model<'_> {
         let mut used = Used::new();
         for (path, link) in &self.links {
             for end in &link.ends {
-                let place = format!("{}.{}", end.part, end.port);
+                let place = Thing::Port(&end.part, &end.port);
                 let port = &self.parts[&end.part].ports[&end.port];
                 let first = used.insert((end.part.as_str(), end.port.as_str()), path.as_str());
                 if let Some(first) = first.filter(|_| self.type_of(port).str("class") != Some("air")) {
-                    self.error(report, "port-used-twice", &place, format!("is on both {first} and {path}"));
+                    self.error(report, "port-used-twice", place, format!("is on both {first} and {path}"));
                 }
                 for key in port.strings("unknown") {
                     // The signal voltage and power have remarks of their own.
                     if !port.has(key) && !matches!(key, "connector" | "label" | "level") && !POWER_KEYS.contains(&key) {
-                        self.note(report, "unknown-value", &place, format!("nobody found its {key}, so it was not compared"));
+                        self.note(report, "unknown-value", place, format!("nobody found its {key}, so it was not compared"));
                     }
                 }
             }
@@ -91,7 +92,7 @@ impl Model<'_> {
             let asks = part.def.strings("permissions");
             if !asks.is_empty() {
                 let message = format!("{} asks for: {}. Nobody has granted it. You grant it on your PC, not in this file", part.def.text("id"), asks.join(", "));
-                self.add_finding(report, Level::Notice, "asks-permission", path, message);
+                self.add_finding(report, Level::Notice, "asks-permission", Thing::Part(path), message);
             }
         }
         if !planned.is_empty() {
@@ -121,7 +122,7 @@ impl Model<'_> {
             let both: Vec<&str> =
                 part.ports.iter().filter(|(name, port)| is_member(name, port) && used.contains_key(&(path, name.as_str()))).map(|(name, _)| name.as_str()).collect();
             if both.len() > 1 {
-                self.error(report, "shared-pins", path, format!("{} cannot be used together: {}", both.join(" and "), group.text("why")));
+                self.error(report, "shared-pins", Thing::Part(path), format!("{} cannot be used together: {}", both.join(" and "), group.text("why")));
             }
         }
     }
@@ -131,11 +132,11 @@ impl Model<'_> {
         let (d, id) = (&part.def, part.def.text("id"));
         let ways = d.map("ways");
         if ways.is_empty() {
-            self.warning(report, "silent", path, "has no way to run yet. It will be silent in a run");
+            self.warning(report, "silent", Thing::Part(path), "has no way to run yet. It will be silent in a run");
         } else if part.is_off() {
             return;
         } else if !part.way.as_ref().is_some_and(|w| ways.contains_key(w)) {
-            self.error(report, "unknown-way", path, format!("{id} has no way '{}'. It has: {}", way_name(&part.way), names(ways.keys())));
+            self.error(report, "unknown-way", Thing::Part(path), format!("{id} has no way '{}'. It has: {}", way_name(&part.way), names(ways.keys())));
             return;
         }
         self.check_payload(path, part, report);
@@ -153,7 +154,7 @@ impl Model<'_> {
                         way_name(&part.way),
                         usable.join(", ")
                     );
-                    self.error(report, "port-not-reachable", path, message);
+                    self.error(report, "port-not-reachable", Thing::Part(path), message);
                 }
             }
         }
@@ -170,37 +171,37 @@ impl Model<'_> {
         for file in given.keys() {
             let has_place = if file.starts_with('/') { payload.flag("files_anywhere") } else { slots.contains_key(file) };
             if !has_place {
-                self.error(report, "payload", path, format!("{id} has no place for the file '{file}'. It takes: {}", names_or_none(slots.keys())));
+                self.error(report, "payload", Thing::Part(path), format!("{id} has no place for the file '{file}'. It takes: {}", names_or_none(slots.keys())));
             }
         }
         for (file, slot) in slots {
             if part.way.as_deref().is_some_and(|w| slot.strings("needed_by").contains(&w)) && !given.contains_key(file) {
-                self.error(report, "payload", path, format!("way '{way}' needs run.files.{file}: {}", slot.text("help")));
+                self.error(report, "payload", Thing::Part(path), format!("way '{way}' needs run.files.{file}: {}", slot.text("help")));
             }
         }
         if run.flag("gpu") && kind == Some("program") && !part.way_facts().flag("gpu") {
             let with_one = names_or_none(ways.iter().filter(|(_, w)| w.flag("gpu")).map(|(n, _)| n));
-            self.error(report, "payload", path, format!("run.gpu: way '{way}' has no graphics card. Ways with one: {with_one}"));
+            self.error(report, "payload", Thing::Part(path), format!("run.gpu: way '{way}' has no graphics card. Ways with one: {with_one}"));
         }
         let mut importers: IndexMap<&str, String> =
             slots.iter().filter(|(file, _)| given.contains_key(*file)).filter_map(|(file, slot)| Some((file.as_str(), slot.str("importer")?.to_string()))).collect();
         importers.extend(run.map("settings_files").iter().map(|(file, importer)| (file.as_str(), importer.show())));
         for (file, importer) in importers {
             if self.libraries.values().any(|library| library.code("importers", &importer).is_some()) {
-                self.note(report, "settings-file", path, format!("'{file}' was not read, because no importer can be run yet"));
+                self.note(report, "settings-file", Thing::Part(path), format!("'{file}' was not read, because no importer can be run yet"));
             } else {
                 let message = format!("run.settings_files: importer '{importer}' is not listed in library.yaml under importers");
-                self.error(report, "unknown-behaviour", path, message);
+                self.error(report, "unknown-behaviour", Thing::Part(path), message);
             }
         }
         if run.has("programs") && !payload.flag("programs") || run.has("image") && !payload.has("image") {
-            self.error(report, "payload", path, format!("{id} does not run Linux programs"));
+            self.error(report, "payload", Thing::Part(path), format!("{id} does not run Linux programs"));
         }
         if payload.str("image") == Some("required") && kind == Some("program") {
             if !run.truthy() {
-                self.warning(report, "silent", path, "has no 'run', so it runs nothing");
+                self.warning(report, "silent", Thing::Part(path), "has no 'run', so it runs nothing");
             } else if !run.has("image") {
-                self.error(report, "payload", path, "run.image is needed");
+                self.error(report, "payload", Thing::Part(path), "run.image is needed");
             }
         }
     }
@@ -218,31 +219,31 @@ impl Model<'_> {
             let has_origin = world.has("origin");
             if reads.contains("satellites") {
                 if !has_origin {
-                    self.error(report, "needs-origin", path, "receives positioning satellites, so world.origin must say where on Earth the world is");
+                    self.error(report, "needs-origin", Thing::Part(path), "receives positioning satellites, so world.origin must say where on Earth the world is");
                 }
                 if !sky.contains_key("positioning") {
-                    self.note(report, "sky", path, "world.sky.positioning is not given, so nobody knows which satellites it will see");
+                    self.note(report, "sky", Thing::Part(path), "world.sky.positioning is not given, so nobody knows which satellites it will see");
                 }
             }
             for word in ["place", "altitude"] {
                 if reads.contains(word) && !has_origin {
-                    self.error(report, "needs-origin", path, format!("reads its {word} on Earth, so world.origin must say where the world is"));
+                    self.error(report, "needs-origin", Thing::Part(path), format!("reads its {word} on Earth, so world.origin must say where the world is"));
                 }
             }
             if reads.contains("magnetic_field") && !has_origin && !world.has("magnetic_field") {
-                self.note(report, "world-value", path, "measures the magnetic field, but neither world.origin nor world.magnetic_field is given");
+                self.note(report, "world-value", Thing::Part(path), "measures the magnetic field, but neither world.origin nor world.magnetic_field is given");
             }
             for word in ["pressure", "temperature"] {
                 if reads.contains(word) && !world.has(word) {
-                    self.note(report, "world-value", path, format!("measures {word} of the air, but world.{word} is not given"));
+                    self.note(report, "world-value", Thing::Part(path), format!("measures {word} of the air, but world.{word} is not given"));
                 }
             }
             if reads.contains("sky_view") && !reads.contains("satellites") && !sky.contains_key("communication") {
-                self.note(report, "sky", path, "world.sky.communication is not given, so nobody knows which satellites it will see");
+                self.note(report, "sky", Thing::Part(path), "world.sky.communication is not given, so nobody knows which satellites it will see");
             }
         }
         if world.has("radio_region") {
-            self.note(report, "radio-region", "world", "there are no radio rules in the library yet, so frequencies and powers were not compared with them");
+            self.note(report, "radio-region", Thing::Place("world", None), "there are no radio rules in the library yet, so frequencies and powers were not compared with them");
         }
     }
 
@@ -261,7 +262,7 @@ impl Model<'_> {
                 continue;
             };
             let message = format!("{why} (way '{}'), so it cannot wait for simulated time. Set time.mode to real. The run will then not repeat exactly", way_name(&part.way));
-            self.error(report, "real-time", path, message);
+            self.error(report, "real-time", Thing::Part(path), message);
         }
     }
 
@@ -272,16 +273,16 @@ impl Model<'_> {
             let passes = |part: &Part, port: &str| part.def.strings("passes_on").contains(&part.ports[port].text("base"));
             let passing: Vec<&str> = link.ends.iter().filter(|e| passes(&self.parts[&e.part], &e.port)).map(|e| e.part.as_str()).collect();
             if is_tight && passing.is_empty() {
-                self.error(report, "tight-chain", path, format!("{} is for parts that pass frames on, and neither end does", link.def.text("name")));
+                self.error(report, "tight-chain", Thing::Link(path), format!("{} is for parts that pass frames on, and neither end does", link.def.text("name")));
             }
             if !is_tight && passing.len() == 2 {
                 let message = format!("{} pass frames on within a very short time. Join them with a link type that is a tight chain", passing.join(" and "));
-                self.error(report, "tight-chain", path, message);
+                self.error(report, "tight-chain", Thing::Link(path), message);
             }
             for part in passing.into_iter().filter(|_| is_tight) {
                 if let Some(kind) = self.parts[part].way_facts().str("kind").filter(|k| *k != "model") {
                     let message = format!("runs as '{kind}', but the parts of a tight chain run together, so each must be a model");
-                    self.error(report, "tight-chain", part, message);
+                    self.error(report, "tight-chain", Thing::Part(part), message);
                 }
             }
         }

@@ -302,6 +302,7 @@ version = "0.0.1"
 dependencies = [
  "clap",
  "mm-check",
+ "serde_json",
 ]
 
 [[package]]
@@ -319,6 +320,7 @@ dependencies = [
  "mm-types",
  "regex",
  "rust_decimal",
+ "serde_json",
  "sha2",
 ]
 

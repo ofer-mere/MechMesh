@@ -2,6 +2,7 @@
 
 use crate::fit::way_name;
 use crate::model::{Link, Model, Part};
+use crate::place::Thing;
 use crate::report::{Level, Report};
 use crate::wording::{float, general_with, names};
 use indexmap::{IndexMap, IndexSet};
@@ -38,7 +39,7 @@ impl Model<'_> {
         let ways = link.def.map("ways");
         if !ways.is_empty() && !link.way.as_ref().is_some_and(|w| ways.contains_key(w)) {
             let message = format!("{} has no way '{}'. It has: {}", link.def.text("id"), way_name(&link.way), names(ways.keys()));
-            self.error(report, "unknown-way", path, message);
+            self.error(report, "unknown-way", Thing::Link(path), message);
         }
         let shown: Vec<String> = link.ends.iter().map(|e| format!("{}.{}", e.part, e.port)).collect();
         let ends: Vec<Joined> = link
@@ -54,13 +55,13 @@ impl Model<'_> {
         self.check_port_settings(path, link, &ends, report);
         for end in &ends {
             if self.type_of(end.port).str("rate") == Some("unknown") && !end.port.has("speed") {
-                self.note(report, "unknown-speed", path, format!("nobody knows how fast the Ethernet of {} is", end.name));
+                self.note(report, "unknown-speed", Thing::Link(path), format!("nobody knows how fast the Ethernet of {} is", end.name));
             }
         }
         self.check_clocks(path, &ends, report);
         self.check_pauses(path, &ends, report);
         if let Some(protocol) = link.intended.get("protocol") {
-            self.protocols.check(&protocol.show(), &format!("{} {path} intended", self.at), report);
+            self.protocols.check(&protocol.show(), &self.at.thing(Thing::Link(path)).below("intended"), report);
         }
         self.check_common_protocol(path, link, &ends, report);
         self.check_part_settings(path, link, &ends, report);
@@ -72,7 +73,7 @@ impl Model<'_> {
         let is_limited = link.conditions.contains_key("rate_limit") || link.from.values().any(|direction| direction.has("rate_limit"));
         if is_limited && matches!(link.shape, "cable" | "bus") {
             for end in ends.iter().filter(|e| !e.port.has("send_queue")) {
-                self.note(report, "queue", path, format!("{} has no send_queue, so nobody knows how much can wait for the limited link", end.name));
+                self.note(report, "queue", Thing::Link(path), format!("{} has no send_queue, so nobody knows how much can wait for the limited link", end.name));
             }
         }
     }
@@ -104,7 +105,7 @@ impl Model<'_> {
                     None => self.check_levels(path, a, b, report),
                     Some(level) => {
                         let why = entry.and_then(|x| x.str("note")).unwrap_or("They do not fit together.");
-                        self.add_finding(report, level, "port-types-differ", path, format!("{} is {type_a}, {} is {type_b}. {why}", a.name, b.name));
+                        self.add_finding(report, level, "port-types-differ", Thing::Link(path), format!("{} is {type_a}, {} is {type_b}. {why}", a.name, b.name));
                     }
                 }
             }
@@ -120,7 +121,7 @@ impl Model<'_> {
             if let Some(intended) = link.intended.get(key) {
                 match read(intended) {
                     Ok(wanted) => self.check_intended(path, key, intended, &wanted, ends, spec, report),
-                    Err(e) => self.error(report, "bad-value", path, format!("intended.{key}: {e}")),
+                    Err(e) => self.error(report, "bad-value", Thing::Link(path), format!("intended.{key}: {e}")),
                 }
                 continue;
             }
@@ -136,7 +137,7 @@ impl Model<'_> {
                         silent.join(", "),
                         usual.show()
                     );
-                    self.warning(report, "not-set", path, message);
+                    self.warning(report, "not-set", Thing::Link(path), message);
                 }
             }
             match spec.str("rule") {
@@ -144,11 +145,11 @@ impl Model<'_> {
                 Some("match") if link.shape != "air" => {
                     if !all_equal {
                         let message = format!("{key} must be the same everywhere: {}", who_has(good.iter().map(|(name, value, _)| (*name, *value))));
-                        self.error(report, "must-match", path, message);
+                        self.error(report, "must-match", Thing::Link(path), message);
                     }
                     if let (Some((_, value)), "baud" | "bitrate") = (have.first(), key.as_str()) {
                         for end in ends.iter().filter(lacks) {
-                            self.warning(report, "not-set", path, format!("{} has no {key}. The others use {}", end.name, value.show()));
+                            self.warning(report, "not-set", Thing::Link(path), format!("{} has no {key}. The others use {}", end.name, value.show()));
                         }
                     }
                 }
@@ -167,11 +168,11 @@ impl Model<'_> {
                 Some(value) => {
                     if self.checker.check_value(value, spec.text("type"), Some(spec)).is_ok_and(|v| v != *wanted) {
                         let message = format!("{} has {key} {}, but this bus is meant to use {}", end.name, value.show(), intended.show());
-                        self.error(report, "must-match", path, message);
+                        self.error(report, "must-match", Thing::Link(path), message);
                     }
                 }
                 None if self.has_setting(end.port, key) => {
-                    self.warning(report, "not-set", path, format!("{} has no {key}. This bus is meant to use {}", end.name, intended.show()));
+                    self.warning(report, "not-set", Thing::Link(path), format!("{} has no {key}. This bus is meant to use {}", end.name, intended.show()));
                 }
                 None => {}
             }
@@ -186,7 +187,7 @@ impl Model<'_> {
                 if self.number(target.port.get("max_clock"), "frequency").is_some_and(|most| clock > most) {
                     let shown = |port: &Value, key: &str| port.get(key).map_or_else(String::new, Value::show);
                     let message = format!("{} uses {}, but {} can only follow {}", controller.name, shown(controller.port, "clock"), target.name, shown(target.port, "max_clock"));
-                    self.error(report, "clock-too-fast", path, message);
+                    self.error(report, "clock-too-fast", Thing::Link(path), message);
                 }
             }
         }
@@ -200,7 +201,7 @@ impl Model<'_> {
         };
         if !first.iter().any(|p| speak.iter().all(|(_, s)| s.contains(p))) {
             let message = format!("no common protocol: {}", names(speak.iter().map(|(name, s)| format!("{name} speaks {}", s.join("/")))));
-            self.error(report, "must-match", path, message);
+            self.error(report, "must-match", Thing::Link(path), message);
         }
     }
 
@@ -222,7 +223,7 @@ impl Model<'_> {
             if word == "must_differ_on" {
                 self.differ(path, setting, &have, report);
             } else if link.shape != "air" && have.iter().any(|(_, v)| v.show() != have[0].1.show()) {
-                self.error(report, "must-match", path, format!("{setting} must be the same everywhere: {}", who_has(have)));
+                self.error(report, "must-match", Thing::Link(path), format!("{setting} must be the same everywhere: {}", who_has(have)));
             }
         }
     }
@@ -236,7 +237,7 @@ impl Model<'_> {
     fn differ(&self, path: &str, key: &str, have: &[(&str, &Value)], report: &mut Report) {
         for (n, (name, value)) in have.iter().enumerate() {
             if let Some((first, _)) = have[..n].iter().find(|(_, v)| v == value) {
-                self.error(report, "must-differ", path, format!("{first} and {name} both use {key} {}", value.show()));
+                self.error(report, "must-differ", Thing::Link(path), format!("{first} and {name} both use {key} {}", value.show()));
             }
         }
     }
@@ -261,14 +262,14 @@ impl Model<'_> {
         let (mut rates, own) = (numbers("baud", "data-rate"), numbers("message_pause", "time"));
         // At speed 0 nothing ever arrives, and no pause has a length. The rest of the check leaves this speed out.
         for end in serial.iter().filter(|e| self.number(e.port.get("baud"), "data-rate") == Some(Decimal::ZERO)) {
-            self.error(report, "bad-value", path, format!("{}: baud is 0, so no data can ever pass", end.name));
+            self.error(report, "bad-value", Thing::Link(path), format!("{}: baud is 0, so no data can ever pass", end.name));
         }
         rates.retain(|rate| *rate != 0.0);
         let least = |of: &[f64]| of.iter().copied().fold(f64::INFINITY, f64::min);
         let pause = if own.is_empty() { ends_with.map(|(name, rule)| (name, self.pause(rule, rates.first().copied()))) } else { Some(("", Some(least(&own)))) };
         if let (Some((protocol, None)), false) = (pause, serial.is_empty()) {
             let missing = if rates.is_empty() { "the speed" } else { "how many characters that takes" };
-            self.note(report, "max-chunk", path, format!("{protocol} ends a message with a pause, but nobody says {missing}, so nobody knows how long it is"));
+            self.note(report, "max-chunk", Thing::Link(path), format!("{protocol} ends a message with a pause, but nobody says {missing}, so nobody knows how long it is"));
             if rates.is_empty() {
                 return;
             }
@@ -290,13 +291,13 @@ impl Model<'_> {
                 let written = end.port.get("max_chunk").map_or_else(String::new, Value::show);
                 let message =
                     format!("{}: max_chunk {written} is longer than {why}. A receiver could join two messages. Leave it out, and the engine takes a fitting one", end.name);
-                self.error(report, "max-chunk", path, message);
+                self.error(report, "max-chunk", Thing::Link(path), message);
             }
         }
         for end in ends.iter().filter(|_| ends_with.is_some()) {
             if end.part.way_facts().str("kind") == Some("model") && end.port.has("address") && !end.port.has("answer_delay") {
                 let message = format!("nobody says how long {} needs to answer (answer_delay). It will answer at once", end.name);
-                self.note(report, "answer-delay", path, message);
+                self.note(report, "answer-delay", Thing::Link(path), message);
             }
         }
     }
@@ -324,14 +325,14 @@ impl Model<'_> {
         let rule = "termination";
         if on.len() > 2 || on.is_empty() && unknown.is_empty() {
             let where_on = if on.is_empty() { "none".to_string() } else { on.join(", ") };
-            self.error(report, rule, path, format!("{} terminators ({where_on}). A bus needs two, one at each end", on.len()));
+            self.error(report, rule, Thing::Link(path), format!("{} terminators ({where_on}). A bus needs two, one at each end", on.len()));
         } else if !unknown.is_empty() {
-            self.note(report, rule, path, format!("nobody says whether {} has a terminator", unknown.join(", ")));
+            self.note(report, rule, Thing::Link(path), format!("nobody says whether {} has a terminator", unknown.join(", ")));
         } else if on.len() < 2 || link.in_order && on.iter().copied().collect::<IndexSet<&str>>() != outer {
             let which = if link.in_order { format!(" ({} and {})", first.name, last.name) } else { String::new() };
-            self.warning(report, rule, path, format!("terminators at {}. A bus needs two, one at each end{which}", on.join(", ")));
+            self.warning(report, rule, Thing::Link(path), format!("terminators at {}. A bus needs two, one at each end{which}", on.join(", ")));
         } else if !link.in_order {
-            self.note(report, rule, path, "two terminators, but without 'ports_in_order' nobody knows whether they are at the ends");
+            self.note(report, rule, Thing::Link(path), "two terminators, but without 'ports_in_order' nobody knows whether they are at the ends");
         }
     }
 }

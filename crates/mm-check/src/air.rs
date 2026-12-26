@@ -2,6 +2,7 @@
 
 use crate::links::{Joined, protocols_of};
 use crate::model::{Link, Model};
+use crate::place::Thing;
 use crate::report::Report;
 use indexmap::IndexMap;
 use mm_types::{Map, Value};
@@ -44,7 +45,7 @@ impl Model<'_> {
                 talk.insert(end.name, one);
             }
             if link.settings.contains_key("path_loss_exponent") && !port.has("protocol") && port.has("protocols") && !port.has("sensitivity") {
-                self.note(report, "radio-range", path, format!("{} has no sensitivity, so nobody knows how far it hears. It will hear everything", end.name));
+                self.note(report, "radio-range", Thing::Link(path), format!("{} has no sensitivity, so nobody knows how far it hears. It will hear everything", end.name));
             }
         }
         for (name, mine) in &talk {
@@ -54,7 +55,7 @@ impl Model<'_> {
             }
             if let Some((differences, nearest)) = others.iter().min_by_key(|(d, _)| d.len()) {
                 let message = format!("{name} has no partner here. The nearest is {nearest}, and they differ: {}", differences.join(", "));
-                self.error(report, "must-match", path, message);
+                self.error(report, "must-match", Thing::Link(path), message);
             }
         }
         let tuned: Vec<&Joined> = ends.iter().filter(|e| e.port.has("frequency")).collect();
@@ -62,7 +63,7 @@ impl Model<'_> {
         let wide: Vec<&str> = tuned.iter().filter(|e| !e.port.has("bandwidth")).map(|e| e.name).collect();
         if frequencies.len() > 1 && !wide.is_empty() {
             let message = format!("parts on this link use different frequencies, but {} has no bandwidth, so nobody knows whether they disturb each other", wide.join(", "));
-            self.note(report, "channel-overlap", path, message);
+            self.note(report, "channel-overlap", Thing::Link(path), message);
         }
     }
 

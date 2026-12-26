@@ -8,11 +8,13 @@
 
 use crate::checker::Checker;
 use crate::library::Library;
+use crate::place::{At, On, Thing};
 use crate::placing::part_of_unknown_type;
 use crate::ports::AllPortLists;
 use crate::protocols::Protocols;
 use crate::report::{Level, Report};
 use crate::values::{SUB, map_weight, merge, weight};
+use crate::view::Drawing;
 use crate::wording::names_or_none;
 use indexmap::{IndexMap, IndexSet};
 use mm_types::{Decimal, Map, Value};
@@ -153,7 +155,7 @@ pub struct Model<'a> {
     /// Units, vocabulary and libraries.
     pub(crate) checker: &'a Checker,
     /// The place for findings: the file, and the variant.
-    pub(crate) at: String,
+    pub(crate) at: At,
     /// The libraries of the project, by the name that it gives them.
     pub(crate) libraries: Libraries,
     /// The protocol names that the project can use.
@@ -195,6 +197,8 @@ pub struct Model<'a> {
     /// What is read from the lists of a port when one of its values changes, by the names of the part and the port.
     /// All variants of a project share this, because no variant can change such a list.
     pub(crate) port_lists: AllPortLists,
+    /// What the project wrote, for a program that draws it. Nothing if nobody asked for it.
+    pub(crate) drawing: Option<Drawing>,
 }
 
 /// What an inner call needs to know about the place that it writes out.
@@ -207,7 +211,7 @@ struct Scope<'s> {
 
 impl<'a> Model<'a> {
     /// An empty system. `at` is the place for findings, and `libraries` are those of the project.
-    pub fn new(checker: &'a Checker, at: String, libraries: Libraries, protocols: Protocols) -> Model<'a> {
+    pub fn new(checker: &'a Checker, at: At, libraries: Libraries, protocols: Protocols) -> Model<'a> {
         Model {
             checker,
             at,
@@ -231,29 +235,30 @@ impl<'a> Model<'a> {
             memory: Cell::new(0),
             is_too_large: Cell::new(false),
             port_lists: Rc::default(),
+            drawing: None,
         }
     }
 
     // ---- findings
 
     /// Report something about the thing called `name`.
-    pub(crate) fn add_finding(&self, report: &mut Report, level: Level, rule: &str, name: &str, message: impl Into<String>) {
-        report.add(level, rule, format!("{} {name}", self.at), message);
+    pub(crate) fn add_finding(&self, report: &mut Report, level: Level, rule: &str, at: Thing, message: impl Into<String>) {
+        report.add(level, rule, self.at.thing(at), message);
     }
 
     /// The system is wrong here.
-    pub(crate) fn error(&self, report: &mut Report, rule: &str, name: &str, message: impl Into<String>) {
-        self.add_finding(report, Level::Error, rule, name, message);
+    pub(crate) fn error(&self, report: &mut Report, rule: &str, at: Thing, message: impl Into<String>) {
+        self.add_finding(report, Level::Error, rule, at, message);
     }
 
     /// Probably a mistake, but it could be meant so.
-    pub(crate) fn warning(&self, report: &mut Report, rule: &str, name: &str, message: impl Into<String>) {
-        self.add_finding(report, Level::Warning, rule, name, message);
+    pub(crate) fn warning(&self, report: &mut Report, rule: &str, at: Thing, message: impl Into<String>) {
+        self.add_finding(report, Level::Warning, rule, at, message);
     }
 
     /// Something could not be checked, because a fact is missing. Never counted as passed.
-    pub(crate) fn note(&self, report: &mut Report, rule: &str, name: &str, message: impl Into<String>) {
-        self.add_finding(report, Level::NotChecked, rule, name, message);
+    pub(crate) fn note(&self, report: &mut Report, rule: &str, at: Thing, message: impl Into<String>) {
+        self.add_finding(report, Level::NotChecked, rule, at, message);
     }
 
     // ---- limits
@@ -269,18 +274,18 @@ impl<'a> Model<'a> {
     }
 
     /// Say once that the system is too large, and write out nothing more.
-    pub(crate) fn stop(&self, report: &mut Report, name: &str, message: impl Into<String>) {
+    pub(crate) fn stop(&self, report: &mut Report, at: Thing, message: impl Into<String>) {
         if !self.is_too_large.replace(true) {
-            self.error(report, "too-large", name, message);
+            self.error(report, "too-large", at, message);
         }
     }
 
     /// Count the memory for something that will be written out. If there is too much, the system stops growing.
-    pub(crate) fn charge(&self, report: &mut Report, name: &str, bytes: usize) {
+    pub(crate) fn charge(&self, report: &mut Report, at: Thing, bytes: usize) {
         self.memory.set(self.memory.get().saturating_add(bytes));
         if self.memory.get() > MAX_MEMORY {
             let message = format!("up to here the system needs more than {} MiB of memory when every assembly and every count is written out", MAX_MEMORY / 1024 / 1024);
-            self.stop(report, name, message);
+            self.stop(report, at, message);
         }
     }
 
@@ -313,23 +318,23 @@ impl<'a> Model<'a> {
     }
 
     /// Check one value against its type and limits. `what` names it in the message.
-    pub(crate) fn check_quantity(&self, report: &mut Report, name: &str, what: &str, value: &Value, type_: &str, spec: Option<&Value>) {
+    pub(crate) fn check_quantity(&self, report: &mut Report, at: Thing, what: &str, value: &Value, type_: &str, spec: Option<&Value>) {
         if let Err(e) = self.checker.check_value(value, type_, spec) {
-            self.error(report, "bad-value", name, format!("{what}: {e}"));
+            self.error(report, "bad-value", at, format!("{what}: {e}"));
         }
     }
 
     // ---- building
 
     /// The definition that `library/part` means.
-    pub(crate) fn find<'l>(&self, reference: &str, libraries: &'l Libraries, name: &str, report: &mut Report) -> Option<(&'l Arc<Value>, &'l Arc<Library>)> {
+    pub(crate) fn find<'l>(&self, reference: &str, libraries: &'l Libraries, at: Thing, report: &mut Report) -> Option<(&'l Arc<Value>, &'l Arc<Library>)> {
         let (alias, id) = reference.split_once('/').unwrap_or((reference, ""));
         let Some(library) = libraries.get(alias) else {
-            self.error(report, "unknown-library", name, format!("'{alias}' is not in libraries"));
+            self.error(report, "unknown-library", at, format!("'{alias}' is not in libraries"));
             return None;
         };
         let Some(d) = library.defs.get(id) else {
-            self.error(report, "unknown-type", name, format!("library '{alias}' has no '{id}'"));
+            self.error(report, "unknown-type", at, format!("library '{alias}' has no '{id}'"));
             return None;
         };
         Some((d, library))
@@ -339,24 +344,24 @@ impl<'a> Model<'a> {
     ///
     /// A short text can ask for a long value many times. So the memory is counted before each value is copied,
     /// and the result is empty once there is too much.
-    fn substitute(&self, value: &Value, values: &Map, name: &str, report: &mut Report) -> Value {
-        self.charge(report, name, weight(&Value::Bool(true)) + value.as_str().map_or(0, str::len));
+    fn substitute(&self, value: &Value, values: &Map, at: Thing, report: &mut Report) -> Value {
+        self.charge(report, at, weight(&Value::Bool(true)) + value.as_str().map_or(0, str::len));
         if self.is_too_large() {
             return Value::from("");
         }
         match value {
-            Value::Map(m) => Value::Map(m.iter().map(|(k, v)| (k.clone(), self.substitute(v, values, name, report))).collect()),
-            Value::List(l) => Value::List(l.iter().map(|v| self.substitute(v, values, name, report)).collect()),
+            Value::Map(m) => Value::Map(m.iter().map(|(k, v)| (k.clone(), self.substitute(v, values, at, report))).collect()),
+            Value::List(l) => Value::List(l.iter().map(|v| self.substitute(v, values, at, report)).collect()),
             Value::Text(text) if text.contains("$(") => {
                 let mut get = |wanted: &str| {
                     if let Some(value) = values.get(wanted) {
-                        self.charge(report, name, weight(value));
+                        self.charge(report, at, weight(value));
                     }
                     if self.is_too_large() {
                         return Value::from("");
                     }
                     values.get(wanted).cloned().unwrap_or_else(|| {
-                        self.error(report, "unknown-substitution", name, format!("$({wanted}) is not known here. Known: {}", names_or_none(values.keys())));
+                        self.error(report, "unknown-substitution", at, format!("$({wanted}) is not known here. Known: {}", names_or_none(values.keys())));
                         Value::from("")
                     })
                 };
@@ -391,7 +396,12 @@ impl<'a> Model<'a> {
             let changes = c.map("copies");
             for unknown in changes.keys().filter(|k| !copies.iter().any(|(copy, _)| copy == *k)) {
                 let (first, last) = (&copies[0].0, &copies[copies.len() - 1].0);
-                self.error(report, "unknown-copy", &format!("{prefix}{name}"), format!("copies names '{unknown}', but the copies are {first} to {last}"));
+                self.error(
+                    report,
+                    "unknown-copy",
+                    Thing::Place(&format!("{prefix}{name}"), Some(&On::Part(format!("{prefix}{first}")))),
+                    format!("copies names '{unknown}', but the copies are {first} to {last}"),
+                );
             }
             let mut common = c.as_map().cloned().unwrap_or_default();
             common.shift_remove("count");
@@ -410,7 +420,8 @@ impl<'a> Model<'a> {
                 if let Some(index) = index {
                     known.insert("index".to_string(), Value::Int(*index));
                 }
-                let one = self.substitute(&Value::Map(one), &known, &format!("{prefix}{copy}"), report);
+                let one = self.substitute(&Value::Map(one), &known, Thing::Part(&format!("{prefix}{copy}")), report);
+                self.draw_part(prefix, copy, index.map(|index| (name.as_str(), index)), &one, libraries);
                 self.add_component(scope, copy, &one, report);
             }
         }
@@ -418,7 +429,7 @@ impl<'a> Model<'a> {
             if self.is_too_large() {
                 return;
             }
-            let link = self.substitute(link, values, &format!("{prefix}{name}"), report);
+            let link = self.substitute(link, values, Thing::Link(&format!("{prefix}{name}")), report);
             self.add_link(prefix, name, &link, libraries, report);
         }
     }
@@ -433,7 +444,7 @@ impl<'a> Model<'a> {
             // A name is kept in about four places, for example in the list of parts and in the list of copies.
             names = names.saturating_add(count.saturating_mul(4 * (prefix.len() + name.len() + 32)));
         }
-        let place = prefix.strip_suffix('/').unwrap_or("components");
+        let place = prefix.strip_suffix('/').map_or(Thing::Place("components", None), Thing::Part);
         if self.size > MAX_SYSTEM {
             self.stop(report, place, format!("the system has more than {MAX_SYSTEM} parts and links when every assembly and every count is written out"));
         } else {
@@ -449,22 +460,31 @@ impl<'a> Model<'a> {
         let mut taken: IndexSet<String> = IndexSet::new();
         for group in ["components", "links"] {
             for (name, entry) in definition.map(group) {
+                let full = format!("{prefix}{name}");
                 let mut made = vec![name.clone()];
                 if let Some(count) = entry.get("count").and_then(Value::as_int).filter(|_| group == "components") {
                     if name.ends_with(|c: char| c.is_ascii_digit()) {
-                        self.error(report, "name-clash", &format!("{prefix}{name}"), "a name with a count must not end in a digit");
+                        self.error(report, "name-clash", Thing::Place(&full, Some(&On::Part(format!("{full}1")))), "a name with a count must not end in a digit");
                     }
                     let copies: Vec<String> = (1..=count).map(|i| format!("{name}{i}")).collect();
-                    self.groups.insert(format!("{prefix}{name}"), copies.iter().map(|copy| format!("{prefix}{copy}")).collect());
+                    self.groups.insert(full, copies.iter().map(|copy| format!("{prefix}{copy}")).collect());
                     made.extend(copies);
                 }
                 for one in made {
+                    let place = format!("{prefix}{one}");
+                    let on = match group {
+                        "links" => On::Link(place.clone()),
+                        // The name behind the copies. The first copy stands for all.
+                        _ if entry.has("count") && one == *name => On::Part(format!("{place}1")),
+                        _ => On::Part(place.clone()),
+                    };
+                    let place = Thing::Place(&place, Some(&on));
                     if let Some(first) = owners.get(&one).filter(|_| group == "components") {
                         let who = |owner: &String| if *owner == one { format!("the component '{owner}'") } else { format!("a copy of '{owner}'") };
                         let message = format!("two components have this name: {} and {}. Only the first one is checked", who(first), who(name));
-                        self.error(report, "name-clash", &format!("{prefix}{one}"), message);
+                        self.error(report, "name-clash", place, message);
                     } else if taken.contains(&one) || RESERVED_TOP.contains(&one.as_str()) {
-                        self.error(report, "name-clash", &format!("{prefix}{one}"), "this name is used twice, or is reserved");
+                        self.error(report, "name-clash", place, "this name is used twice, or is reserved");
                     }
                     if group == "components" {
                         owners.entry(one.clone()).or_insert(name);
@@ -482,13 +502,13 @@ impl<'a> Model<'a> {
             // The shape check allows nothing else, so a body without a readable motion cannot come here.
             let motion = body.get("motion").and_then(Motion::read).unwrap_or(Motion::Fixed);
             if motion == Motion::Free && !scope.is_assembly {
-                self.error(report, "motion-source", &path, "'free' is only for an assembly. Here write fixed, or by: the part that moves it");
+                self.error(report, "motion-source", Thing::Body(&path), "'free' is only for an assembly. Here write fixed, or by: the part that moves it");
             }
             if matches!(motion, Motion::By(_)) && scope.is_assembly {
                 let message = "an assembly cannot bring its own physics: two robots could then never push each other. Write motion: free. The project names the physics";
-                self.error(report, "assembly-motion", &path, message);
+                self.error(report, "assembly-motion", Thing::Body(&path), message);
             }
-            let facts = self.substitute(body, values, &path, report);
+            let facts = self.substitute(body, values, Thing::Body(&path), report);
             self.bodies.insert(path, Body { facts, motion, prefix: scope.prefix.to_string() });
         }
     }
@@ -499,11 +519,11 @@ impl<'a> Model<'a> {
         let is_unknown = type_ == "unknown";
         let (mut d, home) = if is_unknown {
             for (port_name, port) in c.map("has_ports") {
-                self.checker.check_port(&format!("{} {path}.{port_name}", self.at), port, &self.protocols, report);
+                self.checker.check_port(&self.at.thing(Thing::Port(&path, port_name)), port, &self.protocols, report);
             }
             (Arc::new(part_of_unknown_type(c)), None)
         } else {
-            let Some((d, home)) = self.find(type_, scope.libraries, &path, report) else {
+            let Some((d, home)) = self.find(type_, scope.libraries, Thing::Part(&path), report) else {
                 return;
             };
             (Arc::clone(d), Some(home.clone()))
@@ -511,9 +531,9 @@ impl<'a> Model<'a> {
         let kind = d.text("kind").to_string();
         let motion = c.get("motion").and_then(Motion::read);
         if motion.is_some() && kind != "assembly" {
-            self.error(report, "wrong-kind", &path, "'motion' belongs to a body. Only an assembly has it, for its free bodies");
+            self.error(report, "wrong-kind", Thing::Part(&path), "'motion' belongs to a body. Only an assembly has it, for its free bodies");
         } else if motion == Some(Motion::Free) && scope.prefix.is_empty() {
-            self.error(report, "motion-source", &path, "'free' is only for an assembly inside an assembly");
+            self.error(report, "motion-source", Thing::Part(&path), "'free' is only for an assembly inside an assembly");
         }
         if kind == "component" {
             match self.version(&path, c, d, report) {
@@ -522,23 +542,23 @@ impl<'a> Model<'a> {
             }
         }
         if kind == "link" {
-            self.error(report, "wrong-kind", &path, format!("{type_} is a link type, not a component"));
+            self.error(report, "wrong-kind", Thing::Part(&path), format!("{type_} is a link type, not a component"));
             return;
         }
         if d.flag("base_only") {
-            self.error(report, "base-only", &path, format!("{type_} is only a base for other definitions. It cannot be placed"));
+            self.error(report, "base-only", Thing::Part(&path), format!("{type_} is only a base for other definitions. It cannot be placed"));
             return;
         }
         if let Some(start) = c.str("start") {
             let starts = if d.has("starts") { d.strings("starts") } else { vec!["cold"] };
             if !starts.contains(&start) {
-                self.error(report, "bad-value", &path, format!("start: {} can start {}, not {start}", d.text("id"), starts.join(", ")));
+                self.error(report, "bad-value", Thing::Part(&path), format!("start: {} can start {}, not {start}", d.text("id"), starts.join(", ")));
             }
         }
-        let settings = self.settings(&path, c.map("settings"), &d, report);
-        self.charge(report, &path, map_weight(&settings));
+        let settings = self.settings(Thing::Part(&path), c.map("settings"), &d, report);
+        self.charge(report, Thing::Part(&path), map_weight(&settings));
         if c.has("has_ports") && !is_unknown {
-            self.charge(report, &path, weight(&d));
+            self.charge(report, Thing::Part(&path), weight(&d));
             d = Arc::new(self.pool(&path, c.map("has_ports"), Value::clone(&d), report));
         }
         if self.is_too_large() {
@@ -549,19 +569,19 @@ impl<'a> Model<'a> {
             return;
         }
         if c.has("set") {
-            self.error(report, "wrong-kind", &path, "'set' is only for assemblies. Use settings and ports");
+            self.error(report, "wrong-kind", Thing::Part(&path), "'set' is only for assemblies. Use settings and ports");
         }
         let Some(ports) = self.ports(&path, c, &d, report) else {
             return;
         };
-        self.charge(report, &path, map_weight(&ports));
+        self.charge(report, Thing::Part(&path), map_weight(&ports));
         self.tell_invented(&path, c, &d, report);
         if let Some(offset) = c.get("start_offset") {
             let not_before_zero = Value::Map([("min".to_string(), Value::from("0s"))].into_iter().collect());
-            self.check_quantity(report, &path, "start_offset", offset, "time", Some(&not_before_zero));
+            self.check_quantity(report, Thing::Part(&path), "start_offset", offset, "time", Some(&not_before_zero));
         }
         for problem in self.checker.place_problems(c) {
-            self.error(report, "bad-value", &path, problem);
+            self.error(report, "bad-value", Thing::Part(&path), problem);
         }
         let shown = |key: &str| c.get(key).filter(|v| v.truthy()).map(Value::show);
         let mut part = Part {
@@ -584,15 +604,15 @@ impl<'a> Model<'a> {
     fn add_assembly(&mut self, scope: Scope, path: &str, c: &Value, d: &Value, home: &Arc<Library>, settings: &Map, motion: Option<Motion>, report: &mut Report) {
         let me = (home.folder.clone(), d.text("id").to_string());
         if self.open.contains(&me) {
-            self.error(report, "assembly-circle", path, format!("the assembly {} contains itself, so it would never end", me.1));
+            self.error(report, "assembly-circle", Thing::Part(path), format!("the assembly {} contains itself, so it would never end", me.1));
             return;
         }
         if self.open.len() >= MAX_ASSEMBLIES {
-            self.stop(report, path, format!("more than {MAX_ASSEMBLIES} assemblies inside each other"));
+            self.stop(report, Thing::Part(path), format!("more than {MAX_ASSEMBLIES} assemblies inside each other"));
             return;
         }
         if matches!(motion, Some(Motion::By(_))) && scope.is_assembly {
-            self.error(report, "assembly-motion", path, "an assembly cannot name the physics. Write motion: free");
+            self.error(report, "assembly-motion", Thing::Part(path), "an assembly cannot name the physics. Write motion: free");
         }
         let mover = match motion {
             Some(Motion::Free) => self.moved_by.get(scope.prefix).cloned().unwrap_or(Some(Motion::Free)),
@@ -601,9 +621,12 @@ impl<'a> Model<'a> {
         };
         let inside = format!("{path}/");
         self.moved_by.insert(inside.clone(), mover);
+        if let Some(drawing) = &mut self.drawing {
+            drawing.assembly_settings(path, settings);
+        }
         for key in ["body", "at", "facing", "way", "run", "ports", "powered", "version", "start_offset"] {
             if c.has(key) {
-                self.error(report, "wrong-kind", path, format!("'{key}' has no meaning on an assembly. Use its settings, or 'set'"));
+                self.error(report, "wrong-kind", Thing::Part(path), format!("'{key}' has no meaning on an assembly. Use its settings, or 'set'"));
             }
         }
         self.assemblies.insert(path.to_string(), d.map("ports").keys().cloned().collect());

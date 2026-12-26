@@ -5,6 +5,7 @@
 use crate::checker::Checker;
 use crate::evidence::paths_of;
 use crate::library::Library;
+use crate::place::At;
 use crate::ports::expand_ports;
 use crate::report::Report;
 use crate::values::{compare, overlay, weight};
@@ -36,7 +37,7 @@ impl Checker {
             let without = |of: &Value, key: &str| -> Map { of.as_map().into_iter().flatten().filter(|(k, _)| *k != key).map(|(k, v)| (k.clone(), v.clone())).collect() };
             let name = format!("{at} version {version}");
             let mut one = Value::Map(overlay(&without(d, "versions"), &without(changes, "help")));
-            if self.check_schema(&one, "component", report, &name, None) {
+            if self.check_schema(&one, "component", report, &At::from(&name), None) {
                 if let Some(map) = one.as_map_mut() {
                     map.insert("id".to_string(), Value::from(name));
                 }
@@ -85,7 +86,7 @@ impl Checker {
             }
         }
         for (name, port) in d.map("ports") {
-            let place = format!("{at}.{name}");
+            let place = At::from(format!("{at}.{name}"));
             self.check_port(&place, port, &library.protocols, report);
             if port.has("count") && (port.has("address") || port.has("mac")) {
                 let message = "a port with a count means several ports, and they cannot share one address. Leave it out, or write the ports one by one";
@@ -134,7 +135,7 @@ impl Checker {
     }
 
     /// A radio port whose frequency follows from a channel number.
-    fn check_channels(&self, place: &str, port: &Value, d: &Value, report: &mut Report) {
+    fn check_channels(&self, place: &At, port: &Value, d: &Value, report: &mut Report) {
         let Some(channels) = port.get("channels") else {
             return;
         };
@@ -218,7 +219,7 @@ impl Checker {
         let at = d.text("id");
         if let Some(setup) = d.get("setup") {
             let language = setup.text("language");
-            library.protocols.check(language, &format!("{at} setup.language"), report);
+            library.protocols.check(language, &At::from(format!("{at} setup.language")), report);
             for name in setup.strings("over") {
                 match ports.get(name) {
                     None => report.error("setup", at, format!("setup.over names '{name}', which is not a port")),

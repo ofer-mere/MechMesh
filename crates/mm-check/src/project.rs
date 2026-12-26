@@ -3,9 +3,11 @@
 use crate::checker::Checker;
 use crate::library::{Library, is_readable_library, not_readable};
 use crate::model::{Libraries, Model};
+use crate::place::At;
 use crate::ports::AllPortLists;
 use crate::protocols::Protocols;
 use crate::report::{Finding, Report};
+use crate::view::Drawing;
 use crate::wording::names;
 use mm_types::{Map, Value};
 use std::path::Path;
@@ -47,43 +49,52 @@ const MAX_ALL_VARIANTS: usize = 1_000_000;
 
 impl Checker {
     /// Check a project that was read from `path`, in all its variants.
-    pub(crate) fn check_project(&mut self, path: &Path, project: &Value, report: &mut Report) {
-        let at = self.show(path);
+    ///
+    /// Returns the project without a variant, and its layout file if there is one. Nothing if it could not be written out.
+    /// `draw` says that a program wants to draw it: the model then also remembers what the project wrote.
+    pub(crate) fn check_project<'c>(&'c mut self, path: &Path, project: &Value, draw: bool, report: &mut Report) -> Option<(Model<'c>, Option<Value>)> {
+        let shown = self.show(path);
+        let at = At::file(&shown);
         let beside = path.parent().unwrap_or(path);
         let mut libraries = Libraries::new();
         for (alias, source) in project.map("libraries") {
             let source = source.as_str().unwrap_or("");
             if !is_readable_library(alias, source) {
                 report.error("library", &at, not_readable(alias));
-                return;
+                return None;
             }
             let folder = self.library_folder(source, beside);
             libraries.insert(alias.clone(), self.library(&folder, report));
         }
         let (protocols, clashes) = self.protocols.with(None, libraries.values());
         for clash in clashes {
-            report.error("name-clash", format!("{at} libraries"), clash);
+            report.error("name-clash", at.clone().place("libraries"), clash);
         }
         self.check_world_values(&at, project, report);
-        let Some(base) = self.check_variants(&at, project, &libraries, &protocols, report) else {
-            return;
-        };
+        let checker: &'c Checker = self;
+        let base = checker.check_variants(&shown, project, &libraries, &protocols, draw, report)?;
         base.tell(report);
-        accept(project.list("accepted"), &at, report);
-        self.check_helper_files(path, project, &base, report);
+        accept(project.list("accepted"), &shown, report);
+        let layout = checker.check_helper_files(path, project, &base, report);
+        Some((base, layout))
     }
 
     /// Write out and check the project and all its variants. Returns the project without a variant.
-    pub(crate) fn check_variants(&self, at: &str, project: &Value, libraries: &Libraries, protocols: &Protocols, report: &mut Report) -> Option<Model<'_>> {
+    pub(crate) fn check_variants(&self, at: &str, project: &Value, libraries: &Libraries, protocols: &Protocols, draw: bool, report: &mut Report) -> Option<Model<'_>> {
         let nothing = Map::new();
         let variants = project.map("variants").iter().map(|(name, changes)| (Some(name), changes.as_map().unwrap_or(&nothing)));
         let mut base = None;
         let mut written = 0;
         let port_lists = AllPortLists::default();
         for (variant, changes) in std::iter::once((None, &nothing)).chain(variants) {
-            let place = variant.map_or_else(|| at.to_string(), |v| format!("{at} [{v}]"));
+            let file = At::file(at);
+            let place = match variant {
+                Some(name) => file.variant(name),
+                None => file,
+            };
             let mut model = Model::new(self, place, libraries.clone(), protocols.clone());
             model.port_lists = Rc::clone(&port_lists);
+            model.drawing = (draw && variant.is_none()).then(Drawing::default);
             model.time = project.map("time").clone();
             model.world = project.get("world").cloned().unwrap_or_else(Value::new_map);
             model.flows = project.map("flows").clone();
@@ -98,7 +109,7 @@ impl Checker {
             written += model.size();
             base.get_or_insert(model);
             if written > MAX_ALL_VARIANTS {
-                report.error("too-large", at, format!("up to here the variants have more than {MAX_ALL_VARIANTS} parts and links together. The rest was not checked"));
+                report.error("too-large", At::file(at), format!("up to here the variants have more than {MAX_ALL_VARIANTS} parts and links together. The rest was not checked"));
                 break;
             }
         }
@@ -106,7 +117,7 @@ impl Checker {
     }
 
     /// The values of `world` and `time`: units and limits.
-    fn check_world_values(&self, at: &str, project: &Value, report: &mut Report) {
+    fn check_world_values(&self, at: &At, project: &Value, report: &mut Report) {
         let nothing = Value::new_map();
         let world = project.get("world").unwrap_or(&nothing);
         let mut values: Vec<(String, &Value, &str)> = Vec::new();
@@ -122,30 +133,31 @@ impl Checker {
         }
         for (name, value, type_) in values {
             if let Err(e) = self.check_value(value, type_, None) {
-                report.error("bad-value", format!("{at} world.{name}"), e);
+                report.error("bad-value", at.clone().place(format!("world.{name}")), e);
             }
         }
         for (key, lowest) in [("max_lag", "1ns"), ("freeze_limit", "1ns"), ("start_offset", "0s")] {
             let limit = Value::Map([("min".to_string(), Value::from(lowest))].into_iter().collect());
             if let Some(Err(e)) = project.map("time").get(key).map(|v| self.check_value(v, "time", Some(&limit))) {
-                report.error("bad-value", format!("{at} time.{key}"), e);
+                report.error("bad-value", at.clone().place(format!("time.{key}")), e);
             }
         }
     }
 
-    /// The files beside a project: `project.layout.yaml`, `project.lock.yaml` and `project.local.yaml`.
-    fn check_helper_files(&self, path: &Path, project: &Value, base: &Model, report: &mut Report) {
+    /// The files beside a project: `project.layout.yaml`, `project.lock.yaml` and `project.local.yaml`. Returns the layout.
+    fn check_helper_files(&self, path: &Path, project: &Value, base: &Model, report: &mut Report) -> Option<Value> {
         let file_name = path.file_name().unwrap_or_default().to_string_lossy();
-        let Some(name) = file_name.strip_suffix(".yaml") else { return };
+        let name = file_name.strip_suffix(".yaml")?;
+        let mut layout = None;
         for kind in ["layout", "lock", "local"] {
             let helper = path.with_file_name(format!("{name}.{kind}.yaml"));
             if !helper.exists() {
                 continue;
             }
             let Some((data, _)) = self.read(&helper, report) else { continue };
-            let shown = self.show(&helper);
+            let shown = At::file(&self.show(&helper));
             if data.text("kind") != kind {
-                report.error("schema", format!("{shown}:1"), format!("'kind' must be {kind} in a file with this name"));
+                report.error("schema", shown.line(1), format!("'kind' must be {kind} in a file with this name"));
                 continue;
             }
             match kind {
@@ -155,6 +167,7 @@ impl Checker {
                     for name in parts.chain(data.map("links").keys().filter(|n| !base.links.contains_key(*n))) {
                         report.warning("stale-layout", &shown, format!("'{name}' is not in the project"));
                     }
+                    layout = Some(data);
                 }
                 "lock" => {
                     let (locked, used) = (data.map("libraries"), project.map("libraries"));
@@ -173,10 +186,11 @@ impl Checker {
                 }
             }
         }
+        layout
     }
 
     /// Check the inside of an assembly file on its own. Settings without a default get an example value.
-    pub(crate) fn check_assembly_inside(&self, at: String, d: &Value, library: &Arc<Library>, report: &mut Report) {
+    pub(crate) fn check_assembly_inside(&self, at: At, d: &Value, library: &Arc<Library>, report: &mut Report) {
         let mut libraries = library.others.clone();
         libraries.insert("this".to_string(), Arc::clone(library));
         let values = d.map("settings").iter().map(|(name, s)| (name.clone(), s.get("default").cloned().unwrap_or_else(|| self.example_value(s)))).collect();
@@ -212,13 +226,16 @@ impl Checker {
 fn accept(entries: &[Value], at: &str, report: &mut Report) {
     for entry in entries {
         let (rule, place) = (entry.text("rule"), entry.text("at"));
-        let name = format!("{at} accepted ({rule}, {place})");
+        let name = At::file(at).place(format!("accepted ({rule}, {place})"));
         if !ACCEPTABLE.contains(&rule) {
             report.error("not-acceptable", name, format!("only these can be accepted: {}", names(ACCEPTABLE)));
             continue;
         }
         let end = format!(" {place}");
-        let is_meant = |i: &Finding| i.rule == rule && i.at.starts_with(at) && i.at.ends_with(&end);
+        let is_meant = |i: &Finding| {
+            let text = if i.rule == rule { i.at.to_string() } else { return false };
+            text.starts_with(at) && text.ends_with(&end)
+        };
         if !report.accept(is_meant, entry.text("reason")) {
             report.warning("accepted-unused", name, "this finding does not exist any more. Remove the entry");
         }
@@ -229,6 +246,7 @@ fn accept(entries: &[Value], at: &str, report: &mut Report) {
 mod tests {
     use super::accept;
     use crate::library::Library;
+    use crate::place::At;
     use crate::report::Report;
     use crate::testing::{checker, data, folder, lines};
     use std::sync::Arc;
@@ -236,7 +254,7 @@ mod tests {
     #[test]
     fn accepted_findings_stay_visible() {
         let mut report = Report::new();
-        report.error("must-match", "p l", "they differ");
+        report.error("must-match", At::file("p").place("l"), "they differ");
         report.error("must-match", "p other", "they differ");
         let entries = data("[{ rule: must-match, at: l, reason: We know }, { rule: must-match, at: gone, reason: x }, { rule: bad-value, at: l, reason: x }]");
         accept(entries.as_list().unwrap(), "p", &mut report);
@@ -251,7 +269,7 @@ mod tests {
     fn world_values_have_units() {
         let mut report = Report::new();
         let project = data("world: { origin: { latitude: 5m, altitude: 5m }, wind: [1m/s, 1m, 0m/s] }\ntime: { max_lag: 0ns }");
-        checker().check_world_values("p", &project, &mut report);
+        checker().check_world_values(&At::file("p"), &project, &mut report);
         assert_eq!(
             lines(&report),
             [
@@ -293,7 +311,7 @@ mod tests {
         let mut library = Library::empty(std::path::Path::new("/nowhere"));
         library.defs.insert("part".to_string(), Arc::new(data("{ kind: component, id: part, settings: { t: { type: time, max: 0s }, w: { type: whole, max: 2 } } }")));
         let mut report = Report::new();
-        checker().check_assembly_inside("x".to_string(), &d, &Arc::new(library), &mut report);
+        checker().check_assembly_inside(At::file("x"), &d, &Arc::new(library), &mut report);
         assert_eq!(
             lines(&report)[..2],
             ["error[bad-value] x a: t: 1ns is above the highest allowed value 0s", "error[bad-value] x a: w: 3 is above the highest allowed value 2"].map(String::from)

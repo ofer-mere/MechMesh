@@ -2,6 +2,7 @@
 
 use crate::evidence::invented;
 use crate::model::{Model, Part};
+use crate::place::Thing;
 use crate::ports::expand_ports;
 use crate::report::{Level, Report};
 use crate::values::{merge, overlay, weight};
@@ -16,21 +17,21 @@ impl Model<'_> {
         let mut ports = match expand_ports(d.map("ports")) {
             Ok(ports) => ports,
             Err(why) => {
-                self.stop(report, path, format!("ports.{why}"));
+                self.stop(report, Thing::Part(path), format!("ports.{why}"));
                 return None;
             }
         };
         for (name, values) in c.map("ports") {
-            let place = format!("{path}.{name}");
+            let place = Thing::Port(path, name);
             let (Some(port), Some(values)) = (ports.get_mut(name), values.as_map()) else {
-                self.error(report, "unknown-port", &place, format!("{} has no port '{name}'", d.text("id")));
+                self.error(report, "unknown-port", place, format!("{} has no port '{name}'", d.text("id")));
                 continue;
             };
             if values.contains_key("role") && !port.has("roles") {
-                self.error(report, "port-role", &place, format!("the role of this port is fixed ({})", port.str("role").unwrap_or("it has none")));
+                self.error(report, "port-role", place, format!("the role of this port is fixed ({})", port.str("role").unwrap_or("it has none")));
             }
             if let Some(channels) = port.get("channels").filter(|_| values.contains_key("frequency")) {
-                self.error(report, "channels", &place, format!("the frequency follows from the setting '{}'. Set that", channels.text("setting")));
+                self.error(report, "channels", place, format!("the frequency follows from the setting '{}'. Set that", channels.text("setting")));
             }
             let unknown: Vec<Value> = port.strings("unknown").into_iter().filter(|k| !values.contains_key(*k)).map(Value::from).collect();
             let mut merged = merge(port.as_map().expect("a port is a map"), values);
@@ -39,7 +40,7 @@ impl Model<'_> {
                 merged.insert("unknown".to_string(), Value::List(unknown));
             }
             *port = Value::Map(merged);
-            self.checker.check_port(&format!("{} {place}", self.at), port, &self.protocols, report);
+            self.checker.check_port(&self.at.thing(place), port, &self.protocols, report);
         }
         Some(ports)
     }
@@ -75,7 +76,7 @@ impl Model<'_> {
             } else {
                 format!("needs 'version': {}", names(known.iter().map(|(n, v)| format!("{n} ({})", v.text("help")))))
             };
-            self.error(report, "version", path, format!("{} {why}", d.text("id")));
+            self.error(report, "version", Thing::Part(path), format!("{} {why}", d.text("id")));
             return None;
         };
         // All parts of one version share its definition.
@@ -83,7 +84,7 @@ impl Model<'_> {
         if let Some(whole) = self.versions.get(&me) {
             return Some(Arc::clone(whole));
         }
-        self.charge(report, path, weight(&d) + weight(changes));
+        self.charge(report, Thing::Part(path), weight(&d) + weight(changes));
         let without = |of: &Value, key: &str| {
             let mut out = of.as_map().cloned().unwrap_or_default();
             out.shift_remove(key);
@@ -98,7 +99,7 @@ impl Model<'_> {
     pub(crate) fn pool(&self, path: &str, wanted: &Map, mut d: Value, report: &mut Report) -> Value {
         let id = d.text("id").to_string();
         let Some(pool) = d.get("pin_pool") else {
-            self.error(report, "pin-pool", path, format!("{id} has fixed ports, so 'has_ports' has no meaning here"));
+            self.error(report, "pin-pool", Thing::Part(path), format!("{id} has fixed ports, so 'has_ports' has no meaning here"));
             return d;
         };
         let types = pool.map("types");
@@ -106,22 +107,21 @@ impl Model<'_> {
         let (mut pins, mut number) = (0i128, IndexMap::<&str, i128>::new());
         let mut made = Map::new();
         for (name, port) in wanted {
-            let mut port = port.as_map().cloned().unwrap_or_default();
-            if let Some(level) = pool.get("level").filter(|_| !port.contains_key("level")) {
-                port.insert("level".to_string(), level.clone());
-            }
-            let port = Value::Map(port);
+            // What the type says comes first, as for a port with a fixed place.
+            let mut whole: Map = pool.get("level").map(|level| ("level".to_string(), level.clone())).into_iter().collect();
+            whole.extend(port.as_map().cloned().unwrap_or_default());
+            let port = Value::Map(whole);
             if ports.contains_key(name) {
-                self.error(report, "name-clash", path, format!("has_ports: '{name}' is already a port of {id}"));
+                self.error(report, "name-clash", Thing::Part(path), format!("has_ports: '{name}' is already a port of {id}"));
             }
-            let place = format!("{path}.{name}");
+            let place = Thing::Port(path, name);
             match types.get_key_value(port.text("type")) {
                 None => {
                     let message = format!("these pins cannot be {}. They can be: {}", port.text("type"), names(types.keys()));
-                    self.error(report, "pin-pool", &place, message);
+                    self.error(report, "pin-pool", place, message);
                 }
                 Some((type_, _)) => {
-                    self.checker.check_port(&format!("{} {place}", self.at), &port, &self.protocols, report);
+                    self.checker.check_port(&self.at.thing(place), &port, &self.protocols, report);
                     let count = port.get("count").and_then(Value::as_int).unwrap_or(1);
                     let sum = number.entry(type_).or_default();
                     *sum = sum.saturating_add(count);
@@ -134,12 +134,12 @@ impl Model<'_> {
         for (type_, number) in number {
             let most = types[type_].as_int().unwrap_or(0);
             if number > most {
-                self.error(report, "pin-pool", path, format!("{number} ports of type {type_}, but {id} can only have {most}"));
+                self.error(report, "pin-pool", Thing::Part(path), format!("{number} ports of type {type_}, but {id} can only have {most}"));
             }
         }
         let free = pool.get("pins").and_then(Value::as_int).unwrap_or(0);
         if pins > free {
-            self.error(report, "pin-pool", path, format!("these ports need {pins} pins, but only {free} are free"));
+            self.error(report, "pin-pool", Thing::Part(path), format!("these ports need {pins} pins, but only {free} are free"));
         }
         ports.extend(made);
         if let Some(map) = d.as_map_mut() {
@@ -158,35 +158,35 @@ impl Model<'_> {
         let weak = d.strings("x-weak");
         if !weak.is_empty() {
             let message = format!("{id}: the quotes do not show these values. A person must judge them: {}", weak.join(", "));
-            self.note(report, "weak-evidence", path, message);
+            self.note(report, "weak-evidence", Thing::Part(path), message);
         }
         let invented = invented(d, c.map("settings"));
         if !invented.is_empty() {
             let message = format!("{id} is a real part, but these values are invented: {}", invented.join(", "));
-            self.add_finding(report, Level::Placeholder, "invented-values", path, message);
+            self.add_finding(report, Level::Placeholder, "invented-values", Thing::Part(path), message);
         }
     }
 
     /// The settings of a part or link: what the project gives, and the defaults for the rest.
-    pub(crate) fn settings(&self, path: &str, given: &Map, d: &Value, report: &mut Report) -> Map {
+    pub(crate) fn settings(&self, of: Thing, given: &Map, d: &Value, report: &mut Report) -> Map {
         let specs = d.map("settings");
         let id = d.text("id");
         for name in given.keys().filter(|n| !specs.contains_key(*n)) {
-            self.error(report, "unknown-setting", path, format!("{id} has no setting '{name}'. It has: {}", names_or_none(specs.keys())));
+            self.error(report, "unknown-setting", of, format!("{id} has no setting '{name}'. It has: {}", names_or_none(specs.keys())));
         }
         let mut out = Map::new();
         for (name, spec) in specs {
             let Some(value) = given.get(name).or_else(|| spec.get("default")) else {
                 if spec.flag("unknown") {
-                    self.note(report, "unknown-value", path, format!("nobody found a value for {name}, so it is not modelled"));
+                    self.note(report, "unknown-value", of, format!("nobody found a value for {name}, so it is not modelled"));
                 } else if !spec.flag("optional") {
-                    self.error(report, "missing-setting", path, format!("{id} needs a value for '{name}'"));
+                    self.error(report, "missing-setting", of, format!("{id} needs a value for '{name}'"));
                 }
                 continue;
             };
             out.insert(name.clone(), value.clone());
             if let Err(e) = self.checker.check_value(value, &show_or_none(spec.get("type")), Some(spec)) {
-                self.error(report, "bad-value", path, format!("{name}: {e}"));
+                self.error(report, "bad-value", of, format!("{name}: {e}"));
             }
         }
         out

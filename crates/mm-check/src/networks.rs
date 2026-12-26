@@ -2,6 +2,7 @@
 
 use crate::addresses::InterfaceAddress;
 use crate::model::Model;
+use crate::place::Thing;
 use crate::report::Report;
 use indexmap::IndexMap;
 use mm_types::Value;
@@ -55,12 +56,12 @@ impl Model<'_> {
             groups.join(&ports);
         }
         let ports: Vec<PortName> = groups.follows.keys().copied().collect();
-        let mut networks: IndexMap<usize, Vec<(String, InterfaceAddress)>> = IndexMap::new();
+        let mut networks: IndexMap<usize, Vec<(Thing, InterfaceAddress)>> = IndexMap::new();
         for (part, port) in ports {
             // An address without a point is a node number or a bus address. One that is wrong was reported at its port.
             let written = self.parts[part].ports[port].get("address").and_then(Value::as_str).filter(|text| text.contains('.'));
             if let Some(address) = written.and_then(InterfaceAddress::parse) {
-                networks.entry(groups.head((part, port))).or_default().push((format!("{part}.{port}"), address));
+                networks.entry(groups.head((part, port))).or_default().push((Thing::Port(part, port), address));
             }
         }
         for network in networks.values() {
@@ -69,19 +70,19 @@ impl Model<'_> {
     }
 
     /// All addresses in one network: each only once, and all in one range.
-    fn compare_addresses(&self, network: &[(String, InterfaceAddress)], report: &mut Report) {
-        let mut seen: IndexMap<IpAddr, &str> = IndexMap::new();
+    fn compare_addresses(&self, network: &[(Thing, InterfaceAddress)], report: &mut Report) {
+        let mut seen: IndexMap<IpAddr, Thing> = IndexMap::new();
         for (name, address) in network {
             let ip = address.address;
             if let Some(first) = seen.get(&ip) {
-                self.error(report, "ip-address-twice", name, format!("{first} and {name} both use {ip}"));
+                self.error(report, "ip-address-twice", *name, format!("{first} and {name} both use {ip}"));
             }
-            seen.entry(ip).or_insert(name);
+            seen.entry(ip).or_insert(*name);
         }
         let Some(((first_name, first), others)) = network.split_first() else { return };
         for (name, address) in others.iter().filter(|(_, a)| a.network() != first.network()) {
             let message = format!("{first_name} is {first} and {name} is {address}. They share a cable network but not an address range");
-            self.error(report, "ip-networks-differ", name, message);
+            self.error(report, "ip-networks-differ", *name, message);
         }
     }
 }

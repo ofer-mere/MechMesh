@@ -4,6 +4,7 @@ use crate::checker::Checker;
 use crate::evidence::text_of;
 use crate::folders::{MAX_STORED, NotRead, inside, read_file};
 use crate::library::Library;
+use crate::place::At;
 use crate::ports::may_speak;
 use crate::report::Report;
 use crate::wording::hex_prefixed;
@@ -125,7 +126,7 @@ impl Checker {
         let mut read = 0;
         for (group, messages) in d.map("messages") {
             let protocol = messages.text("protocol");
-            library.protocols.check(protocol, &format!("{at} messages.{group}"), report);
+            library.protocols.check(protocol, &At::from(format!("{at} messages.{group}")), report);
             for name in messages.strings("over") {
                 match ports.get(name) {
                     None => report.error("unknown-port", at, format!("messages.{group}.over names '{name}', which is not a port")),

@@ -1,6 +1,7 @@
 //! Flows: can the data get to where it must go, and can the links carry that much?
 
 use crate::model::{End, Link, Model};
+use crate::place::Thing;
 use crate::report::Report;
 use crate::wording::{float, general};
 use indexmap::IndexMap;
@@ -89,37 +90,37 @@ impl Model<'_> {
     fn check_flow<'m>(&'m self, name: &str, flow: &'m Value, roads: &Roads<'m>, over: &mut IndexMap<&'m str, Vec<Load<'m>>>, report: &mut Report) {
         let place = format!("flows.{name}");
         if let Some(protocol) = flow.str("protocol") {
-            self.protocols.check(protocol, &format!("{} {place}", self.at), report);
+            self.protocols.check(protocol, &self.at.thing(Thing::Place(&place, None)), report);
         }
         let (from, to) = (flow.text("from"), flow.text("to"));
         for (key, part) in [("from", from), ("to", to)] {
             if !self.parts.contains_key(part) {
-                self.error(report, "bad-path", &place, format!("{key}: there is no component '{part}'"));
+                self.error(report, "bad-path", Thing::Place(&place, None), format!("{key}: there is no component '{part}'"));
             }
         }
         if !self.parts.contains_key(from) || !self.parts.contains_key(to) {
             return;
         }
         if !roads.reach(from, None).contains(to) {
-            self.error(report, "no-route", &place, format!("no links lead from {from} to {to}"));
+            self.error(report, "no-route", Thing::Place(&place, None), format!("no links lead from {from} to {to}"));
             return;
         }
         let rate = match flow.get("rate").map(|rate| self.checker.data_rate(rate)).transpose() {
             Ok(rate) => rate,
             Err(e) => {
-                self.error(report, "bad-value", &place, format!("rate: {e}"));
+                self.error(report, "bad-value", Thing::Place(&place, None), format!("rate: {e}"));
                 return;
             }
         };
         for path in flow.strings("over") {
             if !self.links.contains_key(path) {
-                self.error(report, "bad-path", &place, format!("over: there is no link '{path}'"));
+                self.error(report, "bad-path", Thing::Place(&place, None), format!("over: there is no link '{path}'"));
             } else if let Some(rate) = rate {
                 over.entry(path).or_default().push((from, rate));
             }
         }
         if rate.is_none() || !flow.has("over") {
-            self.note(report, "bandwidth", &place, "needs both 'rate' and 'over' before the amount of data can be compared");
+            self.note(report, "bandwidth", Thing::Place(&place, None), "needs both 'rate' and 'over' before the amount of data can be compared");
         }
     }
 
@@ -145,12 +146,12 @@ impl Model<'_> {
             load.push(("all together".to_string(), sum(sends.into_iter().map(|(_, rate)| rate)).max(sum(flows.iter().map(|(_, rate)| *rate)))));
         }
         let Some(limit) = self.capacity(link) else {
-            self.note(report, "bandwidth", path, "nobody says how much this link can carry");
+            self.note(report, "bandwidth", Thing::Link(path), "nobody says how much this link can carry");
             return;
         };
         for (who, need) in load.into_iter().filter(|(_, need)| *need > limit) {
             let message = format!("{who}: {} bit/s of data, but at most {} bit/s fit", general(float(need)), general(float(limit)));
-            self.error(report, "bandwidth", path, message);
+            self.error(report, "bandwidth", Thing::Link(path), message);
         }
     }
 }

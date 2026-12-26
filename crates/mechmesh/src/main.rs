@@ -1,7 +1,7 @@
 //! The MechMesh command line.
 
-use clap::{Parser, Subcommand};
-use mm_check::{Checker, Places, Report, resolve};
+use clap::{Args, Parser, Subcommand};
+use mm_check::{Checker, Places, Report, View, resolve};
 use std::io::{self, BufWriter, ErrorKind, Write};
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -20,37 +20,73 @@ enum Command {
         /// Files or folders to check.
         #[arg(required = true)]
         paths: Vec<PathBuf>,
-        /// The folder of the core library. Default: the folder named by MECHMESH_CORE, or ./library.
-        #[arg(long)]
-        core: Option<PathBuf>,
-        /// A folder with stored copies of makers' documents, for the comparison of quotes. Default: the folder named by MECHMESH_SOURCES.
-        #[arg(long)]
-        sources: Option<PathBuf>,
+        #[command(flatten)]
+        folders: Folders,
     },
+    /// Print one project for a program that draws it, as JSON: the system written out, and the findings. The form is described in proto/.
+    View {
+        /// A project file, or a folder with a project.yaml.
+        target: PathBuf,
+        #[command(flatten)]
+        folders: Folders,
+    },
+}
+
+#[derive(Args)]
+struct Folders {
+    /// The folder of the core library. Default: the folder named by MECHMESH_CORE, or ./library.
+    #[arg(long)]
+    core: Option<PathBuf>,
+    /// A folder with stored copies of makers' documents, for the comparison of quotes. Default: the folder named by MECHMESH_SOURCES.
+    #[arg(long)]
+    sources: Option<PathBuf>,
+}
+
+impl Folders {
+    fn checker(self) -> Checker {
+        let root = std::env::current_dir().unwrap_or_default();
+        let core = self.core.or_else(|| std::env::var_os("MECHMESH_CORE").map(PathBuf::from)).unwrap_or_else(|| root.join("library"));
+        let sources = self.sources.or_else(|| std::env::var_os("MECHMESH_SOURCES").map(PathBuf::from));
+        Checker::new(Places { root, core, sources })
+    }
 }
 
 fn main() -> ExitCode {
     match Cli::parse().command {
-        Command::Check { paths, core, sources } => {
-            let root = std::env::current_dir().unwrap_or_default();
-            let core = core.or_else(|| std::env::var_os("MECHMESH_CORE").map(PathBuf::from)).unwrap_or_else(|| root.join("library"));
-            let sources = sources.or_else(|| std::env::var_os("MECHMESH_SOURCES").map(PathBuf::from));
-            let mut checker = Checker::new(Places { root, core, sources });
+        Command::Check { paths, folders } => {
+            let mut checker = folders.checker();
             let mut report = Report::new();
             for path in &paths {
                 checker.check_file(&resolve(path), &mut report);
             }
             match print(&report) {
                 // `mechmesh check ... | head` closes the pipe early. That is no mistake, and the answer stays the same.
-                Err(e) if e.kind() != ErrorKind::BrokenPipe => {
-                    let _ = writeln!(io::stderr(), "mechmesh: the findings cannot be written: {e}");
-                    ExitCode::from(2)
-                }
+                Err(e) if e.kind() != ErrorKind::BrokenPipe => fail(&format!("the findings cannot be written: {e}")),
                 _ if report.has_errors() => ExitCode::from(1),
                 _ => ExitCode::SUCCESS,
             }
         }
+        Command::View { target, folders } => match folders.checker().view(&resolve(&target)) {
+            Ok(view) => match print_view(&view) {
+                Err(e) if e.kind() != ErrorKind::BrokenPipe => fail(&format!("the project cannot be written: {e}")),
+                // Errors in the project are part of the answer.
+                _ => ExitCode::SUCCESS,
+            },
+            Err(why) => fail(&why),
+        },
     }
+}
+
+/// The program could not do its work.
+fn fail(why: &str) -> ExitCode {
+    let _ = writeln!(io::stderr(), "mechmesh: {why}");
+    ExitCode::from(2)
+}
+
+fn print_view(view: &View) -> io::Result<()> {
+    let mut out = BufWriter::new(io::stdout().lock());
+    view.write(&mut out)?;
+    out.flush()
 }
 
 /// Write one line for each finding, and the line that counts them.

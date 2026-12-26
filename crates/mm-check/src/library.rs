@@ -3,6 +3,7 @@
 use crate::checker::{Checker, resolve};
 use crate::evidence::{guesses, needs_evidence, paths_of};
 use crate::folders::{NoPath, contained, inside, outside_library, yaml_files};
+use crate::place::At;
 use crate::protocols::Protocols;
 use crate::quotes::numbers_in;
 use crate::report::{Level, Report};
@@ -24,7 +25,7 @@ const MAX_CHAIN: usize = 16;
 const MAX_DEFINITIONS: usize = 1024 * 1024 * 1024;
 
 /// The finding when they take more.
-fn too_many_definitions(at: String, report: &mut Report) {
+fn too_many_definitions(at: At, report: &mut Report) {
     let message = format!("up to here all definitions together need more than {} MiB of memory. The rest was not read", MAX_DEFINITIONS / 1024 / 1024);
     report.error("too-large", at, message);
 }
@@ -152,7 +153,7 @@ impl Checker {
     fn read_library(&mut self, folder: &Path, report: &mut Report) -> Library {
         let mut library = Library::empty(folder);
         let file = folder.join("library.yaml");
-        let shown = self.show(&file);
+        let shown = At::file(&self.show(&file));
         match contained(folder, "library.yaml") {
             Ok(_) => {
                 if let Some((manifest, _)) = self.read(&file, report).filter(|(data, _)| self.has_kind_of_its_name(&file, data, report)) {
@@ -211,7 +212,7 @@ impl Checker {
         }
         for name in names {
             let path = library.folder.join(&name);
-            let shown = self.show(&path);
+            let shown = At::file(&self.show(&path));
             if contained(&library.folder, &name) == Err(NoPath::Outside) {
                 report.error("library-file", shown, outside_library(&name.to_string_lossy()));
                 continue;
@@ -220,7 +221,7 @@ impl Checker {
                 continue;
             };
             if !matches!(d.text("kind"), "component" | "link" | "assembly") {
-                report.error("schema", format!("{shown}:1"), "'kind' must be component, link or assembly in this folder of a library");
+                report.error("schema", shown.line(1), "'kind' must be component, link or assembly in this folder of a library");
                 continue;
             }
             *memory += weight(&d);
@@ -253,7 +254,7 @@ impl Checker {
             // Many small definitions can start from one large one, so the sum is not the size on the disk.
             *memory += weight(d) + self.base_of(d, library).map_or(0, weight);
             if *memory > MAX_DEFINITIONS {
-                too_many_definitions(self.show(&library.folder), report);
+                too_many_definitions(self.show(&library.folder).into(), report);
                 break;
             }
             let whole = if d.has("based_on") { self.extend(d, library, report) } else { Some(d.clone()) };
@@ -309,7 +310,7 @@ impl Checker {
         let without =
             |of: &Value, keys: &[&str]| -> Map { of.as_map().into_iter().flatten().filter(|(k, _)| !keys.contains(&k.as_str())).map(|(k, v)| (k.clone(), v.clone())).collect() };
         let mut out = Value::Map(overlay(&without(base, &["base_only", "evidence", "sources"]), &without(d, &["based_on"])));
-        if !self.check_schema(&out, d.text("kind"), report, &format!("{id} with {based_on}"), None) {
+        if !self.check_schema(&out, d.text("kind"), report, &At::from(format!("{id} with {based_on}")), None) {
             return None;
         }
         let (invented, weak) = if base.flag("placeholder_values") {
