@@ -3,10 +3,13 @@
 use crate::fit::way_name;
 use crate::model::{Link, Model, Part};
 use crate::place::Thing;
-use crate::report::{Level, Report};
+use crate::report::Report;
+use crate::same::Same;
 use crate::wording::{float, general_with, names};
 use indexmap::{IndexMap, IndexSet};
 use mm_types::{Decimal, Value};
+use std::collections::hash_map::Entry;
+use std::collections::{HashMap, HashSet};
 
 /// One end of a link, with everything that the rules ask about it.
 #[derive(Clone, Copy)]
@@ -51,7 +54,7 @@ impl Model<'_> {
                 Joined { part_name: &e.part, part, port: &part.ports[&e.port], side: e.side.as_deref(), name }
             })
             .collect();
-        self.check_types(path, link, &ends, report);
+        self.check_pairs(path, &ends, report);
         self.check_port_settings(path, link, &ends, report);
         for end in &ends {
             if self.type_of(end.port).str("rate") == Some("unknown") && !end.port.has("speed") {
@@ -74,40 +77,6 @@ impl Model<'_> {
         if is_limited && matches!(link.shape, "cable" | "bus") {
             for end in ends.iter().filter(|e| !e.port.has("send_queue")) {
                 self.note(report, "queue", Thing::Link(path), format!("{} has no send_queue, so nobody knows how much can wait for the limited link", end.name));
-            }
-        }
-    }
-
-    /// Each pair of ports: do their types fit, and their signal voltages?
-    fn check_types(&self, path: &str, link: &Link, ends: &[Joined], report: &mut Report) {
-        let table = self.checker.vocab.list("compatible");
-        for (i, a) in ends.iter().enumerate() {
-            for b in &ends[i + 1..] {
-                let (type_a, type_b) = (a.port.text("type"), b.port.text("type"));
-                if link.shape == "service" && a.side == b.side && type_a == type_b {
-                    continue;
-                }
-                let is_pair = |x: &&Value| matches!((x.text("a"), x.text("b")), (p, q) if (p, q) == (type_a, type_b) || (q, p) == (type_a, type_b));
-                let entry = table.iter().rev().find(is_pair);
-                let is_set = |key: &str| a.port.has(key) || b.port.has(key);
-                let level = if type_a == type_b {
-                    // "self: false": two hosts on one USB cable do not work.
-                    (self.type_of(a.port).get("self").and_then(Value::as_bool) == Some(false)).then_some(Level::Error)
-                } else {
-                    match entry {
-                        None => Some(Level::Error),
-                        Some(x) if x.str("error_if_set").is_some_and(is_set) => Some(Level::Error),
-                        // "ok" is no level, so this is nothing for a pair that fits.
-                        Some(x) => Level::from_name(x.text("result")),
-                    }
-                };
-                match level {
-                    None => self.check_levels(path, a, b, report),
-                    Some(level) => {
-                        let why = entry.and_then(|x| x.str("note")).unwrap_or("They do not fit together.");
-                        self.add_finding(report, level, "port-types-differ", Thing::Link(path), format!("{} is {type_a}, {} is {type_b}. {why}", a.name, b.name));
-                    }
-                }
             }
         }
     }
@@ -180,11 +149,20 @@ impl Model<'_> {
     }
 
     /// The clock of a controller against what the other parts can follow.
-    fn check_clocks(&self, path: &str, ends: &[Joined], report: &mut Report) {
+    pub(crate) fn check_clocks(&self, path: &str, ends: &[Joined], report: &mut Report) {
+        // The same port again says nothing new.
+        let mut seen = HashSet::new();
+        let limits = ends.iter().filter_map(|target| Some((target, self.number(target.port.get("max_clock"), "frequency")?)));
+        let limits: Vec<(&Joined, Decimal)> = limits.filter(|(target, _)| seen.insert(target.name)).collect();
+        let Some(lowest) = limits.iter().map(|(_, most)| *most).min() else { return };
+        seen.clear();
         for controller in ends {
-            let Some(clock) = self.number(controller.port.get("clock"), "frequency") else { continue };
-            for target in ends.iter().filter(|t| t.name != controller.name) {
-                if self.number(target.port.get("max_clock"), "frequency").is_some_and(|most| clock > most) {
+            let Some(clock) = self.number(controller.port.get("clock"), "frequency").filter(|clock| *clock > lowest) else { continue };
+            if !seen.insert(controller.name) {
+                continue;
+            }
+            for (target, most) in limits.iter().filter(|(target, _)| target.name != controller.name) {
+                if clock > *most {
                     let shown = |port: &Value, key: &str| port.get(key).map_or_else(String::new, Value::show);
                     let message = format!("{} uses {}, but {} can only follow {}", controller.name, shown(controller.port, "clock"), target.name, shown(target.port, "max_clock"));
                     self.error(report, "clock-too-fast", Thing::Link(path), message);
@@ -194,12 +172,17 @@ impl Model<'_> {
     }
 
     /// Is there a protocol that everybody on the link can speak? On the air each radio only needs a partner.
-    fn check_common_protocol(&self, path: &str, link: &Link, ends: &[Joined], report: &mut Report) {
+    pub(crate) fn check_common_protocol(&self, path: &str, link: &Link, ends: &[Joined], report: &mut Report) {
         let speak: Vec<(&str, Vec<&str>)> = ends.iter().filter_map(|e| Some((e.name, protocols_of(e.port)?))).collect();
-        let Some((_, first)) = speak.first().filter(|_| speak.len() > 1 && link.shape != "air") else {
+        let Some(((_, first), others)) = speak.split_first().filter(|(_, others)| !others.is_empty() && link.shape != "air") else {
             return;
         };
-        if !first.iter().any(|p| speak.iter().all(|(_, s)| s.contains(p))) {
+        let mut common = first.clone();
+        for (_, spoken) in others {
+            let spoken: HashSet<&str> = spoken.iter().copied().collect();
+            common.retain(|protocol| spoken.contains(protocol));
+        }
+        if common.is_empty() {
             let message = format!("no common protocol: {}", names(speak.iter().map(|(name, s)| format!("{name} speaks {}", s.join("/")))));
             self.error(report, "must-match", Thing::Link(path), message);
         }
@@ -234,10 +217,17 @@ impl Model<'_> {
         spec.strings(word).into_iter().any(|name| name == port.text("base") || name == any)
     }
 
-    fn differ(&self, path: &str, key: &str, have: &[(&str, &Value)], report: &mut Report) {
-        for (n, (name, value)) in have.iter().enumerate() {
-            if let Some((first, _)) = have[..n].iter().find(|(_, v)| v == value) {
-                self.error(report, "must-differ", Thing::Link(path), format!("{first} and {name} both use {key} {}", value.show()));
+    /// Who has the same value as somebody before? The first one with that value is named.
+    pub(crate) fn differ(&self, path: &str, key: &str, have: &[(&str, &Value)], report: &mut Report) {
+        let mut first: HashMap<Same, &str> = HashMap::new();
+        for (name, value) in have {
+            match first.entry(Same::of(value)) {
+                Entry::Occupied(before) => {
+                    self.error(report, "must-differ", Thing::Link(path), format!("{} and {name} both use {key} {}", before.get(), value.show()));
+                }
+                Entry::Vacant(free) => {
+                    free.insert(*name);
+                }
             }
         }
     }

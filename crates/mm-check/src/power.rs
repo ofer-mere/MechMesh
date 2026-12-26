@@ -3,68 +3,36 @@
 use crate::links::Joined;
 use crate::model::Model;
 use crate::place::Thing;
-use crate::report::{Level, Report};
+use crate::report::Report;
 use crate::wording::{float, general, joined, names, show_or_none};
 use mm_types::{Decimal, Value};
+use std::collections::{HashMap, HashSet};
 
 /// So many decimal places are kept of a current that follows from a division. The rest is cut off
 /// and not rounded up, so that six loads of one sixth of an ampere never need more than one ampere.
 const PLACES_OF_A_QUOTIENT: u32 = 18;
 
-impl Model<'_> {
-    /// Two ports on one wire: do the signal voltages fit?
-    pub(crate) fn check_levels(&self, path: &str, a: &Joined, b: &Joined, report: &mut Report) {
-        const RULE: &str = "signal-level";
-        if ![a, b].iter().all(|e| self.has_setting(e.port, "level")) {
-            return;
-        }
-        let volts = |value: Option<&Value>| self.number(value, "voltage");
-        // A voltage that cannot be read was reported at its port.
-        let (volts_a, volts_b) = (volts(a.port.get("level")), volts(b.port.get("level")));
-        // An input puts no voltage on the wire. Its level says only for which signals it is made.
-        let is_input = |e: &Joined| e.port.str("role") == Some("input");
-        if is_input(a) && is_input(b) {
-            return;
-        }
-        for (end, other, gets) in [(a, b, volts_b), (b, a, volts_a)] {
-            if is_input(other) {
-                continue;
-            }
-            // The maker says what this input stands. That counts whatever the port itself uses, also if nobody knows that.
-            let (Some(accepts), Some(gets)) = (end.port.get("accepts_level"), gets) else { continue };
-            if self.range(Some(accepts), "voltage").is_some_and(|(low, high)| gets < low || gets > high) {
-                let range = joined(accepts.as_list().unwrap_or(&[]), " to ");
-                self.error(report, RULE, Thing::Link(path), format!("{} uses {}V, but {} accepts {range}", other.name, general(float(gets)), end.name));
-            }
-        }
-        let silent: Vec<&str> = [a, b].iter().filter(|e| !e.port.has("level")).map(|e| e.name).collect();
-        if !silent.is_empty() {
-            self.note(report, RULE, Thing::Link(path), format!("nobody knows the signal voltage of {}", silent.join(" and ")));
-            return;
-        }
-        let (Some(volts_a), Some(volts_b)) = (volts_a, volts_b) else { return };
-        // The rules for pairs of voltages ask whether the input with the lower voltage stands the higher one.
-        // If the maker says what that input stands, the check above has answered it.
-        let (lower, higher) = if volts_a < volts_b { (a, b) } else { (b, a) };
-        if volts_a == volts_b || lower.port.has("accepts_level") || is_input(higher) {
-            return;
-        }
-        let is_for = |rule: &&Value| match (volts(rule.get("a")), volts(rule.get("b"))) {
-            (Some(p), Some(q)) => (p, q) == (volts_a, volts_b) || (q, p) == (volts_a, volts_b),
-            _ => false,
-        };
-        let text = format!("{} uses {}, {} uses {}.", a.name, show_or_none(a.port.get("level")), b.name, show_or_none(b.port.get("level")));
-        match self.checker.vocab.list("level_rules").iter().find(is_for) {
-            None => self.note(report, RULE, Thing::Link(path), format!("{text} There is no rule for these two voltages")),
-            Some(rule) => {
-                // "ok" is no level.
-                if let Some(level) = Level::from_name(rule.text("result")) {
-                    self.add_finding(report, level, RULE, Thing::Link(path), format!("{text} {}", rule.text("note")));
-                }
-            }
-        }
-    }
+/// What a load says about its supply.
+struct Load {
+    /// The lowest voltage that it accepts.
+    from: Decimal,
+    /// The highest current that is written for it.
+    written: Option<Decimal>,
+    /// The power that it needs.
+    power: Option<Decimal>,
+}
 
+impl Load {
+    /// The highest current that it can draw or ask for, in ampere. The lowest voltage gives the highest current.
+    fn draw(&self, lowest_of_source: Decimal) -> Decimal {
+        // Never divide by zero: a supply can start at 0 V.
+        let volts = lowest_of_source.max(self.from).max(Decimal::new(1, 3));
+        let from_power = self.power.and_then(|watts| watts.checked_div(volts)).map(|amps| amps.trunc_with_scale(PLACES_OF_A_QUOTIENT));
+        self.written.into_iter().chain(from_power).max().unwrap_or(Decimal::ZERO)
+    }
+}
+
+impl Model<'_> {
     /// Who leads on this wire? Some kinds of link need exactly one controller, source or output.
     pub(crate) fn check_roles(&self, path: &str, ends: &[Joined], report: &mut Report) {
         let open: Vec<&Joined> = ends.iter().filter(|e| e.port.has("roles") && !e.port.has("role")).collect();
@@ -94,7 +62,7 @@ impl Model<'_> {
     }
 
     /// Every source against all loads on the same wire: the voltage of each, and the current of all together.
-    fn check_supply(&self, path: &str, ends: &[Joined], report: &mut Report) {
+    pub(crate) fn check_supply(&self, path: &str, ends: &[Joined], report: &mut Report) {
         let is_sink = |e: &Joined| e.port.str("role") == Some("sink");
         let is_blank = |e: &&Joined| {
             let has = |key: &str| e.port.has(key);
@@ -105,33 +73,43 @@ impl Model<'_> {
             let message = format!("voltage or current of {} is unknown, so this wiring was only partly checked", blank.join(", "));
             self.note(report, "power", Thing::Link(path), message);
         }
-        let known: Vec<&Joined> = ends.iter().filter(|e| !blank.contains(&e.name)).collect();
+        let known: Vec<&Joined> = ends.iter().filter(|e| !is_blank(e)).collect();
+        let mut seen = HashSet::new();
+        let mut loads = Vec::new();
+        for sink in known.iter().filter(|e| is_sink(e)) {
+            if let Some((from, to)) = self.range(sink.port.get("voltage"), "voltage") {
+                loads.push((self.load(sink.port, from), to, sink, seen.insert(sink.name)));
+            }
+        }
+        // No source needs to look at each load if its voltage fits all of them.
+        let (from_all, to_all) = (loads.iter().map(|l| l.0.from).max(), loads.iter().map(|l| l.1).min());
+        // The current of all loads together, by the lowest voltage of a source.
+        let mut totals: HashMap<Decimal, Decimal> = HashMap::new();
+        seen.clear();
         for source in known.iter().filter(|e| e.port.str("role") == Some("source")) {
-            let Some((low, high)) = self.range(source.port.get("voltage"), "voltage") else { continue };
-            let mut total = Decimal::ZERO;
-            for sink in known.iter().filter(|e| is_sink(e)) {
-                let Some((from, to)) = self.range(sink.port.get("voltage"), "voltage") else { continue };
-                total = total.saturating_add(self.draw(sink.port, low.max(from)));
-                if low < from || high > to {
-                    let volts = |of: &Joined| joined(of.port.list("voltage"), "..");
-                    self.error(report, "power-voltage", Thing::Link(path), format!("{} gives {}, {} accepts {}", source.name, volts(source), sink.name, volts(sink)));
+            // The same port again says nothing new.
+            let Some((low, high)) = self.range(source.port.get("voltage"), "voltage").filter(|_| seen.insert(source.name)) else { continue };
+            if from_all.is_some_and(|from| low < from) || to_all.is_some_and(|to| high > to) {
+                for (load, to, sink, is_first) in &loads {
+                    if *is_first && (low < load.from || high > *to) {
+                        let volts = |of: &Joined| joined(of.port.list("voltage"), "..");
+                        self.error(report, "power-voltage", Thing::Link(path), format!("{} gives {}, {} accepts {}", source.name, volts(source), sink.name, volts(sink)));
+                    }
                 }
             }
             let current = source.port.get("current");
-            if self.number(current, "current").is_some_and(|most| total > most) {
+            let Some(most) = self.number(current, "current") else { continue };
+            let total = *totals.entry(low).or_insert_with(|| loads.iter().fold(Decimal::ZERO, |sum, (load, ..)| sum.saturating_add(load.draw(low))));
+            if total > most {
                 let message = format!("the loads can draw or ask for {}A, {} gives {}", general(float(total)), source.name, show_or_none(current));
                 self.error(report, "power-current", Thing::Link(path), message);
             }
         }
     }
 
-    /// The highest current that a load can draw or ask for, in ampere. The lowest voltage gives the highest current.
-    fn draw(&self, load: &Value, lowest_voltage: Decimal) -> Decimal {
-        let written = ["current", "supply_needed"].into_iter().filter_map(|key| self.number(load.get(key), "current"));
-        // Never divide by zero: a supply can start at 0 V.
-        let volts = lowest_voltage.max(Decimal::new(1, 3));
-        let from_power = self.number(load.get("power_draw"), "power").and_then(|watts| watts.checked_div(volts)).map(|amps| amps.trunc_with_scale(PLACES_OF_A_QUOTIENT));
-        written.chain(from_power).max().unwrap_or(Decimal::ZERO)
+    fn load(&self, port: &Value, from: Decimal) -> Load {
+        let written = ["current", "supply_needed"].into_iter().filter_map(|key| self.number(port.get(key), "current")).max();
+        Load { from, written, power: self.number(port.get("power_draw"), "power") }
     }
 }
 

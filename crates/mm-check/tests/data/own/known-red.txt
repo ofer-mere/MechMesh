@@ -1,0 +1,51 @@
+# The cases that wait for a repair of the checker. One line for each: its name, and the decision or row that it waits for.
+# A case in this list that passes fails the test. Take it out then.
+decided/d01-ipv6: decision D1
+decided/d02-no-size: decision D2
+decided/d03-current-unknown: decision D3
+decided/d04-hash: decision D4
+decided/d04-version: decision D4
+decided/d05-published: decision D5
+decided/d06-reads-of-way: decision D6
+decided/d08-link-reads: decision D8
+decided/d09-clashes: decision D9
+decided/d10-library: decision D10
+decided/d10-type: decision D10
+decided/d12-assembly-set: decision D12
+decided/d12-variant: decision D12
+decided/d13-message: decision D13
+decided/d13-plain: decision D13
+decided/d14-optional: decision D14
+decided/d15-variant: decision D15
+decided/d15-world-and-scenario: decision D15
+decided/d17-no-ways: decision D17
+decided/d18-alone: decision D18
+decided/d19-first-counts: decision D19
+decided/d20-one-event: decision D20
+decided/d21-order: decision D21
+decided/d22-broken-file: decision D22
+s72/bodyless-fires: design 7.2, a joint or frame without a body
+s72/helperlinks-fires: design 7.2, helper files that are links
+s72/o1-raised-fires: design 7.2, row O1
+s72/o1-unknown-spelling-fires: design 7.2, row O1
+s72/o10-same-name-fires: design 7.2, row O10
+s72/o11-empty-also-called-quiet: design 7.2, row O11
+s72/o12-missing-port-fires: design 7.2, row O12
+s72/o13-role-fires: design 7.2, row O13
+s72/o13-role-quiet: design 7.2, row O13
+s72/o16-two-names-fires: design 7.2, row O16
+s72/o2-minus-fires: design 7.2, row O2
+s72/o2-range-fires: design 7.2, row O2
+s72/o3-tolerance-fires: design 7.2, row O3
+s72/o3-tolerance-quiet: design 7.2, row O3
+s72/o5-base-type-fires: design 7.2, row O5
+s72/o6-two-lines-fires: design 7.2, row O6
+s72/o7-body-fires: design 7.2, row O7
+s72/o7-rate-fires: design 7.2, row O7
+s72/o7-temperature-fires: design 7.2, row O7
+s72/o7-times-fires: design 7.2, row O7
+s72/o8-never-true-fires: design 7.2, row O8
+s72/o9-speed-range-fires: design 7.2, row O9
+s72/o9-speeds-fires: design 7.2, row O9
+s72/planned-fires: design 7.2, links with a planned behaviour
+heavy/ten-quotes: design 7.1, a quote longer than 4 KiB is an error

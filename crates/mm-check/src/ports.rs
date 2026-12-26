@@ -4,6 +4,7 @@ use crate::checker::Checker;
 use crate::place::At;
 use crate::protocols::Protocols;
 use crate::report::Report;
+use crate::same::Same;
 use crate::values::map_weight;
 use crate::wording::{joined, names, show_or_none};
 use mm_types::{Decimal, Map, Value, with_article};
@@ -55,24 +56,6 @@ pub fn expand_ports(ports: &Map) -> Result<Map, String> {
 struct Listed<T> {
     all: HashSet<T>,
     shown: String,
-}
-
-/// A value for a look-up. Two are the same if the values are equal, so `1` is the same as `1.0`.
-#[derive(PartialEq, Eq, Hash)]
-enum Same {
-    Number(Decimal),
-    Text(String),
-    Other(String),
-}
-
-impl Same {
-    fn of(value: &Value) -> Same {
-        match (value.as_decimal(), value.as_str()) {
-            (Some(number), _) => Same::Number(number),
-            (_, Some(text)) => Same::Text(text.to_string()),
-            _ => Same::Other(value.show()),
-        }
-    }
 }
 
 /// What was read from the lists of one port: the values that its settings can have.

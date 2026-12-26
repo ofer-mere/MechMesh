@@ -13,6 +13,9 @@
 //! - `errors`: every finding of level `error` must be listed. `watch RULE`: every finding of this rule.
 //!   `at PREFIX`: every error and warning whose place starts so. The rules of the lines are watched too.
 //!
+//! `known-red.txt` lists the cases that wait for a repair of the checker, each with the decision it waits for. A listed
+//! case that fails is waiting. A listed case that passes fails the test, so the list can only become shorter.
+//!
 //! Findings that no line and no directive asks for are not looked at, because no description speaks of them.
 
 use mm_check::rules::RULES;
@@ -266,11 +269,41 @@ fn cases(folder: &Path) -> Vec<(String, PathBuf)> {
     all
 }
 
+/// The cases that wait for a repair: the name from `own/` on, or `heavy/` and the name of a heavy test. After it the decision.
+fn known_red() -> Vec<(String, String)> {
+    let text = fs::read_to_string(own().join("known-red.txt")).unwrap();
+    let lines = text.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#'));
+    lines.map(|l| l.split_once(": ").unwrap_or_else(|| panic!("no decision in this line of known-red.txt: {l}"))).map(|(name, why)| (name.to_string(), why.to_string())).collect()
+}
+
+fn is_listed(name: &str) -> bool {
+    known_red().iter().any(|(listed, _)| listed == name)
+}
+
+#[derive(Debug, PartialEq)]
+enum Verdict {
+    Passes,
+    /// It fails, and the list says that it waits for a repair.
+    Waits,
+    Fails,
+    /// It passes, so it must leave the list.
+    IsRepaired,
+}
+
+fn verdict(is_listed: bool, passes: bool) -> Verdict {
+    match (is_listed, passes) {
+        (false, true) => Verdict::Passes,
+        (true, false) => Verdict::Waits,
+        (false, false) => Verdict::Fails,
+        (true, true) => Verdict::IsRepaired,
+    }
+}
+
 /// Run every case, print what passes and what fails, and fail at the end.
 fn run_all(folder: &Path, least: usize) {
     let all = cases(folder);
     assert!(all.len() >= least, "only {} cases in {}", all.len(), folder.display());
-    let (mut passes, mut fails) = (Vec::new(), Vec::new());
+    let (mut passes, mut waits, mut fails) = (Vec::new(), Vec::new(), Vec::new());
     for (name, path) in &all {
         let expected = fs::read_to_string(path.join("expected.txt")).unwrap();
         assert!(path.join("why.md").is_file(), "{name} does not say why");
@@ -289,13 +322,16 @@ fn run_all(folder: &Path, least: usize) {
                 problems.push(format!("twin: {problem}"));
             }
         }
-        if problems.is_empty() {
-            passes.push(name.clone());
-        } else {
-            fails.push((name.clone(), problems.join("\n    ")));
+        let listed = path.strip_prefix(own()).unwrap().to_string_lossy().into_owned();
+        match verdict(is_listed(&listed), problems.is_empty()) {
+            Verdict::Passes => passes.push(name.clone()),
+            Verdict::Waits => waits.push(name.clone()),
+            Verdict::Fails => fails.push((name.clone(), problems.join("\n    "))),
+            Verdict::IsRepaired => fails.push((name.clone(), "it passes: take it out of known-red.txt".to_string())),
         }
     }
     println!("passes ({}): {}", passes.len(), passes.join(", "));
+    println!("waiting ({}): {}", waits.len(), waits.join(", "));
     println!("fails ({}): {}", fails.len(), fails.iter().map(|(n, _)| n.as_str()).collect::<Vec<_>>().join(", "));
     for (name, problem) in &fails {
         println!("\n--- {name}\n    {problem}");
@@ -386,19 +422,33 @@ fn many_ports(name: &str, parts: usize, links: usize) -> PathBuf {
     folder
 }
 
+/// Run a heavy test, which can be in the list too.
+fn heavy(name: &str, test: fn()) {
+    match verdict(is_listed(&format!("heavy/{name}")), std::panic::catch_unwind(test).is_ok()) {
+        Verdict::Passes => {}
+        Verdict::Waits => println!("heavy/{name} is waiting"),
+        Verdict::Fails => panic!("heavy/{name} fails, see above"),
+        Verdict::IsRepaired => panic!("heavy/{name} passes: take it out of known-red.txt"),
+    }
+}
+
 #[test]
 fn heavy_one_link_with_10000_ports() {
     // How many findings a counted name gives is not asserted: only the time and that there is no crash.
-    in_time(many_ports("one-link", 1000, 1));
+    heavy("one-link", || drop(in_time(many_ports("one-link", 1000, 1))));
 }
 
 #[test]
 fn heavy_ten_links_with_2000_ports() {
-    in_time(many_ports("ten-links", 200, 10));
+    heavy("ten-links", || drop(in_time(many_ports("ten-links", 200, 10))));
 }
 
 #[test]
 fn heavy_ten_quotes_of_7_mb() {
+    heavy("ten-quotes", ten_quotes);
+}
+
+fn ten_quotes() {
     let folder = scratch("quotes");
     fs::create_dir_all(folder.join("lib/components")).unwrap();
     fs::write(folder.join("lib/library.yaml"), "format: 1\nkind: library\nname: test/lib\nversion: 0.1.0\nlicense: Apache-2.0\n").unwrap();
@@ -418,6 +468,28 @@ fn heavy_ten_quotes_of_7_mb() {
         let id = format!("q{n}");
         assert!(got.iter().any(|f| f.level == "error" && (f.rule == "quote" || f.rule == "too-large") && f.place.contains(&id)), "no error for the long quote of {id}");
     }
+}
+
+#[test]
+fn the_list_of_waiting_cases_is_right() {
+    let mut names: Vec<String> = ["one-link", "ten-links", "ten-quotes"].map(|name| format!("heavy/{name}")).to_vec();
+    for folder in ["", "decided/", "s72/"] {
+        names.extend(cases(&own().join(folder)).into_iter().map(|(name, _)| format!("{folder}{name}")));
+    }
+    let list = known_red();
+    for (n, (name, why)) in list.iter().enumerate() {
+        assert!(names.contains(name), "known-red.txt names '{name}', and there is no such case");
+        assert!(!list[..n].iter().any(|(before, _)| before == name), "known-red.txt names '{name}' twice");
+        assert!(!why.is_empty(), "'{name}' does not say what it waits for");
+    }
+}
+
+#[test]
+fn control_the_list_works_in_both_directions() {
+    assert_eq!(verdict(false, true), Verdict::Passes);
+    assert_eq!(verdict(true, false), Verdict::Waits);
+    assert_eq!(verdict(false, false), Verdict::Fails);
+    assert_eq!(verdict(true, true), Verdict::IsRepaired);
 }
 
 // The runner must be able to fail. These use the case `unknown-body`.

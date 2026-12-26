@@ -24,21 +24,31 @@ impl Model<'_> {
     /// Add one link. All parts must be there already.
     pub(crate) fn add_link(&mut self, prefix: &str, name: &str, link: &Value, libraries: &Libraries, report: &mut Report) {
         let path = format!("{prefix}{name}");
-        let Some(shape) = SHAPES.into_iter().find(|s| link.has(s)) else {
+        if let Some(shape) = SHAPES.into_iter().find(|s| link.has(s)) {
+            self.draw_link(prefix, name, shape, link, libraries);
+        }
+        let Some(added) = self.build_link(prefix, name, link, libraries, report) else {
             return;
         };
-        self.draw_link(prefix, name, shape, link, libraries);
+        let names: usize = added.ends.iter().map(|end| end.part.len() + end.port.len()).sum();
+        self.charge(report, Thing::Link(&path), map_weight(&added.settings) + 2 * names + 256 * added.ends.len());
+        self.links.insert(path, added);
+    }
+
+    /// One link as the checks need it, with its ports found. It is not part of the system yet.
+    /// Nothing if it cannot be a link. The report says why.
+    pub(crate) fn build_link(&self, prefix: &str, name: &str, link: &Value, libraries: &Libraries, report: &mut Report) -> Option<Link> {
+        let path = format!("{prefix}{name}");
+        let shape = SHAPES.into_iter().find(|s| link.has(s))?;
         let found: Option<(&Arc<Value>, &Arc<Library>)> = self.find(link.text(shape), libraries, Thing::Link(&path), report);
-        let Some((d, _)) = found else {
-            return;
-        };
+        let (d, _) = found?;
         if d.text("kind") != "link" || d.text("shape") != shape {
             self.error(report, "wrong-kind", Thing::Link(&path), format!("{} is not {}", link.text(shape), with_article(shape)));
-            return;
+            return None;
         }
         if self.count_ends(prefix, link) > MAX_ENDS {
             self.stop(report, Thing::Link(&path), format!("a link can join at most {MAX_ENDS} ports, with all counts written out"));
-            return;
+            return None;
         }
         let conditions = self.conditions(&path, link, d, report);
         let senders = self.senders(prefix, link, d, shape);
@@ -70,9 +80,7 @@ impl Model<'_> {
             self.join(&path, prefix, shape, d.text("name"), &d.strings("joins"), ports, None, &mut ends, report);
         }
         let settings = self.settings(Thing::Link(&path), link.map("settings"), d, report);
-        let names: usize = ends.iter().map(|end| end.part.len() + end.port.len()).sum();
-        self.charge(report, Thing::Link(&path), map_weight(&settings) + 2 * names + 256 * ends.len());
-        let added = Link {
+        Some(Link {
             def: Arc::clone(d),
             shape,
             ends,
@@ -83,8 +91,7 @@ impl Model<'_> {
             senders,
             intended: link.map("intended").clone(),
             in_order: link.flag("ports_in_order"),
-        };
-        self.links.insert(path, added);
+        })
     }
 
     /// How many ports a link joins, with all counts written out. It stops counting at the first one above the limit.
@@ -116,7 +123,7 @@ impl Model<'_> {
     }
 
     /// Find the ports of a link, or of one side of a service, and put those that this link type can join into `ends`.
-    #[allow(clippy::too_many_arguments)] // only `add_link` calls it, twice
+    #[allow(clippy::too_many_arguments)] // only `build_link` calls it, twice
     fn join(&self, path: &str, prefix: &str, shape: &str, link_name: &str, media: &[&str], ports: &Value, side: Option<&String>, ends: &mut Vec<End>, report: &mut Report) {
         for reference in ports.as_list().into_iter().flatten().filter_map(Value::as_str) {
             for (part, port) in self.ports_behind(&format!("{prefix}{reference}"), shape, path, report) {
