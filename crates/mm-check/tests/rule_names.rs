@@ -32,11 +32,15 @@ const DESCRIBED: [&str; 24] = [
     "unknown-way",
     "unknown-world-item",
 ];
+/// Other rules, of which the text tells only what the repair of the open points changed.
+const ALSO_DESCRIBED: [&str; 9] = ["bad-value", "cannot-run-yet", "no-file", "port-role", "quote", "too-large", "unknown-frame", "unknown-joint", "unknown-port"];
 const FIRST_PART: &str = "What holds for all of them";
 /// The mark of a sentence that states a decided rule which the code does not follow yet.
 const DECIDED: &str = "decided 27 December 2026; the code differs until the repair";
+/// The mark of a sentence where the decision left something open, and the author of the repair chose it.
+const CHOSEN: &str = "chosen for the repair of 27 December 2026; the code differs until the repair";
 /// Each rule is told in so many sentences at most. One sentence is one line.
-const MOST_SENTENCES: usize = 10;
+const MOST_SENTENCES: usize = 12;
 
 fn repository() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -58,7 +62,7 @@ fn parts(text: &str) -> Vec<(String, Vec<&str>)> {
 /// What the mark at the end of a sentence says, or nothing if there is no right mark.
 fn mark(line: &str) -> Option<&str> {
     let (sentence, mark) = line.strip_suffix("]**")?.rsplit_once(" **[")?;
-    let is_right = matches!(mark, "code only" | "design notes" | DECIDED) || mark.strip_prefix("document: ").is_some_and(|file| repository().join(file).is_file());
+    let is_right = matches!(mark, "code only" | "design notes" | DECIDED | CHOSEN) || mark.strip_prefix("document: ").is_some_and(|file| repository().join(file).is_file());
     (is_right && sentence.starts_with("- ") && sentence.ends_with('.')).then_some(mark)
 }
 
@@ -82,8 +86,9 @@ fn the_text_tells_of_each_of_the_24_rules() {
     let headings: Vec<&str> = parts.iter().map(|(heading, _)| heading.as_str()).collect();
     let mut wanted = vec![FIRST_PART];
     wanted.extend(DESCRIBED);
+    wanted.extend(ALSO_DESCRIBED);
     assert_eq!(headings, wanted);
-    for name in DESCRIBED {
+    for name in DESCRIBED.into_iter().chain(ALSO_DESCRIBED) {
         assert!(is_rule(name), "{name} is not in the list of rules");
     }
 }

@@ -1,6 +1,6 @@
-# What 24 rules of the checker mean
+# What 24 rules of the checker mean, and parts of nine more
 
-These are the rules that no fixed test triggers today. The text was written so that tests can be made from it without reading the code.
+The first 24 are the rules that no fixed test triggers today. The text was written so that tests can be made from it without reading the code. After them come the parts of nine other rules that the open points of the checker needed. Those parts do not tell everything about their rule: they tell what the repair changed or added.
 
 Every sentence ends with a mark that says where it comes from:
 
@@ -8,6 +8,7 @@ Every sentence ends with a mark that says where it comes from:
 - **[design notes]**: it stands in the working notes of the format, which are not published yet.
 - **[code only]**: nobody wrote it down before. It is what the program does today, and that can be a mistake.
 - **[decided 27 December 2026; the code differs until the repair]**: this is the rule, and today the program does something else.
+- **[chosen for the repair of 27 December 2026; the code differs until the repair]**: the decision left the name of the rule, the level or the place open, and the author of the repair chose it.
 
 The lead of the project decided some points where a document and the program did not agree. Such a sentence states the decided rule. The program follows it only after its repair, so a test of it is expected to fail until then.
 
@@ -23,6 +24,10 @@ The lead of the project decided some points where a document and the program did
 - A finding from a variant has the name of the variant in square brackets between the file and the thing, and a mistake that every variant shares is reported each time. **[code only]**
 - A finding about a definition has the `id` of the definition as its place, without a file name, and a port follows after a point. **[code only]**
 - Errors and warnings of a library are also reported for every project that names this library. **[code only]**
+- A finding about a whole other file (a layout, a lock, a local file, a `library.yaml`, a definition file) has that file as its place, and a mistake in the shape of a file has the line behind a colon: `project.layout.yaml`, `lib/components/gps.yaml:12`. **[chosen for the repair of 27 December 2026; the code differs until the repair]**
+- A finding about a library folder has the folder as its place, as it really is: without `..`, and with symbolic links followed. **[chosen for the repair of 27 December 2026; the code differs until the repair]**
+- Such a path is shown from the folder in which the checker runs, always with `/`, and in full if the file is not below that folder. **[chosen for the repair of 27 December 2026; the code differs until the repair]**
+- One mistake gives one finding: what only points at a part, a link or a library that could not be read gives none of its own, also not in variants, scenarios, tests, flows, `motion` and the local file. **[chosen for the repair of 27 December 2026; the code differs until the repair]**
 - "Needs a library of its own" below means: the mistake is in a definition or in `library.yaml`, so a project with the core library alone cannot show it. **[code only]**
 
 ## `after-the-end`
@@ -87,6 +92,7 @@ The lead of the project decided some points where a document and the program did
 
 - A project or a `library.yaml` names a library that cannot be used, or a library claims something that only the core library may claim. **[code only]**
 - A folder that does not exist or has no `library.yaml` is reported with that folder as the place. **[code only]**
+- `libraries` may name any folder, also one outside the folder of the project such as `../my-library`. **[chosen for the repair of 27 December 2026; the code differs until the repair]**
 - Libraries that use each other in a circle, or a library that uses itself, are reported with the folder as the place; a wrong `builtin` has the `library.yaml` as its place. **[code only]**
 - The short name `this` is reserved; the place is the file that uses it, and in a project nothing else is checked then. **[code only]**
 - A published library with a version, such as `some/lib@1.0`, is an error, because MechMesh cannot fetch libraries yet; the place is the file that names it. **[code only]**
@@ -132,6 +138,8 @@ The lead of the project decided some points where a document and the program did
 - A link type is checked in the same way, and in every definition the names `world`, `bodies`, `time`, `run`, `way` and `powered` are refused. **[decided 27 December 2026; the code differs until the repair]**
 - A way of a definition may not be called `none`, and a port made with `has_ports` may not have the name of a port that the board already has. **[code only]**
 - Two libraries of a project may not define one protocol name differently, and a library may not define a name that the vocabulary calls unclear or another spelling. **[document: docs/checker/differences-from-the-reference.md]**
+- What a name stands for counts: a name that is a protocol in one library and another name (`also_called`) of a different protocol in another library is a clash; an empty `also_called` is the same as none, and a name listed twice counts once. **[chosen for the repair of 27 December 2026; the code differs until the repair]**
+- If both libraries have the same name, the message adds the folder of each: `in t/a (./one) and in t/a (./two)`; the place is `project.yaml libraries`, or the `library.yaml` that uses both. **[chosen for the repair of 27 December 2026; the code differs until the repair]**
 - A body and a component may have the same name, and the same key twice in one map is `yaml`. **[code only]**
 - The first two cases need only a project; clashes in definitions and protocols need a library of its own. **[code only]**
 
@@ -311,3 +319,68 @@ The lead of the project decided some points where a document and the program did
 - A right name on a part without a body is `needs-body`. **[code only]**
 - A right name for which the project gives no value, such as the pressure of the air, is `world-value`. **[document: examples/broken/91-pressure-of-the-air.yaml]**
 - Needs a library of its own. **[code only]**
+
+## `bad-value`
+
+- A quantity that physics or the format does not allow below a limit has a `least` in `format/vocabulary/units.yaml`: a mass, a frequency, a speed of data and an amount of data not below 0, a temperature not below -273.15degC. **[chosen for the repair of 27 December 2026; the code differs until the repair]**
+- Quantities that can be below 0 in one place and not in another have their limits in the list `other_values` of `format/vocabulary/port-types.yaml`: the size of a body, the radius of a joint, the current and the power of a port, the times of scenarios and tests. **[chosen for the repair of 27 December 2026; the code differs until the repair]**
+- A value below its limit is an error, and the place is what holds the value: the body, the port, the event (`scenarios.s.events[1]`), the test (`scenarios.s.tests.t`), the scenario (`scenarios.s`), `world.temperature`, or the `id` of the definition. **[chosen for the repair of 27 December 2026; the code differs until the repair]**
+- `baud` above 1Gbit/s is an error too, because the engine cannot simulate a faster serial line; the same holds for the `speeds` and the `speed_range` of a serial port, and exactly 1Gbit/s is allowed. **[chosen for the repair of 27 December 2026; the code differs until the repair]**
+- A test that can never be true, because it asks for a value outside the limits of what it checks (a delay below 0 s, a share above 100 %), gives a `warning` with this rule at the test. **[chosen for the repair of 27 December 2026; the code differs until the repair]**
+- If a value in `speeds` or `speed_range` cannot be read, only that is reported, and nothing is said about the `baud` that was compared with it. **[chosen for the repair of 27 December 2026; the code differs until the repair]**
+- A setting that needs two voltages and gets one says that it must be a list of two voltages: write `a.p.accepts_level: [0V, 3.6V]` in a variant, and not `a.p.accepts_level: 3V`. **[chosen for the repair of 27 December 2026; the code differs until the repair]**
+- No message says "a voltages": a test that compares `a.p.accepts_level` with `above: 3V`, or an event that changes it `over` a time, says "a list of voltages". **[chosen for the repair of 27 December 2026; the code differs until the repair]**
+
+## `cannot-run-yet`
+
+- It is one `notice` for the whole project, and it names the code that is only planned. **[chosen for the repair of 27 December 2026; the code differs until the repair]**
+- The links of the project count like its parts: a link whose way names a planned behaviour, such as `serial-wire`, is counted. **[chosen for the repair of 27 December 2026; the code differs until the repair]**
+- A link type without a way to run, such as power wiring, is not counted. **[chosen for the repair of 27 December 2026; the code differs until the repair]**
+
+## `no-file`
+
+- A helper file of a project (`project.layout.yaml`, `project.lock.yaml`, `project.local.yaml`) can be a symbolic link, but it must lead to a file inside the folder of the project. **[chosen for the repair of 27 December 2026; the code differs until the repair]**
+- One that leads out of it is an error with the helper file as the place, and it is not read. **[chosen for the repair of 27 December 2026; the code differs until the repair]**
+
+## `port-role`
+
+- A path can set the `role` of a port, in `set` and in `variants`, if the project may choose it: the port has a list of `roles`, or the project wrote the port itself. **[chosen for the repair of 27 December 2026; the code differs until the repair]**
+- A role that the port cannot have is an error, and the place is the path, for example `a.p.role`. **[chosen for the repair of 27 December 2026; the code differs until the repair]**
+- An event cannot change a role during a run: that is `fixed-in-run`. **[chosen for the repair of 27 December 2026; the code differs until the repair]**
+
+## `quote`
+
+- All findings of this rule have the `id` of the definition as their place. **[chosen for the repair of 27 December 2026; the code differs until the repair]**
+- A quote that holds the number of a value with a unit that the checker cannot read, such as `5 Vdc` or `5 milliseconds`, gives `not-checked`, and the message says that a unit in the quote could not be read. **[chosen for the repair of 27 December 2026; the code differs until the repair]**
+- What looks like a unit is a list in `format/vocabulary/units.yaml`; the raised signs `·`, `⁻¹` and `²` are read, so `500 mN·m` is 0.5Nm. **[chosen for the repair of 27 December 2026; the code differs until the repair]**
+- A minus sign directly before a number counts, as `-` and as `−`: `-40 °C` is no evidence for 40degC. **[chosen for the repair of 27 December 2026; the code differs until the repair]**
+- The sign between two numbers (`3.0-3.6 V`) and after a letter (`Supply-3.3 V`) is a hyphen and no minus. **[chosen for the repair of 27 December 2026; the code differs until the repair]**
+- If nobody can tell which of the two it is, as in `- 40 °C` or `3.0 -3.6 V`, the quote is evidence for both. **[chosen for the repair of 27 December 2026; the code differs until the repair]**
+- With `by: range`, `±` is read with its unit, also `%` and `ppm`, and also when it stands at the start of the next quoted line; the ends are the number less and more the tolerance, and the tolerance itself is no end. **[chosen for the repair of 27 December 2026; the code differs until the repair]**
+- One unit at the end of a list counts for each number of the list. **[chosen for the repair of 27 December 2026; the code differs until the repair]**
+- A number without a unit is a speed of data if the setting is one, also when only the base of the definition says its type. **[chosen for the repair of 27 December 2026; the code differs until the repair]**
+- A quote longer than 4096 bytes is `too-large`, and it is not read. **[chosen for the repair of 27 December 2026; the code differs until the repair]**
+
+## `too-large`
+
+- The work of a check is counted in steps: one comparison of two values, or one character of a quote that is read. **[chosen for the repair of 27 December 2026; the code differs until the repair]**
+- A project may need 100,000,000 steps, and all its libraries together as many again. **[chosen for the repair of 27 December 2026; the code differs until the repair]**
+- Above it the check of the project ends with one error, and the message names the link, the part or the definition that needed most of the work. **[chosen for the repair of 27 December 2026; the code differs until the repair]**
+- The place is the project file, or the definition. **[chosen for the repair of 27 December 2026; the code differs until the repair]**
+
+## `unknown-frame`
+
+- A part names with `frame` a named place that its body does not have. **[chosen for the repair of 27 December 2026; the code differs until the repair]**
+- It is an error, and the place is the part. **[chosen for the repair of 27 December 2026; the code differs until the repair]**
+- If the body itself does not exist, only that is reported, with `unknown-body`. **[chosen for the repair of 27 December 2026; the code differs until the repair]**
+
+## `unknown-joint`
+
+- A part names with `joint` a joint that its body does not have; the place is the part. **[chosen for the repair of 27 December 2026; the code differs until the repair]**
+- A frame of a body that sits on a joint (`joint: elbow`) which the body does not have is the same mistake; the place is then the body. **[chosen for the repair of 27 December 2026; the code differs until the repair]**
+- `joint: none` is always right: the part is on a bench without an arm. **[chosen for the repair of 27 December 2026; the code differs until the repair]**
+
+## `unknown-port`
+
+- An assembly that hands on a port which its part does not have is reported once, at the assembly: the `id`, then `ports.` and the outside name. **[chosen for the repair of 27 December 2026; the code differs until the repair]**
+- A link that uses this port of the assembly gives no finding of its own. **[chosen for the repair of 27 December 2026; the code differs until the repair]**
