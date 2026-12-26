@@ -1,0 +1,1 @@
+{"id": 4, "ok": {"project": {"project.yaml": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", "project.layout.yaml": null}, "phase": "paused", "time_ns": 1042666, "end_ns": 10000000000, "speed": 0.01, "real_speed": 0, "links": {"cable": {"delivered": 1, "in_flight": 5, "lost": 0, "sent": 6}}, "outputs": {"reader": {"bytes_received": {"whole": 1}}}}}

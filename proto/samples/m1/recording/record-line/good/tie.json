@@ -1,0 +1,1 @@
+{"tie": {"time_ns": 1042666, "part": "reader", "order": [{"to": "reader.a", "from": "s2.uart"}, {"to": "reader.b", "from": "s1.uart"}]}}

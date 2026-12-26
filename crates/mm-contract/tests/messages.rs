@@ -1,0 +1,242 @@
+//! The written form of messages and records: the samples of `proto/samples/m1` read and written by Rust.
+//! `proto/samples/check.mjs` checks the same files against the schemas.
+
+use mm_contract::*;
+use mm_types::Time;
+use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeSet;
+use std::fs;
+use std::path::PathBuf;
+
+fn samples() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../proto/samples/m1")
+}
+
+/// Name and text of every file in a folder of samples.
+fn files(folder: &str) -> Vec<(String, String)> {
+    let mut out: Vec<_> = fs::read_dir(samples().join(folder))
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .map(|p| (format!("{folder}/{}", p.file_name().unwrap().to_str().unwrap()), fs::read_to_string(&p).unwrap()))
+        .collect();
+    out.sort();
+    out
+}
+
+/// Reads one text in both ways that serde_json has. They must agree.
+fn read<T: DeserializeOwned + PartialEq + std::fmt::Debug>(text: &str) -> Result<T, String> {
+    let direct = serde_json::from_str::<T>(text).map_err(|e| e.to_string());
+    let through_value = serde_json::from_str::<serde_json::Value>(text).and_then(serde_json::from_value::<T>);
+    if let (Ok(a), Ok(b)) = (&direct, &through_value) {
+        assert_eq!(a, b);
+    }
+    direct
+}
+
+/// Every good sample is read, and written again as the same data. Every bad one is refused. Returns the kinds seen.
+fn check<T: DeserializeOwned + Serialize + PartialEq + std::fmt::Debug>(root: &str, refuse: impl Fn(&T) -> bool) -> BTreeSet<String> {
+    let mut kinds = BTreeSet::new();
+    for (name, text) in files(&format!("{root}/good")) {
+        let message: T = read(&text).unwrap_or_else(|e| panic!("{name}: {e}"));
+        assert!(!refuse(&message), "{name}");
+        let as_data: serde_json::Value = serde_json::from_str(&text).unwrap();
+        let written = serde_json::to_string(&message).unwrap();
+        assert_eq!(serde_json::from_str::<serde_json::Value>(&written).unwrap(), as_data, "{name}");
+        assert_eq!(read::<T>(&written).as_ref(), Ok(&message), "{name}");
+        kinds.extend(as_data.as_object().unwrap().keys().cloned());
+    }
+    for (name, text) in files(&format!("{root}/bad")) {
+        match read::<T>(&text) {
+            Ok(message) => assert!(refuse(&message), "{name} was accepted"),
+            Err(why) => println!("{name}\n    {why}"), // read these with --nocapture: each must be refused for the reason in its name
+        }
+    }
+    kinds
+}
+
+fn set(names: &[&str]) -> BTreeSet<String> {
+    names.iter().map(|n| n.to_string()).collect()
+}
+
+#[test]
+fn samples_of_the_contract() {
+    assert_eq!(check::<ToPart>("contract/to-part", |_| false), set(&["start", "advance", "stop"]));
+    let broken = |m: &FromPart| matches!(m, FromPart::Done(d) if !d.error_is_alone());
+    assert_eq!(check::<FromPart>("contract/from-part", broken), set(&["done", "refuse", "stopped"]));
+}
+
+#[test]
+fn samples_of_the_recording() {
+    assert_eq!(check::<Record>("recording/record-line", |_| false), set(&["run", "rx", "tie", "part", "life", "tx", "end"]));
+}
+
+/// The trap of design 2.1. This workspace builds serde_json with `arbitrary_precision`, and then three of serde's enum
+/// forms cannot read a floating number. If this test fails one day, the rule "default form only" may be looked at again.
+#[test]
+fn only_the_default_form_of_an_enum_can_be_trusted() {
+    #[derive(Debug, PartialEq, Serialize, Deserialize)]
+    #[serde(rename_all = "snake_case", deny_unknown_fields)]
+    enum Default {
+        Advance { x: f64, t: u64 },
+    }
+    #[derive(Debug, Deserialize)]
+    #[serde(tag = "m", rename_all = "snake_case")]
+    #[allow(dead_code)]
+    enum Tagged {
+        Advance { x: f64 },
+    }
+    #[derive(Debug, Deserialize)]
+    #[serde(tag = "m", content = "c", rename_all = "snake_case")]
+    #[allow(dead_code)]
+    enum Content {
+        Advance { x: f64 },
+    }
+    #[derive(Debug, Deserialize)]
+    #[serde(untagged)]
+    #[allow(dead_code)]
+    enum Untagged {
+        Advance { x: f64 },
+    }
+    #[derive(Debug, Deserialize)]
+    #[allow(dead_code)]
+    struct Flat {
+        #[serde(flatten)]
+        inner: Inner,
+    }
+    #[derive(Debug, Deserialize)]
+    #[allow(dead_code)]
+    struct Inner {
+        x: f64,
+    }
+    let good: Default = serde_json::from_str(r#"{"advance": {"x": 0.5, "t": 9007199254740993}}"#).unwrap();
+    assert_eq!(good, Default::Advance { x: 0.5, t: 9007199254740993 });
+    let trap = "expected f64";
+    assert!(serde_json::from_str::<Tagged>(r#"{"m": "advance", "x": 0.5}"#).unwrap_err().to_string().contains(trap));
+    assert!(serde_json::from_str::<Flat>(r#"{"x": 0.5}"#).unwrap_err().to_string().contains(trap));
+    assert!(serde_json::from_str::<Untagged>(r#"{"x": 0.5}"#).is_err());
+    assert!(serde_json::from_str::<Content>(r#"{"m": "advance", "c": {"x": 0.5}}"#).is_ok());
+    assert!(serde_json::from_str::<Content>(r#"{"c": {"x": 0.5}, "m": "advance"}"#).unwrap_err().to_string().contains(trap));
+    // Unknown fields and fields given twice
+    assert!(serde_json::from_str::<Default>(r#"{"advance": {"x": 0.5, "t": 1, "u": 1}}"#).is_err());
+    assert!(serde_json::from_str::<Default>(r#"{"advance": {"x": 0.5, "t": 1, "t": 1}}"#).is_err());
+}
+
+/// A schema cannot see this: JSON readers keep the last one without a word.
+#[test]
+fn a_name_given_twice_is_refused() {
+    let done = |more: &str| format!(r#"{{"done": {{"part": 0, "sent": [], "next": "only_on_arrival", "outputs": [], "text": [], "notes": []{more}}}}}"#);
+    assert!(read::<FromPart>(&done("")).is_ok());
+    assert!(read::<FromPart>(&done(r#", "part": 0"#)).unwrap_err().contains("duplicate field"));
+    let advance = |echo: &str| format!(r#"{{"advance": {{"part": 0, "time_ns": 5, "arrivals": [], "until_ns": 6, "echo": {{{echo}}}}}}}"#);
+    assert!(read::<ToPart>(&advance(r#""a": 1, "b": 1"#)).is_ok());
+    assert!(read::<ToPart>(&advance(r#""a": 1, "a": 2"#)).unwrap_err().contains("\"a\" is given twice"));
+    let part = r#"{"part": {"time_ns": 5, "name": "x", "outputs": {"n": {"whole": 1}, "n": {"whole": 2}}}}"#;
+    assert!(read::<Record>(part).unwrap_err().contains("given twice"));
+}
+
+/// JSON Schema calls 5.0 a whole number. Rust does not, and the other side must write digits only.
+#[test]
+fn whole_numbers_are_written_with_digits_only() {
+    let stopped = |n: &str| format!(r#"{{"stopped": {{"part": {n}}}}}"#);
+    assert!(read::<FromPart>(&stopped("5")).is_ok());
+    for bad in ["5.0", "5e0", "-1", "4294967296", "\"5\"", "null"] {
+        assert!(read::<FromPart>(&stopped(bad)).is_err(), "{bad}");
+    }
+}
+
+#[derive(Deserialize)]
+struct Numbers {
+    written: Vec<Written>,
+    read: Vec<Read>,
+    refused_by_form: Vec<String>,
+    refused_as_not_finite: Vec<String>,
+}
+#[derive(Deserialize)]
+struct Written {
+    text: String,
+    bits: String,
+}
+#[derive(Deserialize)]
+struct Read {
+    text: String,
+    written: String,
+}
+
+#[test]
+fn floating_numbers_come_back_bit_for_bit() {
+    let numbers: Numbers = serde_json::from_str(&fs::read_to_string(samples().join("numbers.json")).unwrap()).unwrap();
+    let there_and_back = |text: &str| -> Result<(String, u64), String> {
+        let value: Value = read(&serde_json::json!({ "number": text }).to_string())?;
+        let Value::Number(n) = value else { panic!("{text}") };
+        let written = serde_json::to_value(Value::Number(n)).unwrap()["number"].as_str().unwrap().to_string();
+        Ok((written, n.get().to_bits()))
+    };
+    for n in &numbers.written {
+        assert_eq!(there_and_back(&n.text), Ok((n.text.clone(), u64::from_str_radix(&n.bits, 16).unwrap())), "{}", n.text);
+    }
+    for n in &numbers.read {
+        assert_eq!(there_and_back(&n.text), there_and_back(&n.written), "{}", n.text);
+        assert_eq!(there_and_back(&n.text).unwrap().0, n.written);
+    }
+    for bad in numbers.refused_by_form.iter().chain(&numbers.refused_as_not_finite) {
+        assert!(there_and_back(bad).unwrap_err().contains("is not a finite number"), "{bad:?}");
+    }
+    assert_eq!(there_and_back(&format!("{:?}", 0.1 + 0.2)).unwrap().1, (0.1f64 + 0.2).to_bits());
+    assert_ne!(Value::try_from(0.0), Value::try_from(-0.0));
+    for bad in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+        assert!(Value::try_from(bad).is_err());
+    }
+}
+
+#[test]
+fn an_exact_decimal_is_never_rounded() {
+    assert!(read::<Value>(r#"{"decimal": "0.1234567890123456789012345678"}"#).is_ok());
+    assert!(read::<Value>(r#"{"decimal": "0.12345678901234567890123456789"}"#).unwrap_err().contains("too many digits"));
+    assert_eq!(serde_json::to_string(&read::<Value>(r#"{"decimal": "0.050"}"#).unwrap()).unwrap(), r#"{"decimal":"0.05"}"#);
+}
+
+#[test]
+fn whole_numbers_stop_at_2_to_the_53() {
+    let limit = 1i64 << 53;
+    assert!(Value::try_from(limit).is_ok() && Value::try_from(-limit).is_ok());
+    for bad in [limit + 1, -limit - 1, i64::MIN] {
+        assert!(Value::try_from(bad).unwrap_err().to_string().contains("beyond 9007199254740992"));
+        assert!(read::<Value>(&format!(r#"{{"whole": {bad}}}"#)).is_err());
+    }
+}
+
+#[test]
+fn how_a_part_crashed_is_one_word() {
+    for (word, kind) in [("panic", CrashKind::Panic), ("ended", CrashKind::Ended), ("broke-contract", CrashKind::BrokeContract)] {
+        assert_eq!(CrashKind::try_from(word.to_string()), Ok(kind.clone()));
+        assert_eq!(kind.to_string(), word);
+    }
+    assert!(matches!(CrashKind::try_from("My_Error2".to_string()), Ok(CrashKind::Exception(n)) if n.as_str() == "My_Error2"));
+    assert!(CrashKind::try_from("A".repeat(64)).is_ok());
+    for bad in ["", "no-answer", "a b", "\u{e4}", "a\n", "a.b", &"A".repeat(65)] {
+        assert!(CrashKind::try_from(bad.to_string()).is_err(), "{bad:?}");
+    }
+    // The words of the other cases cannot be the name of an exception: a recording that is read again would differ
+    assert!(ExceptionName::try_from("panic".to_string()).is_err());
+}
+
+/// The recording of the same data is the same text, whatever the order in which it was put together.
+#[test]
+fn maps_are_written_with_sorted_names() {
+    let mut record = PartRecord::new(Time::ZERO, "a");
+    for name in ["c", "a", "b2", "b10"] {
+        record.outputs.insert(name.into(), Value::from(true));
+    }
+    let text = serde_json::to_string(&Record::Part(record)).unwrap();
+    assert_eq!(text, r#"{"part":{"time_ns":0,"name":"a","outputs":{"a":{"switch":true},"b10":{"switch":true},"b2":{"switch":true},"c":{"switch":true}}}}"#);
+}
+
+#[test]
+fn a_serial_port_has_possible_settings() {
+    let line = |baud, data, stop| SerialLine::new(baud, data, Parity::None, stop, 1);
+    assert_eq!(line(9600, 8, 3).unwrap().half_bits().get(), 21);
+    assert_eq!(line(0, 8, 2), Err(BadLine::NoSpeed));
+    assert_eq!(line(9600, 4, 2), Err(BadLine::DataBits(4)));
+    assert!(line(9600, 8, 1).unwrap_err().to_string().contains("not 0.5"));
+}

@@ -1,0 +1,208 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://mechmesh.invalid/proto/contract.schema.json",
+  "title": "ContractMessage",
+  "description": "The messages between the engine and a part in another process, contract 0. On a pipe each message is 4 bytes of length (lowest first) and that many bytes of JSON, at most 16 MiB. One message of the engine gets exactly one answer. What this schema cannot say: a name may not be given twice in one object, and a whole number is written with digits only (5, not 5.0 or 5e0). Texts come from parts and may come from strangers: show them as text, never as HTML.",
+  "oneOf": [{ "$ref": "#/$defs/ToPart" }, { "$ref": "#/$defs/FromPart" }],
+  "$defs": {
+    "ToPart": {
+      "description": "Engine to part.",
+      "oneOf": [
+        { "type": "object", "additionalProperties": false, "required": ["start"], "properties": { "start": { "$ref": "#/$defs/Start" } } },
+        { "type": "object", "additionalProperties": false, "required": ["advance"], "properties": { "advance": { "$ref": "#/$defs/Advance" } } },
+        { "type": "object", "additionalProperties": false, "required": ["stop"], "properties": { "stop": { "$ref": "#/$defs/Stop" } } }
+      ]
+    },
+    "FromPart": {
+      "description": "Part to engine.",
+      "oneOf": [
+        { "type": "object", "additionalProperties": false, "required": ["done"], "properties": { "done": { "$ref": "#/$defs/Done" } } },
+        { "type": "object", "additionalProperties": false, "required": ["refuse"], "properties": { "refuse": { "$ref": "#/$defs/Refuse" } } },
+        { "type": "object", "additionalProperties": false, "required": ["stopped"], "properties": { "stopped": { "$ref": "#/$defs/Stopped" } } }
+      ]
+    },
+    "Ns": { "type": "integer", "minimum": 0, "maximum": 9007199254740992, "description": "Whole nanoseconds, at most 2^53. A moment counts from the start of the run." },
+    "PartId": { "type": "integer", "minimum": 0, "maximum": 4294967295, "description": "The number of a part in this run." },
+    "Count": { "type": "integer", "minimum": 0, "maximum": 9007199254740992 },
+    "NumberText": { "type": "string", "pattern": "^-?(0|[1-9][0-9]*)(\\.[0-9]+)?([eE][-+]?[0-9]+)?$", "description": "A number that is not whole, as text, so that no JSON library rounds it." },
+    "DecimalText": { "$ref": "#/$defs/NumberText", "description": "An exact decimal with at most 28 digits. The engine writes it without an exponent and without zeros at the end." },
+    "SeedText": { "type": "string", "pattern": "^(0|[1-9][0-9]*)$", "description": "The seed of the project: a whole number of any length." },
+    "PortName": { "type": "string", "pattern": "^[a-z][a-z0-9_]*(/[a-z][a-z0-9_]*)*\\.[a-z][a-z0-9_]*$", "description": "The full name of a port: robot3/gps.uart" },
+    "Value": {
+      "description": "The value of a setting or an output. A time is a whole number of ns, a share a fraction from 0 to 1, all other quantities are in the base unit of format/vocabulary/units.yaml.",
+      "oneOf": [
+        { "type": "object", "additionalProperties": false, "required": ["whole"], "properties": { "whole": { "type": "integer", "minimum": -9007199254740992, "maximum": 9007199254740992 } } },
+        { "type": "object", "additionalProperties": false, "required": ["decimal"], "properties": { "decimal": { "$ref": "#/$defs/DecimalText", "description": "The exact number of the project file." } } },
+        { "type": "object", "additionalProperties": false, "required": ["number"], "properties": { "number": { "$ref": "#/$defs/NumberText", "description": "A finite 64-bit floating number that a part computed. The recording holds the shortest text that reads back to the same number, in the form of Rust's {:?}: 1e-7, 1e22, 1.0, -0.0." } } },
+        { "type": "object", "additionalProperties": false, "required": ["text"], "properties": { "text": { "type": "string" } } },
+        { "type": "object", "additionalProperties": false, "required": ["switch"], "properties": { "switch": { "type": "boolean" } } }
+      ]
+    },
+    "Values": { "type": "object", "additionalProperties": { "$ref": "#/$defs/Value" }, "description": "Name to value." },
+    "Item": {
+      "description": "One thing sent on a link. Today only bytes.",
+      "oneOf": [
+        { "type": "object", "additionalProperties": false, "required": ["bytes"], "properties": { "bytes": { "$ref": "#/$defs/Bytes" } } }
+      ]
+    },
+    "Bytes": {
+      "type": "object", "additionalProperties": false, "required": ["data"],
+      "description": "A piece of a stream of bytes. A part sends only data. The link fills in the rest.",
+      "properties": {
+        "data": { "type": "string", "pattern": "^([0-9a-f]{2})*$", "description": "Two digits for each byte." },
+        "timing": { "$ref": "#/$defs/Timing" },
+        "next_by_ns": { "$ref": "#/$defs/Ns", "description": "The latest moment at which the next piece can arrive. Given exactly when more bytes wait behind this piece without a pause." }
+      }
+    },
+    "Timing": {
+      "type": "object", "additionalProperties": false, "required": ["run_ns", "first", "half_bits", "baud"],
+      "description": "Byte i of the piece starts at run_ns + floor((first + i) * half_bits * 10^9 / (2 * baud)). In an arrival the times are those at the receiver, in a tx record those at the sender.",
+      "properties": {
+        "run_ns": { "$ref": "#/$defs/Ns", "description": "When the first byte of the unbroken run starts." },
+        "first": { "$ref": "#/$defs/Count", "description": "The number of the first byte of this piece in its run, from 0." },
+        "half_bits": { "type": "integer", "minimum": 1, "maximum": 4294967295, "description": "The length of one byte on the wire, in half bits." },
+        "baud": { "type": "integer", "minimum": 1, "maximum": 9007199254740992 }
+      }
+    },
+    "Port": {
+      "type": "object", "additionalProperties": false, "required": ["class", "connected"],
+      "description": "The facts of one port.",
+      "properties": {
+        "class": { "type": "string", "description": "The kind of port in the project file: uart." },
+        "protocol": { "type": "string" },
+        "connected": { "type": "boolean" },
+        "line": { "$ref": "#/$defs/Line" }
+      }
+    },
+    "Line": {
+      "description": "What only this kind of port has.",
+      "oneOf": [
+        { "type": "object", "additionalProperties": false, "required": ["serial"], "properties": { "serial": { "$ref": "#/$defs/SerialLine" } } }
+      ]
+    },
+    "SerialLine": {
+      "type": "object", "additionalProperties": false, "required": ["baud", "data_bits", "parity", "half_stop_bits", "longest_piece_ns"],
+      "properties": {
+        "baud": { "type": "integer", "minimum": 1, "maximum": 9007199254740992 },
+        "data_bits": { "type": "integer", "minimum": 5, "maximum": 9 },
+        "parity": { "enum": ["none", "even", "odd"] },
+        "half_stop_bits": { "type": "integer", "minimum": 2, "maximum": 4, "description": "2, 3 or 4: one, one and a half, or two stop bits." },
+        "longest_piece_ns": { "$ref": "#/$defs/Ns", "description": "This port's own limit. On a cable the smaller one of the two ends counts." }
+      }
+    },
+    "Ports": { "type": "object", "additionalProperties": { "$ref": "#/$defs/Port" }, "description": "Name of a port to its facts." },
+    "Message": {
+      "type": "object", "additionalProperties": false, "required": ["port", "protocol", "sends"],
+      "description": "What the part says over a port.",
+      "properties": {
+        "port": { "type": "string" },
+        "protocol": { "type": "string" },
+        "sends": { "type": "object", "additionalProperties": { "$ref": "#/$defs/DecimalText" }, "description": "Name of a message to its rate, in messages a second." }
+      }
+    },
+    "Messages": { "type": "object", "additionalProperties": { "$ref": "#/$defs/Message" } },
+    "Echo": { "type": "object", "additionalProperties": { "$ref": "#/$defs/Ns" }, "description": "Name of a port to ns. After a send at s on that port, no later entry may have an at_ns of s + echo or more." },
+    "Start": {
+      "type": "object", "additionalProperties": false,
+      "required": ["contract", "part", "name", "behaviour", "seed", "settings", "ports", "messages", "start_offset_ns", "until_ns", "echo"],
+      "description": "The run begins. It is time 0, and what the part sends in its answer has the time 0.",
+      "properties": {
+        "contract": { "type": "integer", "minimum": 0, "maximum": 4294967295, "description": "The number of this contract: 0. A part that knows another number refuses." },
+        "part": { "$ref": "#/$defs/PartId" },
+        "name": { "type": "string", "description": "The full name: robot3/gps" },
+        "behaviour": { "type": "string", "description": "The name of the behaviour in its library." },
+        "seed": { "$ref": "#/$defs/SeedText" },
+        "settings": { "$ref": "#/$defs/Values" },
+        "ports": { "$ref": "#/$defs/Ports" },
+        "messages": { "$ref": "#/$defs/Messages" },
+        "start_offset_ns": { "$ref": "#/$defs/Ns", "description": "The part's rhythm starts this long after 0." },
+        "until_ns": { "$ref": "#/$defs/Ns", "description": "As in advance." },
+        "echo": { "$ref": "#/$defs/Echo" }
+      }
+    },
+    "Advance": {
+      "type": "object", "additionalProperties": false, "required": ["part", "time_ns", "arrivals", "until_ns", "echo"],
+      "description": "It is now this time.",
+      "properties": {
+        "part": { "$ref": "#/$defs/PartId" },
+        "time_ns": { "$ref": "#/$defs/Ns" },
+        "arrivals": { "type": "array", "items": { "$ref": "#/$defs/Arrival" }, "description": "What reached a port now, in the order in which it counts." },
+        "until_ns": { "$ref": "#/$defs/Ns", "description": "The first moment that the part may not reach: every at_ns of the answer lies before it." },
+        "echo": { "$ref": "#/$defs/Echo" }
+      }
+    },
+    "Arrival": {
+      "type": "object", "additionalProperties": false, "required": ["port", "item"],
+      "properties": { "port": { "type": "string" }, "item": { "$ref": "#/$defs/Item" } }
+    },
+    "Stop": {
+      "type": "object", "additionalProperties": false, "required": ["part", "reason"],
+      "description": "The run is over.",
+      "properties": { "part": { "$ref": "#/$defs/PartId" }, "reason": { "enum": ["finished", "stopped", "failed"] } }
+    },
+    "Done": {
+      "type": "object", "additionalProperties": false, "required": ["part", "sent", "next", "outputs", "text", "notes"],
+      "description": "The answer to start and advance. In contract 0 every at_ns is the time of this turn.",
+      "properties": {
+        "part": { "$ref": "#/$defs/PartId" },
+        "sent": { "type": "array", "items": { "$ref": "#/$defs/Sending" }, "description": "In sending order." },
+        "next": { "$ref": "#/$defs/Next" },
+        "outputs": { "type": "array", "items": { "$ref": "#/$defs/Output" }, "description": "Only those that changed." },
+        "text": { "type": "array", "items": { "$ref": "#/$defs/TimedText" }, "description": "What the part printed." },
+        "notes": { "type": "array", "items": { "$ref": "#/$defs/TimedText" }, "description": "Lines for the recording." },
+        "error": { "$ref": "#/$defs/PartError" }
+      },
+      "dependentSchemas": {
+        "error": {
+          "type": "object",
+          "properties": {
+            "sent": { "type": "array", "maxItems": 0 },
+            "next": { "const": "only_on_arrival" },
+            "outputs": { "type": "array", "maxItems": 0 },
+            "text": { "type": "array", "maxItems": 0 },
+            "notes": { "type": "array", "maxItems": 0 }
+          }
+        }
+      }
+    },
+    "Next": {
+      "description": "When the part wants its next turn. An arrival always gives it one.",
+      "oneOf": [
+        { "const": "only_on_arrival" },
+        { "type": "object", "additionalProperties": false, "required": ["wake_ns"], "properties": { "wake_ns": { "$ref": "#/$defs/Ns", "description": "Later than now." } } }
+      ]
+    },
+    "Sending": {
+      "type": "object", "additionalProperties": false, "required": ["port", "at_ns", "item"],
+      "properties": { "port": { "type": "string" }, "at_ns": { "$ref": "#/$defs/Ns" }, "item": { "$ref": "#/$defs/Item" } }
+    },
+    "Output": {
+      "type": "object", "additionalProperties": false, "required": ["at_ns", "name", "value"],
+      "properties": { "at_ns": { "$ref": "#/$defs/Ns" }, "name": { "type": "string" }, "value": { "$ref": "#/$defs/Value" } }
+    },
+    "TimedText": {
+      "type": "object", "additionalProperties": false, "required": ["at_ns", "text"],
+      "properties": { "at_ns": { "$ref": "#/$defs/Ns" }, "text": { "type": "string" } }
+    },
+    "CrashKind": { "type": "string", "pattern": "^(broke-contract|[A-Za-z0-9_]{1,64})$", "description": "panic: a built-in part stopped itself. ended: the process of the part ended. broke-contract: it sent something that is not allowed. Another word: the type of a Python exception, ValueError." },
+    "PartError": {
+      "type": "object", "additionalProperties": false, "required": ["at_ns", "kind", "text"],
+      "description": "The part has crashed and is not called again. An answer with an error carries nothing else.",
+      "properties": {
+        "at_ns": { "$ref": "#/$defs/Ns" },
+        "kind": { "$ref": "#/$defs/CrashKind" },
+        "text": { "type": "string", "description": "The full text, and what the part printed in this turn. It goes to the report and not into the recording." }
+      }
+    },
+    "Refuse": {
+      "type": "object", "additionalProperties": false, "required": ["part", "reason"],
+      "description": "Only as the answer to start: this part cannot run like this.",
+      "properties": { "part": { "$ref": "#/$defs/PartId" }, "reason": { "type": "string", "description": "A sentence for the user." } }
+    },
+    "Stopped": {
+      "type": "object", "additionalProperties": false, "required": ["part"],
+      "description": "The answer to stop.",
+      "properties": { "part": { "$ref": "#/$defs/PartId" } }
+    }
+  }
+}

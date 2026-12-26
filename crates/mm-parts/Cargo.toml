@@ -1,0 +1,12 @@
+[package]
+name = "mm-parts"
+description = "MechMesh: the built-in behaviours of parts. They see only the contract, like the part of a stranger."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+mm-types.workspace = true
+mm-contract.workspace = true

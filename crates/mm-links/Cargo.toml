@@ -1,0 +1,12 @@
+[package]
+name = "mm-links"
+description = "MechMesh: the built-in links. Knows nothing about parts, files or processes."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+mm-types.workspace = true
+mm-contract.workspace = true

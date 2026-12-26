@@ -1,0 +1,27 @@
+[package]
+name = "mm-session"
+description = "MechMesh: one run from project to verdict."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+mm-types.workspace = true
+mm-format.workspace = true
+mm-check.workspace = true
+mm-contract.workspace = true
+mm-engine.workspace = true
+mm-links.workspace = true
+mm-parts.workspace = true
+mm-host.workspace = true
+mm-record.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+
+# This test starts its own program again as a child, so it has a main of its own.
+[[test]]
+name = "floats"
+harness = false
