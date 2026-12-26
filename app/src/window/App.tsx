@@ -9,7 +9,7 @@ import { Start } from './Start'
 import { useStore } from './store'
 
 export function App() {
-  const { view, findings, close, choose, chosen } = useStore()
+  const { view, findings, close, choose, chosen, folder, first, busy, checkedAt, problem, checkAgain, dismiss } = useStore()
   useEffect(() => {
     void useStore.getState().start()
   }, [])
@@ -22,34 +22,81 @@ export function App() {
       window.removeEventListener('keydown', key)
     }
   }, [])
-  if (!view || !findings) return <Start />
+  useEffect(
+    () =>
+      window.mechmesh.onMenu((command) => {
+        const s = useStore.getState()
+        void (command === 'open-folder' ? s.chooseFolder() : s.checkAgain())
+      }),
+    [],
+  )
+  useEffect(() => {
+    // A folder dropped anywhere on the window is opened.
+    const over = (e: DragEvent) => {
+      if (e.dataTransfer?.types.includes('Files')) e.preventDefault()
+    }
+    const drop = (e: DragEvent) => {
+      e.preventDefault()
+      const file = e.dataTransfer?.files[0]
+      if (file) void useStore.getState().drop(file)
+    }
+    window.addEventListener('dragover', over)
+    window.addEventListener('drop', drop)
+    return () => {
+      window.removeEventListener('dragover', over)
+      window.removeEventListener('drop', drop)
+    }
+  }, [])
+  if (!view || !findings || folder === null) return <Start />
+
+  const example = first?.examples.some((e) => e.folder === folder) ?? false
 
   const whole = findings.findings.filter((f) => f.on.kind === 'project')
   const level = worst(whole.map((f) => f.level))
   return (
     <div className="app">
       <header className="bar">
-        <button type="button" className="quiet" onClick={close}>
+        <button type="button" className="quiet" disabled={busy} onClick={close}>
           All projects
         </button>
         <button type="button" className="project" aria-pressed={chosen?.kind === 'project'} title="Show what is known about the whole project" onClick={() => { choose(PROJECT) }}>
           <h1>{view.project.name ?? 'This file cannot be read'}</h1>
           {level && <Mark level={level} count={whole.length} title={`${whole.length} about the whole project`} />}
         </button>
-        <span className="file">{view.project.file}</span>
+        <span className="file" title={example ? view.project.file : folder}>
+          {example ? view.project.file : folder}
+        </span>
         <span className="counts" data-testid="counts">{countLine(findings.counts)}</span>
+        {!example && (
+          <>
+            <span className="when" role="status">
+              {busy ? 'Checking…' : checkedAt && `Checked at ${checkedAt.toLocaleTimeString()}`}
+            </span>
+            <button type="button" className="quiet" disabled={busy} title="Read the project again (F5)" onClick={() => void checkAgain()}>
+              Check again
+            </button>
+          </>
+        )}
       </header>
-      <FindingsPanel findings={findings} />
+      <FindingsPanel key={folder} findings={findings} />
       <main>
         {view.readable ? (
-          <MapView view={view} findings={findings.findings} />
+          <MapView key={folder} view={view} findings={findings.findings} />
         ) : (
           <div className="nothing">
             <h2>There is no map yet</h2>
-            <p>The project file cannot be read, so nobody knows which parts it has. Correct the mistake in the list on the left first.</p>
+            <p>The checker could not read the project, so nobody knows which parts it has. Correct the mistake in the list on the left first.</p>
           </div>
         )}
         <Card view={view} findings={findings.findings} />
+        {problem !== null && (
+          <div className="problem" role="alert">
+            <p>{problem}</p>
+            <button type="button" className="button" onClick={dismiss}>
+              Close
+            </button>
+          </div>
+        )}
       </main>
     </div>
   )

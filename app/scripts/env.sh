@@ -10,5 +10,7 @@ export npm_config_update_notifier=false npm_config_fund=false npm_config_audit=f
 export TEMP="$_root/.cache/tmp" TMP="$_root/.cache/tmp" TMPDIR="$_root/.cache/tmp"
 export MECHMESH_USER_DATA="$_root/.cache/electron-user"     # the app keeps its own data here while we test
 unset ELECTRON_RUN_AS_NODE                                  # else Electron starts as plain Node
+# On the Windows PC: use the mechmesh.exe that was built into .cache/bin/, if nothing else is named.
+case "${OSTYPE:-}" in msys* | cygwin*) [ -z "${MECHMESH_BIN:-}" ] && [ -f "$_root/.cache/bin/mechmesh.exe" ] && export MECHMESH_BIN="$_root/.cache/bin/mechmesh.exe" ;; esac
 mkdir -p "$TEMP" "$npm_config_cache" "$electron_config_cache" "$MECHMESH_USER_DATA"
 unset _root

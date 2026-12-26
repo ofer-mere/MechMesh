@@ -3,7 +3,7 @@ import { defineConfig } from 'eslint/config'
 import tseslint from 'typescript-eslint'
 
 export default defineConfig(
-  { ignores: ['dist', 'node_modules', 'src/shared/*.gen.ts', 'eslint.config.mjs'] },
+  { ignores: ['dist', 'node_modules', 'src/shared/*.gen.ts', 'src/shell/answer-check.*', 'tests/stand-in/**', 'eslint.config.mjs'] },
   ...tseslint.configs.strictTypeChecked,
   hooks.configs.flat['recommended-latest'],
   {

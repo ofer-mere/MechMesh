@@ -11,9 +11,13 @@ export interface Opened {
   complaints: string[]
 }
 
+/** The stand-in for the mechmesh program. No test uses a real one. */
+export const STAND_IN = `${APP}tests/stand-in/mechmesh.mjs`
+
 /** Starts the real app. `folder`: a project folder, as on the command line. */
-export async function start(folder?: string): Promise<Opened> {
-  const env = Object.fromEntries(Object.entries(process.env).filter((e): e is [string, string] => e[1] !== undefined && e[0] !== 'ELECTRON_RUN_AS_NODE'))
+export async function start(folder?: string, more: Record<string, string> = {}): Promise<Opened> {
+  const all: Record<string, string | undefined> = { ...process.env, MECHMESH_BIN: STAND_IN, MECHMESH_CORE: '', ...more }
+  const env = Object.fromEntries(Object.entries(all).filter((e): e is [string, string] => e[1] !== undefined && e[0] !== 'ELECTRON_RUN_AS_NODE'))
   const extra = (process.env['MECHMESH_TEST_ARGS'] ?? '').split(' ').filter(Boolean)
   const app = await _electron.launch({ cwd: APP, env, args: [...extra, ...(env['MECHMESH_USER_DATA'] ? [`--user-data-dir=${env['MECHMESH_USER_DATA']}`] : []), '.', ...(folder ? [folder] : [])] })
   const page = await app.firstWindow()

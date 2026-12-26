@@ -127,6 +127,8 @@ test('a project from a stranger stays text, and the page is locked in', async ()
     }
   })
   expect(tries).toEqual({ node: false, eval: false, network: false, file: false, picture: false, window: false })
+  // The bridge hands nothing of the shell to the page: taking the menu listener away gives nothing back.
+  expect(await page.evaluate(() => typeof (window as unknown as { mechmesh: { onMenu(l: () => void): () => unknown } }).mechmesh.onMenu(() => undefined)())).toBe('undefined')
   await page.evaluate(() => { location.href = 'https://example.com/' })
   await page.waitForTimeout(300)
   expect(page.url()).toBe('mechmesh://app/index.html')

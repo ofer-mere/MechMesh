@@ -11,15 +11,17 @@
   "scripts": {
     "setup": "node node_modules/electron/install.js",
     "types": "node scripts/make-types.mjs",
-    "build": "vite build && tsc -p tsconfig.shell.json",
+    "build": "vite build && tsc -p tsconfig.shell.json && npm run validators",
     "start": "npm run build && electron .",
-    "lint": "eslint .",
-    "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.shell.json --noEmit",
-    "test": "vitest run",
-    "test:window": "npm run build && playwright test"
+    "lint": "npm run validators && eslint .",
+    "typecheck": "npm run validators && tsc -p tsconfig.json && tsc -p tsconfig.shell.json --noEmit",
+    "test": "npm run validators && vitest run",
+    "test:window": "npm run build && playwright test",
+    "validators": "node scripts/make-validators.mjs"
   },
   "dependencies": {
     "@xyflow/react": "13.1.0",
+    "ajv": "8.20.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "zustand": "5.1.1"
@@ -30,7 +32,6 @@
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.4.0",
-    "ajv": "8.20.0",
     "electron": "45.8.2",
     "eslint": "10.17.0",
     "eslint-plugin-react-hooks": "7.1.1",

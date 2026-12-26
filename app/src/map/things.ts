@@ -14,6 +14,8 @@ function thingsOf(view: SystemView): Set<string> {
   ])
 }
 
+export const isOnMap = (view: SystemView, thing: Thing) => thingsOf(view).has(`${thing.kind}:${thing.path}`)
+
 /** A finding about a thing that is not on the map belongs to the whole project. So no finding can get lost. */
 export function onTheMap(view: SystemView, findings: Findings): Findings {
   const things = thingsOf(view)

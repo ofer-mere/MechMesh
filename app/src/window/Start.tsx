@@ -2,14 +2,15 @@ import { countLine } from '../map/words'
 import { useStore } from './store'
 
 export function Start() {
-  const { examples, problem, open } = useStore()
-  const systems = examples?.filter((e) => !e.name.startsWith('broken-')) ?? []
-  const broken = examples?.filter((e) => e.name.startsWith('broken-')) ?? []
-  const list = (all: typeof systems) => (
+  const { first, problem, busy, open, chooseFolder } = useStore()
+  const examples = first?.examples ?? []
+  const systems = examples.filter((e) => !e.name.startsWith('broken-'))
+  const broken = examples.filter((e) => e.name.startsWith('broken-'))
+  const list = (all: typeof examples) => (
     <ul>
       {all.map((e) => (
         <li key={e.folder}>
-          <button type="button" data-example={e.name} onClick={() => void open(e.folder)}>
+          <button type="button" data-example={e.name} disabled={busy} onClick={() => void open(e.folder)}>
             <strong>{e.name.replace(/^broken-\d+-/, '').replaceAll('-', ' ')}</strong>
             <span>{e.file}</span>
             <span className={e.counts.error ? 'has-errors' : ''}>{countLine(e.counts)}</span>
@@ -22,12 +23,39 @@ export function Start() {
     <div className="start">
       <h1>MechMesh</h1>
       <p>Open a project to see its parts, how they are joined, and what the checker found.</p>
+      <div className="choose">
+        <button type="button" className="button primary" disabled={busy || first === null || first.noProgram !== null} onClick={() => void chooseFolder()}>
+          Open a project folder…
+        </button>
+        <span role="status">{busy && first !== null ? 'Checking the project. This can take up to a minute.' : first?.noProgram ? '' : 'Or drop the folder on this window. It is the folder that holds project.yaml.'}</span>
+      </div>
       {problem !== null && <p role="alert">{problem}</p>}
-      <h2>Example systems</h2>
+      {first !== null && first.noProgram !== null && (
+        <p className="no-program">
+          <strong>Your own projects cannot be opened yet.</strong> {first.noProgram} The examples below work without it.
+        </p>
+      )}
+      {first !== null && first.recent.length > 0 && (
+        <>
+          <h2>Opened before</h2>
+          <ul>
+            {first.recent.map((r) => (
+              <li key={r.folder}>
+                <button type="button" data-recent={r.name} disabled={busy} onClick={() => void open(r.folder)}>
+                  <strong className="as-written">{r.name}</strong>
+                  <span className="path">{r.folder}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      <h2>Examples</h2>
+      <p className="small">Prepared examples that come with the app.</p>
+      <h3>Example systems</h3>
       {list(systems)}
-      <h2>Examples with one mistake each</h2>
+      <h3>With one mistake each</h3>
       {list(broken)}
-      <p className="small">This first version shows prepared examples. It cannot open your own project folders yet.</p>
     </div>
   )
 }

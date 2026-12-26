@@ -1,0 +1,129 @@
+import { execFile, type ChildProcess, type ExecException } from 'node:child_process'
+import { stat } from 'node:fs/promises'
+import { basename, dirname, join, resolve } from 'node:path'
+import type { Findings } from '../shared/findings.gen'
+import type { SystemSource } from '../shared/source'
+import type { SystemView } from '../shared/system-view.gen'
+import * as fits from './answer-check.cjs'
+import { findCore, findProgram, type Where } from './find-program'
+import { onlyVariant } from './variant'
+
+export interface Limits {
+  /** How long the program may take. */
+  milliseconds: number
+  /** How large its answer may be. */
+  bytes: number
+}
+
+/** The view of 300 parts is well under 1 MB, so this is room for a very large system. */
+export const LIMITS: Limits = { milliseconds: 60_000, bytes: 64 * 1024 * 1024 }
+
+/** Asks the `mechmesh` program about a project folder: `mechmesh view --core <library> <folder>`. */
+export class ProgramSource implements SystemSource {
+  private findings: Findings | null = null
+  private running = new AbortController()
+
+  constructor(
+    private readonly where: Where,
+    /** The folder of the app itself. */
+    private readonly appFolder: string,
+    private readonly limits: Limits = LIMITS,
+  ) {}
+
+  async open(folder: string): Promise<SystemView> {
+    const target = resolve(folder) // a full path, so it can never be read as an option
+    await isProjectFolder(target)
+    const answer = read(await this.run(target))
+    this.findings = answer.findings
+    return answer.view
+  }
+
+  check(variant?: string): Promise<Findings> {
+    if (this.findings === null) return Promise.reject(new Error('Open a project first.'))
+    return Promise.resolve(onlyVariant(this.findings, variant))
+  }
+
+  /** Ends a program that still runs. */
+  stop() {
+    this.running.abort()
+  }
+
+  private run(folder: string): Promise<Buffer> {
+    const found = findProgram(this.where)
+    if ('problem' in found) throw new Error(found.problem)
+    const { program } = found
+    const core = findCore(this.where, program, this.appFolder)
+    this.stop()
+    this.running = new AbortController()
+    const { milliseconds, bytes } = this.limits
+    return new Promise((done, fail) => {
+      // No shell: the folder is one argument, whatever signs its name holds.
+      let child: ChildProcess
+      try {
+        child = execFile(
+          program.file,
+          [...program.args, 'view', ...(core === null ? [] : ['--core', core]), folder],
+          {
+            // Never the project folder: a stranger's project must not bring its own core library.
+            cwd: dirname(program.args[0] ?? program.file),
+            env: { ...this.where.env, ...program.env },
+            encoding: 'buffer',
+            timeout: milliseconds,
+            maxBuffer: bytes,
+            killSignal: 'SIGKILL',
+            windowsHide: true,
+            signal: this.running.signal,
+          },
+          (error, stdout, stderr) => {
+            if (error) fail(new Error(why(error, stderr.toString('utf8'), this.limits)))
+            else done(stdout)
+          },
+        )
+      } catch (e) {
+        // Windows refuses some files at once, for example a file that is no program.
+        fail(new Error(`The mechmesh program cannot be started (${(e as NodeJS.ErrnoException).code ?? 'unknown reason'}).`))
+        return
+      }
+      child.stdin?.end()
+    })
+  }
+}
+
+async function isProjectFolder(folder: string) {
+  const name = basename(folder) || folder
+  const is = async (path: string) => stat(path).catch(() => null)
+  if (!(await is(folder))?.isDirectory()) throw new Error(`There is no folder “${name}” any more.`)
+  if (!(await is(join(folder, 'project.yaml')))?.isFile()) throw new Error(`There is no project.yaml in the folder “${name}”. Choose the folder that holds the project.yaml of your project.`)
+}
+
+/** What went wrong with the program, in words for people. */
+function why(error: ExecException, said: string, { milliseconds, bytes }: Limits): string {
+  if (error.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER') return `The answer of the mechmesh program is larger than ${Math.round(bytes / 1024 / 1024)} MB, so the app stopped it.`
+  if (error.name === 'AbortError') return 'The check was stopped.'
+  if (error.killed) return `The mechmesh program did not answer within ${Math.round(milliseconds / 1000)} seconds, so the app stopped it.`
+  if (typeof error.code === 'string') return `The mechmesh program cannot be started (${error.code}).`
+  const words = said.trim().slice(0, 600)
+  return words ? `The mechmesh program could not do its work. It said: ${words}` : 'The mechmesh program stopped unexpectedly and said nothing.'
+}
+
+/** Reads the answer and checks its form, before anything of it is used. */
+function read(bytes: Buffer): { view: SystemView; findings: Findings } {
+  const bad = (what: string) => new Error(`The answer of the mechmesh program cannot be used: ${what}`)
+  let data: unknown
+  try {
+    data = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes))
+  } catch {
+    throw bad('it is not JSON text in UTF-8.')
+  }
+  if (typeof data !== 'object' || data === null || Object.keys(data).sort().join() !== 'findings,view') throw bad('it must hold a view and findings, and nothing else.')
+  const { view, findings } = data as { view: unknown; findings: unknown }
+  for (const [part, form, check] of [[view, 'system-view-1', fits.view], [findings, 'findings-1', fits.findings]] as const) {
+    const has = (part as { form?: unknown } | null)?.form
+    if (typeof has === 'string' && has !== form) throw bad(`it has the form “${has.slice(0, 40)}”, but this app reads “${form}”. The app and the program do not have the same version.`)
+    if (!check(part)) {
+      const first = check.errors?.[0]
+      throw bad(`it does not have the form ${form} (at “${first?.instancePath.slice(0, 120) || '/'}”: ${first?.message ?? 'not as it should be'}).`)
+    }
+  }
+  return data as { view: SystemView; findings: Findings }
+}

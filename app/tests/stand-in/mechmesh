@@ -1,0 +1,4 @@
+#!/bin/sh
+# Starts the stand-in on Linux as a program of its own. There is no starter for Windows: a .cmd file needs a shell,
+# and the app never uses one. There, MECHMESH_BIN names mechmesh.mjs, which the app runs with its own Node.
+exec node "$(dirname "$0")/mechmesh.mjs" "$@"

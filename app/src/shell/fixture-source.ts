@@ -3,6 +3,7 @@ import { basename, join } from 'node:path'
 import type { Findings } from '../shared/findings.gen'
 import type { Example, SystemSource } from '../shared/source'
 import type { SystemView } from '../shared/system-view.gen'
+import { onlyVariant } from './variant'
 
 /** Prepared answers of the checker: a folder with view.json and findings.json for each project. */
 export class FixtureSource implements SystemSource {
@@ -31,12 +32,7 @@ export class FixtureSource implements SystemSource {
 
   async check(variant?: string): Promise<Findings> {
     if (this.current === null) throw new Error('Open a project first.')
-    const all = await this.findings(this.current)
-    if (variant === undefined) return all
-    const findings = all.findings.filter((f) => f.variant === variant)
-    const counts = { ...all.counts }
-    for (const level of Object.keys(counts) as (keyof typeof counts)[]) counts[level] = findings.filter((f) => f.level === level).length
-    return { ...all, findings, counts }
+    return onlyVariant(await this.findings(this.current), variant)
   }
 
   private view(folder: string) {
@@ -52,7 +48,7 @@ export class FixtureSource implements SystemSource {
     try {
       text = await readFile(join(folder, file), 'utf8')
     } catch {
-      throw new Error(`There is no prepared project in the folder “${basename(folder)}”. This version of the app opens only the projects in app/fixtures.`)
+      throw new Error(`There is no prepared example in the folder “${basename(folder)}”.`)
     }
     const data = JSON.parse(text) as T
     if (data.form !== form) throw new Error(`${file} has the form “${data.form}”, but this app reads “${form}”. The app and the checker do not have the same version.`)

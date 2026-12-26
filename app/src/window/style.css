@@ -71,12 +71,21 @@ small { font-size: 12px; color: var(--soft); }
 .start li { border-bottom: 1px solid var(--hair); }
 .start li button { display: grid; grid-template-columns: 1fr 1.25fr 2.1fr; gap: 16px; width: 100%; padding: 10px 8px; text-align: left; background: none; border: 0; cursor: pointer; }
 .start li button:hover { background: var(--panel); }
+.start li button:disabled { cursor: progress; }
 .start li strong { font-weight: 600; font-size: 14px; }
 .start li strong::first-letter { text-transform: uppercase; }
 .start li span { color: var(--soft); }
 .start li .has-errors { color: var(--error); }
-.start .small { margin-top: 28px; font-size: 13px; }
-.start [role='alert'] { color: var(--error); }
+.start .small { font-size: 13px; color: var(--soft); margin-bottom: 8px; }
+.start h2 + .small { margin-top: -6px; }
+.start h3 { margin: 18px 0 6px; font-size: 13px; font-weight: 600; color: var(--soft); }
+.start [role='alert'] { color: var(--error); overflow-wrap: anywhere; user-select: text; }
+.choose { display: flex; align-items: center; gap: 14px; margin: 20px 0 0; color: var(--soft); }
+.button.primary { flex: none; padding: 8px 16px; font-size: 14px; font-weight: 600; border-color: var(--focus); color: var(--focus); }
+.button:disabled { cursor: default; opacity: 0.5; }
+.start .no-program { margin-top: 16px; padding: 10px 14px; background: var(--panel); border: 1px solid var(--edge); border-radius: 6px; color: var(--ink); font-size: 13px; max-width: 80ch; user-select: text; }
+.start li strong.as-written::first-letter { text-transform: none; }
+.start li span.path { grid-column: 2 / -1; overflow-wrap: anywhere; }
 
 /* ---- the window */
 .app { height: 100%; display: grid; grid-template: 48px minmax(0, 1fr) / 344px minmax(0, 1fr); }
@@ -89,6 +98,11 @@ small { font-size: 12px; color: var(--soft); }
 .bar .project[aria-pressed='true'] { background: var(--chosen); }
 .bar .file { color: var(--soft); overflow: hidden; text-overflow: ellipsis; }
 .bar .counts { margin-left: auto; }
+.bar .file { min-width: 0; }
+.bar .when { font-size: 12px; color: var(--soft); }
+.bar button:disabled { cursor: progress; color: var(--soft); }
+.problem { position: absolute; top: 14px; left: 14px; z-index: 11; display: flex; align-items: flex-start; gap: 12px; max-width: min(560px, calc(100% - 380px)); padding: 10px 14px; background: var(--box); border: 1px solid var(--error); border-radius: 6px; box-shadow: 0 6px 24px #0003; color: var(--error); overflow-wrap: anywhere; user-select: text; }
+.problem .button { flex: none; color: var(--ink); }
 main { position: relative; min-width: 0; overflow: hidden; }
 .nothing { height: 100%; display: grid; align-content: center; justify-items: start; padding: 0 420px 0 60px; }
 .nothing h2 { font-size: 22px; font-weight: 600; }

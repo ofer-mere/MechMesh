@@ -11,6 +11,9 @@ Rule: nothing under GPL, AGPL, LGPL or EPL is linked into our code. `elkjs` (EPL
 | @xyflow/react, @xyflow/system | MIT | moving and zooming the map |
 | react-compiler-runtime, classcat | MIT | needed by @xyflow/react |
 | zustand | MIT | what is open and chosen |
+| ajv | MIT | checking the form of the answer of the mechmesh program. The checks are made when the app is built; one small function of ajv is used when it runs |
+| fast-deep-equal, json-schema-traverse, require-from-string | MIT | needed by ajv |
+| fast-uri | BSD-3-Clause | needed by ajv |
 | d3-color, d3-dispatch, d3-drag, d3-interpolate, d3-selection, d3-timer, d3-transition, d3-zoom | ISC | needed by @xyflow/system |
 | d3-ease | BSD-3-Clause | needed by d3-transition |
 | Electron | MIT | the window |
@@ -25,7 +28,7 @@ Not part of the app that people get. All packages in `package-lock.json` that ar
 
 | Licence | Packages |
 |---|---|
-| MIT | vite, vitest, @vitejs/plugin-react, eslint, eslint-plugin-react-hooks, typescript-eslint, ajv, json-schema-to-typescript, the `@types` packages and what they need |
+| MIT | vite, vitest, @vitejs/plugin-react, eslint, eslint-plugin-react-hooks, typescript-eslint, json-schema-to-typescript, the `@types` packages and what they need |
 | Apache-2.0 | typescript, @playwright/test and its parts, parts of eslint |
 | ISC, BSD-2-Clause, BSD-3-Clause, BlueOak-1.0.0 | small helpers of the tools above |
 | PSF-2.0 | argparse |

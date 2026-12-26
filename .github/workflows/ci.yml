@@ -48,5 +48,10 @@ jobs:
         run: npm test
       - name: Let Electron use its sandbox on this runner
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Build the mechmesh program, for the window tests that use the real one
+        run: cargo build --release --locked -p mechmesh
+        working-directory: .
       - name: Window tests
         run: xvfb-run -a npm run test:window
+        env:
+          MECHMESH_REAL_BIN: ${{ github.workspace }}/target/release/mechmesh

@@ -1,9 +1,12 @@
-import { existsSync } from 'node:fs'
+import { existsSync, statSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
-import { extname, join, resolve, sep } from 'node:path'
-import { app, BrowserWindow, ipcMain, Menu, nativeTheme, protocol, session } from 'electron'
-import type { Answer, SystemSource } from '../shared/source'
+import { basename, dirname, extname, isAbsolute, join, resolve, sep } from 'node:path'
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, protocol, session, type MenuItemConstructorOptions, type WebContents } from 'electron'
+import type { Answer, MenuCommand, StartPage, SystemSource } from '../shared/source'
+import { findProgram, type Where } from './find-program'
 import { FixtureSource } from './fixture-source'
+import { ProgramSource } from './program-source'
+import { recentFolders, remember } from './recent'
 
 // The page comes from this address inside the app. It is no file: address, so the page cannot read files.
 const SCHEME = 'mechmesh'
@@ -17,13 +20,61 @@ const RULES = "default-src 'none'; script-src 'self'; style-src 'self'; form-act
 if (process.env['MECHMESH_USER_DATA']) app.setPath('userData', process.env['MECHMESH_USER_DATA'])
 protocol.registerSchemesAsPrivileged([{ scheme: SCHEME, privileges: { standard: true, secure: true } }])
 
-const source: SystemSource = new FixtureSource(resolve(__dirname, '../../../fixtures'))
+const APP = resolve(__dirname, '../../..')
+const examples = new FixtureSource(join(APP, 'fixtures'))
+const where: Where = { env: process.env, beside: app.isPackaged ? [dirname(process.execPath), process.resourcesPath] : [APP] }
+const program = new ProgramSource(where, APP)
+let current: SystemSource | null = null
+
+// The only folders that the page may ask for: the ones that the shell itself named.
+const prepared = new Set<string>() // folders with prepared answers
+const projects = new Set<string>() // project folders of the person
+const recentFile = () => join(app.getPath('userData'), 'recent-folders.json')
+
+async function startPage(): Promise<StartPage> {
+  const [all, recent] = await Promise.all([examples.examples(), recentFolders(recentFile())])
+  for (const e of all) prepared.add(e.folder)
+  for (const f of recent) projects.add(f)
+  const found = findProgram(where)
+  return { examples: all, recent: recent.map((folder) => ({ folder, name: basename(folder) || folder })), noProgram: 'problem' in found ? found.problem : null }
+}
+
+async function open(folder: string) {
+  const isExample = prepared.has(folder)
+  if (!isExample && !projects.has(folder)) throw new Error('This folder was not chosen by you, so it is not opened.')
+  const source = isExample ? examples : program
+  const view = await source.open(folder)
+  current = source
+  if (!isExample) await remember(recentFile(), folder).catch(() => undefined) // a list that cannot be written is no reason to fail
+  return view
+}
+
+async function chooseFolder(sender: WebContents) {
+  const window = BrowserWindow.fromWebContents(sender)
+  if (!window) return null
+  const chosen = await dialog.showOpenDialog(window, { title: 'Open a project folder', buttonLabel: 'Open', properties: ['openDirectory'] })
+  const folder = chosen.canceled ? undefined : chosen.filePaths[0]
+  if (folder === undefined) return null
+  projects.add(folder)
+  return folder
+}
+
+function droppedFolder(path: string) {
+  if (!isAbsolute(path) || !statSync(path, { throwIfNoEntry: false })?.isDirectory()) throw new Error('Drop the folder of a project here, not a single file.')
+  projects.add(path)
+  return path
+}
 
 /** A folder on the command line: electron . path/to/folder */
 function startFolder(): string | null {
   const args = process.argv.slice(app.isPackaged ? 1 : 2).filter((a) => !a.startsWith('-'))
   const last = args.at(-1)
-  return last !== undefined && existsSync(last) && resolve(last) !== app.getAppPath() ? resolve(last) : null
+  if (last === undefined || !existsSync(last) || resolve(last) === app.getAppPath()) return null
+  const folder = resolve(last)
+  // A folder with prepared answers is read as an example. Any other folder goes to the program.
+  const hasAnswers = existsSync(join(folder, 'view.json')) && !existsSync(join(folder, 'project.yaml'))
+  ;(hasAnswers ? prepared : projects).add(folder)
+  return folder
 }
 
 async function serve(request: Request): Promise<Response> {
@@ -39,11 +90,11 @@ async function serve(request: Request): Promise<Response> {
   }
 }
 
-function answer<T>(channel: string, call: (...args: unknown[]) => Promise<T> | T) {
+function answer<T>(channel: string, call: (sender: WebContents, ...args: unknown[]) => Promise<T> | T) {
   ipcMain.handle(channel, async (event, ...args): Promise<Answer<T>> => {
     if (event.senderFrame?.url.split(/[?#]/)[0] !== PAGE) return { error: 'This page may not ask.' }
     try {
-      return { ok: await call(...(args as unknown[])) }
+      return { ok: await call(event.sender, ...(args as unknown[])) }
     } catch (e) {
       return { error: e instanceof Error ? e.message : String(e) }
     }
@@ -54,10 +105,47 @@ const text = (x: unknown) => {
   if (typeof x !== 'string') throw new Error('A text is needed.')
   return x
 }
-answer('examples', () => source.examples())
-answer('open', (folder: unknown) => source.open(text(folder)))
-answer('check', (variant: unknown) => source.check(variant === undefined ? undefined : text(variant)))
+answer('start-page', startPage)
+answer('open', (_sender, folder) => open(text(folder)))
+answer('check', (_sender, variant) => {
+  if (!current) throw new Error('Open a project first.')
+  return current.check(variant === undefined ? undefined : text(variant))
+})
+answer('choose-folder', chooseFolder)
+answer('dropped-folder', (_sender, path) => droppedFolder(text(path)))
 answer('start-folder', startFolder)
+
+function menu() {
+  const tell = (command: MenuCommand) => () => {
+    ;(BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0])?.webContents.send('menu', command)
+  }
+  const template: MenuItemConstructorOptions[] = [
+    ...(process.platform === 'darwin' ? [{ role: 'appMenu' as const }] : []),
+    {
+      label: '&File',
+      submenu: [
+        { id: 'open-folder', label: '&Open folder…', accelerator: 'CmdOrCtrl+O', click: tell('open-folder') },
+        { id: 'check-again', label: '&Check again', accelerator: 'F5', click: tell('check-again') },
+        { type: 'separator' },
+        { role: process.platform === 'darwin' ? 'close' : 'quit' },
+      ],
+    },
+    { label: '&Edit', submenu: [{ role: 'copy' }, { role: 'selectAll' }] },
+    {
+      label: '&View',
+      submenu: [
+        { role: 'resetZoom' },
+        { role: 'zoomIn' },
+        { role: 'zoomOut' },
+        { type: 'separator' },
+        { role: 'togglefullscreen' },
+        ...(app.isPackaged ? [] : [{ role: 'toggleDevTools' as const }]),
+      ],
+    },
+    { label: '&Window', submenu: [{ role: 'minimize' }, { role: 'close' }] },
+  ]
+  return Menu.buildFromTemplate(template)
+}
 
 function openWindow() {
   const window = new BrowserWindow({
@@ -87,7 +175,7 @@ app.on('web-contents-created', (_event, contents) => {
 })
 
 void app.whenReady().then(() => {
-  Menu.setApplicationMenu(null)
+  Menu.setApplicationMenu(menu())
   protocol.handle(SCHEME, serve)
   session.defaultSession.setPermissionRequestHandler((_contents, _permission, done) => {
     done(false)
@@ -101,6 +189,9 @@ void app.whenReady().then(() => {
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) openWindow()
   })
+})
+app.on('will-quit', () => {
+  program.stop()
 })
 app.on('window-all-closed', () => {
   app.quit()

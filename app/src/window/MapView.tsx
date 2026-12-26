@@ -399,7 +399,7 @@ function Legend() {
 
 export function MapView(props: { view: SystemView; findings: readonly Finding[] }) {
   return (
-    <ReactFlowProvider key={props.view.project.file}>
+    <ReactFlowProvider>
       <Flow {...props} />
     </ReactFlowProvider>
   )
