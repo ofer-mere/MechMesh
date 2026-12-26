@@ -1,0 +1,217 @@
+//! Built-in behaviours: called directly in this process, or served to an engine in another one.
+//!
+//! Both ways go through [`Served`], and the answers of all parts go through [`checked`]. So the same part gives the same
+//! replies, however it is run.
+
+use crate::wire::{self, WireError};
+use mm_contract::{CrashKind, Done, FromPart, Host, Next, Part, PartError, PartId, Refuse, Reply, ReplyKind, Stopped, ToPart, Turn};
+use mm_types::Time;
+use std::any::Any;
+use std::collections::BTreeMap;
+use std::io;
+use std::panic::{AssertUnwindSafe, catch_unwind};
+
+/// Makes the built-in part with this behaviour, as `mm_parts::make` does. The error is a sentence for the user.
+pub type Make = fn(&str) -> Result<Box<dyn Part>, String>;
+
+/// A built-in part, from its first message to its last.
+struct Served {
+    behaviour: String,
+    make: Make,
+    part: Option<Box<dyn Part>>,
+}
+
+impl Served {
+    fn new(behaviour: impl Into<String>, make: Make) -> Served {
+        Served { behaviour: behaviour.into(), make, part: None }
+    }
+
+    /// A panic is caught. The part is dropped then, and never called again.
+    fn answer(&mut self, message: &ToPart) -> ReplyKind {
+        match catch_unwind(AssertUnwindSafe(|| self.call(message))) {
+            Ok(answer) => checked(message, answer),
+            Err(panic) => {
+                let part = self.part.take();
+                let _ = catch_unwind(AssertUnwindSafe(|| drop(part)));
+                let error = PartError::new(now(message), CrashKind::Panic, words_of(panic.as_ref()));
+                checked(message, FromPart::Done(Done::failed(message.part(), error)))
+            }
+        }
+    }
+
+    fn call(&mut self, message: &ToPart) -> FromPart {
+        let id = message.part();
+        if let ToPart::Start(start) = message {
+            let mut part = match (self.make)(&self.behaviour) {
+                Ok(part) => part,
+                Err(why) => return FromPart::Refuse(Refuse::new(id, why)),
+            };
+            let turn = part.start(start);
+            self.part = Some(part);
+            return match turn {
+                Ok(Turn::Done(done)) => FromPart::Done(done),
+                Err(refuse) => FromPart::Refuse(refuse),
+            };
+        }
+        let Some(part) = &mut self.part else {
+            // The engine never does this. A part without a start has nothing to say
+            return FromPart::Refuse(Refuse::new(id, "this part has not been started"));
+        };
+        if let ToPart::Advance(advance) = message {
+            let Turn::Done(done) = part.advance(advance);
+            return FromPart::Done(done);
+        }
+        part.stop();
+        FromPart::Stopped(Stopped::new(id))
+    }
+}
+
+/// The text of a panic. Where it happened is on standard error.
+fn words_of(panic: &(dyn Any + Send)) -> String {
+    let words = panic.downcast_ref::<String>().map(String::as_str).or_else(|| panic.downcast_ref::<&str>().copied());
+    format!("panic: {}", words.unwrap_or("without a text"))
+}
+
+fn now(message: &ToPart) -> Time {
+    if let ToPart::Advance(advance) = message { advance.time } else { Time::ZERO }
+}
+
+/// The reply for an answer. The one place that decides whether an answer fits its message, for every kind of host.
+///
+/// It looks at what can be said from the message alone: the part, the kind of answer, and that every time lies in the
+/// window `now <= at < until` and the wake time after now. The engine checks what needs more: `echo` and the names of ports.
+/// It checks the window too, because it does not trust its host.
+pub(crate) fn checked(message: &ToPart, answer: FromPart) -> ReplyKind {
+    if answer.part() != message.part() {
+        return broke(format!("part {} answered with the number {}", message.part().0, answer.part().0));
+    }
+    let until = match message {
+        ToPart::Start(m) => m.until,
+        ToPart::Advance(m) => m.until,
+        ToPart::Stop(_) => Time::ZERO,
+    };
+    match (message, answer) {
+        (ToPart::Start(_), FromPart::Refuse(refuse)) => ReplyKind::Refuse(refuse),
+        (ToPart::Stop(_), FromPart::Stopped(_)) => ReplyKind::Stopped,
+        (ToPart::Stop(_), FromPart::Done(done)) if done.error().is_some() => {
+            let (kind, text) = done.error().map(|e| (e.kind.clone(), e.text.clone())).unwrap_or((CrashKind::Ended, String::new()));
+            ReplyKind::Crashed { kind, text }
+        }
+        (ToPart::Start(_) | ToPart::Advance(_), FromPart::Done(done)) => match (ReplyKind::of(done), now(message)) {
+            (ReplyKind::Done(done), now) => outside_the_window(&done, now, until).map_or(ReplyKind::Done(done), broke),
+            (other, _) => other,
+        },
+        (message, answer) => {
+            let asked = match message {
+                ToPart::Start(_) => "start",
+                ToPart::Advance(_) => "advance",
+                ToPart::Stop(_) => "stop",
+            };
+            let got = match answer {
+                FromPart::Done(_) => "done",
+                FromPart::Refuse(_) => "refuse",
+                FromPart::Stopped(_) => "stopped",
+            };
+            broke(format!("{got} is no answer to {asked}"))
+        }
+    }
+}
+
+fn outside_the_window(done: &Done, now: Time, until: Time) -> Option<String> {
+    if let Next::Wake(wake) = done.next {
+        if wake <= now {
+            return Some(format!("it wants to be woken at {} ns, and it is already {} ns", wake.ns(), now.ns()));
+        }
+    }
+    let times = done.sent.iter().map(|x| x.at).chain(done.outputs.iter().map(|x| x.at));
+    let times = times.chain(done.text.iter().chain(&done.notes).map(|x| x.at)).chain(done.error().map(|x| x.at));
+    let wrong = times.into_iter().find(|at| *at < now || *at >= until)?;
+    Some(format!("something in the answer has the time {} ns. It is {} ns now, and {} ns may not be reached", wrong.ns(), now.ns(), until.ns()))
+}
+
+fn broke(why: String) -> ReplyKind {
+    ReplyKind::Crashed { kind: CrashKind::BrokeContract, text: why }
+}
+
+/// Runs built-in parts in this process, one after the other.
+///
+/// There is no time limit here: a built-in part in an endless loop stops the engine. Such a part is a fault of MechMesh, and
+/// running it in a child process finds it.
+pub struct InProcess {
+    parts: BTreeMap<PartId, Served>,
+}
+
+impl InProcess {
+    /// `parts` gives the behaviour of each part. A behaviour that `make` does not know refuses at `start`.
+    pub fn new(parts: impl IntoIterator<Item = (PartId, String)>, make: Make) -> InProcess {
+        InProcess { parts: parts.into_iter().map(|(id, behaviour)| (id, Served::new(behaviour, make))).collect() }
+    }
+}
+
+impl Host for InProcess {
+    fn exchange(&mut self, batch: Vec<ToPart>) -> Vec<Reply> {
+        batch.iter().filter_map(|m| Some(Reply::new(m.part(), self.parts.get_mut(&m.part())?.answer(m)))).collect()
+    }
+}
+
+/// The work of `mechmesh part-host <behaviour>`: serves one built-in part over standard input and output, until the engine
+/// says `stop` or is gone.
+///
+/// A second thread looks at the parent of this process and ends the process when it is not the engine any more. So a part in
+/// an endless loop does not outlive the engine. **Unix only:** elsewhere such a part stays, and only the closed input ends
+/// a part that waits.
+///
+/// A built-in part must never print: standard output belongs to the contract here.
+pub fn serve(behaviour: &str, make: Make) -> Result<(), String> {
+    end_with_the_engine()?;
+    let mut served = Served::new(behaviour, make);
+    let (mut from, mut to) = (io::stdin().lock(), io::stdout().lock());
+    while let Some(message) = wire::read::<ToPart>(&mut from).map_err(|e| e.to_string())? {
+        let part = message.part();
+        // A refused answer travels as an error of the same kind, so the engine writes the same record
+        let failed = |kind, text| FromPart::Done(Done::failed(part, PartError::new(now(&message), kind, text)));
+        let (answer, last) = match served.answer(&message) {
+            ReplyKind::Done(done) => {
+                let last = done.error().is_some();
+                (FromPart::Done(done), last)
+            }
+            ReplyKind::Refuse(refuse) => (FromPart::Refuse(refuse), true),
+            ReplyKind::Stopped => (FromPart::Stopped(Stopped::new(part)), true),
+            ReplyKind::Crashed { kind, text } => (failed(kind, text), true),
+            ReplyKind::NoAnswer { text } => (failed(CrashKind::Ended, text), true),
+        };
+        let too_long = match wire::write(&mut to, &answer) {
+            Err(e @ WireError::TooLong(_)) => Some(e),
+            other => other.map(|()| None).map_err(|e| e.to_string())?,
+        };
+        if let Some(e) = &too_long {
+            wire::write(&mut to, &failed(CrashKind::BrokeContract, e.to_string())).map_err(|e| e.to_string())?;
+        }
+        if last || too_long.is_some() {
+            break;
+        }
+    }
+    Ok(())
+}
+
+/// The variable that tells a child the number of the engine's process.
+pub(crate) const PARENT: &str = "MECHMESH_PARENT";
+
+#[cfg(unix)]
+fn end_with_the_engine() -> Result<(), String> {
+    use std::os::unix::process::parent_id;
+    use std::time::Duration;
+    let engine: u32 = std::env::var(PARENT).ok().and_then(|n| n.parse().ok()).ok_or("only MechMesh itself starts a part this way")?;
+    let watch = move || {
+        while parent_id() == engine {
+            std::thread::sleep(Duration::from_millis(200));
+        }
+        std::process::exit(1);
+    };
+    std::thread::Builder::new().name("parent".into()).spawn(watch).map(|_| ()).map_err(|e| format!("no thread can be started: {e}"))
+}
+
+#[cfg(not(unix))]
+fn end_with_the_engine() -> Result<(), String> {
+    Ok(())
+}
