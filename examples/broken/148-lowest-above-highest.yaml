@@ -1,0 +1,10 @@
+# expect: bad-value
+# Broken on purpose: no value can be above 5 s and below 1 s.
+format: 1
+kind: component
+id: 148-lowest-above-highest
+name: Some part
+summary: Made up for a test
+placeholder_values: true
+ports: { data: { type: uart, level: 3.3V } }
+settings: { pause: { type: time, min: 5s, max: 1s } }

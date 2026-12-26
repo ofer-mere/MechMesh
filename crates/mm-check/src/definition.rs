@@ -7,10 +7,11 @@ use crate::evidence::paths_of;
 use crate::library::Library;
 use crate::ports::expand_ports;
 use crate::report::Report;
-use crate::values::{overlay, weight};
+use crate::values::{compare, overlay, weight};
 use crate::wording::{names, show_or_none};
 use indexmap::IndexMap;
-use mm_types::{Map, Value};
+use mm_types::{Map, Value, with_article};
+use std::cmp::Ordering;
 use std::collections::{BTreeSet, HashSet};
 
 /// Names that every component has already, so that a definition cannot use them for a port or a setting.
@@ -45,6 +46,7 @@ impl Checker {
         match d.text("kind") {
             "assembly" => {
                 self.check_settings(d, report);
+                self.check_handed_on(d, library, report);
                 return;
             }
             "component" => self.check_component(d, report, library),
@@ -84,7 +86,7 @@ impl Checker {
         }
         for (name, port) in d.map("ports") {
             let place = format!("{at}.{name}");
-            self.check_port(&place, port, report);
+            self.check_port(&place, port, &library.protocols, report);
             if port.has("count") && (port.has("address") || port.has("mac")) {
                 let message = "a port with a count means several ports, and they cannot share one address. Leave it out, or write the ports one by one";
                 report.error("bad-value", &place, message);
@@ -102,7 +104,7 @@ impl Checker {
                 }
             }
         }
-        self.check_setup(d, &ports, report);
+        self.check_setup(d, &ports, report, library);
         let ways = d.map("ways");
         for (slot, file) in d.get("payload").map(|p| p.map("files")).into_iter().flatten() {
             if let Some(importer) = file.str("importer").filter(|i| library.code("importers", i).is_none()) {
@@ -174,8 +176,9 @@ impl Checker {
                 let message = "only a service has a waiting line of its own. For other links it is in the sending port (send_queue)";
                 report.error("unknown-condition", at, message);
             }
-            let type_ = self.vocab.map("conditions").get(name).map_or("", |c| c.text("type"));
-            if let Some(Err(e)) = condition.get("default").map(|v| self.check_value(v, type_, None)) {
+            let spec = self.vocab.map("conditions").get(name);
+            let type_ = spec.map_or("", |c| c.text("type"));
+            if let Some(Err(e)) = condition.get("default").map(|v| self.check_value(v, type_, spec)) {
                 report.error("bad-value", at, format!("conditions.{name}: default {e}"));
             }
         }
@@ -211,11 +214,11 @@ impl Checker {
     }
 
     /// The conversation by which a program changes stored settings, and built-in radios.
-    fn check_setup(&self, d: &Value, ports: &Map, report: &mut Report) {
+    fn check_setup(&self, d: &Value, ports: &Map, report: &mut Report, library: &Library) {
         let at = d.text("id");
         if let Some(setup) = d.get("setup") {
             let language = setup.text("language");
-            self.check_protocol(language, &format!("{at} setup.language"), report);
+            library.protocols.check(language, &format!("{at} setup.language"), report);
             for name in setup.strings("over") {
                 match ports.get(name) {
                     None => report.error("setup", at, format!("setup.over names '{name}', which is not a port")),
@@ -258,7 +261,8 @@ impl Checker {
         if !is_there && (!ways.is_empty() || default_way.is_some()) {
             report.error("unknown-way", at, format!("default_way '{}' is not in ways", show_or_none(default_way)));
         }
-        let with_evidence: HashSet<&str> = d.list("evidence").iter().flat_map(paths_of).collect();
+        // A definition that starts from another one can take the word and its evidence from there.
+        let with_evidence: HashSet<&str> = d.list("evidence").iter().flat_map(paths_of).chain(d.strings("x-supported")).collect();
         for (name, way) in ways {
             if name == "none" {
                 report.error("name-clash", at, "'none' is a built-in way (the part is left out of the run)");
@@ -321,9 +325,42 @@ impl Checker {
                 }
             }
         }
-        if let Some(Err(e)) = setting.get("default").map(|v| self.check_value(v, type_, Some(setting))) {
+        let (spec, problems) = self.check_limits(setting, type_);
+        for problem in problems {
+            report.error("bad-value", at, format!("settings.{name}: {problem}"));
+        }
+        if let Some(Err(e)) = setting.get("default").map(|v| self.check_value(v, type_, Some(&spec))) {
             report.error("bad-value", at, format!("settings.{name}: default {e}"));
         }
+    }
+
+    /// Are the lowest and the highest value of a setting values of its type, and in order? Returns the setting
+    /// without the limits that are wrong, so that its default is not compared with them, and what is wrong.
+    pub(crate) fn check_limits(&self, setting: &Value, type_: &str) -> (Value, Vec<String>) {
+        let has_order = self.is_value_type(Some(type_), &["whole", "number"]);
+        let mut spec = setting.clone();
+        let mut drop_limit = |key: &str| spec.as_map_mut().and_then(|map| map.shift_remove(key));
+        let mut problems = Vec::new();
+        let mut good = Vec::new();
+        for key in ["min", "max"] {
+            let Some(limit) = setting.get(key) else { continue };
+            let checked = if has_order { self.check_value(limit, type_, None) } else { Err(format!("{} has no lowest or highest value", with_article(type_))) };
+            match checked {
+                Ok(value) => good.push((limit, value)),
+                Err(e) => {
+                    problems.push(format!("{key}{} {e}", if has_order { "" } else { ":" }));
+                    drop_limit(key);
+                }
+            }
+        }
+        if let [(min, low), (max, high)] = &good[..] {
+            if compare(low, high) == Some(Ordering::Greater) {
+                problems.push(format!("min {} is above max {}", min.show(), max.show()));
+                drop_limit("min");
+                drop_limit("max");
+            }
+        }
+        (spec, problems)
     }
 }
 
@@ -348,7 +385,7 @@ mod tests {
     use crate::testing::{checker, data, lines};
 
     fn check(text: &str) -> Vec<String> {
-        let library = Library { manifest: data("behaviours: { b: { planned: true } }"), ..Library::empty(std::path::Path::new("")) };
+        let library = Library { manifest: data("behaviours: { b: { planned: true } }"), protocols: checker().protocols, ..Library::empty(std::path::Path::new("")) };
         let mut report = Report::new();
         checker().check_definition(&data(text), &mut report, &library);
         lines(&report)

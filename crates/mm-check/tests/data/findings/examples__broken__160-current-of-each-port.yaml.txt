@@ -1,0 +1,3 @@
+error[quote] 160-current-of-each-port: ports.power.current is 500A, but the quote holds 500 mA, and that is not 500A. If it follows from the quote, write 'how: derived', 'by' and 'why'
+1 errors, 0 warnings, 0 not checked, 0 about invented values, 0 to know
+exit 1

@@ -1,0 +1,4 @@
+ACME IMU-3 (made up for the tests of the checker, not a real part)
+
+Address 0x68
+Register 0x32 holds the status

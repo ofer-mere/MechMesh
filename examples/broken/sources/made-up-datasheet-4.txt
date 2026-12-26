@@ -1,0 +1,3 @@
+ACME IMU-4 (made up for the tests of the checker, not a real part)
+
+Supply current 800 µA

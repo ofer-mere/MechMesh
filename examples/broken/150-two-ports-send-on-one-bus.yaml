@@ -1,0 +1,11 @@
+# expect: bandwidth
+# Broken on purpose: both ports of this board send on one bus, and together it is too much.
+format: 1
+kind: project
+name: broken
+libraries: { lib: ../../library }
+world: { start: "2026-06-01T10:00:00Z", seed: 1 }
+components:
+  board: { type: unknown, has_ports: { one: { type: rs485, baud: 9600, sends: 5kbit/s, terminator: true }, two: { type: rs485, baud: 9600, sends: 5kbit/s, terminator: true } } }
+links:
+  bus: { bus: lib/rs485-bus, ports: [board.one, board.two] }

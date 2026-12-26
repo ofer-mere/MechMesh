@@ -1,0 +1,14 @@
+# expect: quote
+# Broken on purpose: the maker writes 800 µA, and this file says 800mA. The format has no unit µA, but it knows the prefix.
+format: 1
+kind: component
+id: 154-current-in-microampere
+name: Some part
+summary: Made up for a test
+placeholder_values: false
+ports: { power: { type: power-dc, role: sink, voltage: [3V, 3.6V], current: 800mA } }
+sources:
+  sheet: { url: "https://example.com/made-up", opened: "2026-12-26", file: made-up-datasheet-4.txt, sha256: 93550431f5d06b0e82dfd25a20aecc0ffdac805bdd1e7e200b5758f91a68d7e4 }
+evidence:
+  - { for: [ports.power, ports.power.voltage], how: choice, why: Made up }
+  - { for: ports.power.current, source: sheet, line: 3, quote: "Supply current 800 µA" }

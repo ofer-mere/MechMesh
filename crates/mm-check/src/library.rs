@@ -1,8 +1,9 @@
 //! Libraries: folders with definitions, how they are read, and definitions that start from another one.
 
 use crate::checker::{Checker, resolve};
-use crate::evidence::{guesses, needs_evidence};
+use crate::evidence::{guesses, needs_evidence, paths_of};
 use crate::folders::{NoPath, contained, inside, outside_library, yaml_files};
+use crate::protocols::Protocols;
 use crate::quotes::numbers_in;
 use crate::report::{Level, Report};
 use crate::values::{overlay, weight};
@@ -41,6 +42,8 @@ pub struct Library {
     pub raw: IndexMap<String, Value>,
     /// The libraries that this one uses, by the name that it gives them.
     pub others: IndexMap<String, Arc<Library>>,
+    /// The protocol names that this library can use.
+    pub protocols: Protocols,
 }
 
 /// What the checker knows about a library folder.
@@ -54,7 +57,7 @@ pub(crate) enum Loading {
 impl Library {
     /// A library without any content, for a folder that cannot be used.
     pub fn empty(folder: &Path) -> Library {
-        Library { folder: folder.to_path_buf(), defs: IndexMap::new(), manifest: Value::new_map(), raw: IndexMap::new(), others: IndexMap::new() }
+        Library { folder: folder.to_path_buf(), defs: IndexMap::new(), manifest: Value::new_map(), raw: IndexMap::new(), others: IndexMap::new(), protocols: Protocols::default() }
     }
 
     /// The behaviour, adapter or importer (`table`) called `name` that a definition in this library may use.
@@ -81,6 +84,11 @@ impl Library {
 /// It reads folders and the core library. `this` always means the library itself.
 pub fn is_readable_library(alias: &str, source: &str) -> bool {
     alias != "this" && (source == "core" || source.starts_with('.'))
+}
+
+/// The message for a library that is not readable.
+pub(crate) fn not_readable(alias: &str) -> String {
+    format!("'{alias}': write a folder that starts with ./ or ../, or the word core. A published library cannot be read yet, and the name 'this' is reserved")
 }
 
 /// The files that this definition itself names: product code, lists of messages, default files.
@@ -155,7 +163,6 @@ impl Checker {
             Err(NoPath::Outside) => report.error("library-file", &shown, outside_library("library.yaml")),
             Err(NoPath::Unreadable(why)) => report.error("library", &shown, format!("the file cannot be read: {why}")),
         }
-        self.protocols.extend(library.manifest.map("protocols").clone());
         if folder != self.places.core {
             for table in ["behaviours", "adapters", "importers"] {
                 for (name, how) in library.manifest.map(table) {
@@ -171,10 +178,22 @@ impl Checker {
                 let other = self.library_folder(source, folder);
                 library.others.insert(alias.clone(), self.library(&other, report));
             } else {
-                report.error("library", &shown, format!("'{alias}': this prototype can only read folders and core, and 'this' is reserved"));
+                report.error("library", &shown, not_readable(alias));
             }
         }
-        let mut memory = self.memory;
+        // Many libraries can each add one name to the names of a large one, so this counts like the definitions.
+        let mut memory = self.memory + Protocols::weight_with(&library.manifest, library.others.values());
+        if memory > MAX_DEFINITIONS {
+            too_many_definitions(shown, report);
+            self.memory = memory;
+            library.protocols = self.protocols.clone();
+            return library;
+        }
+        let (protocols, clashes) = self.protocols.with(Some(&library.manifest), library.others.values());
+        library.protocols = protocols;
+        for clash in clashes {
+            report.error("name-clash", &shown, clash);
+        }
         self.read_definitions(&mut library, &mut memory, report);
         self.check_definitions(&mut library, &mut memory, report);
         self.memory = memory;
@@ -223,10 +242,10 @@ impl Checker {
 
     /// Check all definitions of a library, and fill `library.defs`.
     fn check_definitions(&self, library: &mut Library, memory: &mut usize, report: &mut Report) {
-        let Library { folder, raw, .. } = library;
+        let Library { folder, raw, protocols, .. } = library;
         for d in raw.values_mut() {
             // This also writes down which values have weak evidence. A definition that is based on this one needs to know it.
-            self.check_evidence(d, report, folder);
+            self.check_evidence(d, report, folder, protocols);
             check_files(d, folder, report);
         }
         let mut defs = IndexMap::new();
@@ -245,7 +264,7 @@ impl Checker {
         library.defs = defs;
         for d in library.defs.values() {
             self.check_definition(d, report, library);
-            self.marks(d, report);
+            self.marks(d, report, &library.protocols);
         }
         let mut usual: IndexMap<&str, &str> = IndexMap::new();
         for d in library.defs.values() {
@@ -267,7 +286,8 @@ impl Checker {
 
     /// Write out a definition that starts from another one. Nothing if that does not work; the report then says why.
     ///
-    /// The result says in `x-invented` and `x-weak` which values come from guesses or weak evidence of the base.
+    /// The result says in `x-invented` and `x-weak` which values come from guesses or weak evidence of the base,
+    /// and in `x-supported` which words about its ways have their evidence there.
     pub fn extend(&self, d: &Value, library: &Library, report: &mut Report) -> Option<Value> {
         let (id, based_on) = (d.text("id"), d.text("based_on"));
         let (alias, base_id) = based_on.split_once('/').unwrap_or((based_on, ""));
@@ -314,9 +334,15 @@ impl Checker {
             weak.extend(inherited(of_base));
             (inherited(guesses(base)), Some(weak))
         };
+        // How well a way was checked comes with the evidence for it, unless this file writes the word itself.
+        let entries: HashSet<&str> = base.list("evidence").iter().flat_map(paths_of).collect();
+        let is_taken = |way: &String| !d.map("ways").get(way).is_some_and(|w| w.has("checked"));
+        let checked = base.map("ways").keys().filter(|way| is_taken(way)).map(|way| format!("ways.{way}.checked"));
+        let supported: Vec<String> = checked.filter(|path| entries.contains(path.as_str())).collect();
         let as_list = |paths: Vec<String>| Value::List(paths.into_iter().map(Value::from).collect());
         if let Some(map) = out.as_map_mut() {
             map.insert("x-invented".to_string(), as_list(invented));
+            map.insert("x-supported".to_string(), as_list(supported));
             if let Some(weak) = weak {
                 map.insert("x-weak".to_string(), as_list(weak));
             }

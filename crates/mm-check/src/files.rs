@@ -72,7 +72,7 @@ impl Checker {
         for item in self.library_report(&folder).into_iter().flat_map(Report::errors).filter(|i| i.at.contains("library.yaml")) {
             report.push(item.clone());
         }
-        self.check_evidence(&mut data, report, if is_in_part_folder(path) { &above } else { &beside });
+        self.check_evidence(&mut data, report, if is_in_part_folder(path) { &above } else { &beside }, &library.protocols);
         check_files(&data, &folder, report);
         if data.has("based_on") {
             match self.extend(&data, &library, report) {
@@ -81,7 +81,7 @@ impl Checker {
             }
         }
         self.check_definition(&data, report, &library);
-        self.marks(&data, report);
+        self.marks(&data, report, &library.protocols);
         if data.text("kind") == "assembly" {
             self.check_assembly_inside(self.show(path), &data, &library, report);
         }

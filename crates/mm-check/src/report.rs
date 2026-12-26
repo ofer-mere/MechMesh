@@ -131,6 +131,11 @@ impl Report {
         self.items.push(item);
     }
 
+    /// Did the report end because there are too many findings? Then nothing more can be added.
+    pub(crate) fn is_full(&self) -> bool {
+        self.is_full
+    }
+
     /// Is there room for so much more text? If not, the report ends here, with an error that says so.
     fn has_room(&mut self, text: usize) -> bool {
         self.text = self.text.saturating_add(text);

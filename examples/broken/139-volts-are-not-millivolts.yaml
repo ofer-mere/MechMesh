@@ -1,0 +1,13 @@
+# expect: quote
+# Broken on purpose: the digits of the quote are right, but it speaks of 3.3 V and the file says 3.3mV.
+format: 1
+kind: component
+id: 139-volts-are-not-millivolts
+name: Some part
+summary: Made up for a test
+placeholder_values: false
+ports: { data: { type: uart, level: 3.3mV } }
+sources:
+  sheet: { url: "https://example.com/made-up", opened: "2026-12-25", file: made-up-datasheet.txt, sha256: b22e5dc90166d4c831fe8d7a0ad48077527062a6d4f9ee5607a49828d1cb2330 }
+evidence:
+  - { for: [ports.data, ports.data.level], source: sheet, line: 5, quote: "Signal level 3.3 V" }

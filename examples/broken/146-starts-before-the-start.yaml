@@ -1,0 +1,10 @@
+# expect: bad-value
+# Broken on purpose: no part can start before the run does.
+format: 1
+kind: project
+name: broken
+libraries: { lib: ../../library }
+world: { start: "2026-06-01T10:00:00Z", seed: 1 }
+time: { start_offset: -5s }
+components:
+  button: { type: lib/emergency-stop }

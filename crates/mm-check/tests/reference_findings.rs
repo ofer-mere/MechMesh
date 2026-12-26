@@ -3,7 +3,7 @@
 //! `tests/data/findings/` holds, for each target, what the reference (the Python prototype)
 //! prints: one line per finding, the summary and the exit code. The targets are the core
 //! library, every definition file on its own, every example project and its helper files,
-//! and the 137 files of `examples/broken`, each of which is wrong in exactly one way.
+//! and the 165 files of `examples/broken`, each of which is wrong in exactly one way.
 //!
 //! Level, rule, place, words and order must all be the same. The reference ran without the
 //! stored copies of makers' documents, as this test does, so quotes are reported as
@@ -51,7 +51,7 @@ fn agrees_with_the_reference_checker() {
         }
     }
     assert!(wrong.is_empty(), "{} of {total} targets differ from the reference:\n{}", wrong.len(), wrong[..wrong.len().min(10)].join("\n"));
-    assert_eq!(total, 204);
+    assert_eq!(total, 232);
 }
 
 /// Every file of `examples/broken` says in its first line which rule it must break. It must break exactly that one.
@@ -65,7 +65,7 @@ fn each_broken_file_fails_with_its_rule() {
         .filter(|n| n.ends_with(".yaml"))
         .collect();
     names.sort();
-    assert_eq!(names.len(), 137);
+    assert_eq!(names.len(), 165);
     let mut wrong = Vec::new();
     for name in &names {
         let text = std::fs::read_to_string(root.join("examples/broken").join(name)).unwrap();

@@ -1,0 +1,4 @@
+placeholder[generic-parts] examples/broken/142-event-sets-a-wrong-speed.yaml: 1 parts are generic. All their values are invented: gps
+error[bad-value] examples/broken/142-event-sets-a-wrong-speed.yaml scenarios.change.events[1]: baud: 12345 is not one of the speeds of this port (9600, 38400, 57600, 115200, 230400, 460800)
+1 errors, 0 warnings, 0 not checked, 1 about invented values, 0 to know
+exit 1

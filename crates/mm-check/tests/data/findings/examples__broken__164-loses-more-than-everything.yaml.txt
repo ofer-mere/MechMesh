@@ -1,0 +1,6 @@
+error[bad-value] examples/broken/164-loses-more-than-everything.yaml air: loss: 150% is above the highest allowed value 100%
+notice[generic-links] examples/broken/164-loses-more-than-everything.yaml: 1 links have a type with invented default values: air (radio-channel)
+warning[silent] examples/broken/164-loses-more-than-everything.yaml one: has no way to run yet. It will be silent in a run
+warning[silent] examples/broken/164-loses-more-than-everything.yaml two: has no way to run yet. It will be silent in a run
+1 errors, 2 warnings, 0 not checked, 0 about invented values, 1 to know
+exit 1

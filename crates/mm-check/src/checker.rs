@@ -7,9 +7,11 @@
 
 use crate::folders::{MAX_YAML, NotRead, read_file};
 use crate::library::Loading;
+use crate::protocols::Protocols;
 use crate::report::Report;
+use crate::written_units::WrittenUnits;
 use mm_format::{Lines, Schemas, Step, load};
-use mm_types::{Map, Units, Value};
+use mm_types::{Units, Value};
 use std::collections::HashMap;
 use std::path::{Component, Path, PathBuf};
 
@@ -45,13 +47,13 @@ pub struct Checker {
     pub schemas: Schemas,
     /// `format/vocabulary/port-types.yaml`: port types, world items, conditions.
     pub vocab: Value,
-    /// Known protocol names. A library can add its own in `library.yaml`.
-    pub protocols: Map,
-    /// Protocol names that mean more than one thing, with what to write in their place.
-    pub unclear: Value,
+    /// The protocol names of the vocabulary. Each library has a list of its own, see [`Protocols`].
+    pub protocols: Protocols,
     /// The `quantities` map of `units.yaml`, as data.
     pub quantities: Value,
     pub units: Units,
+    /// The spellings of units that count in quotes.
+    pub(crate) written: WrittenUnits,
     pub places: Places,
     /// The libraries that were read, by their folder.
     pub(crate) libraries: HashMap<PathBuf, Loading>,
@@ -83,20 +85,12 @@ impl Checker {
         let read = |text: &str, what: &str| load(text).unwrap_or_else(|e| panic!("the built-in vocabulary file {what} cannot be read: {e}")).0;
         let vocab = read(PORT_TYPES, "port-types.yaml");
         let words = read(PROTOCOLS, "protocols.yaml");
-        let quantities = read(UNITS, "units.yaml").get("quantities").cloned().unwrap_or_else(Value::new_map);
+        let all_units = read(UNITS, "units.yaml");
+        let written = WrittenUnits::from_value(&all_units).unwrap_or_else(|e| panic!("the built-in vocabulary file units.yaml is wrong: {e}"));
+        let quantities = all_units.get("quantities").cloned().unwrap_or_else(Value::new_map);
         let units = Units::from_value(&quantities).unwrap_or_else(|e| panic!("the built-in vocabulary file units.yaml is wrong: {e}"));
         let places = Places { root: resolve(&places.root), core: resolve(&places.core), sources: places.sources };
-        Checker {
-            schemas: Schemas::built_in(),
-            vocab,
-            protocols: words.map("protocols").clone(),
-            unclear: words.get("unclear").cloned().unwrap_or_else(Value::new_map),
-            quantities,
-            units,
-            places,
-            libraries: HashMap::new(),
-            memory: 0,
-        }
+        Checker { schemas: Schemas::built_in(), vocab, protocols: Protocols::from_vocabulary(&words), quantities, units, written, places, libraries: HashMap::new(), memory: 0 }
     }
 
     /// A path for a finding: from the root folder on, with `/`. A path outside the root is shown in full.

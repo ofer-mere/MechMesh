@@ -1,0 +1,12 @@
+# expect: signal-level
+# Broken on purpose: both parts say what they accept. The output accepts the input, but the input does not accept 3.3 V.
+format: 1
+kind: project
+name: broken
+libraries: { lib: ../../library }
+world: { start: "2026-06-01T10:00:00Z", seed: 1 }
+components:
+  one: { type: unknown, has_ports: { data: { type: gpio, role: output, level: 3.3V, accepts_level: [0V, 5V] } } }
+  two: { type: unknown, has_ports: { data: { type: gpio, role: input, level: 5V, accepts_level: [4V, 5V] } } }
+links:
+  wire: { cable: lib/signal-wire, ports: [one.data, two.data] }

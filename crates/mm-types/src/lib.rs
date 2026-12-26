@@ -6,5 +6,5 @@ pub mod units;
 pub mod value;
 
 pub use rust_decimal::Decimal;
-pub use units::{Quantity, Units};
+pub use units::{Quantity, Units, with_article};
 pub use value::{Map, Value};

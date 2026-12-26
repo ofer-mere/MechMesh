@@ -1,0 +1,6 @@
+notice[generic-links] examples/broken/150-two-ports-send-on-one-bus.yaml: 1 links have a type with invented default values: bus (rs485-bus)
+not-checked[termination] examples/broken/150-two-ports-send-on-one-bus.yaml bus: two terminators, but without 'ports_in_order' nobody knows whether they are at the ends
+warning[silent] examples/broken/150-two-ports-send-on-one-bus.yaml board: has no way to run yet. It will be silent in a run
+error[bandwidth] examples/broken/150-two-ports-send-on-one-bus.yaml bus: all together: 10000 bit/s of data, but at most 7680 bit/s fit
+1 errors, 1 warnings, 1 not checked, 0 about invented values, 1 to know
+exit 1

@@ -1,0 +1,4 @@
+error[bad-value] examples/broken/143-speed-below-zero.yaml one.data: baud: -9600bit/s is below the lowest allowed value 0bit/s
+warning[silent] examples/broken/143-speed-below-zero.yaml one: has no way to run yet. It will be silent in a run
+1 errors, 1 warnings, 0 not checked, 0 about invented values, 0 to know
+exit 1

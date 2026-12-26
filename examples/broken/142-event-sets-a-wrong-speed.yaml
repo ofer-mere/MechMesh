@@ -1,0 +1,13 @@
+# expect: bad-value
+# Broken on purpose: this receiver cannot use 12345 bit/s, also not from the middle of a run.
+format: 1
+kind: project
+name: broken
+libraries: { lib: ../../library }
+world: { start: "2026-06-01T10:00:00Z", seed: 1 }
+components:
+  gps: { type: lib/gps-receiver, way: none }
+scenarios:
+  change:
+    duration: 10s
+    events: [ { at: 5s, set: gps.uart.baud, to: 12345 } ]

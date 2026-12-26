@@ -1,0 +1,10 @@
+# expect: bad-value
+# Broken on purpose: a body is turned by angles.
+format: 1
+kind: project
+name: broken
+libraries: { lib: ../../library }
+world: { start: "2026-06-01T10:00:00Z", seed: 1 }
+bodies: { bench: { motion: fixed, facing: { yaw: 1m } } }
+components:
+  button: { type: lib/emergency-stop, body: bench }

@@ -60,7 +60,7 @@ impl Model<'_> {
         self.check_clocks(path, &ends, report);
         self.check_pauses(path, &ends, report);
         if let Some(protocol) = link.intended.get("protocol") {
-            self.checker.check_protocol(&protocol.show(), &format!("{} {path} intended", self.at), report);
+            self.protocols.check(&protocol.show(), &format!("{} {path} intended", self.at), report);
         }
         self.check_common_protocol(path, link, &ends, report);
         self.check_part_settings(path, link, &ends, report);
@@ -206,17 +206,19 @@ impl Model<'_> {
 
     /// Settings of whole parts that must be equal or different on one link, such as the node number on a CAN bus.
     fn check_part_settings(&self, path: &str, link: &Link, ends: &[Joined], report: &mut Report) {
-        let mut found: IndexMap<(&str, &str), Vec<(&str, &Value)>> = IndexMap::new();
+        let mut found: IndexMap<(&str, &str), IndexMap<&str, &Value>> = IndexMap::new();
         for end in ends {
             for (setting, spec) in end.part.def.map("settings") {
                 for word in ["must_differ_on", "must_match_on"] {
                     if let Some(value) = end.part.settings.get(setting).filter(|_| self.counts_on(end.port, spec, word)) {
-                        found.entry((word, setting)).or_default().push((end.part_name, value));
+                        // A part can have several ports on this link. It is still one part with one value.
+                        found.entry((word, setting)).or_default().entry(end.part_name).or_insert(value);
                     }
                 }
             }
         }
         for ((word, setting), have) in found {
+            let have: Vec<(&str, &Value)> = have.into_iter().collect();
             if word == "must_differ_on" {
                 self.differ(path, setting, &have, report);
             } else if link.shape != "air" && have.iter().any(|(_, v)| v.show() != have[0].1.show()) {
@@ -253,7 +255,7 @@ impl Model<'_> {
             })
             .collect();
         spoken.sort_unstable();
-        let ends_with = spoken.into_iter().find_map(|name| Some((name, self.checker.protocols.get(name)?.get("pause_ends_message")?)));
+        let ends_with = spoken.into_iter().find_map(|name| Some((name, self.protocols.get(name)?.get("pause_ends_message")?)));
         let serial: Vec<&Joined> = ends.iter().filter(|e| self.has_setting(e.port, "max_chunk")).collect();
         let numbers = |key: &str, quantity: &str| -> Vec<f64> { serial.iter().filter_map(|e| self.number(e.port.get(key), quantity)).map(float).collect() };
         let (mut rates, own) = (numbers("baud", "data-rate"), numbers("message_pause", "time"));

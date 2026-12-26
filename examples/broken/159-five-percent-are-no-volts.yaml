@@ -1,0 +1,14 @@
+# expect: quote
+# Broken on purpose: the 5 of 5 % is no voltage, and the other 5 is 5 V and not 5 mV.
+format: 1
+kind: component
+id: 159-five-percent-are-no-volts
+name: Some part
+summary: Made up for a test
+placeholder_values: false
+ports: { power: { type: power-dc, role: sink, voltage: [5mV, 5V], unknown: [current, power_draw] } }
+sources:
+  sheet: { url: "https://example.com/made-up", opened: "2026-12-26", file: made-up-datasheet-5.txt, sha256: 138d346d6715bc2287d05ffcc6a0f24aedca1a78a6665638a9ffb73ed82811eb }
+evidence:
+  - { for: [ports.power], how: choice, why: Made up }
+  - { for: ports.power.voltage, source: sheet, line: 4, quote: "Supply voltage +5 V±5%" }

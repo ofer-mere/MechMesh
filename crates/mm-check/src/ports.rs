@@ -1,10 +1,17 @@
 //! The ports of a part: is each fact allowed on this type of port, and does it make sense?
 
 use crate::checker::Checker;
+use crate::protocols::Protocols;
 use crate::report::Report;
 use crate::values::map_weight;
 use crate::wording::{joined, names, show_or_none};
-use mm_types::{Decimal, Map, Value};
+use mm_types::{Decimal, Map, Value, with_article};
+use std::cell::{OnceCell, RefCell};
+use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
+
+/// The lists that were read, by the names of the part and the port.
+pub(crate) type AllPortLists = Rc<RefCell<HashMap<(String, String), Rc<PortLists>>>>;
 
 /// Facts that only a power port has.
 pub const POWER_KEYS: [&str; 7] = ["voltage", "current", "typical_current", "rated_current", "nominal", "power_draw", "supply_needed"];
@@ -43,6 +50,61 @@ pub fn expand_ports(ports: &Map) -> Result<Map, String> {
     Ok(out)
 }
 
+/// The values of a list, to look one up at once, and the list as text for a message.
+struct Listed<T> {
+    all: HashSet<T>,
+    shown: String,
+}
+
+/// A value for a look-up. Two are the same if the values are equal, so `1` is the same as `1.0`.
+#[derive(PartialEq, Eq, Hash)]
+enum Same {
+    Number(Decimal),
+    Text(String),
+    Other(String),
+}
+
+impl Same {
+    fn of(value: &Value) -> Same {
+        match (value.as_decimal(), value.as_str()) {
+            (Some(number), _) => Same::Number(number),
+            (_, Some(text)) => Same::Text(text.to_string()),
+            _ => Same::Other(value.show()),
+        }
+    }
+}
+
+/// What was read from the lists of one port: the values that its settings can have.
+/// Nothing can change these lists in a system, so they are read once, when a setting is first compared with them.
+#[derive(Default)]
+pub(crate) struct PortLists {
+    speeds: OnceCell<Result<Listed<Decimal>, String>>,
+    protocols: OnceCell<Listed<String>>,
+    addresses: OnceCell<HashSet<Same>>,
+}
+
+impl PortLists {
+    fn speeds(&self, checker: &Checker, port: &Value) -> Result<&Listed<Decimal>, String> {
+        let read = || {
+            let speeds = port.list("speeds");
+            let all = speeds.iter().map(|s| checker.units.parse(s, "data-rate")).collect::<Result<_, _>>()?;
+            Ok(Listed { all, shown: joined(speeds, ", ") })
+        };
+        self.speeds.get_or_init(read).as_ref().map_err(String::clone)
+    }
+
+    fn protocols(&self, port: &Value) -> &Listed<String> {
+        self.protocols.get_or_init(|| {
+            let protocols = port.strings("protocols");
+            Listed { all: protocols.iter().map(ToString::to_string).collect(), shown: names(protocols) }
+        })
+    }
+
+    fn addresses(&self, port: &Value) -> &HashSet<Same> {
+        self.addresses.get_or_init(|| port.list("addresses").iter().map(Same::of).collect())
+    }
+}
+
 /// Does the port speak this protocol? A port that does not say what it speaks may speak anything.
 pub(crate) fn may_speak(port: &Value, protocol: &str) -> bool {
     if port.has("protocols") { port.strings("protocols").contains(&protocol) } else { port.str("protocol").is_none_or(|p| p == protocol) }
@@ -59,26 +121,8 @@ impl Checker {
         self.vocab.map("types").values().any(|t| t.str("medium") == Some(name))
     }
 
-    /// Is this a known protocol name? If not, the report says what to write.
-    pub fn check_protocol(&self, name: &str, at: &str, report: &mut Report) {
-        if self.protocols.contains_key(name) || name.starts_with("x-") {
-            return;
-        }
-        if let Some(meanings) = self.unclear.get(name) {
-            let meanings = joined(meanings.as_list().unwrap_or(&[]), " or ");
-            report.error("unknown-protocol", at, format!("'{name}' can mean {meanings}, which do not understand each other. Look in the source which one it is"));
-            return;
-        }
-        let right = self.protocols.iter().find(|(_, p)| p.strings("also_called").contains(&name));
-        let advice = right.map_or_else(
-            || "See vocabulary/protocols.yaml. A library can add its own in library.yaml, and a name that starts with x- is free".to_string(),
-            |(right, _)| format!("Write '{right}'"),
-        );
-        report.error("unknown-protocol", at, format!("'{name}' is not a known protocol name. {advice}"));
-    }
-
-    /// Check the facts of one port.
-    pub(crate) fn check_port(&self, at: &str, port: &Value, report: &mut Report) {
+    /// Check the facts of one port. `known` are the protocol names that its file can use.
+    pub(crate) fn check_port(&self, at: &str, port: &Value, known: &Protocols, report: &mut Report) {
         let type_name = show_or_none(port.get("type"));
         let Some(type_) = self.port_type(&type_name) else {
             report.error("unknown-port-type", at, format!("'{type_name}' is not in vocabulary/port-types.yaml"));
@@ -86,32 +130,39 @@ impl Checker {
         };
         check_role(at, port, type_, report);
         let settings = type_.strings("settings");
+        let lists = PortLists::default();
         for (key, spec) in self.vocab.map("port_settings") {
             let Some(value) = port.get(key) else { continue };
             if !settings.contains(&key.as_str()) {
-                report.error("unknown-port-setting", at, format!("a {type_name} port has no '{key}'"));
-            } else if let Err(e) = self.check_port_setting(port, key, value, spec) {
+                report.error("unknown-port-setting", at, format!("{} port has no '{key}'", with_article(&type_name)));
+            } else if let Err(e) = self.check_port_setting(port, &lists, key, value, spec) {
                 report.error("bad-value", at, format!("{key}: {e}"));
             }
         }
         for protocol in port.strings("protocols").into_iter().chain(port.str("protocol")) {
-            self.check_protocol(protocol, at, report);
+            known.check(protocol, at, report);
+        }
+        for problem in self.place_problems(port) {
+            report.error("bad-value", at, problem);
         }
         let unknown = port.strings("unknown");
         for need in type_.strings("needs") {
             if !port.has(need) && !unknown.contains(&need) {
-                let message = format!("a {type_name} port needs '{need}', for example {need}: 3.3V. If nobody knows it, write unknown: [{need}]");
+                let message = format!("{} port needs '{need}', for example {need}: 3.3V. If nobody knows it, write unknown: [{need}]", with_article(&type_name));
                 report.error("missing-value", at, message);
             }
         }
-        if port.has("clock") && port.str("role") == Some("target") {
-            report.error("bad-value", at, "clock: the controller makes the clock. For a target, write max_clock");
+        if port.has("clock") {
+            check_clock(at, port, report);
         }
         if port.has("speeds") && port.has("speed_range") {
             report.error("bad-value", at, "speeds and speed_range: write only one of them");
         }
+        for e in port.list("speeds").iter().filter_map(|speed| self.data_rate(speed).err()) {
+            report.error("bad-value", at, format!("speeds: {e}"));
+        }
         if let Some(range) = port.get("speed_range") {
-            match self.speed_range(range) {
+            match two_speeds(range, |speed| self.data_rate(speed)) {
                 Ok((low, high)) if low >= high => report.error("bad-value", at, "speed_range: the lowest speed comes first"),
                 Ok(_) => {}
                 Err(e) => report.error("bad-value", at, format!("speed_range: {e}")),
@@ -121,7 +172,7 @@ impl Checker {
         for key in &unknown {
             let known = settings.contains(key) || ["speeds", "protocols", "connector", "label", "addresses"].contains(key) || is_power && POWER_KEYS.contains(key);
             if !known {
-                report.error("unknown-port-setting", at, format!("unknown: a {type_name} port has no '{key}'"));
+                report.error("unknown-port-setting", at, format!("unknown: {} port has no '{key}'", with_article(&type_name)));
             }
         }
         if is_power {
@@ -129,45 +180,66 @@ impl Checker {
             return;
         }
         for key in POWER_KEYS.iter().filter(|k| port.has(k)) {
-            report.error("unknown-port-setting", at, format!("a {type_name} port has no '{key}'"));
+            report.error("unknown-port-setting", at, format!("{} port has no '{key}'", with_article(&type_name)));
+        }
+    }
+
+    /// What becomes wrong when the setting `key` of this port gets a new value. A finding that the port has already is not told again.
+    ///
+    /// This gives what [`Checker::check_port`] finds for the new port and not for the old one. It looks only at what one
+    /// setting can change: `lists` keeps what is read from the lists of the port, so a long list costs its time once.
+    /// The caller must have found `key` among the settings of this type of port.
+    pub(crate) fn check_new_value(&self, port: &Value, key: &str, value: &Value, known: &Protocols, lists: &PortLists, report: &mut Report) {
+        let Some(spec) = self.vocab.map("port_settings").get(key) else { return };
+        if let Err(e) = self.check_port_setting(port, lists, key, value, spec) {
+            let before = port.get(key).and_then(|old| self.check_port_setting(port, lists, key, old, spec).err());
+            if before.as_ref() != Some(&e) {
+                report.error("bad-value", "", format!("{key}: {e}"));
+            }
+        }
+        match (key, value.as_str()) {
+            ("protocol", Some(name)) if port.str("protocol") != Some(name) && !lists.protocols(port).all.contains(name) => known.check(name, "", report),
+            ("clock", _) if !port.has("clock") => check_clock("", port, report),
+            _ => {}
         }
     }
 
     /// The value of one port setting: its type and limits, and whether it is among the values that this port can have.
-    fn check_port_setting(&self, port: &Value, key: &str, value: &Value, spec: &Value) -> Result<(), String> {
+    fn check_port_setting(&self, port: &Value, lists: &PortLists, key: &str, value: &Value, spec: &Value) -> Result<(), String> {
         let checked = self.check_value(value, spec.text("type"), Some(spec))?;
         let shown = value.show();
         if matches!(key, "baud" | "bitrate") {
             let speed = checked.as_decimal().unwrap_or_default();
             if let Some(range) = port.get("speed_range") {
-                let (low, high) = self.speed_range(range)?;
+                let (low, high) = two_speeds(range, |speed| self.units.parse(speed, "data-rate"))?;
                 if speed < low || speed > high {
                     return Err(format!("{shown} is outside the speeds of this port ({})", joined(range.as_list().unwrap_or(&[]), " to ")));
                 }
             }
             if port.has("speeds") {
-                let speeds = port.list("speeds");
-                let numbers: Vec<Decimal> = speeds.iter().map(|s| self.units.parse(s, "data-rate")).collect::<Result<_, _>>()?;
-                if !numbers.contains(&speed) {
-                    return Err(format!("{shown} is not one of the speeds of this port ({})", joined(speeds, ", ")));
+                let speeds = lists.speeds(self, port)?;
+                if !speeds.all.contains(&speed) {
+                    return Err(format!("{shown} is not one of the speeds of this port ({})", speeds.shown));
                 }
             }
         }
-        if key == "address" && port.has("addresses") && !port.list("addresses").contains(&checked) {
+        if key == "address" && port.has("addresses") && !lists.addresses(port).contains(&Same::of(&checked)) {
             return Err(format!("{shown} is not one of the addresses of this port"));
         }
-        if key == "protocol" && port.has("protocols") && !port.list("protocols").contains(&checked) {
-            return Err(format!("{shown} is not one of the protocols of this port ({})", names(port.strings("protocols"))));
+        if key == "protocol" && port.has("protocols") {
+            let protocols = lists.protocols(port);
+            if !checked.as_str().is_some_and(|name| protocols.all.contains(name)) {
+                return Err(format!("{shown} is not one of the protocols of this port ({})", protocols.shown));
+            }
         }
         Ok(())
     }
 
-    /// The lowest and the highest speed of `speed_range`, in bit/s.
-    fn speed_range(&self, range: &Value) -> Result<(Decimal, Decimal), String> {
-        match range.as_list() {
-            Some([low, high]) => Ok((self.units.parse(low, "data-rate")?, self.units.parse(high, "data-rate")?)),
-            _ => Err("a range is a list of two speeds".to_string()),
-        }
+    /// A speed of data in bit/s, which cannot be below 0. The vocabulary has no entry for a value of this kind that is no port setting.
+    pub(crate) fn data_rate(&self, value: &Value) -> Result<Decimal, String> {
+        let not_below_zero = Value::Map([("min".to_string(), Value::from("0bit/s"))].into_iter().collect());
+        let checked = self.check_value(value, "data-rate", Some(&not_below_zero))?;
+        Ok(checked.as_decimal().unwrap_or_default())
     }
 
     /// The facts of a power port.
@@ -210,14 +282,29 @@ fn check_role(at: &str, port: &Value, type_: &Value, report: &mut Report) {
     let is_allowed = |role: &str| allowed.contains(&role);
     if port.has("roles") && !own.iter().all(|r| is_allowed(r)) {
         let can = if type_.has("roles") { allowed.join(" or ") } else { "a port without a role".to_string() };
-        report.error("port-role", at, format!("a {type_name} port can only be {can}"));
+        report.error("port-role", at, format!("{} port can only be {can}", with_article(type_name)));
     } else if type_.has("roles") && !role.is_some_and(is_allowed) && !(port.has("roles") && role.is_none()) {
-        report.error("port-role", at, format!("a {type_name} port needs role: {}", allowed.join(" or ")));
+        report.error("port-role", at, format!("{} port needs role: {}", with_article(type_name), allowed.join(" or ")));
     } else if let Some(role) = role.filter(|r| port.has("roles") && !own.contains(r)) {
         report.error("port-role", at, format!("this port can be {}, not {role}", own.join(" or ")));
     }
     if !type_.has("roles") && role.is_some() {
-        report.error("port-role", at, format!("a {type_name} port has no roles"));
+        report.error("port-role", at, format!("{} port has no roles", with_article(type_name)));
+    }
+}
+
+/// A port with a clock must be one that makes it.
+fn check_clock(at: &str, port: &Value, report: &mut Report) {
+    if port.str("role") == Some("target") {
+        report.error("bad-value", at, "clock: the controller makes the clock. For a target, write max_clock");
+    }
+}
+
+/// The lowest and the highest speed of `speed_range`, in bit/s.
+fn two_speeds(range: &Value, read: impl Fn(&Value) -> Result<Decimal, String>) -> Result<(Decimal, Decimal), String> {
+    match range.as_list() {
+        Some([low, high]) => Ok((read(low)?, read(high)?)),
+        _ => Err("a range is a list of two speeds".to_string()),
     }
 }
 
@@ -228,7 +315,8 @@ mod tests {
 
     fn port(text: &str) -> Vec<String> {
         let mut report = Report::new();
-        checker().check_port("part.p", &data(text), &mut report);
+        let checker = checker();
+        checker.check_port("part.p", &data(text), &checker.protocols, &mut report);
         lines(&report)
     }
 
@@ -240,26 +328,9 @@ mod tests {
     }
 
     #[test]
-    fn protocol_names() {
-        let mut report = Report::new();
-        let c = checker();
-        for name in ["ubx", "x-mine", "modbus", "nmea-0183", "nonsense"] {
-            c.check_protocol(name, "p", &mut report);
-        }
-        assert_eq!(
-            lines(&report),
-            [
-                "error[unknown-protocol] p: 'modbus' can mean modbus-rtu or modbus-tcp, which do not understand each other. Look in the source which one it is",
-                "error[unknown-protocol] p: 'nmea-0183' is not a known protocol name. Write 'nmea'",
-                "error[unknown-protocol] p: 'nonsense' is not a known protocol name. See vocabulary/protocols.yaml. A library can add its own in library.yaml, and a name that starts with x- is free",
-            ]
-        );
-    }
-
-    #[test]
     fn roles() {
-        assert_eq!(port("{ type: i2c, level: 3.3V }"), ["error[port-role] part.p: a i2c port needs role: controller or target"]);
-        assert_eq!(port("{ type: i2c, level: 3.3V, roles: [controller, input] }"), ["error[port-role] part.p: a i2c port can only be controller or target"]);
+        assert_eq!(port("{ type: i2c, level: 3.3V }"), ["error[port-role] part.p: an i2c port needs role: controller or target"]);
+        assert_eq!(port("{ type: i2c, level: 3.3V, roles: [controller, input] }"), ["error[port-role] part.p: an i2c port can only be controller or target"]);
         assert!(port("{ type: i2c, level: 3.3V, roles: [controller, target] }").is_empty());
         assert_eq!(port("{ type: gpio, level: 3.3V, roles: [output, input], role: both }"), ["error[port-role] part.p: this port can be output or input, not both"]);
         assert_eq!(port("{ type: can, role: both }"), ["error[port-role] part.p: a can port has no roles"]);
@@ -274,6 +345,68 @@ mod tests {
         );
         assert_eq!(port("{ type: rs232, baud: 9601, speeds: [9600, 19200] }"), ["error[bad-value] part.p: baud: 9601 is not one of the speeds of this port (9600, 19200)"]);
         assert_eq!(port("{ type: rs232, speed_range: [9600, 9600] }"), ["error[bad-value] part.p: speed_range: the lowest speed comes first"]);
+    }
+
+    /// A changed value is told as the whole check of both ports would tell it: what the new port has and the old one has not.
+    #[test]
+    fn a_new_value_is_checked_like_the_whole_port() {
+        let c = checker();
+        let mut different = HashSet::new();
+        for text in [
+            "{ type: rs485, baud: 9600, speeds: [9600, 19200], protocols: [modbus-rtu, nonsense], addresses: [1, 0x20, 30.0], address: 1 }",
+            "{ type: rs485, baud: 1, speeds: [9600, 5V], protocol: nonsense, address: 77, addresses: [1] }",
+            "{ type: rs485, speed_range: [9600, 19200], protocols: [modbus-rtu], protocol: nonsense }",
+            "{ type: rs485, speed_range: [5V, 1] }",
+            "{ type: i2c, level: 3.3V, role: target, addresses: [\"0x68\", 0x69] }",
+            "{ type: i2c, role: target, clock: 100kHz }",
+            "{ type: i2c, role: controller, unknown: [level] }",
+            "{ type: ethernet, address: 10.0.0.1/24 }",
+            "{ type: nonsense, baud: 1 }",
+        ] {
+            let old = data(text);
+            let lists = PortLists::default();
+            let settings = c.port_type(old.text("type")).map(|t| t.strings("settings")).unwrap_or_default();
+            for (key, value) in [
+                ("baud", "9600"),
+                ("baud", "1"),
+                ("baud", "9600bit/s"),
+                ("baud", "9601"),
+                ("baud", "5V"),
+                ("baud", "-1bit/s"),
+                ("protocol", "modbus-rtu"),
+                ("protocol", "nonsense"),
+                ("protocol", "other-nonsense"),
+                ("address", "1"),
+                ("address", "32"),
+                ("address", "30"),
+                ("address", "77"),
+                ("address", "\"0x68\""),
+                ("address", "10.0.0.300/24"),
+                ("clock", "100kHz"),
+                ("clock", "5V"),
+                ("level", "5V"),
+                ("level", "5Hz"),
+            ]
+            .into_iter()
+            .filter(|(key, _)| settings.contains(key))
+            {
+                let value = data(&format!("x: {value}")).get("x").unwrap().clone();
+                let mut new = old.clone();
+                new.as_map_mut().unwrap().insert(key.to_string(), value.clone());
+                let whole = |port: &Value| {
+                    let mut report = Report::new();
+                    c.check_port("", port, &c.protocols, &mut report);
+                    lines(&report)
+                };
+                let before = whole(&old);
+                let wanted: Vec<String> = whole(&new).into_iter().filter(|line| !before.contains(line)).collect();
+                let mut report = Report::new();
+                c.check_new_value(&old, key, &value, &c.protocols, &lists, &mut report);
+                assert_eq!(lines(&report), wanted, "{text} {key}: {}", value.show());
+                different.extend(wanted);
+            }
+        }
+        assert!(different.len() > 15, "{different:?}");
     }
 
     #[test]

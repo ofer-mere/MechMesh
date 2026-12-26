@@ -1,0 +1,14 @@
+# expect: quote
+# Broken on purpose: the maker writes 0x68, which is 104, and this file says 68.
+format: 1
+kind: component
+id: 140-hexadecimal-digits
+name: Some part
+summary: Made up for a test
+placeholder_values: false
+ports: { bus: { type: i2c, role: target, level: 3.3V, address: 68 } }
+sources:
+  sheet: { url: "https://example.com/made-up", opened: "2026-12-25", file: made-up-datasheet-3.txt, sha256: f8169b9b9efff7cbf4e37018a3afa28e42a157cb7f6cfecd6d418c283af14f05 }
+evidence:
+  - { for: [ports.bus, ports.bus.level], how: choice, why: Made up }
+  - { for: ports.bus.address, source: sheet, line: 3, quote: "Address 0x68" }

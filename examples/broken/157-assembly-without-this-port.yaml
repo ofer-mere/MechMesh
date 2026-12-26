@@ -1,0 +1,12 @@
+# expect: unknown-port
+# Broken on purpose: this robot hands on its port 'radio' and no other. It is there, so "there is no component" would be wrong.
+format: 1
+kind: project
+name: broken
+libraries: { lib: ../../library }
+world: { start: "2026-06-01T10:00:00Z", seed: 1, origin: { latitude: 52deg, longitude: 4deg, altitude: 0m } }
+components:
+  robot: { type: lib/field-robot, motion: fixed, settings: { number: 1, code: ./sources } }
+  box: { type: unknown, has_ports: { bus: { type: can } } }
+links:
+  bus: { bus: lib/can-bus, ports: [robot.can0, box.bus] }

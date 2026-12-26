@@ -1,0 +1,9 @@
+# expect: bad-value
+# Broken on purpose: no port can send less than nothing.
+format: 1
+kind: project
+name: broken
+libraries: { lib: ../../library }
+world: { start: "2026-06-01T10:00:00Z", seed: 1 }
+components:
+  one: { type: unknown, has_ports: { data: { type: rs485, baud: -9600bit/s } } }

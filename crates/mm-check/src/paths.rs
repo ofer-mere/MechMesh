@@ -6,6 +6,7 @@ use crate::model::{Model, Motion};
 use crate::report::Report;
 use crate::wording::names;
 use mm_types::{Map, Value};
+use std::rc::Rc;
 
 /// What a path leads to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -165,13 +166,13 @@ impl Model<'_> {
             })
         } else if head == "bodies" {
             self.resolve_body(prefix, &rest)
-        } else if self.assemblies.contains(&full) && rest.is_empty() {
+        } else if self.assemblies.contains_key(&full) && rest.is_empty() {
             Some(Target::thing(What::Assembly))
-        } else if self.assemblies.contains(&full) && rest == ["motion"] {
+        } else if self.assemblies.contains_key(&full) && rest == ["motion"] {
             Some(Target::unchecked(What::Motion, Put::AssemblyMotion { assembly: full, prefix: prefix.to_string() }))
         } else if let Some(copies) = self.groups.get(&full) {
             let first = copies.first().map_or("", |c| c.rsplit('/').next().unwrap_or(c));
-            return Err(format!("'{full}' has several copies. Name one, for example {}", path.replacen(head, first, 1)));
+            return Err(format!("'{full}' has several copies. Name one, for example {prefix}{first}{}", &last[head.len()..]));
         } else if self.parts.contains_key(&full) {
             self.resolve_part(&full, &rest)?
         } else if self.links.contains_key(&full) {
@@ -242,7 +243,7 @@ impl Model<'_> {
         let d = &link.def;
         let owned = |text: &str| text.to_string();
         let condition = |key: &str| self.checker.vocab.map("conditions").get(key).filter(|_| key == "cut" || d.map("conditions").contains_key(key));
-        let is = |spec: &Value, put: Put| Target { what: What::Condition, type_: Some(owned(spec.text("type"))), spec: None, put: Some(put) };
+        let is = |spec: &Value, put: Put| Target::setting(What::Condition, spec, put);
         match rest {
             [] => Some(Target::thing(What::Link)),
             // The name of a sender can hold points itself: "from.gps.uart.loss".
@@ -272,13 +273,13 @@ impl Model<'_> {
     pub(crate) fn override_values(&mut self, changes: &Map, prefix: &str, report: &mut Report) {
         for (path, value) in changes {
             let path = format!("{prefix}{path}");
-            if let Err(e) = self.override_value(&path, value) {
+            if let Err(e) = self.override_value(&path, value, report) {
                 self.error(report, "bad-path", &path, e);
             }
         }
     }
 
-    fn override_value(&mut self, path: &str, value: &Value) -> Result<(), String> {
+    fn override_value(&mut self, path: &str, value: &Value, report: &mut Report) -> Result<(), String> {
         let target = self.resolve(path)?;
         let Some(put) = target.put.filter(|_| target.what != What::World) else {
             return Err("this cannot be set".to_string());
@@ -286,7 +287,21 @@ impl Model<'_> {
         if let Some(type_) = &target.type_ {
             self.checker.check_value(value, type_, target.spec.as_ref())?;
         }
+        self.check_changed_port(&put, value, path, report);
         self.put(put, value)
+    }
+
+    /// A new value of a port must follow the same rules as the value in the file, for example `speeds`.
+    /// `place` is where the change is written. Only what this change makes wrong is told there.
+    pub(crate) fn check_changed_port(&self, put: &Put, value: &Value, place: &str, report: &mut Report) {
+        let Put::PortSetting { part, port, key } = put else { return };
+        let Some(facts) = self.parts.get(part).and_then(|p| p.ports.get(port)) else { return };
+        let lists = Rc::clone(self.port_lists.borrow_mut().entry((part.clone(), port.clone())).or_default());
+        let mut found = Report::new();
+        self.checker.check_new_value(facts, key, value, &self.protocols, &lists, &mut found);
+        for finding in found.items() {
+            self.add_finding(report, finding.level, &finding.rule, place, finding.message.clone());
+        }
     }
 
     /// Write a value that fits to its place.
@@ -388,7 +403,7 @@ links: { w: { cable: lib/wire, ports: [a.u, b.u] } }
         let checker = checker();
         let libraries: Libraries = [("lib".to_string(), parts_and_links())].into_iter().collect();
         let system = data(SYSTEM);
-        let model = checker.check_variants("p", &system, &libraries, &mut Report::new()).unwrap();
+        let model = checker.check_variants("p", &system, &libraries, &checker.protocols, &mut Report::new()).unwrap();
         let what = |path: &str| model.resolve(path).map(|t| (t.what, t.type_.unwrap_or_default(), t.put.is_some()));
         for (path, thing, type_, can_be_set) in [
             ("r", What::Assembly, "", false),

@@ -1,12 +1,15 @@
 //! A whole project: its libraries, its world, all variants, and the files beside it.
 
 use crate::checker::Checker;
-use crate::library::{Library, is_readable_library};
+use crate::library::{Library, is_readable_library, not_readable};
 use crate::model::{Libraries, Model};
+use crate::ports::AllPortLists;
+use crate::protocols::Protocols;
 use crate::report::{Finding, Report};
 use crate::wording::names;
 use mm_types::{Map, Value};
 use std::path::Path;
+use std::rc::Rc;
 use std::sync::Arc;
 
 /// Findings about whether things fit. A user may accept these, with a reason. The others mean that
@@ -51,14 +54,18 @@ impl Checker {
         for (alias, source) in project.map("libraries") {
             let source = source.as_str().unwrap_or("");
             if !is_readable_library(alias, source) {
-                report.error("library", &at, format!("'{alias}': this prototype can only read folders, and 'this' is reserved"));
+                report.error("library", &at, not_readable(alias));
                 return;
             }
             let folder = self.library_folder(source, beside);
             libraries.insert(alias.clone(), self.library(&folder, report));
         }
+        let (protocols, clashes) = self.protocols.with(None, libraries.values());
+        for clash in clashes {
+            report.error("name-clash", format!("{at} libraries"), clash);
+        }
         self.check_world_values(&at, project, report);
-        let Some(base) = self.check_variants(&at, project, &libraries, report) else {
+        let Some(base) = self.check_variants(&at, project, &libraries, &protocols, report) else {
             return;
         };
         base.tell(report);
@@ -67,14 +74,16 @@ impl Checker {
     }
 
     /// Write out and check the project and all its variants. Returns the project without a variant.
-    pub(crate) fn check_variants(&self, at: &str, project: &Value, libraries: &Libraries, report: &mut Report) -> Option<Model<'_>> {
+    pub(crate) fn check_variants(&self, at: &str, project: &Value, libraries: &Libraries, protocols: &Protocols, report: &mut Report) -> Option<Model<'_>> {
         let nothing = Map::new();
         let variants = project.map("variants").iter().map(|(name, changes)| (Some(name), changes.as_map().unwrap_or(&nothing)));
         let mut base = None;
         let mut written = 0;
+        let port_lists = AllPortLists::default();
         for (variant, changes) in std::iter::once((None, &nothing)).chain(variants) {
             let place = variant.map_or_else(|| at.to_string(), |v| format!("{at} [{v}]"));
-            let mut model = Model::new(self, place, libraries.clone());
+            let mut model = Model::new(self, place, libraries.clone(), protocols.clone());
+            model.port_lists = Rc::clone(&port_lists);
             model.time = project.map("time").clone();
             model.world = project.get("world").cloned().unwrap_or_else(Value::new_map);
             model.flows = project.map("flows").clone();
@@ -109,15 +118,16 @@ impl Checker {
         for (name, obstacle) in world.map("obstacles") {
             let facts = [("at", "position"), ("size", "position"), ("radio_loss", "gain")];
             values.extend(facts.into_iter().filter_map(|(k, type_)| Some((format!("obstacles.{name}.{k}"), obstacle.get(k)?, type_))));
+            values.extend(obstacle.map("facing").iter().map(|(k, v)| (format!("obstacles.{name}.facing.{k}"), v, "angle")));
         }
         for (name, value, type_) in values {
             if let Err(e) = self.check_value(value, type_, None) {
                 report.error("bad-value", format!("{at} world.{name}"), e);
             }
         }
-        let more_than_zero = Value::Map([("min".to_string(), Value::from("1ns"))].into_iter().collect());
-        for key in ["max_lag", "freeze_limit"] {
-            if let Some(Err(e)) = project.map("time").get(key).map(|v| self.check_value(v, "time", Some(&more_than_zero))) {
+        for (key, lowest) in [("max_lag", "1ns"), ("freeze_limit", "1ns"), ("start_offset", "0s")] {
+            let limit = Value::Map([("min".to_string(), Value::from(lowest))].into_iter().collect());
+            if let Some(Err(e)) = project.map("time").get(key).map(|v| self.check_value(v, "time", Some(&limit))) {
                 report.error("bad-value", format!("{at} time.{key}"), e);
             }
         }
@@ -140,7 +150,7 @@ impl Checker {
             }
             match kind {
                 "layout" => {
-                    let is_part = |n: &String| base.parts.contains_key(n) || base.assemblies.contains(n) || base.groups.contains_key(n);
+                    let is_part = |n: &String| base.parts.contains_key(n) || base.assemblies.contains_key(n) || base.groups.contains_key(n);
                     let parts = data.map("components").keys().filter(|n| !is_part(n));
                     for name in parts.chain(data.map("links").keys().filter(|n| !base.links.contains_key(*n))) {
                         report.warning("stale-layout", &shown, format!("'{name}' is not in the project"));
@@ -167,9 +177,11 @@ impl Checker {
 
     /// Check the inside of an assembly file on its own. Settings without a default get an example value.
     pub(crate) fn check_assembly_inside(&self, at: String, d: &Value, library: &Arc<Library>, report: &mut Report) {
-        let libraries: Libraries = [("this".to_string(), Arc::clone(library))].into_iter().collect();
+        let mut libraries = library.others.clone();
+        libraries.insert("this".to_string(), Arc::clone(library));
         let values = d.map("settings").iter().map(|(name, s)| (name.clone(), s.get("default").cloned().unwrap_or_else(|| self.example_value(s)))).collect();
-        let mut model = Model::new(self, at, libraries);
+        let mut model = Model::new(self, at, libraries, library.protocols.clone());
+        model.is_alone = true;
         model.add_assembly_file(d, library.folder.clone(), &values, report);
         if !model.is_too_large() {
             model.check(report);
@@ -179,6 +191,7 @@ impl Checker {
     /// A value of the right type for an assembly setting without a default, only for checking.
     fn example_value(&self, setting: &Value) -> Value {
         let type_ = setting.text("type");
+        let (setting, _) = self.check_limits(setting, type_);
         let lowest = |or: Value| setting.get("min").cloned().unwrap_or(or);
         if self.units.is_quantity(type_) {
             return lowest(Value::Text(format!("1{}", self.units.first_unit(type_))));
@@ -242,7 +255,7 @@ mod tests {
         assert_eq!(
             lines(&report),
             [
-                "error[bad-value] p world.origin.latitude: '5m' is a length, but a angle is needed",
+                "error[bad-value] p world.origin.latitude: '5m' is a length, but an angle is needed",
                 "error[bad-value] p world.wind: '1m' is a length, but a speed is needed",
                 "error[bad-value] p time.max_lag: 0ns is below the lowest allowed value 1ns",
             ]
@@ -281,6 +294,9 @@ mod tests {
         library.defs.insert("part".to_string(), Arc::new(data("{ kind: component, id: part, settings: { t: { type: time, max: 0s }, w: { type: whole, max: 2 } } }")));
         let mut report = Report::new();
         checker().check_assembly_inside("x".to_string(), &d, &Arc::new(library), &mut report);
-        assert_eq!(lines(&report)[..2], ["error[bad-value] x a: t: 1ns is above the highest allowed value 0s", "error[bad-value] x a: w: 3 is outside ... to 2"].map(String::from));
+        assert_eq!(
+            lines(&report)[..2],
+            ["error[bad-value] x a: t: 1ns is above the highest allowed value 0s", "error[bad-value] x a: w: 3 is above the highest allowed value 2"].map(String::from)
+        );
     }
 }

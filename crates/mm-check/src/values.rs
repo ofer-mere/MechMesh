@@ -89,7 +89,7 @@ fn entry_mut<'a>(of: &'a mut Map, group: &str, name: &str) -> Option<&'a mut Map
 }
 
 /// Which of two numbers is larger. Nothing if one of them is not a number.
-fn compare(a: &Value, b: &Value) -> Option<Ordering> {
+pub(crate) fn compare(a: &Value, b: &Value) -> Option<Ordering> {
     if let (Value::Int(a), Value::Int(b)) = (a, b) {
         return Some(a.cmp(b));
     }
@@ -128,14 +128,16 @@ impl Checker {
                 if !(if whole { value.as_int().is_some() } else { value.is_number() }) {
                     return Err(format!("'{}' must be a {}number", shown(), if whole { "whole " } else { "" }));
                 }
-                for (name, bad) in [("min", Ordering::Less), ("max", Ordering::Greater)] {
+                for (name, bad, word) in [("min", Ordering::Less, "below the lowest"), ("max", Ordering::Greater, "above the highest")] {
                     let Some(limit_value) = limit(name) else { continue };
                     if !limit_value.is_number() {
                         return Err(format!("{} cannot be compared with '{name}', because '{}' is not a number", shown(), limit_value.show()));
                     }
                     if compare(value, limit_value) == Some(bad) {
-                        let show = |name: &str| limit(name).map_or_else(|| "...".to_string(), Value::show);
-                        return Err(format!("{} is outside {} to {}", shown(), show("min"), show("max")));
+                        return Err(match (limit("min"), limit("max")) {
+                            (Some(min), Some(max)) => format!("{} is outside {} to {}", shown(), min.show(), max.show()),
+                            _ => format!("{} is {word} allowed value {}", shown(), limit_value.show()),
+                        });
                     }
                 }
             }
@@ -185,6 +187,13 @@ impl Checker {
         Ok(value.clone())
     }
 
+    /// What is wrong with the values in `at` and `facing` of a part, a port, a body, a frame or an obstacle.
+    pub(crate) fn place_problems(&self, thing: &Value) -> Vec<String> {
+        let place = thing.get("at").map(|v| ("at".to_string(), v, "position"));
+        let turns = thing.map("facing").iter().map(|(key, v)| (format!("facing.{key}"), v, "angle"));
+        place.into_iter().chain(turns).filter_map(|(key, v, type_)| Some(format!("{key}: {}", self.check_value(v, type_, None).err()?))).collect()
+    }
+
     /// Is this the name of a type that a value of a file can have: a quantity, or one of `others`?
     pub(crate) fn is_value_type(&self, type_: Option<&str>, others: &[&str]) -> bool {
         type_.is_some_and(|t| self.units.is_quantity(t) || others.contains(&t))
@@ -224,7 +233,7 @@ mod tests {
         assert_eq!(c.check_value(&"3300mV".into(), "voltage", None).unwrap(), c.check_value(&"3.3V".into(), "voltage", None).unwrap());
         assert_eq!(error("5ms".into(), "time", "min: 10ms"), "5ms is below the lowest allowed value 10ms");
         assert_eq!(error("5s".into(), "time", "max: 10ms"), "5s is above the highest allowed value 10ms");
-        assert_eq!(error(Value::Int(300), "whole", "max: 255"), "300 is outside ... to 255");
+        assert_eq!(error(Value::Int(300), "whole", "max: 255"), "300 is above the highest allowed value 255");
         assert_eq!(error(Value::Int(0), "number", "{ min: 1, max: 2.5 }"), "0 is outside 1 to 2.5");
         assert_eq!(error(Value::Bool(true), "whole", "{}"), "'True' must be a whole number");
         assert_eq!(error("x".into(), "number", "{}"), "'x' must be a number");

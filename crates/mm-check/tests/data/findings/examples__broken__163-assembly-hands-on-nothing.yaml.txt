@@ -1,0 +1,4 @@
+error[unknown-port] 163-assembly-hands-on-nothing ports.lan: sw has no port 'p99'. It has: p1, p2, p3, p4, p5, p6, p7, p8, power
+placeholder[generic-parts] examples/broken/163-assembly-hands-on-nothing.yaml: 1 parts are generic. All their values are invented: sw
+1 errors, 0 warnings, 0 not checked, 1 about invented values, 0 to know
+exit 1

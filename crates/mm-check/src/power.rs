@@ -17,26 +17,35 @@ impl Model<'_> {
         if ![a, b].iter().all(|e| self.has_setting(e.port, "level")) {
             return;
         }
+        let volts = |value: Option<&Value>| self.number(value, "voltage");
+        // A voltage that cannot be read was reported at its port.
+        let (volts_a, volts_b) = (volts(a.port.get("level")), volts(b.port.get("level")));
+        // An input puts no voltage on the wire. Its level says only for which signals it is made.
+        let is_input = |e: &Joined| e.port.str("role") == Some("input");
+        if is_input(a) && is_input(b) {
+            return;
+        }
+        for (end, other, gets) in [(a, b, volts_b), (b, a, volts_a)] {
+            if is_input(other) {
+                continue;
+            }
+            // The maker says what this input stands. That counts whatever the port itself uses, also if nobody knows that.
+            let (Some(accepts), Some(gets)) = (end.port.get("accepts_level"), gets) else { continue };
+            if self.range(Some(accepts), "voltage").is_some_and(|(low, high)| gets < low || gets > high) {
+                let range = joined(accepts.as_list().unwrap_or(&[]), " to ");
+                self.error(report, RULE, path, format!("{} uses {}V, but {} accepts {range}", other.name, general(float(gets)), end.name));
+            }
+        }
         let silent: Vec<&str> = [a, b].iter().filter(|e| !e.port.has("level")).map(|e| e.name).collect();
         if !silent.is_empty() {
             self.note(report, RULE, path, format!("nobody knows the signal voltage of {}", silent.join(" and ")));
             return;
         }
-        let volts = |value: Option<&Value>| self.number(value, "voltage");
-        // A voltage that cannot be read was reported at its port.
-        let (Some(volts_a), Some(volts_b)) = (volts(a.port.get("level")), volts(b.port.get("level"))) else {
-            return;
-        };
-        if volts_a == volts_b {
-            return;
-        }
-        for (end, other, gets) in [(a, b, volts_b), (b, a, volts_a)] {
-            // The maker says what this input stands.
-            let Some(accepts) = end.port.get("accepts_level") else { continue };
-            if self.range(Some(accepts), "voltage").is_some_and(|(low, high)| gets < low || gets > high) {
-                let range = joined(accepts.as_list().unwrap_or(&[]), " to ");
-                self.error(report, RULE, path, format!("{} uses {}V, but {} accepts {range}", other.name, general(float(gets)), end.name));
-            }
+        let (Some(volts_a), Some(volts_b)) = (volts_a, volts_b) else { return };
+        // The rules for pairs of voltages ask whether the input with the lower voltage stands the higher one.
+        // If the maker says what that input stands, the check above has answered it.
+        let (lower, higher) = if volts_a < volts_b { (a, b) } else { (b, a) };
+        if volts_a == volts_b || lower.port.has("accepts_level") || is_input(higher) {
             return;
         }
         let is_for = |rule: &&Value| match (volts(rule.get("a")), volts(rule.get("b"))) {

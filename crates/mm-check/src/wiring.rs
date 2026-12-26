@@ -4,8 +4,8 @@ use crate::library::Library;
 use crate::model::{End, Libraries, Link, Model};
 use crate::report::Report;
 use crate::values::map_weight;
-use crate::wording::names;
-use mm_types::{Map, Value};
+use crate::wording::{names, names_or_none};
+use mm_types::{Map, Value, with_article};
 use std::sync::Arc;
 
 /// One link can join so many ports.
@@ -31,7 +31,7 @@ impl Model<'_> {
             return;
         };
         if d.text("kind") != "link" || d.text("shape") != shape {
-            self.error(report, "wrong-kind", &path, format!("{} is not a {shape}", link.text(shape)));
+            self.error(report, "wrong-kind", &path, format!("{} is not {}", link.text(shape), with_article(shape)));
             return;
         }
         if self.count_ends(prefix, link) > MAX_ENDS {
@@ -85,11 +85,32 @@ impl Model<'_> {
         self.links.insert(path, added);
     }
 
-    /// How many ports a link names, with all counts written out.
+    /// How many ports a link joins, with all counts written out. It stops counting at the first one above the limit.
     fn count_ends(&self, prefix: &str, link: &Value) -> usize {
         let sides = link.map("ports").values().flat_map(|side| side.as_list().unwrap_or_default());
         let references = link.list("ports").iter().chain(sides).filter_map(Value::as_str);
-        references.map(|reference| self.groups.get(&format!("{prefix}{}", split_port(reference).0)).map_or(1, Vec::len)).sum()
+        let mut count = 0;
+        for reference in references {
+            self.count_behind(&format!("{prefix}{reference}"), &mut count);
+        }
+        count
+    }
+
+    /// Count the ports that a port path means, in the way in which [`Model::ports_behind`] finds them.
+    fn count_behind(&self, reference: &str, count: &mut usize) {
+        let (part, port) = split_port(reference);
+        if let Some(copies) = self.groups.get(part) {
+            for copy in copies {
+                if *count > MAX_ENDS {
+                    return;
+                }
+                self.count_behind(&format!("{copy}.{port}"), count);
+            }
+        } else if let Some(inside) = self.exposed.get(reference) {
+            self.count_behind(inside, count);
+        } else {
+            *count += 1;
+        }
     }
 
     /// Find the ports of a link, or of one side of a service, and put those that this link type can join into `ends`.
@@ -120,7 +141,7 @@ impl Model<'_> {
                 let has = names(known.keys().map(String::as_str).chain(["cut"]));
                 self.error(report, "unknown-condition", path, format!("{} has no '{name}'. It has: {has}", d.text("name")));
             }
-            self.check_quantity(report, path, name, value, spec.text("type"), None);
+            self.check_quantity(report, path, name, value, spec.text("type"), Some(spec));
         }
         out
     }
@@ -156,8 +177,16 @@ impl Model<'_> {
             }
             return copies.iter().flat_map(|copy| self.ports_behind(&format!("{copy}.{port}"), shape, link, report)).collect();
         }
-        let (part, port) = split_port(self.exposed.get(reference).map_or(reference, String::as_str));
+        // A port of an assembly is a name for a port inside it, and that can be a port of an assembly again.
+        // Each step leads one assembly further inside, so this ends.
+        if let Some(inside) = self.exposed.get(reference) {
+            return self.ports_behind(inside, shape, link, report);
+        }
         match self.parts.get(part) {
+            None if self.assemblies.contains_key(part) => {
+                let has = names_or_none(&self.assemblies[part]);
+                self.error(report, "unknown-port", link, format!("{part} is an assembly, and it has no port '{port}'. It has: {has}"));
+            }
             None => self.error(report, "unknown-component", link, format!("there is no component '{part}'")),
             Some(found) if !found.ports.contains_key(port) => {
                 self.error(report, "unknown-port", link, format!("{part} has no port '{port}'. It has: {}", names(found.ports.keys())));

@@ -1,0 +1,16 @@
+# expect-not-checked: weak-evidence
+# Not wrong, but unclear: the 5 has no unit of its own and "x" joins no run, so the checker cannot know that it means 5 mm.
+format: 1
+kind: component
+id: 165-number-without-its-unit
+name: Some part
+summary: Made up for a test
+placeholder_values: false
+ports: { bus: { type: i2c, role: target, level: 3.3V } }
+settings:
+  width: { type: length, default: 5mm, help: Width of the part }
+sources:
+  sheet: { url: "https://example.com/made-up", opened: "2026-12-26", file: made-up-datasheet-6.txt, sha256: 9f283003d4b8cbba570921bac22aa558138932aaa48154b0c59f0e3cb1c540bb }
+evidence:
+  - { for: [ports.bus, ports.bus.level], how: choice, why: Made up }
+  - { for: settings.width, source: sheet, line: 3, quote: "Size 5 x 7 x 2 mm" }

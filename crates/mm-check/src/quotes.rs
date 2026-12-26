@@ -7,10 +7,13 @@
 //! `values.rs`.
 
 use crate::checker::Checker;
+use crate::protocols::Protocols;
 use crate::wording::{general, hex_capitals, show_or_none};
+use crate::written_units::WrittenUnit;
 use mm_types::units::split_number;
 use mm_types::{Units, Value};
 use regex::Regex;
+use std::collections::HashSet;
 use std::sync::LazyLock;
 
 fn pattern(text: &str) -> Regex {
@@ -22,9 +25,11 @@ fn pattern(text: &str) -> Regex {
 static WORD: LazyLock<Regex> = LazyLock::new(|| pattern(r"[\p{L}\p{N}_]+"));
 /// What separates words: every kind of space, and characters that cannot be printed.
 static SEPARATOR: LazyLock<Regex> = LazyLock::new(|| pattern(r"[\p{C}\p{Z}]+"));
-static HEX_WITH_PREFIX: LazyLock<Regex> = LazyLock::new(|| pattern(r"0x([0-9A-Fa-f]+)"));
+static HEX_WITH_PREFIX: LazyLock<Regex> = LazyLock::new(|| pattern(r"0[xX]([0-9A-Fa-f]+)"));
 static DECIMAL: LazyLock<Regex> = LazyLock::new(|| pattern(r"[0-9]+(?:\.[0-9]+)?"));
 static LETTERS: LazyLock<Regex> = LazyLock::new(|| pattern(r"[a-z]+"));
+/// What stands between two numbers of one run: one group in brackets, and then signs or the words "to", "and", "or".
+static BETWEEN: LazyLock<Regex> = LazyLock::new(|| pattern(r"^(?: ?\([^()\n0-9]*\))?(?:[ ,/±~\-\u{2010}-\u{2015}\u{2212}…]|\.\.+|(?i:\b(?:to|and|or)\b))+\+?$"));
 static TOLERANCE: LazyLock<Regex> = LazyLock::new(|| pattern(r"([0-9]+(?:\.[0-9]+)?)[^0-9±]*±\s*([0-9]+(?:\.[0-9]+)?)\s*(%?)"));
 
 const NUMBER_WORDS: [&str; 13] = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"];
@@ -79,7 +84,7 @@ pub enum Doubt {
     Weak(String),
 }
 
-/// The numbers inside a value, for the comparison with a quote. Text counts if it is a number with a known unit.
+/// The numbers inside a value. Text counts if it is a number with a known unit.
 pub fn numbers_in(units: &Units, value: &Value) -> Vec<Number> {
     match value {
         Value::List(values) => values.iter().flat_map(|v| numbers_in(units, v)).collect(),
@@ -92,11 +97,6 @@ pub fn numbers_in(units: &Units, value: &Value) -> Vec<Number> {
         },
         Value::Bool(_) | Value::Map(_) => Vec::new(),
     }
-}
-
-/// [`numbers_in`] for a value that may not be there.
-pub(crate) fn numbers_of_optional(units: &Units, value: Option<&Value>) -> Vec<Number> {
-    value.map(|v| numbers_in(units, v)).unwrap_or_default()
 }
 
 /// A hexadecimal number of any length as a binary number.
@@ -131,43 +131,138 @@ fn change_commas(text: &str, change: impl Fn(&[u8]) -> Option<&'static str>) -> 
     out
 }
 
-/// Every number that a text can mean: `115,200` and `0,5` and `0x68` and `0AH` and "four".
-pub fn numbers_of(quote: &str) -> Vec<f64> {
-    let digits_at_start = |text: &[u8]| text.iter().take_while(|b| b.is_ascii_digit()).count();
-    let mut found: Vec<f64> = HEX_WITH_PREFIX.captures_iter(quote).map(|m| hex_to_float(&m[1])).collect();
-    found.extend(WORD.find_iter(quote).filter_map(|word| {
-        let digits = word.as_str().strip_suffix(['H', 'h'])?;
-        let is_hex = digits.starts_with(|c: char| c.is_ascii_digit()) && digits.bytes().all(|b| b.is_ascii_hexdigit());
-        is_hex.then(|| hex_to_float(digits))
-    }));
-    // A comma can separate thousands or stand for the decimal point. Nobody can tell, so both count.
-    let without_thousands = change_commas(quote, |after| (digits_at_start(after) == 3).then_some(""));
-    let with_points = change_commas(quote, |after| (digits_at_start(after) > 0).then_some("."));
-    for text in [quote, &without_thousands, &with_points] {
-        found.extend(DECIMAL.find_iter(text).filter_map(|m| m.as_str().parse::<f64>().ok()));
-    }
-    let lower = quote.to_lowercase();
-    found.extend(LETTERS.find_iter(&lower).filter_map(|m| NUMBER_WORDS.iter().position(|w| *w == m.as_str())).map(|n| n as f64));
-    found
-}
-
-/// Is this number in the quote? `115,200` counts for 115200, `0x68` for 104 and `1` (Mbit/s) for 1000000.
-pub fn quote_holds(number: Number, quote: &str) -> bool {
-    const THOUSANDS: [f64; 7] = [1e-9, 1e-6, 1e-3, 1.0, 1e3, 1e6, 1e9];
-    let size = number.value().abs();
-    numbers_of(quote).iter().any(|f| THOUSANDS.iter().any(|t| (size - f * t).abs() <= 1e-9 * size))
-}
-
-/// Is this number one end of "24 V ±10 %" or "24 V ±2 V"?
-pub fn with_tolerance(number: Number, quote: &str) -> bool {
-    let number = number.value();
-    TOLERANCE.captures_iter(quote).any(|m| {
-        let (Ok(nominal), Ok(width)) = (m[1].parse::<f64>(), m[2].parse::<f64>()) else {
-            return false;
+/// The numbers with the prefix `0x` or `0X`, and the text with `#` in place of them, so that "0x68" is 104 and never 68.
+/// Such a number starts a word: "10x45" is a size of 10 by 45, and "1.0x45" too.
+fn take_hex(quote: &str) -> (Vec<f64>, String) {
+    let mut numbers = Vec::new();
+    let mut rest = String::with_capacity(quote.len());
+    let mut kept = 0;
+    for found in HEX_WITH_PREFIX.captures_iter(quote) {
+        let all = found.get(0).expect("a match has a text");
+        let mut before = quote[..all.start()].chars().rev();
+        let inside_word = match before.next() {
+            Some('.') => before.next().is_some_and(|c| c.is_ascii_digit()),
+            last => last.is_some_and(|c| c == '_' || c.is_alphanumeric()),
         };
-        let off = if m[3].is_empty() { width } else { nominal * width / 100.0 };
-        [nominal - off, nominal + off].iter().any(|end| (number - end).abs() <= 1e-9 * number.abs().max(1.0))
-    })
+        if !inside_word {
+            numbers.push(hex_to_float(&found[1]));
+            rest.push_str(&quote[kept..all.start()]);
+            rest.extend(all.as_str().chars().map(|_| '#'));
+            kept = all.end();
+        }
+    }
+    rest.push_str(&quote[kept..]);
+    (numbers, rest)
+}
+
+/// A number that stands in a text, with its unit.
+struct Written<'t, 'u> {
+    /// Where its digits stand.
+    at: std::ops::Range<usize>,
+    digits: &'t str,
+    /// The spelling and the unit directly behind it, or those of the run that it stands in.
+    unit: Option<(&'t str, &'u WrittenUnit)>,
+}
+
+/// One way to read a number in a quote.
+struct Reading<'a> {
+    number: f64,
+    unit: Option<&'a WrittenUnit>,
+    from: From,
+}
+
+/// Where a reading comes from, to show it in a message. Places and not texts, because a line can have millions of numbers.
+enum From {
+    /// Digits, in this one of the texts of the line, with the spelling of the unit. Each has a start and a length.
+    Digits { text: u8, digits: (u32, u32), spelling: (u32, u32) },
+    /// Hexadecimal digits behind `0x`.
+    Hex,
+    /// One of the words for a number.
+    Word(&'static str),
+}
+
+/// Everything that one line of a quote can mean.
+struct Line<'a> {
+    /// The line as it is, without commas, and with points for them.
+    texts: [String; 3],
+    readings: Vec<Reading<'a>>,
+}
+
+impl Line<'_> {
+    /// The number and its unit, as the quote writes them.
+    fn show(&self, reading: &Reading) -> String {
+        match reading.from {
+            From::Digits { text, digits, spelling } => {
+                let part = |(start, length): (u32, u32)| &self.texts[usize::from(text)][start as usize..(start + length) as usize];
+                format!("{}{}", part(digits), part(spelling))
+            }
+            From::Hex => hex_capitals(reading.number as i128),
+            From::Word(word) => word.to_string(),
+        }
+    }
+
+    /// Does this line write a unit of this quantity? Then a number without such a unit is unclear.
+    fn speaks_of(&self, quantity: &str) -> bool {
+        self.readings.iter().any(|r| r.unit.is_some_and(|unit| unit.quantity == quantity))
+    }
+}
+
+/// One number of a value.
+pub(crate) struct Amount {
+    pub number: Number,
+    /// The number and its unit, as the file writes them.
+    shown: String,
+    /// The quantity, and how much it is in the base unit. Nothing if the file does not say what the number counts.
+    size: Option<(String, f64)>,
+}
+
+/// Is an amount in a quote?
+enum Held {
+    Yes,
+    /// The number is there without a unit, while others there have one. A person must judge what it means. The text says so.
+    Unclear(String),
+    /// The number is there, but its unit makes it another amount. The text says so.
+    OtherAmount(String),
+    No,
+}
+
+/// Are all amounts of a value in a quote?
+pub(crate) enum AllHeld<'a> {
+    Yes,
+    /// They are there, but it is not clear what this one means. The text says why.
+    Unclear(&'a Amount, String),
+    /// This is the first one that is not there. The text says what the quote holds in its place, if anything.
+    Missing(&'a Amount, Option<String>),
+}
+
+/// The first amount that is missing, or else the first one that is unclear.
+fn all_of<'a>(amounts: &'a [Amount], held: impl Fn(&Amount) -> Held) -> AllHeld<'a> {
+    let mut unclear = None;
+    for amount in amounts {
+        match held(amount) {
+            Held::Yes => {}
+            Held::Unclear(why) => unclear = unclear.or(Some((amount, why))),
+            Held::OtherAmount(why) => return AllHeld::Missing(amount, Some(why)),
+            Held::No => return AllHeld::Missing(amount, None),
+        }
+    }
+    unclear.map_or(AllHeld::Yes, |(first, why)| AllHeld::Unclear(first, why))
+}
+
+/// Does this number have the digits of `number`? Steps of 1000 count too: `1` for 1000000.
+fn has_digits_of(reading: &Reading, number: f64) -> bool {
+    const THOUSANDS: [f64; 7] = [1e-9, 1e-6, 1e-3, 1.0, 1e3, 1e6, 1e9];
+    THOUSANDS.iter().any(|t| is_close(number, reading.number * t))
+}
+
+/// The remark about a number that stands without a unit of this quantity in a line where others have one.
+fn unclear_number(shown: &str, quantity: &str) -> String {
+    format!("the quote holds {shown}, and this number has no unit of {quantity}, but other numbers there have one. A person must judge what it means")
+}
+
+/// Are these the same, but for the error of binary numbers?
+fn is_close(number: f64, other: f64) -> bool {
+    (number - other).abs() <= 1e-9 * number.abs()
 }
 
 /// The numbers that a quote writes in hexadecimal digits without a prefix. The words "a" and "be" are not numbers.
@@ -212,23 +307,225 @@ fn each(value: Option<&Value>) -> &[Value] {
     }
 }
 
+/// Names in a value that the quote does not hold: a protocol, a parity, a kind of flow control.
+pub(crate) fn missing_words(path: &str, value: Option<&Value>, quote: &str, known: &Protocols) -> Vec<String> {
+    if !is_name(path) {
+        return Vec::new();
+    }
+    let text = plain(quote);
+    let in_quote = |word: &str| text.contains(&plain(word));
+    let is_missing = |word: &String| match last_part(path) {
+        "protocol" | "protocols" => {
+            let others = known.get(word).map(|p| p.strings("also_called")).unwrap_or_default();
+            !in_quote(word) && !others.into_iter().any(in_quote)
+        }
+        _ => !match word.as_str() {
+            "none" => ["none", "noparity", "8n1", "n81", "8n2"].into_iter().any(in_quote),
+            "even" => ["even", "8e1"].into_iter().any(in_quote),
+            "odd" => ["odd", "8o1"].into_iter().any(in_quote),
+            word => in_quote(word),
+        },
+    };
+    let words = if value.is_none() { vec![show_or_none(None)] } else { each(value).iter().map(Value::show).collect() };
+    words.into_iter().filter(is_missing).collect()
+}
+
 impl Checker {
+    /// The numbers in digits of a line, with their units. "3.0 to 3.6 V" is a run, and its first number is in V too.
+    fn written_numbers<'t>(&self, line: &'t str) -> Vec<Written<'t, '_>> {
+        let of = |m: regex::Match<'t>| Written { at: m.range(), digits: m.as_str(), unit: self.written.at_start(&line[m.end()..]) };
+        let mut found: Vec<Written> = DECIMAL.find_iter(line).map(of).collect();
+        for n in (1..found.len()).rev() {
+            let next = found[n].unit;
+            let before = &found[n - 1];
+            if before.unit.is_none() && next.is_some() && BETWEEN.is_match(&line[before.at.end..found[n].at.start]) {
+                found[n - 1].unit = next;
+            }
+        }
+        found
+    }
+
+    /// Every number that each line of a quote can mean: `115,200` and `0,5` and `0x68` and `0AH` and "four".
+    fn lines(&self, quote: &str) -> Vec<Line<'_>> {
+        quote.split('\n').map(|line| self.line(line)).filter(|line| !line.readings.is_empty()).collect()
+    }
+
+    fn line(&self, line: &str) -> Line<'_> {
+        let digits_at_start = |text: &[u8]| text.iter().take_while(|b| b.is_ascii_digit()).count();
+        // A file has at most some million bytes.
+        let short = |n: usize| u32::try_from(n).unwrap_or(0);
+        let (with_prefix, line) = take_hex(line);
+        let mut readings: Vec<Reading> = with_prefix.into_iter().map(|number| Reading { number, unit: None, from: From::Hex }).collect();
+        readings.extend(WORD.find_iter(&line).filter_map(|word| {
+            let digits = word.as_str().strip_suffix(['H', 'h'])?;
+            let is_hex = digits.starts_with(|c: char| c.is_ascii_digit()) && digits.bytes().all(|b| b.is_ascii_hexdigit());
+            let from = From::Digits { text: 0, digits: (short(word.start()), short(digits.len())), spelling: (0, 0) };
+            is_hex.then(|| Reading { number: hex_to_float(digits), unit: None, from })
+        }));
+        // A comma can separate thousands or stand for the decimal point. Nobody can tell, so both count.
+        let without_thousands = change_commas(&line, |after| (digits_at_start(after) == 3).then_some(""));
+        let with_points = change_commas(&line, |after| (digits_at_start(after) > 0).then_some("."));
+        let texts = [line, without_thousands, with_points];
+        for (place, text) in (0u8..).zip(&texts) {
+            readings.extend(self.written_numbers(text).into_iter().filter_map(|written| {
+                let spelling = written.unit.map_or((0, 0), |(spelling, _)| (short(spelling.as_ptr() as usize - text.as_ptr() as usize), short(spelling.len())));
+                let digits = (short(written.at.start), short(written.digits.len()));
+                Some(Reading { number: written.digits.parse().ok()?, unit: written.unit.map(|(_, unit)| unit), from: From::Digits { text: place, digits, spelling } })
+            }));
+        }
+        let lower = texts[0].to_lowercase();
+        let words = LETTERS.find_iter(&lower).filter_map(|m| NUMBER_WORDS.iter().position(|w| *w == m.as_str()));
+        readings.extend(words.map(|n| Reading { number: n as f64, unit: None, from: From::Word(NUMBER_WORDS[n]) }));
+        Line { texts, readings }
+    }
+
+    /// The numbers of a value, for the comparison with a quote. `bare` is the quantity of the numbers
+    /// that the file writes without a unit, if this value may be written so.
+    pub(crate) fn amounts(&self, value: Option<&Value>, bare: Option<&str>) -> Vec<Amount> {
+        let as_float = |d: mm_types::Decimal| d.to_string().parse::<f64>().unwrap_or(f64::NAN);
+        each(value)
+            .iter()
+            .flat_map(|value| match value {
+                Value::List(_) => self.amounts(Some(value), bare),
+                _ => {
+                    let factor = match value {
+                        Value::Text(text) => split_number(text).and_then(|(_, unit)| self.units.unit(unit)).map(|(of, factor)| (of, as_float(factor))),
+                        _ => bare.map(|of| (of, 1.0)),
+                    };
+                    let numbers = numbers_in(&self.units, value).into_iter();
+                    numbers.map(|number| Amount { number, shown: value.show(), size: factor.map(|(of, f)| (of.to_string(), number.value() * f)) }).collect()
+                }
+            })
+            .collect()
+    }
+
+    /// The quantity of the value at this path of a definition, if the value may be written without a unit.
+    /// Only a speed of data may: `baud: 115200`.
+    pub(crate) fn bare_quantity(&self, d: &Value, path: &str) -> Option<&str> {
+        let parts: Vec<&str> = path.split('.').collect();
+        let of = match parts[..] {
+            [.., "settings", name] => {
+                let own = parts.iter().try_fold(d, |here, key| here.get(key)).and_then(|s| s.str("type"));
+                own.or_else(|| d.map("settings").get(name)?.str("type"))?
+            }
+            [.., "ports", _, "speeds" | "speed_range"] => "data-rate",
+            [.., "ports", _, key] => self.vocab.map("port_settings").get(key)?.str("type")?,
+            _ => return None,
+        };
+        self.units.names().find(|name| *name == of && self.units.quantity(name).is_some_and(|q| q.bare.is_some()))
+    }
+
+    /// Is this amount in the quote? `115,200` counts for 115200, and `0x68` for 104.
+    ///
+    /// If the quote writes a unit of the quantity of the value behind a number, both must give the same amount: "5 V" is
+    /// no evidence for 5mV, and neither is "3 to 5 V". If a line has such a unit, and the number that fits stands there
+    /// without one, nobody can tell what it means: "5 x 7 x 2 mm". If the whole line has none, the unit can be left out or
+    /// stand elsewhere, for example at the top of a table. Then steps of 1000 count too: `1` for 1000000.
+    fn held(&self, amount: &Amount, lines: &[Line]) -> Held {
+        let number = amount.number.value().abs();
+        let (mut unclear, mut other) = (None, None);
+        for line in lines {
+            let sized = amount.size.as_ref().filter(|(quantity, _)| line.speaks_of(quantity));
+            for reading in &line.readings {
+                let same_digits = || has_digits_of(reading, number);
+                let Some((quantity, size)) = sized else {
+                    if same_digits() {
+                        return Held::Yes;
+                    }
+                    continue;
+                };
+                let unit = reading.unit.filter(|unit| unit.quantity == *quantity);
+                if self.factor_of(unit, quantity).is_some_and(|factor| is_close(size.abs(), reading.number * factor)) {
+                    return Held::Yes;
+                }
+                let first = if unit.is_some() { &mut other } else { &mut unclear };
+                if first.is_none() && same_digits() {
+                    *first = Some((line, reading, quantity));
+                }
+            }
+        }
+        match (other, unclear) {
+            (Some((line, reading, _)), _) => Held::OtherAmount(format!("the quote holds {}, and that is not {}", line.show(reading), amount.shown)),
+            (None, Some((line, reading, quantity))) => Held::Unclear(unclear_number(&line.show(reading), quantity)),
+            (None, None) => Held::No,
+        }
+    }
+
+    /// How much one is, for a number of a line that speaks of this quantity. A number without such a unit
+    /// has a size only if files may write this quantity without a unit.
+    fn factor_of(&self, unit: Option<&WrittenUnit>, quantity: &str) -> Option<f64> {
+        match unit {
+            Some(unit) => Some(unit.factor),
+            None => self.units.quantity(quantity).filter(|q| q.bare.is_some()).map(|_| 1.0),
+        }
+    }
+
+    /// Are these amounts in the quote? One that is missing counts more than one that is unclear.
+    pub(crate) fn all_held<'a>(&self, amounts: &'a [Amount], quote: &str) -> AllHeld<'a> {
+        let lines = if amounts.is_empty() { Vec::new() } else { self.lines(quote) };
+        all_of(amounts, |amount| self.held(amount, &lines))
+    }
+
+    /// Is this amount one end of "24 V ±10 %" or "24 V ±2 V"? The tolerance can stand in the next line of a table.
+    /// `written` has the numbers of the quote in digits.
+    fn with_tolerance(&self, amount: &Amount, quote: &str, written: &[Written]) -> Held {
+        // The unit of a number, if it is one of the same quantity.
+        let own = |written: &Written| {
+            let (quantity, _) = amount.size.as_ref()?;
+            written.unit.filter(|(_, unit)| unit.quantity == *quantity).map(|(_, unit)| unit.factor)
+        };
+        let line_ends: Vec<usize> = quote.match_indices('\n').map(|(at, _)| at).collect();
+        let line_of = |at: usize| line_ends.partition_point(|end| *end < at);
+        let speaks_of_it: HashSet<usize> = written.iter().filter(|w| own(w).is_some()).map(|w| line_of(w.at.end)).collect();
+        let factor_of = |end: usize| own(&written[written.binary_search_by_key(&end, |w| w.at.end).ok()?]);
+        let mut unclear = None;
+        for m in TOLERANCE.captures_iter(quote) {
+            let (Some(nominal), Some(width)) = (m.get(1), m.get(2)) else { continue };
+            let is_share = !m[3].is_empty();
+            let of_width = if is_share { None } else { factor_of(width.end()) };
+            // "24 ± 2 V" writes the unit once, and "24 V ± 2" too.
+            let of_nominal = factor_of(nominal.end()).or(of_width);
+            let shown = nominal.as_str();
+            let (Ok(nominal), Ok(width)) = (shown.parse::<f64>(), width.as_str().parse::<f64>()) else { continue };
+            let is_end = |number: f64, of_nominal: Option<f64>| {
+                let nominal = nominal * of_nominal.unwrap_or(1.0);
+                let off = if is_share { nominal * width / 100.0 } else { width * of_width.or(of_nominal).unwrap_or(1.0) };
+                [nominal - off, nominal + off].iter().any(|end| (number - end).abs() <= 1e-9 * number.abs().max(of_nominal.unwrap_or(1.0)))
+            };
+            let speaks = m.get(1).is_some_and(|nominal| speaks_of_it.contains(&line_of(nominal.end())));
+            let of_nominal = match &amount.size {
+                Some((quantity, _)) if of_nominal.is_none() && speaks => self.factor_of(None, quantity),
+                _ => of_nominal,
+            };
+            match (&amount.size, of_nominal) {
+                (Some((_, size)), Some(_)) if is_end(*size, of_nominal) => return Held::Yes,
+                (Some(_), Some(_)) => {}
+                _ if !is_end(amount.number.value(), of_nominal) => {}
+                (Some((quantity, _)), None) if speaks => {
+                    unclear.get_or_insert_with(|| unclear_number(shown, quantity));
+                }
+                _ => return Held::Yes,
+            }
+        }
+        unclear.map_or(Held::No, Held::Unclear)
+    }
+
     /// Is this value a number of the quote in another unit? The last written digit may be rounded, by at most 1 %.
     /// `unit` is the unit that the quote uses, if the evidence entry says it. Otherwise every unit of the quantity counts.
-    fn by_unit(&self, value: &Value, unit: Option<&str>, quote: &str) -> bool {
+    fn by_unit(&self, value: &Value, unit: Option<&str>, quote: &[Line]) -> Held {
         let factor = |d: mm_types::Decimal| d.to_string().parse::<f64>().unwrap_or(f64::NAN);
         let (quantity, own, written) = match value {
             Value::Text(text) => match split_number(text).and_then(|(number, unit)| Some((number, self.units.unit(unit)?))) {
                 Some((number, (quantity, own))) => (quantity, factor(own), number.to_string()),
-                None => return false,
+                None => return Held::No,
             },
             Value::Int(_) | Value::Dec(_) => ("data-rate", 1.0, value.show()),
-            _ => return false,
+            _ => return Held::No,
         };
         let factors: Vec<f64> = match unit {
             Some(unit) => match split_number(unit).and_then(|(number, unit)| Some((number, self.units.unit(unit)?))) {
                 Some((number, (of, size))) if of == quantity => vec![number.parse().unwrap_or(f64::NAN) * factor(size)],
-                _ => return false,
+                _ => return Held::No,
             },
             None => self.units.quantity(quantity).map(|q| q.units.values().map(|f| factor(*f)).collect()).unwrap_or_default(),
         };
@@ -236,84 +533,118 @@ impl Checker {
         let places = written.split_once('.').map_or(0, |(_, places)| places.len());
         let last_digit = 0.5 * format!("1e-{places}").parse::<f64>().unwrap_or(0.0);
         let allowed = last_digit.min(0.01 * number.abs()) + 1e-9 * number.abs();
-        numbers_of(quote).iter().any(|f| factors.iter().any(|g| (f * g / own - number).abs() <= allowed))
-    }
-
-    /// Names in a value that the quote does not hold: a protocol, a parity, a kind of flow control.
-    pub(crate) fn missing_words(&self, path: &str, value: Option<&Value>, quote: &str) -> Vec<String> {
-        if !is_name(path) {
-            return Vec::new();
-        }
-        let text = plain(quote);
-        let in_quote = |word: &str| text.contains(&plain(word));
-        let is_missing = |word: &String| match last_part(path) {
-            "protocol" | "protocols" => {
-                let others = self.protocols.get(word).map(|p| p.strings("also_called")).unwrap_or_default();
-                !in_quote(word) && !others.into_iter().any(in_quote)
+        let fits = |f: f64, factor: f64| (f * factor / own - number).abs() <= allowed;
+        let fits_any = |r: &Reading| factors.iter().any(|g| fits(r.number, *g));
+        let (mut unclear, mut other) = (None, false);
+        for line in quote {
+            let speaks = line.speaks_of(quantity);
+            for reading in &line.readings {
+                let unit = reading.unit.filter(|unit| unit.quantity == quantity);
+                if if speaks { self.factor_of(unit, quantity).is_some_and(|factor| fits(reading.number, factor)) } else { fits_any(reading) } {
+                    return Held::Yes;
+                }
+                other |= unit.is_some() && has_digits_of(reading, number.abs());
+                if speaks && unit.is_none() && unclear.is_none() && fits_any(reading) {
+                    unclear = Some(unclear_number(&line.show(reading), quantity));
+                }
             }
-            _ => !match word.as_str() {
-                "none" => ["none", "noparity", "8n1", "n81", "8n2"].into_iter().any(in_quote),
-                "even" => ["even", "8e1"].into_iter().any(in_quote),
-                "odd" => ["odd", "8o1"].into_iter().any(in_quote),
-                word => in_quote(word),
-            },
-        };
-        let words = if value.is_none() { vec![show_or_none(None)] } else { each(value).iter().map(Value::show).collect() };
-        words.into_iter().filter(is_missing).collect()
+        }
+        // The number with the unit is clear, and it is another amount.
+        if other { Held::No } else { unclear.map_or(Held::No, Held::Unclear) }
     }
 
     /// Does the value at `path` follow from the quote, in the way that the evidence entry says? Nothing if it does.
-    pub(crate) fn judge(&self, path: &str, value: Option<&Value>, entry: &Value, quote: &str) -> Option<Doubt> {
+    /// `bare` is the quantity of numbers without a unit, see [`Checker::amounts`].
+    pub(crate) fn judge(&self, path: &str, value: Option<&Value>, bare: Option<&str>, known: &Protocols, entry: &Value, quote: &str) -> Option<Doubt> {
         let channels = value.filter(|v| path.ends_with(".channels") && v.has("first") && v.has("step"));
         let channels = channels.map(|c| {
             let first_channel = c.get("first_channel").cloned().unwrap_or(Value::Int(0));
             Value::List(c.get("first").into_iter().chain(c.get("step")).cloned().chain([first_channel]).collect())
         });
         let value = channels.as_ref().or(value);
-        let numbers = numbers_of_optional(&self.units, value);
-        let missing: Vec<Number> = numbers.iter().copied().filter(|n| !quote_holds(*n, quote)).collect();
+        let amounts = self.amounts(value, bare);
         if entry.str("how").unwrap_or("quote") == "quote" {
-            if let Some(first) = missing.first() {
-                return Some(Doubt::Wrong(format!("the quote does not hold {}. If it follows from the quote, write 'how: derived', 'by' and 'why'", first.show())));
-            }
-            return self.missing_words(path, value, quote).first().map(|word| Doubt::Weak(format!("the quote does not hold the word {word}")));
+            return match self.all_held(&amounts, quote) {
+                AllHeld::Missing(first, other) => {
+                    let what = other.unwrap_or_else(|| format!("the quote does not hold {}", first.number.show()));
+                    Some(Doubt::Wrong(format!("{what}. If it follows from the quote, write 'how: derived', 'by' and 'why'")))
+                }
+                AllHeld::Unclear(_, why) => Some(Doubt::Weak(why)),
+                AllHeld::Yes => missing_words(path, value, quote, known).first().map(|word| Doubt::Weak(format!("the quote does not hold the word {word}"))),
+            };
         }
         match entry.str("by") {
             Some("unit") => {
                 let unit = entry.str("unit");
-                let mut values = each(value).iter().filter(|v| !numbers_in(&self.units, v).is_empty()).peekable();
-                let none = values.peek().is_none();
-                let bad = values.find(|v| !self.by_unit(v, unit, quote));
-                (none || bad.is_some()).then(|| {
+                let values = each(value).iter().filter(|v| !numbers_in(&self.units, v).is_empty());
+                let lines = self.lines(quote);
+                let (mut none, mut unclear) = (true, None);
+                let mut bad = None;
+                for value in values {
+                    none = false;
+                    match self.by_unit(value, unit, &lines) {
+                        Held::Yes => {}
+                        Held::Unclear(why) => unclear = unclear.or(Some(why)),
+                        Held::OtherAmount(_) | Held::No => {
+                            bad = Some(value);
+                            break;
+                        }
+                    }
+                }
+                if none || bad.is_some() {
                     let with = unit.map(|u| format!(" with a unit of {u}")).unwrap_or_default();
-                    Doubt::Wrong(format!("by unit: no number in the quote gives {}{with}", show_or_none(bad.or(value))))
-                })
+                    return Some(Doubt::Wrong(format!("by unit: no number in the quote gives {}{with}", show_or_none(bad.or(value)))));
+                }
+                unclear.map(Doubt::Weak)
             }
             Some("range") => {
-                let bad = missing.iter().find(|n| !with_tolerance(**n, quote));
-                (numbers.is_empty() || bad.is_some()).then(|| {
-                    let shown = bad.map_or_else(|| show_or_none(value), |n| n.show());
-                    Doubt::Wrong(format!("by range: {shown} is not an end of a range in the quote (two numbers, or a number with ±)"))
-                })
+                let lines = self.lines(quote);
+                let written = if quote.contains('±') { self.written_numbers(quote) } else { Vec::new() };
+                let end = |amount: &Amount| match self.held(amount, &lines) {
+                    Held::Yes => Held::Yes,
+                    held => match (self.with_tolerance(amount, quote, &written), held) {
+                        (Held::Yes, _) => Held::Yes,
+                        (Held::Unclear(why), Held::No) => Held::Unclear(why),
+                        (_, held) => held,
+                    },
+                };
+                let (shown, other) = match all_of(&amounts, end) {
+                    AllHeld::Missing(first, other) => (first.number.show(), other.map(|why| format!(": {why}")).unwrap_or_default()),
+                    AllHeld::Yes | AllHeld::Unclear(..) if amounts.is_empty() => (show_or_none(value), String::new()),
+                    AllHeld::Unclear(_, why) => return Some(Doubt::Weak(why)),
+                    AllHeld::Yes => return None,
+                };
+                Some(Doubt::Wrong(format!("by range: {shown} is not an end of a range in the quote (two numbers, or a number with ±){other}")))
             }
             Some("hex") => {
                 let written = hex_numbers(quote);
-                let bad = numbers.iter().find(|n| !written.iter().any(|w| n.is_whole(*w)));
-                (numbers.is_empty() || bad.is_some()).then(|| {
+                let bad = amounts.iter().map(|a| a.number).find(|n| !written.iter().any(|w| n.is_whole(*w)));
+                (amounts.is_empty() || bad.is_some()).then(|| {
                     let shown = bad.map_or_else(|| "any number of it".to_string(), |n| hex_capitals(n.whole()));
                     Doubt::Wrong(format!("by hex: the quote does not hold {shown} as a hexadecimal number"))
                 })
             }
-            Some("list") => (numbers.is_empty() || !missing.is_empty()).then(|| {
-                let shown = missing.first().map_or_else(|| "any number of it".to_string(), |n| n.show());
-                Doubt::Wrong(format!("by list: the quotes do not hold {shown}. Give more lines with 'also'"))
-            }),
+            Some("list") => {
+                let not_held = |shown: String| format!("the quotes do not hold {shown}");
+                let what = match self.all_held(&amounts, quote) {
+                    AllHeld::Missing(first, other) => other.unwrap_or_else(|| not_held(first.number.show())),
+                    AllHeld::Yes | AllHeld::Unclear(..) if amounts.is_empty() => not_held("any number of it".to_string()),
+                    AllHeld::Unclear(_, why) => return Some(Doubt::Weak(why)),
+                    AllHeld::Yes => return None,
+                };
+                Some(Doubt::Wrong(format!("by list: {what}. Give more lines with 'also'")))
+            }
             _ => {
-                if let Some(first) = missing.first() {
-                    return Some(Doubt::Weak(format!("{} is not in the quote, and no rule ('by') says how it follows", first.show())));
+                match self.all_held(&amounts, quote) {
+                    AllHeld::Missing(first, other) => {
+                        let what = other.unwrap_or_else(|| format!("{} is not in the quote", first.number.show()));
+                        return Some(Doubt::Weak(format!("{what}, and no rule ('by') says how it follows")));
+                    }
+                    AllHeld::Unclear(_, why) => return Some(Doubt::Weak(why)),
+                    AllHeld::Yes => {}
                 }
                 let is_comparable_name = is_name(path) && matches!(value, Some(Value::List(_) | Value::Text(_)));
-                let supported = !numbers.is_empty() || is_comparable_name && self.missing_words(path, value, quote).is_empty();
+                let supported = !amounts.is_empty() || is_comparable_name && missing_words(path, value, quote, known).is_empty();
                 (!supported).then(|| Doubt::Weak("nothing in it can be compared, so only the sentence in 'why' supports it".to_string()))
             }
         }
@@ -325,16 +656,20 @@ mod tests {
     use super::*;
     use crate::testing::{checker, data};
 
-    /// The expected lists were printed by `numbers_of` of the reference checker.
+    /// The order is: with a prefix or an H at the end, then the text as it is, without its commas, and with points for them.
     #[test]
     fn every_number_that_a_text_can_mean() {
-        let cases: [(&str, &[f64]); 11] = [
+        let cases: [(&str, &[f64]); 15] = [
             ("115,200 baud", &[115.0, 200.0, 115200.0, 115.2]),
             ("0,5 A", &[0.0, 5.0, 0.0, 5.0, 0.5]),
             ("1,234,567", &[1.0, 234.0, 567.0, 1234567.0, 1.234, 567.0]),
             ("1,2345", &[1.0, 2345.0, 1.0, 2345.0, 1.2345]),
             ("a,123 1, 234", &[123.0, 1.0, 234.0, 123.0, 1.0, 234.0, 123.0, 1.0, 234.0]),
-            ("0x68", &[104.0, 0.0, 68.0, 0.0, 68.0, 0.0, 68.0]),
+            ("0x68", &[104.0]),
+            ("-0x68_5", &[104.0, 5.0, 5.0, 5.0]),
+            ("10x45", &[10.0, 45.0, 10.0, 45.0, 10.0, 45.0]),
+            ("1.0x45", &[1.0, 45.0, 1.0, 45.0, 1.0, 45.0]),
+            ("0x10,680", &[16.0, 680.0, 680.0, 680.0]),
             ("0AH", &[10.0, 0.0, 0.0, 0.0]),
             ("x0AH 1Fh, FFh 2H² 3h_", &[31.0, 0.0, 1.0, 2.0, 3.0, 0.0, 1.0, 2.0, 3.0, 0.0, 1.0, 2.0, 3.0]),
             ("Four wires, someone", &[4.0]),
@@ -342,7 +677,8 @@ mod tests {
             ("no number", &[]),
         ];
         for (text, numbers) in cases {
-            assert_eq!(numbers_of(text), numbers, "{text}");
+            let found: Vec<f64> = checker().line(text).readings.iter().map(|r| r.number).collect();
+            assert_eq!(found, numbers, "{text}");
         }
     }
 
@@ -354,20 +690,102 @@ mod tests {
         assert_eq!(hex_to_float(&"f".repeat(400)), f64::INFINITY);
     }
 
+    /// What a quote says about a value: "" if it holds the value, or what it holds in its place.
+    fn missing(value: &str, bare: Option<&str>, quote: &str) -> String {
+        let c = checker();
+        let amounts = c.amounts(Some(&data(value)), bare);
+        match c.all_held(&amounts, quote) {
+            AllHeld::Yes => String::new(),
+            AllHeld::Unclear(_, why) => why,
+            AllHeld::Missing(first, other) => other.unwrap_or_else(|| format!("no {}", first.number.show())),
+        }
+    }
+
     #[test]
     fn a_quote_holds_a_number() {
-        assert!(quote_holds(Number::Whole(115200), "up to 115,200 bps"));
-        assert!(quote_holds(Number::Whole(1_000_000), "1 Mbit/s"));
-        assert!(quote_holds(Number::Fraction(-40.0), "from 40 below zero"));
-        assert!(!quote_holds(Number::Fraction(3.3), "33 V"));
-        assert!(!quote_holds(Number::Whole(4), "14 pins"));
+        for (value, quote) in [("115200", "up to 115,200 bps"), ("1000000", "1 Mbit/s"), ("-40degC", "from 40 below zero"), ("104", "address 0x68")] {
+            assert_eq!(missing(value, None, quote), "", "{value} in '{quote}'");
+        }
+        for (value, quote) in [("3.3V", "33 V"), ("4", "14 pins"), ("68", "address 0x68"), ("0", "address 0x68")] {
+            assert!(missing(value, None, quote).starts_with("no "), "{value} in '{quote}'");
+        }
+    }
+
+    #[test]
+    fn the_unit_in_a_quote_counts() {
+        assert_eq!(missing("5mV", None, "5 V."), "the quote holds 5 V, and that is not 5mV");
+        assert_eq!(missing("800mA", None, "800 µA"), "the quote holds 800 µA, and that is not 800mA");
+        assert_eq!(missing("1.5V", None, "1,5 kV"), "the quote holds 1.5 kV, and that is not 1.5V");
+        assert_eq!(missing("[1000000, 2000000]", Some("data-rate"), "1 and 2 Mbps"), "");
+        assert_eq!(missing("[1000, 2000000]", Some("data-rate"), "1 and 2 Mbps"), "the quote holds 1 Mbps, and that is not 1000");
+        for (value, quote) in [("5V", "5000 mV"), ("60s", "1 min"), ("5mV", "5 V or 5 mV"), ("5mV", "Level in V: 5"), ("5mV", "5 V/us"), ("5mV", "5 A"), ("5000mV", "5V-tolerant")]
+        {
+            assert_eq!(missing(value, None, quote), "", "{value} in '{quote}'");
+        }
+    }
+
+    /// Right values that a line writes in a way that no list of signs can foresee.
+    #[test]
+    fn a_number_without_a_unit_beside_others_that_have_one() {
+        let cases = [
+            ("5mm 5m", None, "Size 5 x 7 x 2 mm", "5", "length"),
+            ("5mm", None, "Size 5 \u{d7} 7 \u{d7} 2 mm", "5", "length"),
+            ("5cm", None, "5 x 7 x 2 cm", "5", "length"),
+            ("85.6mm", None, "85.6 x 56.5 x 17 mm", "85.6", "length"),
+            ("25mm", None, "25 x 25 x 4 mm ceramic patch antenna", "25", "length"),
+            ("100mA", None, "100 bis 500 mA", "100", "current"),
+            ("100mA", None, "100\u{ff5e}500 mA", "100", "current"),
+            ("100mA", None, "100\u{f7}500 mA", "100", "current"),
+            ("80mA", None, "typ. 80, max. 120 mA", "80", "current"),
+            ("500mA", None, "Output (mA): 500, fuse 2 A", "500", "current"),
+            ("125000", Some("data-rate"), "125k, 250k, 500k, 1 Mbit/s", "125", "data-rate"),
+            ("500000", Some("data-rate"), "125K/250K/500K/1Mbps", "500", "data-rate"),
+            ("20ms", None, "20, 40 & 50 ms", "20", "time"),
+            ("20ms", None, "20; 50 ms", "20", "time"),
+            ("2.4GHz", None, "2.4 & 5.8 GHz", "2.4", "frequency"),
+            ("5.8GHz", None, "2.4GHz/5.8", "5.8", "frequency"),
+            ("64kB", None, "64 K, 2 MB flash", "64", "data-size"),
+            ("512kB", None, "512 KB/1 MB", "512", "data-size"),
+        ];
+        for (values, bare, quote, shown, quantity) in cases {
+            for value in values.split(' ') {
+                let found = missing(value, bare, quote);
+                assert_eq!(
+                    found,
+                    format!("the quote holds {shown}, and this number has no unit of {quantity}, but other numbers there have one. A person must judge what it means"),
+                    "{value} in '{quote}'"
+                );
+            }
+        }
+        assert_eq!(missing("2mm", None, "Size 5 x 7 x 2 mm"), "");
+        // A speed may be written without a unit, so a number without one is a speed.
+        assert_eq!(missing("9600", Some("data-rate"), "2.4kbps 9600 8N1"), "");
+        // What has a unit is clear, and so is a number that is not there.
+        assert_eq!(missing("5mV", None, "+5 V±5%"), "the quote holds 5 V, and that is not 5mV");
+        assert_eq!(missing("3.0mV", None, "3.0 to 3.6 V"), "the quote holds 3.0 V, and that is not 3.0mV");
+        assert_eq!(missing("6mm", None, "Size 5 x 7 x 2 mm"), "no 6");
+        // The error counts more than the remark, and full support counts more than both.
+        assert_eq!(missing("5mV", None, "5 x 3 V; 5 V"), "the quote holds 5 V, and that is not 5mV");
+        assert_eq!(missing("5mV", None, "5 x 3 V; 5 V; 5 mV"), "");
+        assert_eq!(missing("[5mV, 6V]", None, "5 x 3 V"), "no 6");
+        assert_eq!(
+            missing("5V", None, "3 V, 5 A"),
+            "the quote holds 5 A, and this number has no unit of voltage, but other numbers there have one. A person must judge what it means"
+        );
     }
 
     #[test]
     fn a_number_with_a_tolerance() {
-        assert!(with_tolerance(Number::Fraction(21.6), "24 V ±10 %"));
-        assert!(with_tolerance(Number::Fraction(26.0), "24 V ± 2 V"));
-        assert!(!with_tolerance(Number::Fraction(24.0), "24 V ±10 %"));
+        let is_end = |value: &str, quote: &str| {
+            let c = checker();
+            matches!(c.with_tolerance(&c.amounts(Some(&data(value)), None)[0], quote, &c.written_numbers(quote)), Held::Yes)
+        };
+        for (value, quote) in [("21.6V", "24 V ±10 %"), ("26V", "24 V ± 2 V"), ("26000mV", "24 ± 2 V"), ("4995mV", "5 V ±5 mV"), ("21.6", "24 ±10 %")] {
+            assert!(is_end(value, quote), "{value} in '{quote}'");
+        }
+        for (value, quote) in [("24V", "24 V ±10 %"), ("21.6mV", "24 V ±10 %"), ("26mV", "24 ± 2 V")] {
+            assert!(!is_end(value, quote), "{value} in '{quote}'");
+        }
     }
 
     /// U+00AD is a soft hyphen, U+200B a space without width, U+FEFF a byte order mark.
@@ -382,30 +800,33 @@ mod tests {
         let c = checker();
         let entry = data("{ how: derived, by: hex }");
         let largest = Value::Int(i128::from(u64::MAX));
-        assert_eq!(c.judge("registers.a", Some(&largest), &entry, "reset FFFFFFFFFFFFFFFF"), None);
-        let wrong = c.judge("registers.a", Some(&largest), &entry, "reset FFFFFFFFFFFFFFFE").unwrap();
+        assert_eq!(c.judge("registers.a", Some(&largest), None, &c.protocols, &entry, "reset FFFFFFFFFFFFFFFF"), None);
+        let wrong = c.judge("registers.a", Some(&largest), None, &c.protocols, &entry, "reset FFFFFFFFFFFFFFFE").unwrap();
         assert_eq!(wrong, Doubt::Wrong("by hex: the quote does not hold FFFFFFFFFFFFFFFF as a hexadecimal number".to_string()));
     }
 
     #[test]
     fn a_value_in_another_unit() {
         let c = checker();
-        assert!(c.by_unit(&"0.5m".into(), None, "50 cm long"));
-        assert!(c.by_unit(&"0.33m".into(), Some("1cm"), "33.2"));
-        assert!(!c.by_unit(&"0.33m".into(), Some("1V"), "33"));
-        assert!(!c.by_unit(&"0.33m".into(), None, "35 cm"));
-        assert!(c.by_unit(&Value::Int(1_000_000), Some("1Mbit/s"), "1"));
+        assert!(matches!(c.by_unit(&"0.5m".into(), None, &c.lines("50 cm long")), Held::Yes));
+        assert!(matches!(c.by_unit(&"0.33m".into(), Some("1cm"), &c.lines("33.2")), Held::Yes));
+        assert!(!matches!(c.by_unit(&"0.33m".into(), Some("1V"), &c.lines("33")), Held::Yes));
+        assert!(!matches!(c.by_unit(&"0.33m".into(), None, &c.lines("35 cm")), Held::Yes));
+        assert!(!matches!(c.by_unit(&"5mV".into(), None, &c.lines("5 V")), Held::Yes));
+        assert!(!matches!(c.by_unit(&"5mV".into(), Some("1mV"), &c.lines("5 V")), Held::Yes));
+        assert!(matches!(c.by_unit(&"0.8mA".into(), None, &c.lines("800 µA")), Held::Yes));
+        assert!(matches!(c.by_unit(&Value::Int(1_000_000), Some("1Mbit/s"), &c.lines("1")), Held::Yes));
     }
 
     #[test]
     fn names_in_a_quote() {
         let c = checker();
-        let missing = |path: &str, value: &str, quote: &str| c.missing_words(path, Some(&data(value)), quote);
+        let missing = |path: &str, value: &str, quote: &str| missing_words(path, Some(&data(value)), quote, &c.protocols);
         assert!(missing("ports.a.protocols", "[nmea, mavlink]", "NMEA-0183 and MAVLink2").is_empty());
         assert_eq!(missing("ports.a.protocols", "[nmea, ubx]", "NMEA-0183"), ["ubx"]);
         assert!(missing("ports.a.parity", "\"none\"", "115200 8N1").is_empty());
         assert_eq!(missing("ports.a.parity", "even", "8N1"), ["even"]);
         assert!(missing("ports.a.label", "even", "8N1").is_empty());
-        assert_eq!(c.missing_words("settings.protocol", None, "x"), ["None"]);
+        assert_eq!(missing_words("settings.protocol", None, "x", &c.protocols), ["None"]);
     }
 }

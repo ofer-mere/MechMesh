@@ -1,0 +1,12 @@
+# expect: bad-value
+# Broken on purpose: a link cannot lose more than 100 % of the data.
+format: 1
+kind: project
+name: broken
+libraries: { lib: ../../library }
+world: { start: "2026-06-01T10:00:00Z", seed: 1 }
+components:
+  one: { type: unknown, has_ports: { bus: { type: rf-antenna } } }
+  two: { type: unknown, has_ports: { bus: { type: rf-antenna } } }
+links:
+  air: { air: lib/radio-channel, ports: [one.bus, two.bus], loss: 150% }

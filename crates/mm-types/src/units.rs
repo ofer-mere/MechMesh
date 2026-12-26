@@ -65,6 +65,15 @@ pub fn split_number(text: &str) -> Option<(&str, &str)> {
     Some((&text[..i], &text[i..]))
 }
 
+/// A word with "a" or "an" before it, by its sound: "an angle", "a uart", "an rf-antenna".
+pub fn with_article(word: &str) -> String {
+    // These words are said letter by letter, and the first letter sounds like a vowel: "ar-ef", "es-pee-eye".
+    const LETTERS: [&str; 6] = ["rf", "rs232", "rs422", "rs485", "rc", "spi"];
+    let first_word = word.split('-').next().unwrap_or(word);
+    let is_vowel = word.starts_with(['a', 'e', 'i', 'o', '8']) || LETTERS.contains(&first_word);
+    format!("{} {word}", if is_vowel { "an" } else { "a" })
+}
+
 impl Units {
     /// Build the table from the data of `units.yaml` (its `quantities` map).
     pub fn from_value(quantities: &Value) -> Result<Units, String> {
@@ -117,12 +126,12 @@ impl Units {
             return Err(format!("{} needs a unit ({})", value.show(), units.join(", ")));
         }
         let first = self.first_unit(quantity);
-        let not_one = || format!("'{}' is not a {quantity} (example: 1{first}). A range is a list: [1{first}, 2{first}]", value.show());
+        let not_one = || format!("'{}' is not {} (example: 1{first}). A range is a list: [1{first}, 2{first}]", value.show(), with_article(quantity));
         let text = value.as_str().ok_or_else(not_one)?;
         let (number, unit) = split_number(text).ok_or_else(not_one)?;
         let (of, factor) = self.unit(unit).ok_or_else(|| format!("unknown unit '{unit}' in '{text}'"))?;
         if of != quantity {
-            return Err(format!("'{text}' is a {of}, but a {quantity} is needed"));
+            return Err(format!("'{text}' is {}, but {} is needed", with_article(of), with_article(quantity)));
         }
         let number = Decimal::from_str_exact(number).map_err(|_| Inexact::Digits.of(text))?;
         exact_product(number, factor).map_err(|why| why.of(text))
@@ -211,6 +220,16 @@ mod tests {
         assert_eq!(split_number("V"), None);
         assert_eq!(split_number("1.5"), Some(("1", ".5")));
         assert_eq!(split_number("1.V"), Some(("1", ".V")));
+    }
+
+    #[test]
+    fn articles_follow_the_sound() {
+        for word in ["angle", "acceleration", "angular-speed", "i2c", "ethernet", "encoder", "internet", "other", "rf-antenna", "rc-signal", "rs485", "rs232", "spi", "output"] {
+            assert_eq!(with_article(word), format!("an {word}"));
+        }
+        for word in ["uart", "usb-host", "voltage", "can", "satcom-antenna", "service-feed", "100base-tx", "gpio", "speed", "ratio"] {
+            assert_eq!(with_article(word), format!("a {word}"));
+        }
     }
 
     #[test]

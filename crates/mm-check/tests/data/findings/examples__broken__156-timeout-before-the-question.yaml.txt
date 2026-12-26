@@ -1,0 +1,4 @@
+error[bad-value] examples/broken/156-timeout-before-the-question.yaml one.bus: timeout: -5ms is below the lowest allowed value 0s
+warning[silent] examples/broken/156-timeout-before-the-question.yaml one: has no way to run yet. It will be silent in a run
+1 errors, 1 warnings, 0 not checked, 0 about invented values, 0 to know
+exit 1

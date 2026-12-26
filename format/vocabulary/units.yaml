@@ -29,3 +29,80 @@ quantities:
   torque: { base: Nm, units: { Nm: 1 } }
   magnetic-field: { base: T, units: { T: 1, mT: 0.001, uT: 0.000001, nT: 0.000000001, gauss: 0.0001 } }
   charge: { base: Ah, units: { mAh: 0.001, Ah: 1 } }
+
+# Other spellings of our units, as makers write them in their documents. The checker uses them
+# for one thing: to read the unit behind a number in a quote. Values in our files use the names above.
+# Each spelling was found in a stored source. Spellings with two meanings are left out: KB (1000 or
+# 1024), Mbits (an amount or a speed), K and M alone, degrees (angle or temperature).
+also_written:
+  bps: bit/s
+  b/s: bit/s
+  baud: bit/s
+  kbps: kbit/s
+  Kbps: kbit/s
+  Kbit/s: kbit/s
+  kb/s: kbit/s
+  kbaud: kbit/s
+  Mbps: Mbit/s
+  Mb/s: Mbit/s
+  Mbit/sec: Mbit/s
+  Mbaud: Mbit/s
+  MBaud: Mbit/s
+  Gbps: Gbit/s
+  KHz: kHz
+  khz: kHz
+  Mhz: MHz
+  MHZ: MHz
+  hz: Hz
+  VDC: V
+  Volts: V
+  volts: V
+  v: V
+  Amps: A
+  Amp: A
+  amps: A
+  amp: A
+  ma: mA
+  dbm: dBm
+  Watts: W
+  watts: W
+  Bytes: B
+  bytes: B
+  Byte: B
+  byte: B
+  sec: s
+  seconds: s
+  minutes: min
+  meters: m
+  grams: g
+  "°C": degC
+
+# SI prefixes. For quotes only, like "also_written". A number in a quote with a prefix and one of the symbols
+# below has a unit of that quantity, also where the format has no such unit: "800 µA" is a current, so it is
+# no evidence for 800mA. A name in "units" or "also_written" wins over a name that is built here: "min" is a minute.
+prefixes: { "n": 0.000000001, u: 0.000001, "\u00B5": 0.000001, "\u03BC": 0.000001, m: 0.001, k: 1000, M: 1000000, G: 1000000000 }   # the micro sign has two codes
+
+# The symbols that take a prefix. Each one is a name in "units" or "also_written".
+# "without" = prefixes that are not used, because makers mean something else with them. In the stored sources
+# a small m stands for mega in "512mB DDR3" (a memory of 512 MB), "10-100mbps" (Ethernet) and "900mhz" (a radio).
+# So mB, mbps, mbit/s and mHz have no meaning here. Smaller parts of a byte or a bit do not exist.
+take_prefix:
+  time: { symbols: [s, sec] }
+  frequency: { symbols: [Hz], without: [m] }
+  data-rate: { symbols: [bit/s, b/s, bps, baud], without: ["n", u, "\u00B5", "\u03BC", m] }
+  data-size: { symbols: [B], without: ["n", u, "\u00B5", "\u03BC", m] }
+  length: { symbols: [m] }
+  angle: { symbols: [rad] }
+  speed: { symbols: [m/s] }
+  angular-speed: { symbols: [rad/s] }
+  angular-acceleration: { symbols: [rad/s2] }
+  pressure: { symbols: [Pa, bar] }
+  voltage: { symbols: [V] }
+  current: { symbols: [A] }
+  power: { symbols: [W] }
+  mass: { symbols: [g] }
+  force: { symbols: ["N"] }
+  acceleration: { symbols: [m/s2] }
+  torque: { symbols: [Nm] }
+  magnetic-field: { symbols: [T] }
+  charge: { symbols: [Ah] }

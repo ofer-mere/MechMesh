@@ -1,0 +1,6 @@
+ACME IMU-5 (made up for the tests of the checker, not a real part)
+
+Supply voltage 3.0 to 3.6 V
+Supply voltage +5 V±5%
+Up to 500 mA/port
+Address 0X68

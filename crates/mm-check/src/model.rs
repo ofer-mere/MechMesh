@@ -9,6 +9,8 @@
 use crate::checker::Checker;
 use crate::library::Library;
 use crate::placing::part_of_unknown_type;
+use crate::ports::AllPortLists;
+use crate::protocols::Protocols;
 use crate::report::{Level, Report};
 use crate::values::{SUB, map_weight, merge, weight};
 use crate::wording::names_or_none;
@@ -17,6 +19,7 @@ use mm_types::{Decimal, Map, Value};
 use std::cell::Cell;
 use std::collections::HashMap;
 use std::path::PathBuf;
+use std::rc::Rc;
 use std::sync::{Arc, LazyLock};
 
 /// The libraries that a file can use, by the names that it gives them.
@@ -27,7 +30,7 @@ const MAX_SYSTEM: usize = 100_000;
 /// The values of the written out system can take about so many bytes.
 const MAX_MEMORY: usize = 512 * 1024 * 1024;
 /// So many assemblies can be inside each other.
-const MAX_ASSEMBLIES: usize = 16;
+pub(crate) const MAX_ASSEMBLIES: usize = 16;
 
 /// Names with a meaning of their own at the top of a project.
 const RESERVED_TOP: [&str; 3] = ["world", "bodies", "time"];
@@ -153,6 +156,10 @@ pub struct Model<'a> {
     pub(crate) at: String,
     /// The libraries of the project, by the name that it gives them.
     pub(crate) libraries: Libraries,
+    /// The protocol names that the project can use.
+    pub(crate) protocols: Protocols,
+    /// This is an assembly file on its own. It has no world and no time.
+    pub(crate) is_alone: bool,
     /// All parts by full name.
     pub parts: IndexMap<String, Part>,
     /// All links by full name.
@@ -161,8 +168,8 @@ pub struct Model<'a> {
     pub bodies: IndexMap<String, Body>,
     /// The names behind a name with a `count`.
     pub groups: IndexMap<String, Vec<String>>,
-    /// The full names of the assemblies.
-    pub assemblies: IndexSet<String>,
+    /// The full names of the assemblies, and the ports that each one has.
+    pub assemblies: IndexMap<String, Vec<String>>,
     /// The port of an assembly to the port inside it.
     pub(crate) exposed: IndexMap<String, String>,
     /// The settings of the clock.
@@ -185,6 +192,9 @@ pub struct Model<'a> {
     memory: Cell<usize>,
     /// The system is too large. The report says so, and nothing more is written out.
     is_too_large: Cell<bool>,
+    /// What is read from the lists of a port when one of its values changes, by the names of the part and the port.
+    /// All variants of a project share this, because no variant can change such a list.
+    pub(crate) port_lists: AllPortLists,
 }
 
 /// What an inner call needs to know about the place that it writes out.
@@ -197,16 +207,18 @@ struct Scope<'s> {
 
 impl<'a> Model<'a> {
     /// An empty system. `at` is the place for findings, and `libraries` are those of the project.
-    pub fn new(checker: &'a Checker, at: String, libraries: Libraries) -> Model<'a> {
+    pub fn new(checker: &'a Checker, at: String, libraries: Libraries, protocols: Protocols) -> Model<'a> {
         Model {
             checker,
             at,
+            protocols,
             libraries,
+            is_alone: false,
             parts: IndexMap::new(),
             links: IndexMap::new(),
             bodies: IndexMap::new(),
             groups: IndexMap::new(),
-            assemblies: IndexSet::new(),
+            assemblies: IndexMap::new(),
             exposed: IndexMap::new(),
             time: Map::new(),
             world: Value::new_map(),
@@ -218,6 +230,7 @@ impl<'a> Model<'a> {
             size: 0,
             memory: Cell::new(0),
             is_too_large: Cell::new(false),
+            port_lists: Rc::default(),
         }
     }
 
@@ -486,7 +499,7 @@ impl<'a> Model<'a> {
         let is_unknown = type_ == "unknown";
         let (mut d, home) = if is_unknown {
             for (port_name, port) in c.map("has_ports") {
-                self.checker.check_port(&format!("{} {path}.{port_name}", self.at), port, report);
+                self.checker.check_port(&format!("{} {path}.{port_name}", self.at), port, &self.protocols, report);
             }
             (Arc::new(part_of_unknown_type(c)), None)
         } else {
@@ -547,6 +560,9 @@ impl<'a> Model<'a> {
             let not_before_zero = Value::Map([("min".to_string(), Value::from("0s"))].into_iter().collect());
             self.check_quantity(report, &path, "start_offset", offset, "time", Some(&not_before_zero));
         }
+        for problem in self.checker.place_problems(c) {
+            self.error(report, "bad-value", &path, problem);
+        }
         let shown = |key: &str| c.get(key).filter(|v| v.truthy()).map(Value::show);
         let mut part = Part {
             way: c.get("way").or_else(|| d.get("default_way")).map(Value::show),
@@ -585,12 +601,12 @@ impl<'a> Model<'a> {
         };
         let inside = format!("{path}/");
         self.moved_by.insert(inside.clone(), mover);
-        for key in ["body", "at", "way", "run", "ports", "powered", "version", "start_offset"] {
+        for key in ["body", "at", "facing", "way", "run", "ports", "powered", "version", "start_offset"] {
             if c.has(key) {
                 self.error(report, "wrong-kind", path, format!("'{key}' has no meaning on an assembly. Use its settings, or 'set'"));
             }
         }
-        self.assemblies.insert(path.to_string());
+        self.assemblies.insert(path.to_string(), d.map("ports").keys().cloned().collect());
         let mut libraries = home.others.clone();
         libraries.insert("this".to_string(), home.clone());
         self.open.push(me);

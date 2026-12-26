@@ -1,0 +1,4 @@
+error[bad-value] examples/broken/153-antenna-turned-by-metres.yaml radio.antenna: facing.yaw: '1m' is a length, but an angle is needed
+warning[silent] examples/broken/153-antenna-turned-by-metres.yaml radio: has no way to run yet. It will be silent in a run
+1 errors, 1 warnings, 0 not checked, 0 about invented values, 0 to know
+exit 1

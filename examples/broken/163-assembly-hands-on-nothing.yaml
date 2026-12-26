@@ -1,0 +1,11 @@
+# expect: unknown-port
+# Broken on purpose: the switch has no port p99, and nobody needs to use 'lan' to find that out.
+format: 1
+kind: assembly
+id: 163-assembly-hands-on-nothing
+name: Some box
+summary: Made up for a test
+placeholder_values: true
+components:
+  sw: { type: this/ethernet-switch }
+ports: { lan: sw.p99 }

@@ -1,0 +1,10 @@
+# expect: bad-value
+# Broken on purpose: a number of pulses has no lowest value in volts. There is no default, so only the limit itself is wrong.
+format: 1
+kind: component
+id: 147-limit-in-another-unit
+name: Some part
+summary: Made up for a test
+placeholder_values: true
+ports: { data: { type: uart, level: 3.3V } }
+settings: { pulses: { type: whole, min: 5V } }

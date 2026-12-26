@@ -1,6 +1,6 @@
 //! Flows: can the data get to where it must go, and can the links carry that much?
 
-use crate::model::{Link, Model};
+use crate::model::{End, Link, Model};
 use crate::report::Report;
 use crate::wording::{float, general};
 use indexmap::IndexMap;
@@ -89,7 +89,7 @@ impl Model<'_> {
     fn check_flow<'m>(&'m self, name: &str, flow: &'m Value, roads: &Roads<'m>, over: &mut IndexMap<&'m str, Vec<Load<'m>>>, report: &mut Report) {
         let place = format!("flows.{name}");
         if let Some(protocol) = flow.str("protocol") {
-            self.checker.check_protocol(protocol, &format!("{} {place}", self.at), report);
+            self.protocols.check(protocol, &format!("{} {place}", self.at), report);
         }
         let (from, to) = (flow.text("from"), flow.text("to"));
         for (key, part) in [("from", from), ("to", to)] {
@@ -104,7 +104,7 @@ impl Model<'_> {
             self.error(report, "no-route", &place, format!("no links lead from {from} to {to}"));
             return;
         }
-        let rate = match flow.get("rate").map(|rate| self.checker.units.parse(rate, "data-rate")).transpose() {
+        let rate = match flow.get("rate").map(|rate| self.checker.data_rate(rate)).transpose() {
             Ok(rate) => rate,
             Err(e) => {
                 self.error(report, "bad-value", &place, format!("rate: {e}"));
@@ -125,27 +125,24 @@ impl Model<'_> {
 
     /// The data on one link against what it can carry.
     fn check_load<'m>(&'m self, path: &'m str, link: &'m Link, roads: &Roads<'m>, flows: &[Load], report: &mut Report) {
-        // A part with two ports on the link counts with the last one, as in the reference.
-        let mut sends: IndexMap<&str, Decimal> = IndexMap::new();
-        for end in &link.ends {
-            if let Some(rate) = self.number(self.parts[&end.part].ports[&end.port].get("sends"), "data-rate") {
-                sends.insert(&end.part, rate);
-            }
-        }
+        let rate_of = |end: &End| self.number(self.parts[&end.part].ports[&end.port].get("sends"), "data-rate");
+        let sends: Vec<(&End, Decimal)> = link.ends.iter().filter_map(|end| Some((end, rate_of(end)?))).collect();
         if sends.is_empty() && flows.is_empty() {
             return;
         }
-        let mut load: IndexMap<&str, Decimal> = IndexMap::new();
+        let mut load: Vec<(String, Decimal)> = Vec::new();
         if let ("cable", [a, b]) = (link.shape, &link.ends[..]) {
             // Both directions have the full speed. A flow belongs to the side on which it starts.
             for end in [a, b] {
                 let behind = roads.reach(&end.part, Some(path));
+                // Both ends can be on one part. Then only the port tells the two directions apart.
+                let who = if a.part == b.part { format!("{}.{}", end.part, end.port) } else { end.part.clone() };
                 let of_flows = sum(flows.iter().filter(|(start, _)| behind.contains(start)).map(|(_, rate)| *rate));
-                load.insert(&end.part, of_flows.max(sends.get(end.part.as_str()).copied().unwrap_or_default()));
+                load.push((who, of_flows.max(rate_of(end).unwrap_or_default())));
             }
         } else {
             // Everybody shares it.
-            load.insert("all together", sum(sends.into_values()).max(sum(flows.iter().map(|(_, rate)| *rate))));
+            load.push(("all together".to_string(), sum(sends.into_iter().map(|(_, rate)| rate)).max(sum(flows.iter().map(|(_, rate)| *rate)))));
         }
         let Some(limit) = self.capacity(link) else {
             self.note(report, "bandwidth", path, "nobody says how much this link can carry");

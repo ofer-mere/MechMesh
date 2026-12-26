@@ -4,7 +4,7 @@ use crate::model::Model;
 use crate::paths::What;
 use crate::report::Report;
 use indexmap::IndexMap;
-use mm_types::{Decimal, Value};
+use mm_types::{Decimal, Value, with_article};
 
 /// What an event can do.
 const VERBS: [&str; 11] = ["set", "cut", "restore", "power_off", "power_on", "stop", "start", "restart", "unplug", "plug_in", "note"];
@@ -119,9 +119,12 @@ impl Model<'_> {
             let type_ = target.type_.as_deref().unwrap_or("");
             if let Some(value) = event.get("to") {
                 self.checker.check_value(value, type_, target.spec.as_ref())?;
+                if let Some(put) = &target.put {
+                    self.check_changed_port(put, value, place, report);
+                }
             }
             if event.has("over") && !self.is_a_number(type_) {
-                return Err(format!("a {type_} cannot change gradually"));
+                return Err(format!("{} cannot change gradually", with_article(type_)));
             }
         }
         Ok(())
@@ -182,13 +185,13 @@ impl Model<'_> {
         let path = test.text("check");
         let target = self.resolve(path)?;
         let Some(type_) = &target.type_ else {
-            return Err(format!("'{path}' is a {}, not a value", target.what.as_str()));
+            return Err(format!("'{path}' is {}, not a value", with_article(target.what.as_str())));
         };
         let Some((comparison, wanted)) = COMPARISONS.into_iter().find_map(|key| Some((key, test.get(key)?))) else {
             return Ok(());
         };
         if !matches!(comparison, "equals" | "not") && !self.is_a_number(type_) {
-            return Err(format!("'{comparison}' needs a number, but {path} is a {type_}"));
+            return Err(format!("'{comparison}' needs a number, but {path} is {}", with_article(type_)));
         }
         // A test may ask for a value outside the limits of a setting, but not for a word that is no choice.
         let choices = target.spec.as_ref().and_then(|s| s.get("choices"));

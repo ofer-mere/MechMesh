@@ -41,8 +41,19 @@ impl Model<'_> {
         }
         self.check_bodies(report);
         self.check_chains(report);
-        self.check_time(report);
-        self.check_world(report);
+        if self.is_alone {
+            // Whether these find anything is all that can be said about an assembly without a project.
+            let mut found = Report::new();
+            self.check_time(&mut found);
+            self.check_world(&mut found);
+            if !found.items().is_empty() {
+                let message = "an assembly alone has no world and no time. What depends on them is checked in a project that uses this assembly";
+                report.add(Level::NotChecked, "needs-project", &self.at, message);
+            }
+        } else {
+            self.check_time(report);
+            self.check_world(report);
+        }
         self.check_flows(report);
         self.check_networks(report);
     }
@@ -98,7 +109,7 @@ impl Model<'_> {
     /// Is this a model with a protocol that has a list of messages, and nobody says which of them it sends?
     fn sends_untold_messages(&self, part: &Part) -> bool {
         let told: HashSet<&str> = part.def.map("messages").values().map(|m| m.text("protocol")).collect();
-        let has_messages = |protocol: &str| self.checker.protocols.get(protocol).is_some_and(|p| p.has("messages"));
+        let has_messages = |protocol: &str| self.protocols.get(protocol).is_some_and(|p| p.has("messages"));
         part.way_facts().str("kind") == Some("model") && part.ports.values().flat_map(|p| p.strings("protocols")).any(|p| has_messages(p) && !told.contains(p))
     }
 
@@ -176,7 +187,7 @@ impl Model<'_> {
         importers.extend(run.map("settings_files").iter().map(|(file, importer)| (file.as_str(), importer.show())));
         for (file, importer) in importers {
             if self.libraries.values().any(|library| library.code("importers", &importer).is_some()) {
-                self.note(report, "settings-file", path, format!("'{file}' was not read. This prototype has no importers"));
+                self.note(report, "settings-file", path, format!("'{file}' was not read, because no importer can be run yet"));
             } else {
                 let message = format!("run.settings_files: importer '{importer}' is not listed in library.yaml under importers");
                 self.error(report, "unknown-behaviour", path, message);

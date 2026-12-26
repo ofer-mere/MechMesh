@@ -125,7 +125,7 @@ impl Checker {
         let mut read = 0;
         for (group, messages) in d.map("messages") {
             let protocol = messages.text("protocol");
-            self.check_protocol(protocol, &format!("{at} messages.{group}"), report);
+            library.protocols.check(protocol, &format!("{at} messages.{group}"), report);
             for name in messages.strings("over") {
                 match ports.get(name) {
                     None => report.error("unknown-port", at, format!("messages.{group}.over names '{name}', which is not a port")),

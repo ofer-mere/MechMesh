@@ -1,0 +1,6 @@
+error[signal-level] examples/broken/155-too-much-voltage-and-no-level.yaml wire: one.data uses 5V, but two.data accepts 3.0V to 3.6V
+not-checked[signal-level] examples/broken/155-too-much-voltage-and-no-level.yaml wire: nobody knows the signal voltage of two.data
+warning[silent] examples/broken/155-too-much-voltage-and-no-level.yaml one: has no way to run yet. It will be silent in a run
+warning[silent] examples/broken/155-too-much-voltage-and-no-level.yaml two: has no way to run yet. It will be silent in a run
+1 errors, 2 warnings, 1 not checked, 0 about invented values, 0 to know
+exit 1

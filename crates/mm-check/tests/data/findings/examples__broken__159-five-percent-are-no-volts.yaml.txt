@@ -1,0 +1,3 @@
+error[quote] 159-five-percent-are-no-volts: ports.power.voltage is ['5mV', '5V'], but the quote holds 5 V, and that is not 5mV. If it follows from the quote, write 'how: derived', 'by' and 'why'
+1 errors, 0 warnings, 0 not checked, 0 about invented values, 0 to know
+exit 1

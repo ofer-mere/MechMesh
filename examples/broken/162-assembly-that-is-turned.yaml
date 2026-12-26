@@ -1,0 +1,9 @@
+# expect: wrong-kind
+# Broken on purpose: an assembly has bodies of its own, so it cannot be turned here. Without this error nobody would see that nothing turns.
+format: 1
+kind: project
+name: broken
+libraries: { lib: ../../library }
+world: { start: "2026-06-01T10:00:00Z", seed: 1, origin: { latitude: 52deg, longitude: 4deg, altitude: 0m } }
+components:
+  robot: { type: lib/field-robot, motion: fixed, facing: { yaw: 90deg }, settings: { number: 1, code: ./sources } }

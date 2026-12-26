@@ -1,0 +1,14 @@
+# expect: quote
+# Broken on purpose: the unit behind 3.6 is also the unit of 3.0, so the lowest voltage is 3.0 V and not 3.0 mV.
+format: 1
+kind: component
+id: 158-first-number-of-a-range
+name: Some part
+summary: Made up for a test
+placeholder_values: false
+ports: { power: { type: power-dc, role: sink, voltage: [3.0mV, 3.6V], unknown: [current, power_draw] } }
+sources:
+  sheet: { url: "https://example.com/made-up", opened: "2026-12-26", file: made-up-datasheet-5.txt, sha256: 138d346d6715bc2287d05ffcc6a0f24aedca1a78a6665638a9ffb73ed82811eb }
+evidence:
+  - { for: [ports.power], how: choice, why: Made up }
+  - { for: ports.power.voltage, source: sheet, line: 3, quote: "Supply voltage 3.0 to 3.6 V" }

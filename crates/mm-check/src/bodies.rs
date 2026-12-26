@@ -110,12 +110,16 @@ impl Model<'_> {
         }
         for group in ["joints", "frames"] {
             for (entry, place) in facts.map(group) {
-                for (key, type_) in [("at", "position"), ("radius", "length")] {
-                    if let Some(value) = place.get(key) {
-                        self.check_quantity(report, name, &format!("{group}.{entry}.{key}"), value, type_, None);
-                    }
+                for problem in self.checker.place_problems(place) {
+                    self.error(report, "bad-value", name, format!("{group}.{entry}.{problem}"));
+                }
+                if let Some(value) = place.get("radius") {
+                    self.check_quantity(report, name, &format!("{group}.{entry}.radius"), value, "length", None);
                 }
             }
+        }
+        for problem in self.checker.place_problems(facts) {
+            self.error(report, "bad-value", name, problem);
         }
         for (frame, place) in facts.map("frames") {
             if let Some(joint) = place.str("joint").filter(|j| !names_one(facts.get("joints"), j)) {

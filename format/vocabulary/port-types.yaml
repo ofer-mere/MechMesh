@@ -30,24 +30,29 @@ classes:
 # ports on one link: match (all equal) or differ (all different).
 # On an "air" link "match" is weaker: several groups may share the air, so each radio
 # only needs one partner that matches it in everything.
+# "min" and "max" are limits that hold for every value of this name, wherever it is written. The shape
+# check refuses a plain number below 0 for speeds and frequencies. "min" says the same for "-9600bit/s".
+# No time, amount of data, speed of data, frequency or share in this file can be below 0, so each has min 0.
+# Voltages, power levels, gains, temperatures, places and angles can be, so they have no limit.
+# A share cannot be above 100 % either: a link cannot lose more than everything.
 port_settings:
-  baud: { type: data-rate, rule: match }
-  bitrate: { type: data-rate, rule: match }
-  data_bitrate: { type: data-rate, rule: match }
+  baud: { type: data-rate, min: 0bit/s, rule: match }
+  bitrate: { type: data-rate, min: 0bit/s, rule: match }
+  data_bitrate: { type: data-rate, min: 0bit/s, rule: match }
   protocol: { type: text, rule: match }
   address: { type: address, rule: differ }
   mac: { type: text, rule: differ, fixed_in_run: true }
   gateway: { type: text }
-  speed: { type: data-rate }
+  speed: { type: data-rate, min: 0bit/s }
   level: { type: voltage, fixed_in_run: true }   # signal voltage. Compared with level_rules
   accepts_level: { type: voltages, fixed_in_run: true }   # an input: lowest and highest signal voltage it may get
   pull: { type: choice, choices: [up, down], fixed_in_run: true }   # what an open wire reads as
   select: { type: whole, min: 0, rule: differ }   # SPI target: which select line of the controller
-  clock: { type: frequency }           # what an I2C or SPI controller uses
-  max_clock: { type: frequency }       # the highest clock this part can follow
+  clock: { type: frequency, min: 0Hz }           # what an I2C or SPI controller uses
+  max_clock: { type: frequency, min: 0Hz }       # the highest clock this part can follow
   device: { type: text, fixed_in_run: true }
-  frequency: { type: frequency, rule: match }   # the middle of the channel
-  bandwidth: { type: frequency }       # how wide the channel is. Two channels overlap if the middles are closer than half of both widths
+  frequency: { type: frequency, min: 0Hz, rule: match }   # the middle of the channel
+  bandwidth: { type: frequency, min: 0Hz }       # how wide the channel is. Two channels overlap if the middles are closer than half of both widths
   tx_power: { type: power-level }
   gain: { type: gain }                 # nobody wrote it: 0 dB
   sensitivity: { type: power-level }   # the weakest signal this radio can still read
@@ -59,21 +64,21 @@ port_settings:
   stop_bits: { type: number, min: 1, max: 2, rule: match, if_missing: 1 }
   flow_control: { type: choice, choices: [none, rts-cts, xon-xoff], rule: match, if_missing: none }
   # Waiting lines, timers and wires at the end belong to the port, not to the link.
-  send_queue: { type: data-size }
-  receive_buffer: { type: data-size }
-  timeout: { type: time }              # this side gives up after that time
-  answer_delay: { type: time }         # this side needs that time before it answers. It starts when the part knows that
+  send_queue: { type: data-size, min: 0B }
+  receive_buffer: { type: data-size, min: 0B }
+  timeout: { type: time, min: 0s }              # this side gives up after that time
+  answer_delay: { type: time, min: 0s }         # this side needs that time before it answers. It starts when the part knows that
                                        # the question is complete: after the pause, if a pause ends a message
-  answer_spread: { type: time }        # the real delay lies up to this much later. The seed decides
-  message_pause: { type: time }        # the silence that ends a message, if this part has its own value
-  latency_timer: { type: time }        # some USB serial adapters hold bytes for that time
+  answer_spread: { type: time, min: 0s }        # the real delay lies up to this much later. The seed decides
+  message_pause: { type: time, min: 0s }        # the silence that ends a message, if this part has its own value
+  latency_timer: { type: time, min: 0s }        # some USB serial adapters hold bytes for that time
   # A simulated wire hands bytes over in small pieces. This is the longest time one
   # piece may cover. A receiver that looks for pauses between bytes needs a short one.
   # The shortest value on the link counts. Nobody needs to write it: without it, it is the
   # smaller of 1 ms and half of the pause that ends a message, and never less than one byte.
-  max_chunk: { type: time }
+  max_chunk: { type: time, min: 0s }
   terminator: { type: switch }         # the resistor that belongs at both ends of a bus
-  sends: { type: data-rate }           # usual amount of data this part sends, for the checker
+  sends: { type: data-rate, min: 0bit/s }           # usual amount of data this part sends, for the checker
 
 types:
   uart: { class: bytes, medium: uart, needs: [level], pins: 2, settings: [level, max_chunk, baud, protocol, device, data_bits, parity, stop_bits, flow_control, send_queue, receive_buffer, sends, address, timeout, answer_delay, answer_spread, message_pause, accepts_level] }
@@ -161,6 +166,11 @@ compatible:
 
 # Two ports on one wire with different signal voltages. Equal voltages fit. For a pair
 # that is not listed, or if one voltage is unknown, the answer is "not checked".
+# Every rule here answers one question: does the port with the LOWER voltage stand the higher
+# one? If that port says what it stands ("accepts_level"), its own words answer the question,
+# and the rule for the pair is not used. "accepts_level" of the other port does not answer it.
+# A port with the role "input" puts no voltage on the wire. So its "level" is compared with nothing that another
+# port accepts, there is no rule if the port with the higher voltage is an input, and two inputs are not compared.
 level_rules:
   - { a: 1.8V, b: 3.3V, result: error, note: "A 1.8 V input can be damaged by 3.3 V. Placeholder rule." }
   - { a: 1.8V, b: 5V, result: error, note: "A 1.8 V input can be damaged by 5 V. Placeholder rule." }
@@ -182,20 +192,20 @@ link_outputs:
   sent: { type: whole }
   delivered: { type: whole }
   lost: { type: whole }
-  delivered_ratio: { type: ratio }
-  delay_mean: { type: time }
-  delay_max: { type: time }
+  delivered_ratio: { type: ratio, min: "0%", max: "100%" }
+  delay_mean: { type: time, min: 0s }
+  delay_max: { type: time, min: 0s }
   up: { type: switch }
 
 # Faults with a common name and unit. A link type lists the ones it has and says
 # what they mean there. Only "cut" exists on every link, without being listed.
 conditions:
-  delay: { type: time }
-  jitter: { type: time }
-  loss: { type: ratio }
-  corrupt: { type: ratio }
-  rate_limit: { type: data-rate }
-  queue: { type: data-size }           # how much can wait inside. Only for a service
+  delay: { type: time, min: 0s }
+  jitter: { type: time, min: 0s }
+  loss: { type: ratio, min: "0%", max: "100%" }
+  corrupt: { type: ratio, min: "0%", max: "100%" }
+  rate_limit: { type: data-rate, min: 0bit/s }
+  queue: { type: data-size, min: 0B }           # how much can wait inside. Only for a service
   cut: { type: switch }
 
 # What a component may read from, or write to, the world. "type" is a unit table or

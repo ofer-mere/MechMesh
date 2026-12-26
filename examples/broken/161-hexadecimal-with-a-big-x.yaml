@@ -1,0 +1,14 @@
+# expect: quote
+# Broken on purpose: 0X68 is 104, as 0x68 is, and this file says 68.
+format: 1
+kind: component
+id: 161-hexadecimal-with-a-big-x
+name: Some part
+summary: Made up for a test
+placeholder_values: false
+ports: { bus: { type: i2c, role: target, level: 3.3V, address: 68 } }
+sources:
+  sheet: { url: "https://example.com/made-up", opened: "2026-12-26", file: made-up-datasheet-5.txt, sha256: 138d346d6715bc2287d05ffcc6a0f24aedca1a78a6665638a9ffb73ed82811eb }
+evidence:
+  - { for: [ports.bus, ports.bus.level], how: choice, why: Made up }
+  - { for: ports.bus.address, source: sheet, line: 6, quote: "Address 0X68" }

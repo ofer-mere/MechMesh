@@ -1,0 +1,5 @@
+error[signal-level] examples/broken/138-second-input-gets-too-little.yaml wire: one.data uses 3.3V, but two.data accepts 4V to 5V
+warning[silent] examples/broken/138-second-input-gets-too-little.yaml one: has no way to run yet. It will be silent in a run
+warning[silent] examples/broken/138-second-input-gets-too-little.yaml two: has no way to run yet. It will be silent in a run
+1 errors, 2 warnings, 0 not checked, 0 about invented values, 0 to know
+exit 1

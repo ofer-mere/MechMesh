@@ -39,7 +39,7 @@ impl Model<'_> {
                 merged.insert("unknown".to_string(), Value::List(unknown));
             }
             *port = Value::Map(merged);
-            self.checker.check_port(&format!("{} {place}", self.at), port, report);
+            self.checker.check_port(&format!("{} {place}", self.at), port, &self.protocols, report);
         }
         Some(ports)
     }
@@ -121,7 +121,7 @@ impl Model<'_> {
                     self.error(report, "pin-pool", &place, message);
                 }
                 Some((type_, _)) => {
-                    self.checker.check_port(&format!("{} {place}", self.at), &port, report);
+                    self.checker.check_port(&format!("{} {place}", self.at), &port, &self.protocols, report);
                     let count = port.get("count").and_then(Value::as_int).unwrap_or(1);
                     let sum = number.entry(type_).or_default();
                     *sum = sum.saturating_add(count);

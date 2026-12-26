@@ -6,7 +6,8 @@
 
 use crate::checker::Checker;
 use crate::folders::{MAX_STORED, NoPath, NotRead, contained, read_file};
-use crate::quotes::{Doubt, is_name, numbers_in, numbers_of_optional, plain_text, quote_holds};
+use crate::protocols::Protocols;
+use crate::quotes::{AllHeld, Amount, Doubt, is_name, missing_words, plain_text};
 use crate::report::{Level, Report};
 use crate::wording::{general, names, show_or_none};
 use indexmap::{IndexMap, IndexSet};
@@ -192,7 +193,11 @@ impl Checker {
     /// Every value has an entry, and every quote is really in the stored copy.
     ///
     /// `folder` is the folder of the library. The paths with weak evidence are written into `x-weak` of the definition.
-    pub(crate) fn check_evidence(&self, d: &mut Value, report: &mut Report, folder: &Path) {
+    pub(crate) fn check_evidence(&self, d: &mut Value, report: &mut Report, folder: &Path, known: &Protocols) {
+        if let Some(map) = d.as_map_mut() {
+            // Only [`Checker::extend`] may write this word. In a file it would switch off the check for evidence.
+            map.shift_remove("x-supported");
+        }
         let at = d.text("id").to_string();
         let entries = d.list("evidence");
         if !d.flag("placeholder_values") {
@@ -204,9 +209,9 @@ impl Checker {
         let copies = self.read_sources(d, report, folder);
         let mut support = Support::default();
         for entry in entries {
-            self.check_entry(d, entry, &copies, &mut support, report);
+            self.check_entry(d, entry, &copies, known, &mut support, report);
         }
-        self.weigh_together(d, &mut support);
+        self.weigh_together(d, known, &mut support);
         for name in &support.unsaid {
             let message = format!("this product has several variants, and source '{name}' does not say which one it speaks of ('about')");
             report.add(Level::NotChecked, "source-variant", &at, message);
@@ -253,7 +258,7 @@ impl Checker {
     }
 
     /// One evidence entry: its source, the variant that it speaks of, its quotes and what follows from them.
-    fn check_entry(&self, d: &Value, entry: &Value, copies: &HashMap<String, Copied>, support: &mut Support, report: &mut Report) {
+    fn check_entry(&self, d: &Value, entry: &Value, copies: &HashMap<String, Copied>, known: &Protocols, support: &mut Support, report: &mut Report) {
         let at = d.text("id");
         let paths = paths_of(entry);
         let first_path = paths.first().copied().unwrap_or("");
@@ -317,7 +322,7 @@ impl Checker {
                     held.push_str(" \n ");
                     held.push_str(&together);
                 }
-                match self.judge(path, value.as_ref(), entry, &together) {
+                match self.judge(path, value.as_ref(), self.bare_quantity(d, path), known, entry, &together) {
                     Some(Doubt::Wrong(why)) => report.error("quote", at, format!("{path} is {}, but {why}", show_or_none(value.as_ref()))),
                     Some(Doubt::Weak(why)) => {
                         support.weak.insert(path.to_string(), why);
@@ -339,7 +344,7 @@ impl Checker {
 
     /// Look at all quotes for one value together: a second entry can hold what the first one does not.
     /// And the limits and choices of a setting must be in its quotes too.
-    fn weigh_together(&self, d: &Value, support: &mut Support) {
+    fn weigh_together(&self, d: &Value, known: &Protocols, support: &mut Support) {
         let Support { held, weak, .. } = support;
         for (path, quote) in held {
             let Some(quote) = quote else {
@@ -349,10 +354,11 @@ impl Checker {
             let Ok(value) = value_at(d, path) else {
                 continue;
             };
+            let bare = self.bare_quantity(d, path);
             if weak.contains_key(path) {
-                let numbers = numbers_of_optional(&self.units, value.as_ref());
-                let named = is_name(path) && self.missing_words(path, value.as_ref(), quote).is_empty();
-                if named || !numbers.is_empty() && numbers.iter().all(|n| quote_holds(*n, quote)) {
+                let amounts = self.amounts(value.as_ref(), bare);
+                let named = is_name(path) && missing_words(path, value.as_ref(), quote, known).is_empty();
+                if named || !amounts.is_empty() && matches!(self.all_held(&amounts, quote), AllHeld::Yes) {
                     weak.shift_remove(path);
                 }
             }
@@ -363,16 +369,22 @@ impl Checker {
             let Some(setting) = parts.iter().try_fold(d, |here, key| here.get(key)) else {
                 continue;
             };
-            let limits = ["min", "max", "choices"].iter().filter_map(|k| setting.get(k)).flat_map(|v| numbers_in(&self.units, v));
+            let limits = ["min", "max", "choices"].iter().flat_map(|k| self.amounts(setting.get(k), bare));
             // A limit of 0 is no fact about the part.
-            if let Some(lost) = limits.into_iter().find(|n| !n.is_zero() && !quote_holds(*n, quote)) {
-                weak.entry(path.clone()).or_insert_with(|| format!("the limit or choice {} is not in its quotes", general(lost.value())));
-            }
+            let limits: Vec<Amount> = limits.filter(|a| !a.number.is_zero()).collect();
+            let (first, fault, why) = match self.all_held(&limits, quote) {
+                AllHeld::Yes => continue,
+                AllHeld::Unclear(first, why) => (first, "not clear", Some(why)),
+                AllHeld::Missing(first, why) => (first, "not", why),
+            };
+            let why = why.map(|why| format!(": {why}")).unwrap_or_default();
+            let why = format!("the limit or choice {} is {fault} in its quotes{why}", general(first.number.value()));
+            weak.entry(path.clone()).or_insert(why);
         }
     }
 
     /// What a person should know about a definition that has no error.
-    pub(crate) fn marks(&self, d: &Value, report: &mut Report) {
+    pub(crate) fn marks<'d>(&self, d: &'d Value, report: &mut Report, known: &Protocols) {
         if d.text("kind") != "component" {
             return;
         }
@@ -384,15 +396,15 @@ impl Checker {
         if !d.map("ways").values().any(|w| w.str("kind") == Some("model")) {
             return;
         }
-        let fact = |protocol: &str, key: &str| self.protocols.get(protocol).is_some_and(|p| p.has(key));
+        let spoken = |port: &'d Value| port.strings("protocols").into_iter().chain(port.str("protocol"));
+        let fact = |protocol: &str, key: &str| known.get(protocol).is_some_and(|p| p.has(key));
         for (name, port) in d.map("ports") {
-            if port.has("address") && !port.has("answer_delay") && port.strings("protocols").into_iter().any(|p| fact(p, "pause_ends_message")) {
+            if port.has("address") && !port.has("answer_delay") && spoken(port).any(|p| fact(p, "pause_ends_message")) {
                 let message = format!("nobody says how long {name} needs to answer (answer_delay). It will answer at once, and no real one does");
                 report.add(Level::NotChecked, "answer-delay", at, message);
             }
         }
-        let mut silent: BTreeSet<&str> =
-            d.map("ports").values().flat_map(|p| p.strings("protocols").into_iter().chain(p.str("protocol"))).filter(|p| fact(p, "messages")).collect();
+        let mut silent: BTreeSet<&str> = d.map("ports").values().flat_map(spoken).filter(|p| fact(p, "messages")).collect();
         for message in d.map("messages").values() {
             silent.remove(message.text("protocol"));
         }
@@ -473,7 +485,10 @@ mod tests {
             "id: part\nplaceholder_values: false\nsources: {{ a: {{ url: x }} }}\nsettings: {{ {settings} }}\nevidence: [{{ for: [{paths}], source: a, line: 1, quote: \"{quote}\" }}]"
         ));
         let mut report = Report::new();
-        checker().check_evidence(&mut d, &mut report, Path::new("/nowhere"));
+        {
+            let c = checker();
+            c.check_evidence(&mut d, &mut report, Path::new("/nowhere"), &c.protocols);
+        }
         assert_eq!(
             lines(&report)[1..],
             ["error[too-large] part: settings.s0: up to here the quotes have more than 64 MiB, counted once for each value. The rest was not compared"]
@@ -499,7 +514,10 @@ mod tests {
              - {{ for: settings.size, source: a, line: 3, quote: Memory 256 }}\n"
         ));
         let mut report = Report::new();
-        checker().check_evidence(&mut d, &mut report, &top);
+        {
+            let c = checker();
+            c.check_evidence(&mut d, &mut report, &top, &c.protocols);
+        }
         assert_eq!(
             lines(&report),
             [

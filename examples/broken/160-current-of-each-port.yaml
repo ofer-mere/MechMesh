@@ -1,0 +1,14 @@
+# expect: quote
+# Broken on purpose: '500 mA/port' is a current in mA, so this file is wrong by 1000.
+format: 1
+kind: component
+id: 160-current-of-each-port
+name: Some part
+summary: Made up for a test
+placeholder_values: false
+ports: { power: { type: power-dc, role: source, voltage: [5V, 5V], current: 500A } }
+sources:
+  sheet: { url: "https://example.com/made-up", opened: "2026-12-26", file: made-up-datasheet-5.txt, sha256: 138d346d6715bc2287d05ffcc6a0f24aedca1a78a6665638a9ffb73ed82811eb }
+evidence:
+  - { for: [ports.power, ports.power.voltage], how: choice, why: Made up }
+  - { for: ports.power.current, source: sheet, line: 5, quote: "Up to 500 mA/port" }

@@ -1,0 +1,5 @@
+error[signal-level] examples/broken/152-more-than-its-own-kind-stands.yaml wire: one.data uses 5V, but two.data accepts 3.0V to 3.6V
+warning[silent] examples/broken/152-more-than-its-own-kind-stands.yaml one: has no way to run yet. It will be silent in a run
+warning[silent] examples/broken/152-more-than-its-own-kind-stands.yaml two: has no way to run yet. It will be silent in a run
+1 errors, 2 warnings, 0 not checked, 0 about invented values, 0 to know
+exit 1

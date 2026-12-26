@@ -1,0 +1,4 @@
+placeholder[generic-parts] examples/broken/149-assembly-without-a-world.yaml: 1 parts are generic. All their values are invented: gps
+not-checked[needs-project] examples/broken/149-assembly-without-a-world.yaml: an assembly alone has no world and no time. What depends on them is checked in a project that uses this assembly
+0 errors, 0 warnings, 1 not checked, 1 about invented values, 0 to know
+exit 0

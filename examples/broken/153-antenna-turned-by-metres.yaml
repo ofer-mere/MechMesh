@@ -1,0 +1,9 @@
+# expect: bad-value
+# Broken on purpose: a port is turned by angles too.
+format: 1
+kind: project
+name: broken
+libraries: { lib: ../../library }
+world: { start: "2026-06-01T10:00:00Z", seed: 1 }
+components:
+  radio: { type: unknown, has_ports: { antenna: { type: rf-antenna, facing: { yaw: 1m } } } }

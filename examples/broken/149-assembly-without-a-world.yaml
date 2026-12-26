@@ -1,0 +1,11 @@
+# expect-not-checked: needs-project
+# Broken on purpose: nothing. A satellite receiver needs a place on Earth, and only a project can give it.
+format: 1
+kind: assembly
+id: 149-assembly-without-a-world
+name: Some robot
+summary: Made up for a test
+placeholder_values: true
+bodies: { base: { motion: free } }
+components:
+  gps: { type: this/gps-receiver, body: base }
