@@ -1,3 +1,4 @@
+import type { EditBridge } from './editing'
 import type { Findings } from './findings.gen'
 import type { RunBridge } from './run'
 import type { SystemView } from './system-view.gen'
@@ -60,4 +61,5 @@ export interface Bridge {
   startFolder(): Promise<Answer<string | null>>
   onMenu(listener: (command: MenuCommand) => void): () => void
   run: RunBridge
+  edit: EditBridge
 }

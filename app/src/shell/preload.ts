@@ -1,9 +1,12 @@
 import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'electron'
+import type { EditBridge } from '../shared/editing'
 import type { RunBridge } from '../shared/run'
 import type { Bridge, MenuCommand } from '../shared/source'
 
 const ask = <K extends keyof Bridge>(channel: string, ...args: unknown[]) => ipcRenderer.invoke(channel, ...args) as ReturnType<Extract<Bridge[K], (...a: never[]) => Promise<unknown>>>
 const run = <K extends keyof RunBridge>(channel: `run-${K}`, ...args: unknown[]) => ipcRenderer.invoke(channel, ...args) as ReturnType<RunBridge[K]>
+
+const edit = <K extends keyof EditBridge>(channel: string, ...args: unknown[]) => ipcRenderer.invoke(channel, ...args) as ReturnType<EditBridge[K]>
 
 const bridge: Bridge = {
   startPage: () => ask<'startPage'>('start-page'),
@@ -25,6 +28,17 @@ const bridge: Bridge = {
     next: () => run('run-next'),
     end: () => run('run-end'),
     changed: () => run('run-changed'),
+  },
+  edit: {
+    state: () => edit<'state'>('edit-state'),
+    apply: (ops) => edit<'apply'>('edit', { ops }),
+    undo: () => edit<'undo'>('undo'),
+    redo: () => edit<'redo'>('redo'),
+    outside: () => edit<'outside'>('edit-outside'),
+    breakLock: () => edit<'breakLock'>('break-lock'),
+    library: () => edit<'library'>('library'),
+    fits: (port, without) => edit<'fits'>('fits', port, without),
+    newProject: () => edit<'newProject'>('new-project'),
   },
   onMenu: (listener) => {
     const call = (_event: IpcRendererEvent, command: MenuCommand) => {
