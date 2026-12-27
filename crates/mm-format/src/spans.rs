@@ -255,7 +255,10 @@ mod tests {
 
     #[test]
     fn block_text_ends_with_its_last_line() {
-        assert_eq!(shown("a:\n  r: |\n    two  \n    lines \n\n  # tail\n  b: 1\n"), ["a", "r: |\n    two  \n    lines \n\n  # tail\n  b: 1", "r", "|\n    two  \n    lines ", "b", "1"]);
+        assert_eq!(
+            shown("a:\n  r: |\n    two  \n    lines \n\n  # tail\n  b: 1\n"),
+            ["a", "r: |\n    two  \n    lines \n\n  # tail\n  b: 1", "r", "|\n    two  \n    lines ", "b", "1"]
+        );
         assert_eq!(shown("k: |+  # c\n  a\n\n\nm: |  # c\np: >-\n  z"), ["k", "|+  # c\n  a\n\n", "m", "|", "p", ">-\n  z"]);
     }
 

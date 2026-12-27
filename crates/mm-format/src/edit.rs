@@ -156,14 +156,14 @@ fn before_splices(splices: &[Splice], at: usize) -> usize {
 }
 
 fn edit_with(text: &str, order: &[&str], changes: &[Change], switches: Switches) -> Result<Edited, Refused> {
-    let (before, lines) = load(text).map_err(|e| Refused { code: Code::Unreadable, line: e.line, why: e.message })?;
-    let known_lines = lines.clone();
-    let unknown = |text: &str| Refused { code: Code::CannotEditHere, line: line_of(text, 0), why: "this file is written in a form that MechMesh can read but not change".into() };
-    let mut root = find(text, lines, switches.repair).ok_or_else(|| unknown(text))?;
-    let mut data = Data::new(&before, root.style == Style::Block);
+    let (before, mut lines) = load(text).map_err(|e| Refused { code: Code::Unreadable, line: e.line, why: e.message })?;
+    let mut data = Data::new(&before, lines.in_block_style());
     let mut out = Edited { text: text.to_string(), splices: Vec::new(), comments_gone: Vec::new(), comments_left: Vec::new() };
     for n in order_of_work(changes) {
-        let refuse = |(code, why): Fault| Refused { code, line: known_lines.nearest(changes[n].path()), why };
+        // The lines are asked for again, because a refusal is rare and a second copy of them is large.
+        let refuse = |(code, why): Fault| Refused { code, line: load(text).map_or(1, |(_, lines)| lines.nearest(changes[n].path())), why };
+        let root =
+            find(&out.text, lines, switches.repair).ok_or_else(|| refuse((Code::CannotEditHere, "this file is written in a form that MechMesh can read but not change".into())))?;
         let change = data.apply(&changes[n], order).map_err(refuse)?;
         let here = |at: usize| line_of(text, before_splices(&out.splices, at));
         let work = Doc { text: &out.text, root: &root }.change(&change, order).map_err(|s| Refused { code: s.code, line: here(s.at), why: s.why })?;
@@ -178,11 +178,11 @@ fn edit_with(text: &str, order: &[&str], changes: &[Change], switches: Switches)
             out.text.replace_range(splice.at..splice.at + splice.old.len(), &splice.new);
         }
         out.splices.extend(work.splices);
-        let (read, lines) = load(&out.text).map_err(|e| unsure(&format!("the result could not be read ({})", e.message)))?;
+        let (read, new_lines) = load(&out.text).map_err(|e| unsure(&format!("the result could not be read ({})", e.message)))?;
         if !same(&read, &data.now) {
             return Err(unsure("the result would hold something else"));
         }
-        root = find(&out.text, lines, switches.repair).ok_or_else(|| unsure("the result has an unknown form"))?;
+        lines = new_lines;
     }
     // A comment that was left above one removed line can go with another removal of the same call.
     out.comments_gone.sort_unstable();
@@ -554,8 +554,8 @@ impl<'a> Doc<'a> {
         }
 
         let spaces = |at: usize| at + bytes[at..].iter().take_while(|b| **b == b' ').count();
-        // Spaces before a comment stay, because `#` needs one before it.
-        let with_spaces = |at: usize| if bytes[spaces(at)] == b'#' { at } else { spaces(at) };
+        // `#` needs a space before it, so before a comment the spaces only go if there is one before the entry.
+        let with_spaces = |at: usize| if bytes[spaces(at)] == b'#' && bytes[from - 1] != b' ' { at } else { spaces(at) };
         let (from, to) = match (comma_behind, comma_before) {
             _ if above.below.len() == 1 && !has_line_end(open, close) => (open + 1, close),
             (Some(comma), _) => (from, with_spaces(comma + 1)),
@@ -613,5 +613,184 @@ fn texts_of(node: &Node, out: &mut Vec<(usize, usize, bool)>) {
         if let Some(node) = node.below.nth(n) {
             texts_of(node, out);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const ALL: Switches = Switches { repair: true, guard: true };
+    const ORDER: [&str; 5] = ["format", "name", "parts", "links", "tests"];
+
+    fn path(text: &str) -> Vec<Step> {
+        text.split('.').filter(|s| !s.is_empty()).map(|s| s.parse::<usize>().map_or_else(|_| s.into(), Step::Index)).collect()
+    }
+    fn put(at: &str, value: &str) -> Change {
+        Change::Put { at: path(at), value: load(&format!("v: {value}\n")).unwrap().0.get("v").unwrap().clone() }
+    }
+    fn append(at: &str, value: &str) -> Change {
+        Change::Append { at: path(at), value: value.into() }
+    }
+    fn remove(at: &str) -> Change {
+        Change::Remove { at: path(at) }
+    }
+    fn rename(at: &str, name: &str) -> Change {
+        Change::RenameKey { at: path(at), name: name.into() }
+    }
+
+    /// Changes, the text before and the text after, all written by hand.
+    fn gives(change: Change, before: &str, after: &str) -> Edited {
+        let edited = edit(before, &ORDER, std::slice::from_ref(&change)).unwrap_or_else(|r| panic!("{change:?} in\n{before}\nline {}: {}", r.line, r.why));
+        assert_eq!(edited.text, after, "{change:?} in\n{before}");
+        assert_eq!(take_back(&edited.text, &edited.splices).unwrap(), before);
+        edited
+    }
+    fn refuses(change: Change, before: &str, line: usize) {
+        let refused = edit(before, &ORDER, std::slice::from_ref(&change)).expect_err(before);
+        assert_eq!((refused.code, refused.line), (Code::CannotEditHere, line), "{change:?} in\n{before}\n{}", refused.why);
+    }
+
+    #[test]
+    fn removing_from_brackets_over_several_lines() {
+        let list = "k: [ a, b, # one\n  c, d # two\n  ]\n";
+        // Beside another entry the comment of the line stays.
+        assert!(gives(remove("k.1"), list, "k: [ a, # one\n  c, d # two\n  ]\n").comments_gone.is_empty());
+        gives(remove("k.2"), list, "k: [ a, b, # one\n  d # two\n  ]\n");
+        gives(remove("k.3"), list, "k: [ a, b, # one\n  c # two\n  ]\n");
+        // The comma of the line before stays, and so does the comment behind it.
+        gives(remove("k.1"), "k: [ a, # one\n  b ]\n", "k: [ a, # one\n  ]\n");
+        gives(remove("k.0"), "k: [ a # one\n  ]\n", "k: [ # one\n  ]\n");
+        // Commas at the start of the lines.
+        gives(remove("k.1"), "k: [ a\n  , b # one\n  , c ]\n", "k: [ a\n  , c ]\n");
+        gives(remove("k.0"), "k: [\n  a\n  , b ]\n", "k: [\n  b ]\n");
+        refuses(remove("k.0"), "x: 1\nk: [\n  a # one\n  , b ]\n", 3);
+        // An entry of several lines, with a comment inside.
+        let edited = gives(remove("k.a"), "k: {\n  # above\n  a: [ x,\n    # inside\n    w ], # behind\n  b: 1\n}\n", "k: {\n  # above\n  b: 1\n}\n");
+        assert_eq!(edited.comments_gone, [(4, "# inside".to_string()), (5, "# behind".to_string())]);
+        assert_eq!(edited.comments_left, [2]);
+    }
+
+    #[test]
+    fn adding_to_brackets_over_several_lines() {
+        gives(append("k", "z"), "k: [\n  ]\n", "k: [\n    z\n  ]\n");
+        gives(append("k", "z"), "k: [ ]\n", "k:\n  - z\n");
+        gives(append("k.m", "z"), "k: { m: [ ] }\n", "k: { m: [ z ] }\n");
+        gives(append("k", "z"), "k: [ a, b\n  ]\n", "k: [ a, b,\n  z\n  ]\n");
+        gives(append("k", "z"), "k: [ a\n  , b\n  ]\n", "k: [ a\n  , b,\n  z\n  ]\n");
+        gives(append("k", "z"), "k: [ a # one\n  , ] # two\n", "k: [ a # one\n  , z, ] # two\n");
+        gives(put("k.b", "2"), "k: { # one\n  }\n", "k: { # one\n    b: 2\n  }\n");
+    }
+
+    #[test]
+    fn blocks_inside_blocks() {
+        gives(append("l", "z"), "l:\n- a\n-   b # one\n\nm: 1\n", "l:\n- a\n-   b # one\n-   z\n\nm: 1\n");
+        gives(append("l.0", "z"), "l:\n  - - a\n    - b\n", "l:\n  - - a\n    - b\n    - z\n");
+        gives(remove("l.0.0"), "l:\n  - - a # one\n    - b\n", "l:\n  - - b\n");
+        gives(remove("l.0.0"), "l:\n  - - a\n", "l:\n  - []\n");
+        gives(remove("l.0.a"), "l:\n  -\n    a: 1\n", "l:\n  - {}\n");
+        gives(append("l", "z"), "l:\n  -\n    a: 1\n", "l:\n  -\n    a: 1\n  - z\n");
+        gives(put("l.0.b", "2"), "l:\n  - a: 1\n  - c: 3\n", "l:\n  - a: 1\n    b: 2\n  - c: 3\n");
+        let edited = gives(remove("l.0.a"), "l:\n  - a: 1  # one\n  - 2\n", "l:\n  - {}\n  - 2\n");
+        assert_eq!(edited.comments_gone, [(2, "# one".to_string())]);
+    }
+
+    #[test]
+    fn block_texts() {
+        let text = "k:\n  a: |  # one\n    x # no comment\n\n    # no comment\n\n  # two\n  b: 1\n";
+        let edited = gives(remove("k.a"), text, "k:\n\n  # two\n  b: 1\n");
+        assert_eq!(edited.comments_gone, [(2, "# one".to_string())]);
+        // The line above `b` belongs to the text of `a` and is no comment.
+        assert!(gives(remove("k.b"), "k:\n  a: |\n    x\n    # text\n  b: 1\n", "k:\n  a: |\n    x\n    # text\n").comments_left.is_empty());
+        gives(put("k.c", "2"), "k:\n  a: |\n    x\n\nl: 1\n", "k:\n  a: |\n    x\n  c: 2\n\nl: 1\n");
+        // The empty lines are a part of this text.
+        gives(put("k.c", "2"), "k:\n  a: |+\n    x\n\nl: 1\n", "k:\n  a: |+\n    x\n\n  c: 2\nl: 1\n");
+        refuses(put("k.a", "x"), text, 2);
+        // Without `b`, the deeper comment line would become a part of the text above it.
+        refuses(remove("k.b"), "k:\n  a: |\n    x\n  b: 1\n    # deeper\n", 4);
+    }
+
+    #[test]
+    fn top_level_keys() {
+        // A file that is not in the order of the schema: behind the nearest earlier key.
+        gives(put("links", "1"), "parts: 1\nname: 2\n", "parts: 1\nlinks: 1\nname: 2\n");
+        gives(put("own", "1"), "parts: 1\nname: 2\n# end\n", "parts: 1\nname: 2\nown: 1\n# end\n");
+        gives(put("format", "1"), "# head\nname: 2\n", "# head\nformat: 1\nname: 2\n");
+        gives(put("name", "x"), "format: 1\n# about parts\n\nparts: 1\n", "format: 1\n\nname: x\n# about parts\n\nparts: 1\n");
+        gives(put("links", "[a, b]"), "name: 2\n", "name: 2\nlinks:\n  - a\n  - b\n");
+        gives(put("links", "{}"), "name: 2", "name: 2\nlinks: {}");
+        gives(put("links.a", "1"), "{ name: 2 }\n", "{ name: 2, links: { a: 1 } }\n");
+        gives(put("links.a", "1"), "links:\n  {}\n", "links:\n  { a: 1 }\n");
+        assert_eq!(gives(remove("format"), "# head\nformat: 1\nname: 2\n", "# head\nname: 2\n").comments_left, [1]);
+        refuses(remove("name"), "# head\nname: 2\n", 2);
+        refuses(put("", "{ a: 1 }"), "name: 2\n", 1);
+    }
+
+    #[test]
+    fn other_refusals() {
+        refuses(put("k", "1"), "k: [ a, # one\n  b ]\n", 1);
+        refuses(rename("k", "<<"), "k: 1\n", 1);
+        refuses(remove("k.0.a"), "k: [ a: 1 ]\n", 1);
+        refuses(put("k.x.z", "1"), "a: 1\nk:\n  ? x\n  : { z: 2 }\n", 3);
+        gives(remove("k.0"), "k: [ a: 1, b ]\n", "k: [ b ]\n");
+        gives(put("k.0.a", "2"), "k: [ a: 1, b ]\n", "k: [ a: 2, b ]\n");
+        gives(put("k", "1"), "k: \"x\"\n", "k: 1\n");
+        // The same value again: nothing to do.
+        assert!(gives(put("k", "x"), "k: x\n", "k: x\n").splices.is_empty());
+    }
+
+    #[test]
+    fn lines_count_in_the_text_before_the_edit() {
+        let text = "l:\n  # one\n  - a # two\n  # three\n  - b # four\n  - c # five\n";
+        let edited = edit(text, &ORDER, &[put("format", "1"), remove("l.0"), remove("l.1"), append("l", "z")]).unwrap();
+        assert_eq!(edited.text, "format: 1\nl:\n  # one\n  # three\n  - c # five\n  - z\n");
+        assert_eq!(edited.comments_gone, [(3, "# two".to_string()), (5, "# four".to_string())]);
+        assert_eq!(edited.comments_left, [2, 4]);
+        let refused = edit(text, &ORDER, &[put("format", "1"), put("l.9", "1")]).unwrap_err();
+        assert_eq!((refused.code, refused.line), (Code::NoSuchPlace, 1));
+        // Behind a new first line, the line in a refusal is still the line of the user's file.
+        let refused = edit("k:\n  a: |\n    x\n", &ORDER, &[put("format", "1"), put("k.a", "1")]).unwrap_err();
+        assert_eq!((refused.code, refused.line), (Code::CannotEditHere, 2));
+    }
+
+    #[test]
+    fn an_old_path_leads_to_a_renamed_key() {
+        let changes = [rename("parts.a", "b"), put("parts.a.x", "2"), put("parts.b.z", "3")];
+        assert_eq!(edit("parts:\n  a: { x: 1 }\n", &ORDER, &changes).unwrap().text, "parts:\n  b: { x: 2, z: 3 }\n");
+    }
+
+    // ------------------------------------------------------------ controls
+
+    /// Row 1 of the design with a value in quotes, whose end the parser puts behind the comment.
+    const ROW_1: &str = "k:\n  rate: \"5Hz\"   # was 1\n";
+
+    #[test]
+    fn control_the_ends_of_the_parser_are_refused_by_the_guard() {
+        let change = [put("k.rate", "10Hz")];
+        let edited = edit_with(ROW_1, &ORDER, &change, ALL).unwrap_or_else(|r| panic!("{}", r.why));
+        assert_eq!(edited.text, "k:\n  rate: \"10Hz\"   # was 1\n");
+        let refused = edit_with(ROW_1, &ORDER, &change, Switches { repair: false, ..ALL }).unwrap_err();
+        assert_eq!((refused.code, refused.line), (Code::CannotEditHere, 2));
+        assert!(refused.why.contains("more than rate"), "{}", refused.why);
+        // With the guard off too, the comment is lost, and nothing else notices it.
+        let damaged = edit_with(ROW_1, &ORDER, &change, Switches { repair: false, guard: false }).unwrap_or_else(|r| panic!("{}", r.why));
+        assert_eq!(damaged.text, "k:\n  rate: \"10Hz\"\n");
+        assert!(damaged.comments_gone.is_empty());
+    }
+
+    #[test]
+    fn control_the_guard_refuses_a_whole_new_text() {
+        let whole = Splice { at: 0, old: ROW_1.into(), new: "k: { rate: 10Hz }\n".into() };
+        assert!(guard::check(ROW_1, &put("k.rate", "10Hz"), &[whole], &[]).is_err());
+    }
+
+    #[test]
+    fn control_list_items_removed_from_the_first_to_the_last() {
+        let text = "l: [a, b, c, d, e]\n";
+        let changes = [remove("l.2"), remove("l.3")];
+        assert_eq!(edit(text, &ORDER, &changes).unwrap().text, "l: [a, b, e]\n");
+        // One call for each change: the second index then means another item.
+        let wrong = changes.iter().fold(text.to_string(), |text, change| edit(&text, &ORDER, std::slice::from_ref(change)).unwrap().text);
+        assert_eq!(wrong, "l: [a, b, d]\n");
     }
 }

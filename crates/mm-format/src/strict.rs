@@ -118,6 +118,11 @@ impl Lines {
         self.0
     }
 
+    /// Is the whole data a map or list without brackets around it?
+    pub(crate) fn in_block_style(&self) -> bool {
+        self.0.as_ref().is_some_and(|place| place.value.style == Style::Block)
+    }
+
     /// The line of exactly this path.
     pub fn get(&self, path: &[Step]) -> Option<usize> {
         path.iter().try_fold(self.0.as_ref()?, |place, step| place.step(step)).map(|place| place.line)
@@ -197,19 +202,21 @@ fn plain(text: &str, line: usize) -> Result<Value, StrictError> {
     if text == "true" || text == "false" {
         return Ok(Value::Bool(text == "true"));
     }
-    if WHOLE.is_match(text) {
+    // Every form below begins with one of these. Most texts do not, and are not compared with the patterns.
+    let number_like = text.starts_with(|c| "+-.0123456789".contains(c));
+    if number_like && WHOLE.is_match(text) {
         return match text.parse::<i128>() {
             Ok(n) => Ok(Value::Int(n)),
             Err(_) => refuse(line, format!("'{text}' is too large for a whole number")),
         };
     }
-    if HEX.is_match(text) {
+    if number_like && HEX.is_match(text) {
         return match i128::from_str_radix(&text[2..], 16) {
             Ok(n) => Ok(Value::Int(n)),
             Err(_) => refuse(line, format!("'{text}' is too large for a whole number")),
         };
     }
-    if DECIMAL.is_match(text) {
+    if number_like && DECIMAL.is_match(text) {
         return match Decimal::from_str_exact(text) {
             Ok(d) => Ok(Value::Dec(d)),
             Err(_) => refuse(line, format!("'{text}' has more digits than MechMesh can keep exactly")),
@@ -218,10 +225,11 @@ fn plain(text: &str, line: usize) -> Result<Value, StrictError> {
     if text.is_empty() {
         return refuse(line, "empty value. Remove the key, or write \"\" for empty text");
     }
-    if WORDS.contains(&text.to_lowercase().as_str()) {
+    // None of the words is longer than five letters.
+    if text.len() <= 5 && WORDS.contains(&text.to_lowercase().as_str()) {
         return refuse(line, format!("'{text}' is read as true, false or nothing by some parsers. Write true or false, or put text in quotes"));
     }
-    if LOOKALIKE.is_match(text) {
+    if number_like && LOOKALIKE.is_match(text) {
         return refuse(line, format!("'{text}' is read as a number, time or date by some parsers. Put it in quotes if it is text, or write a plain decimal number"));
     }
     Ok(Value::Text(text.to_string()))

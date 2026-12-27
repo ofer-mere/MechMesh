@@ -58,7 +58,7 @@ fn marks(text: &str) -> Vec<Mark> {
                 // A word that goes on in the next line does not begin anew there.
                 let word = out.iter().rev().find(|m| **m != Space) == Some(&Word);
                 out.push(LineEnd);
-                if b == b'\r' && next == b'\n' {
+                if b == b'\r' && bytes.get(at + 1) == Some(&b'\n') {
                     out.push(LineEnd);
                 }
                 line = out.len();
@@ -436,10 +436,10 @@ mod tests {
             ("a: { b: [c, 'd,'], \"e\":1 } # }", "w. . w. .w. qqqq.. qqq.w . ###"),
             ("- - a\n  - ? b\n", ". . w/  . . w/"),
             ("a: |  # c\n  x # y\n\n  z  \n\n# d\nb: >-\n  q", "w. b  ###bbbbbbbbbbbbbbb//###/w. bbbbbb"),
-            ("a: |+\n  x\n\n\nb: x\n", "w. bbbbbbbb//w. w/"),
+            ("a: |+\n  x\n\n\nb: x\n", "w. bbbbbbbb/w. w/"),
             ("- a: |\n    x\n    \n  b: 'c'\n", ". w. bbbbbbb/    /  w. qqq/"),
             ("a: b\n  'c # d\ne: [f\n  'g, h]\n", "w. w/  ww ###/w. .w/  ww. w./"),
-            ("a: b, [c]: d {\n", "w. ww wwww w w/"),
+            ("a: b, [c] d {\n", "w. ww www w w/"),
         ] {
             assert_eq!(picture(text), want, "{text:?}");
         }

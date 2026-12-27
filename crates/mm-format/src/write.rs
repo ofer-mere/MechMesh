@@ -83,8 +83,52 @@ mod tests {
 
     /// Texts that a person may type and that some parser reads as something else.
     const TEXTS: [&str; 46] = [
-        "", " ", " a", "a ", "yes", "~", "null", "0x1F", "010", "1e3", "12:30", "2026-06-01", "-", "- a", "--- a", "---", "...", "? a", "?", ":", ": a", "a:", "a: b", "a #b", "#", "a#b", "|", ">-", "@a", "`a",
-        "%a", "&a", "*a", "!a", "'a'", "\"a", "a, b", "[a", "a]", "{}", "a\nb", "a\tb", "a\\n", "\u{1}", "\u{85}\u{2028}", "🤖 é",
+        "",
+        " ",
+        " a",
+        "a ",
+        "yes",
+        "~",
+        "null",
+        "0x1F",
+        "010",
+        "1e3",
+        "12:30",
+        "2026-06-01",
+        "-",
+        "- a",
+        "--- a",
+        "---",
+        "...",
+        "? a",
+        "?",
+        ":",
+        ": a",
+        "a:",
+        "a: b",
+        "a #b",
+        "#",
+        "a#b",
+        "|",
+        ">-",
+        "@a",
+        "`a",
+        "%a",
+        "&a",
+        "*a",
+        "!a",
+        "'a'",
+        "\"a",
+        "a, b",
+        "[a",
+        "a]",
+        "{}",
+        "a\nb",
+        "a\tb",
+        "a\\n",
+        "\u{1}",
+        "\u{85}\u{2028}",
+        "🤖 é",
     ];
 
     #[test]
@@ -105,7 +149,15 @@ mod tests {
 
     #[test]
     fn quotes_only_where_they_are_needed() {
-        for (text, block, line) in [("5Hz", "5Hz", "5Hz"), ("a, b", "a, b", "\"a, b\""), ("a.uart", "a.uart", "a.uart"), ("80%", "80%", "80%"), ("x?", "x?", "\"x?\""), ("x:y", "x:y", "x:y"), ("1", "\"1\"", "\"1\"")] {
+        for (text, block, line) in [
+            ("5Hz", "5Hz", "5Hz"),
+            ("a, b", "a, b", "\"a, b\""),
+            ("a.uart", "a.uart", "a.uart"),
+            ("80%", "80%", "80%"),
+            ("x?", "x?", "\"x?\""),
+            ("x:y", "x:y", "x:y"),
+            ("1", "\"1\"", "\"1\""),
+        ] {
             assert_eq!((value(&text.into(), Style::Plain, false).as_str(), value(&text.into(), Style::Plain, true).as_str()), (block, line));
         }
         let number = |text: &str| load(&format!("k: {text}\n")).unwrap().0.get("k").unwrap().clone();

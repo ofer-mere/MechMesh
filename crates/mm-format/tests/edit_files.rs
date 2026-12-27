@@ -308,9 +308,9 @@ fn only_the_intended(before: &str, data: &Value, change: &Change, edited: &Edite
             if one_piece(after, before, piece) {
                 return Ok(());
             }
-            let closed = [" {}", " []", "{}", "[]"].iter().any(|empty| {
-                after.match_indices(empty).any(|(at, _)| one_piece(&format!("{}{}", &after[..at], &after[at + empty.len()..]), before, piece))
-            });
+            let closed = [" {}", " []", "{}", "[]"]
+                .iter()
+                .any(|empty| after.match_indices(empty).any(|(at, _)| one_piece(&format!("{}{}", &after[..at], &after[at + empty.len()..]), before, piece)));
             is(siblings == 1 && closed, "more than one piece went")
         }
         Change::Put { .. } | Change::Append { .. } => {
@@ -346,10 +346,12 @@ fn try_all(name: &str, text: &str, edit: &EditFn) -> (usize, Vec<String>) {
         .filter_map(|change| {
             let answer = match edit(text, &ORDER, std::slice::from_ref(change)) {
                 Err(refused) => Err(format!("refused at line {}: {}", refused.line, refused.why)),
-                Ok(edited) => only_the_intended(text, &data, change, &edited).map_err(|why| format!("{why}\n{}", edited.text)).and_then(|()| match take_back(&edited.text, &edited.splices) {
-                    Ok(back) if back == text => Ok(()),
-                    other => Err(format!("taken back: {other:?}")),
-                }),
+                Ok(edited) => {
+                    only_the_intended(text, &data, change, &edited).map_err(|why| format!("{why}\n{}", edited.text)).and_then(|()| match take_back(&edited.text, &edited.splices) {
+                        Ok(back) if back == text => Ok(()),
+                        other => Err(format!("taken back: {other:?}")),
+                    })
+                }
             };
             answer.err().map(|why| format!("{name}: {change:?}: {why}"))
         })
@@ -393,6 +395,14 @@ fn every_change_of_every_small_example() {
     assert!(files.len() > 100);
     let work: Vec<(&File, &str)> = files.iter().flat_map(|file| ["as it is", "all of them"].map(|form| (file, form))).collect();
     let count = in_parallel(&work, |(file, name)| try_all(&format!("{} ({name})", file.name), &form(&file.text, name), &edit));
+    println!("{count} changes in {} files", files.len());
+}
+
+#[test]
+fn every_change_of_every_file_of_the_library() {
+    let files = yaml_files("library");
+    assert!(files.len() > 40);
+    let count = in_parallel(&files, |file| try_all(&file.name, &file.text, &edit));
     println!("{count} changes in {} files", files.len());
 }
 
@@ -566,10 +576,18 @@ fn one_change_in_a_file_of_one_mebibyte() {
     }
     let last = |key: &str| vec!["components".into(), format!("part{}", n - 1).as_str().into(), key.into()];
     for change in [Change::Put { at: last("body"), value: "x".into() }, Change::Remove { at: last("at") }, Change::Put { at: last("new"), value: "x".into() }] {
-        let start = std::time::Instant::now();
+        // The best of five: other programs on the PC must not decide.
+        let best = |work: &dyn Fn()| {
+            let times = (0..5).map(|_| {
+                let start = std::time::Instant::now();
+                work();
+                start.elapsed()
+            });
+            times.min().unwrap()
+        };
         let edited = edit(&text, &ORDER, std::slice::from_ref(&change)).unwrap();
-        let took = start.elapsed();
-        println!("{} bytes, {n} parts: {took:?}", text.len());
+        let took = best(&|| drop(edit(&text, &ORDER, std::slice::from_ref(&change)).unwrap()));
+        println!("{} bytes, {n} parts: {took:?}, of this two times reading {:?}", text.len(), best(&|| drop(load(&text).unwrap())));
         assert_eq!(take_back(&edited.text, &edited.splices).unwrap(), text);
         // The limit counts for the build that users get.
         assert!(cfg!(debug_assertions) || took.as_millis() < 500, "{took:?}");
