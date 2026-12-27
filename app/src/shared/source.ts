@@ -1,4 +1,5 @@
 import type { Findings } from './findings.gen'
+import type { RunBridge } from './run'
 import type { SystemView } from './system-view.gen'
 
 /** A prepared project that comes with the app. */
@@ -19,6 +20,8 @@ export interface RecentFolder {
 /** What the first page shows. */
 export interface StartPage {
   examples: Example[]
+  /** Example projects in real folders, which can run. */
+  runnable: RecentFolder[]
   recent: RecentFolder[]
   /** null: the mechmesh program was found. Else a sentence that says why not. */
   noProgram: string | null
@@ -56,4 +59,5 @@ export interface Bridge {
   /** The folder given on the command line, or null. */
   startFolder(): Promise<Answer<string | null>>
   onMenu(listener: (command: MenuCommand) => void): () => void
+  run: RunBridge
 }

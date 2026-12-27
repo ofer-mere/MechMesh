@@ -5,6 +5,10 @@ import { Card } from './Card'
 import { FindingsPanel } from './FindingsPanel'
 import { MapView } from './MapView'
 import { Mark } from './Mark'
+import { BusyLinks } from './run/BusyLinks'
+import { FirstPage } from './run/FirstPage'
+import { RunBar } from './run/RunBar'
+import { RunPanel } from './run/RunPanel'
 import { Start } from './Start'
 import { useStore } from './store'
 
@@ -47,7 +51,7 @@ export function App() {
       window.removeEventListener('drop', drop)
     }
   }, [])
-  if (!view || !findings || folder === null) return <Start />
+  if (!view || !findings || folder === null) return <FirstPage><Start /></FirstPage>
 
   const example = first?.examples.some((e) => e.folder === folder) ?? false
 
@@ -78,6 +82,7 @@ export function App() {
           </>
         )}
       </header>
+      <RunBar key={`run ${folder}`} view={view} example={example} />
       <FindingsPanel key={folder} findings={findings} />
       <main>
         {view.readable ? (
@@ -98,6 +103,8 @@ export function App() {
           </div>
         )}
       </main>
+      <BusyLinks />
+      <RunPanel />
     </div>
   )
 }
