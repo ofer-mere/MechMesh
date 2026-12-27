@@ -230,10 +230,10 @@ impl Unset {
             let why = if on.kind == Kind::Link && key == ["type"] { "It must have one" } else { "So there is nothing to take out" };
             return Err(cannot(format!("the project file has no '{}' for {}. {why}", key.join("."), called(&on))).into());
         };
-        if !scene.can_do_without(project, "project", &at) {
+        let all = scene.with_empty_parents(project, "project", vec![at.clone()]);
+        if all[..] == [at.clone()] && !scene.can_do_without(project, "project", &at) {
             return Err(cannot(format!("'{}' of {} must be there", key.join("."), called(&on))).into());
         }
-        let all = scene.with_empty_parents(project, "project", vec![at.clone()]);
         let gone = all.iter().filter(|other| **other != at).map(|at| emptied(&scene.project, at)).collect();
         let project = all.into_iter().map(|at| Change::Remove { at }).collect();
         Ok(Plan { title: title("Set back", &on, &key), project, gone, ..Plan::default() })

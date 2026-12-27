@@ -79,6 +79,7 @@ fn connect_and_fits() {
 #[test]
 fn replug_and_fits() {
     let mut wrong = Vec::new();
+    let mut backs = 0;
     let mut count = [0, 0];
     for project in projects("agree-replug") {
         let mut checker = edit_help::checker(project.file.parent().unwrap());
@@ -107,13 +108,19 @@ fn replug_and_fits() {
                     _ => {}
                 }
                 if done.is_ok() {
+                    // And back again: the same bytes, when the first port may be taken at all.
+                    let back = json!([{ "replug": { "link": { "kind": "link", "path": path }, "from": end["on"], "to": { "kind": "port", "path": moves } } }]);
+                    if ask(&mut checker, &project.file, &ops(back)).is_ok() {
+                        backs += 1;
+                        assert_eq!(Files::read(&project.file).project, project.first.project, "{}: {request} and back", project.name);
+                    }
                     project.first.write(&project.file);
                 }
             }
         }
     }
     println!("{} were refused and {} done", count[0], count[1]);
-    assert!(count[0] > 50 && count[1] > 10);
+    assert!(count[0] > 50 && count[1] > 10 && backs > 10);
     assert!(wrong.is_empty(), "{} are wrong. The first ones:\n{}", wrong.len(), wrong.iter().take(12).cloned().collect::<Vec<_>>().join("\n"));
 }
 

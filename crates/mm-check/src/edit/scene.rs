@@ -490,13 +490,27 @@ impl<'c> Scene<'c> {
             if above.is_empty() || is_gone(above) {
                 continue;
             }
-            let is_empty = match value_at(data, above) {
-                Some(Value::Map(map)) => map.keys().all(|key| is_gone(&[above, &[Step::from(key.as_str())]].concat())),
-                Some(Value::List(list)) => (0..list.len()).all(|n| is_gone(&[above, &[Step::from(n)]].concat())),
-                _ => false,
-            };
-            if is_empty && self.can_do_without(data, schema, above) {
-                out.push(above.to_vec());
+            // Everything above that holds nothing any more. The highest of it that may be missing goes, with all below:
+            // `copies.wheel1` must not be empty, so `settings` alone could not go out of it.
+            let mut gone = out.clone();
+            let mut empty = Vec::new();
+            for length in (1..=above.len()).rev() {
+                let at = &above[..length];
+                let is_gone = |step: Step| gone.contains(&[at, &[step]].concat());
+                let is_empty = match value_at(data, at) {
+                    Some(Value::Map(map)) => map.keys().all(|key| is_gone(Step::from(key.as_str()))),
+                    Some(Value::List(list)) => (0..list.len()).all(|n| is_gone(Step::from(n))),
+                    _ => false,
+                };
+                if !is_empty {
+                    break;
+                }
+                gone.push(at.to_vec());
+                empty.push(at.to_vec());
+            }
+            if let Some(last) = empty.iter().rposition(|at| self.can_do_without(data, schema, at)) {
+                empty.truncate(last + 1);
+                out.extend(empty);
             }
         }
         // What stands inside something that goes needs no change of its own.
