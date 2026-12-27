@@ -1,0 +1,647 @@
+//! Rule tests of the Ethernet cable: design parts 2.6 and 10.6, rules 1, 2, 5.1 and 10, and the documentation of `Link`.
+//!
+//! 1 Gbit/s, so one byte is 8 ns; the smallest delay is 1,000 ns. On the wire stand 8 bytes in front, the frame filled up to 60 bytes, and 4 bytes
+//! of check sum; then the port is busy for 12 more:
+//!
+//! | Frame | Last bit after | Arrives after | Port free after |
+//! |---|---|---|---|
+//! | 1014 bytes (1000 of content) | 1,026 * 8 = 8,208 | 9,208 | 8,304 |
+//! | 60 bytes and less | 72 * 8 = 576 | 1,576 | 672 |
+
+mod m3_kit;
+use m3_kit as kit;
+
+use kit::*;
+use mm_contract::*;
+use mm_types::{BitRate, ExactDecimal, Seed, Share, Time, span};
+
+const S: u64 = 1_000_000_000;
+const MS: u64 = 1_000_000;
+const GBIT: u64 = 1_000_000_000;
+
+/// `length` bytes, of which the first one is `mark`.
+fn frame(length: usize, mark: u8) -> Offer {
+    Offer::ethernet(vec![mark; length])
+}
+fn long(mark: u8) -> Offer {
+    frame(1014, mark)
+}
+
+fn socket(name: &str, rate: u64, queue: Option<u64>) -> (PortName, PortSpec) {
+    let mut line = EthernetLine::new(BitRate::new(rate).unwrap(), "02:00:00:00:00:01");
+    line.queue_bytes = queue.map(count);
+    (port(name), PortSpec::new("ethernet", true, Some(Line::Ethernet(line))))
+}
+fn cable(make: Make) -> Plan {
+    let ends = vec![socket("a.eth", GBIT, None), socket("b.eth", GBIT, None)];
+    let spec = LinkSpec::new("cable", "core/ethernet-cable", "ethernet-wire", count(1000), ends.iter().map(|(name, _)| name.clone()).collect());
+    Plan { make, spec, ends, seed: 1 }
+}
+
+fn what_a_cable_is(make: Make) {
+    let facts = cable(make).link().facts();
+    assert_eq!((facts.smallest_delay_ns, facts.keeps_order, facts.ports_notice_cut, facts.sends_again), (1000, true, true, false));
+    let refused = |change: &dyn Fn(&mut Plan)| {
+        let mut plan = cable(make);
+        change(&mut plan);
+        assert!(plan.made().is_err_and(|sentence| !sentence.is_empty()));
+    };
+    refused(&|plan| plan.spec.sends_again = true);
+    refused(&|plan| drop(plan.spec.conditions.insert("colour".into(), share("0.1"))));
+    refused(&|plan| drop(plan.spec.settings.insert("colour".into(), whole(1))));
+    refused(&|plan| plan.ends[0].1 = PortSpec::new("gpio", true, Some(Line::Signal(SignalLine::new(PinRole::Input)))));
+    refused(&|plan| {
+        plan.ends.push(socket("c.eth", GBIT, None));
+        plan.spec.ends.push(port("c.eth"));
+    });
+}
+
+fn what_can_change(make: Make) {
+    let plan = cable(make);
+    takes_the_common_changes(&plan, "a.eth");
+    let set = |key: &str, value: Value, from: Option<Sender>| plan.takes(&LinkChange::Set { key: key.into(), value, from });
+    let of_a = || Some(Sender::Port(port("a.eth")));
+    assert!(set("delay", whole(0), None) && set("delay", whole(5), of_a()) && !set("delay", whole(-1), None) && !set("delay", Value::Switch(true), None));
+    assert!(set("loss", share("0"), None) && set("loss", share("1"), of_a()) && !set("loss", share("1.01"), None) && !set("loss", share("-1"), None));
+    assert!(set("rate_limit", share("1000000"), None) && !set("rate_limit", share("-1"), None) && !set("rate_limit", Value::Text("fast".into()), None));
+    assert!(!set("loss", share("0.5"), Some(Sender::Side("left".into()))) && !set("loss", share("0.5"), Some(Sender::Port(port("nobody.x")))));
+}
+
+/// Design 10.6, with every time that the records hold. The second frame, offered in the same instant, begins when the port is free, at 8,304, and
+/// arrives at 17,512; without the 12 byte times at 17,416.
+fn two_frames(make: Make) {
+    let said = cable(make).run(&[offer(0, "a.eth", long(1)), offer(0, "a.eth", long(2))], S);
+    let on = |mark, starts, ends| Item::Ethernet(Ethernet::new(Data::new(vec![mark; 1014]), t(starts), t(ends)));
+    let sent = |n, mark, starts, planned| Sent::new(count(n), port("a.eth"), on(mark, starts, starts + 8208), vec![Leg::new(port("b.eth"), t(planned))]);
+    assert_eq!(said.tx, [(0, sent(0, 1, 0, 9208)), (8304, sent(1, 2, 8304, 17_512))]);
+    // `sent_at` is the moment at which the port got the frame, also for the one that waited
+    let arrived = |n, mark, starts| Delivery::new(count(n), port("a.eth"), port("b.eth"), t(0), vec![on(mark, starts, starts + 8208)], vec![]);
+    assert_eq!(said.rx, [(9208, arrived(0, 1, 1000)), (17_512, arrived(1, 2, 9304))]);
+}
+
+/// "The frame filled up to 60 bytes": 14, 42 and 60 bytes last 72 byte times, 61 bytes last 73. The item itself is not filled.
+fn short_frames_are_filled(make: Make) {
+    for (length, arrives, second) in [(14, 1576, 672), (42, 1576, 672), (60, 1576, 672), (61, 1584, 680)] {
+        let said = cable(make).run(&[offer(0, "a.eth", frame(length, 7)), offer(0, "a.eth", frame(length, 8))], S);
+        assert_eq!(said.heard("b.eth"), [format!("{arrives} frame {length}:07"), format!("{} frame {length}:08", arrives + second)]);
+    }
+}
+
+/// "The rate is the lower one of the two sockets, and `rate_limit` lowers it", never raises it. One division for each time: 8,208 bits at
+/// 7 Mbit/s are 1,172,571.4 ns, and the port is free after 8,304 bits, 1,186,285.7 ns; the second frame begins then, at 1,186,285.
+fn the_slower_socket_counts(make: Make) {
+    let at = |rates: [u64; 2], limit: Option<&str>| {
+        let mut plan = cable(make);
+        plan.ends = vec![socket("a.eth", rates[0], None), socket("b.eth", rates[1], None)];
+        let mut list = vec![offer(MS, "a.eth", long(1)), offer(MS, "a.eth", long(2))];
+        list.extend(limit.map(|limit| set(0, "rate_limit", share(limit))));
+        plan.run(&list, S).rx.iter().map(|(at, _)| at - MS).collect::<Vec<_>>()
+    };
+    let (gbit, fast) = (vec![9208, 17_512], vec![83_080, 166_120]);
+    assert_eq!([at([GBIT, GBIT], None), at([GBIT, GBIT], Some("2000000000"))], [gbit.clone(), gbit]);
+    assert_eq!([at([GBIT, GBIT / 10], None), at([GBIT / 10, GBIT], None), at([GBIT, GBIT], Some("100000000"))], [fast.clone(), fast.clone(), fast]);
+    assert_eq!(at([GBIT, GBIT], Some("7000000")), [1_173_571, 1_186_285 + 1_173_571]);
+}
+
+/// "The two directions know nothing of each other", and numbers in one instant go by the names of the ports.
+fn two_directions(make: Make) {
+    let said = cable(make).run(&[offer(0, "b.eth", long(2)), offer(0, "a.eth", long(1)), offer(1, "b.eth", long(3))], S);
+    assert_eq!((said.heard("a.eth"), said.heard("b.eth")), (vec!["9208 frame 1014:02".to_string(), "17512 frame 1014:03".into()], vec!["9208 frame 1014:01".to_string()]));
+    assert_eq!(said.tx.iter().map(|(_, s)| (s.n.get(), s.from.part())).collect::<Vec<_>>(), [(0, "a"), (1, "b"), (2, "b")]);
+}
+
+/// `LONGEST_ETHERNET_FRAME`: 1514 bytes pass, (8 + 1514 + 4) * 8 + 1,000 = 13,208. 1515 are a fault of the sender, and so is another kind of item.
+fn the_longest_frame(make: Make) {
+    let said = cable(make).run(&[offer(0, "a.eth", frame(1514, 1)), offer(0, "b.eth", frame(1515, 2)), offer(1, "b.eth", Offer::bytes([1]))], S);
+    assert_eq!((said.only(&["fault"]), said.heard("b.eth")), (vec!["0 fault b.eth", "1 fault b.eth"], vec!["13208 frame 1514:01".to_string()]));
+    assert_eq!(said.end(), (1, 0, 0));
+}
+
+/// "If `send_queue` bytes would be passed, the new frame is dropped, `dropped` of the port counts, the sender gets `QueueFull`." Room for 2,100
+/// bytes, a small frame on the wire (672 ns), two of 1,000 that wait, and a third one too many. The numbers are the same whether the frame on the
+/// wire takes a place or not (2,000 or 2,060 are within the limit, 3,000 and 3,060 are not). Later there is room again.
+fn a_full_queue(make: Make) {
+    let mut plan = cable(make);
+    plan.ends[0] = socket("a.eth", GBIT, Some(2100));
+    let list = [
+        offer(0, "a.eth", frame(60, 1)),
+        offer(1, "a.eth", frame(1000, 2)),
+        offer(2, "a.eth", frame(1000, 3)),
+        offer(3, "a.eth", frame(1000, 4)),
+        offer(MS, "a.eth", frame(1000, 5)),
+    ];
+    let said = plan.run(&[&list[..], &[look(MS, &["a.eth.dropped"])]].concat(), S);
+    assert_eq!(said.only(&["drop", "says"]), ["3 drop 3 a.eth queue_full", "1003 says a.eth queue_full 1"]);
+    assert_eq!(said.only(&["shows"]), ["1000000 shows a.eth.dropped=1"]);
+    // 1,012 bytes on the wire are 8,096 ns, and the port is free after 8,192
+    let arrivals = [(1576, "60:01"), (672 + 9096, "1000:02"), (672 + 8192 + 9096, "1000:03"), (MS + 9096, "1000:05")];
+    assert_eq!((said.heard("b.eth"), said.end()), (arrivals.map(|(at, frame)| format!("{at} frame {frame}")).to_vec(), (4, 1, 0)));
+}
+
+/// Rule 1, points 3 and 4: the decision `loss`, the sending port, and the sender's own count, which "goes up for every item offered, also when loss
+/// is 0 %, and also when the link is cut". One frame each ms; loss 0 until 5 ms, then one half; cut from 9.5 to 12.5 ms.
+fn luck_counts_every_frame(make: Make) {
+    let half = Share::new(ExactDecimal::parse("0.5").unwrap()).unwrap();
+    for seed in 1..=5 {
+        let plan = Plan { seed, ..cable(make) };
+        let mut list: Vec<_> = (0..40).map(|k| offer(k * MS, "a.eth", frame(60, k as u8))).collect();
+        // What the other side sends has its own count
+        list.extend((0..40).map(|k| offer(k * MS + 7, "b.eth", frame(60, 99))));
+        list.extend([set_from(5 * MS, "loss", share("0.5"), "a.eth"), cut(9 * MS + MS / 2), restore(12 * MS + MS / 2)]);
+        let lost = |k: u64| (k >= 5 && Seed::from(seed).for_link("cable", "loss", "a.eth", k, None).hits(half)) || (10..13).contains(&k);
+        let arrive: Vec<_> = (0..40).filter(|k| !lost(*k)).map(|k| format!("{} frame 60:{k:02x}", k * MS + 1576)).collect();
+        let said = plan.run(&list, S);
+        let heard: Vec<_> = said.heard("b.eth").into_iter().filter(|line| !line.contains("says")).collect();
+        assert_eq!(heard, arrive);
+        assert!((10..35).contains(&arrive.len()), "some of them, not {}", arrive.len());
+        // All frames of the other side but the three during the cut
+        assert_eq!((said.heard("a.eth").len(), said.end()), (37 + 2, (37 + arrive.len() as u64, 3 + 40 - arrive.len() as u64, 0)));
+    }
+}
+
+/// The test of rule 2 with the wire's own times. Frames at 0.95 s (100 ms of delay) and at 1.00 s, when the delay becomes 10 ms. A cable keeps the
+/// order: both arrive at 0.95 s + 8,208 + 1,000 + 100 ms = 1,050,009,208, the first one first. A cable on which frames overtake gives 1,010,009,208
+/// for the second, and one that gives the new delay to what is on its way too for the first.
+fn the_delay_changes(make: Make) {
+    let list = [
+        set(0, "delay", whole(100 * MS as i64)),
+        offer(950 * MS, "a.eth", long(1)),
+        set(S, "delay", whole(10 * MS as i64)),
+        offer(S, "a.eth", long(2)),
+        offer(2 * S, "a.eth", long(3)),
+    ];
+    let said = cable(make).run(&list, 3 * S);
+    assert_eq!(said.heard("b.eth"), ["1050009208 frame 1014:01", "1050009208 frame 1014:02", "2010009208 frame 1014:03"]);
+}
+
+/// The rest of rule 2's test: with a loss of 100 % at 1.00 s the first frame arrives all the same and the second is lost; with a cut nothing arrives.
+fn a_loss_of_all_is_no_cut(make: Make) {
+    let list = |what| [set(0, "delay", whole(100 * MS as i64)), offer(950 * MS, "a.eth", long(1)), what, offer(S, "a.eth", long(2))];
+    let said = cable(make).run(&list(set(S, "loss", share("1"))), 3 * S);
+    assert_eq!((said.heard("b.eth"), said.end()), (vec!["1050009208 frame 1014:01".to_string()], (1, 1, 0)));
+    let said = cable(make).run(&list(cut(S)), 3 * S);
+    assert_eq!((said.heard("b.eth"), said.end()), (vec!["1000001000 says down".to_string()], (0, 2, 0)));
+}
+
+/// Rule 2, point 1: a frame counts as offered "when the port got it, also if it waits there". So the second frame, which waits until 8,304, keeps
+/// the values of 0, although all three change at 5,000: loss, delay and rate limit. The third has the new ones; it begins at 16,608.
+fn a_waiting_frame_keeps_its_values(make: Make) {
+    let frames = |at| [offer(0, "a.eth", long(1)), offer(0, "a.eth", long(2)), offer(at, "a.eth", long(3))];
+    let run = |key, value| cable(make).run(&[&frames(5000)[..], &[set(5000, key, value)]].concat(), S).heard("b.eth");
+    let old = ["9208 frame 1014:01".to_string(), "17512 frame 1014:02".to_string()];
+    assert_eq!(run("loss", share("1")), old);
+    assert_eq!(run("delay", whole(MS as i64)), [&old[..], &["1025816 frame 1014:03".into()]].concat());
+    assert_eq!(run("rate_limit", share("100000000")), [&old[..], &["99688 frame 1014:03".into()]].concat());
+}
+
+/// Table 2.6, "Cut": what is on the wire and what is offered during the cut is lost, the second without a `tx`. Both plugs notice it one delay
+/// later. Step 1 comes before step 2: a frame that would arrive in the instant of the cut is lost (rule 2, point 5), and one that is offered in the
+/// instant of the repair passes.
+fn a_cut_and_a_repair(make: Make) {
+    let list = [
+        offer(0, "a.eth", long(1)),
+        offer(MS, "a.eth", long(2)),
+        cut(MS + 9208),
+        offer(2 * MS, "a.eth", long(3)),
+        look(2 * MS, &["up", "count"]),
+        restore(3 * MS),
+        offer(3 * MS, "a.eth", long(4)),
+        look(3 * MS + 5, &["up"]),
+    ];
+    let said = cable(make).run(&list, S);
+    assert_eq!(said.heard("b.eth"), ["9208 frame 1014:01", "1010208 says down", "3001000 says up", "3009208 frame 1014:04"]);
+    assert_eq!(said.heard("a.eth"), ["1010208 says down", "3001000 says up"]);
+    assert_eq!(said.only(&["drop", "shows"]), ["2000000 drop 2 a.eth cut", "2000000 shows up=false count=1/2/0", "3000005 shows up=true"]);
+    assert_eq!((said.tx.iter().map(|(_, s)| s.n.get()).collect::<Vec<_>>(), said.end()), (vec![0, 1, 3], (2, 2, 0)));
+}
+
+/// "Unplugging or switching off one end is `Up(false)` for the other, and `Up(true)` when both are back and the cable is whole"; the end that comes
+/// back is told too. What an unplugged port sends is lost as a `drop`.
+fn the_other_end_is_told(make: Make) {
+    for (off, on) in [(plug(MS, "b.eth", false), plug(2 * MS, "b.eth", true)), (power(MS, "b.eth", false), power(2 * MS, "b.eth", true))] {
+        let said = cable(make).run(&[off, on, offer(3 * MS, "a.eth", long(1))], S);
+        assert_eq!(said.heard("a.eth"), ["1001000 says down", "2001000 says up"]);
+        let of_b: Vec<_> = said.heard("b.eth").into_iter().filter(|line| line.starts_with('2') || line.starts_with('3')).collect();
+        assert_eq!(of_b, ["2001000 says up", "3009208 frame 1014:01"]);
+    }
+    let said = cable(make).run(&[plug(0, "a.eth", false), offer(5, "a.eth", long(1))], S);
+    assert_eq!((said.only(&["drop", "tx", "rx"]), said.end()), (vec!["5 drop 0 a.eth cut"], (0, 1, 0)));
+}
+
+/// "`Up(true)` when all are back and the cable is whole": plugged in while the cable is cut, `b` hears that it is down, and `a` hears nothing new.
+/// Only the repair brings both up.
+fn a_plug_in_a_cut_cable(make: Make) {
+    let said = cable(make).run(&[cut(0), plug(MS, "b.eth", false), plug(2 * MS, "b.eth", true), restore(3 * MS)], S);
+    let late = |name: &str| said.heard(name).into_iter().filter(|line| line.split(' ').next().unwrap().parse::<u64>().unwrap() > 2 * MS).collect::<Vec<_>>();
+    assert_eq!((late("a.eth"), late("b.eth")), (vec!["3001000 says up".to_string()], vec!["2001000 says down".to_string(), "3001000 says up".into()]));
+}
+
+/// `Link::change`, "What a port has on the wire when it loses its power at `t`": a frame whose last bit left before `t` arrives as usual. If the last
+/// bit leaves exactly at `t`, all of it is lost, with an `rx` that says so when it would have arrived. What waited is dropped.
+fn the_sender_loses_its_power(make: Make) {
+    for (at, first) in [(8207, "lost"), (8208, "lost"), (8209, "frame 1014:01")] {
+        let said = cable(make).run(&[offer(0, "a.eth", long(1)), offer(0, "a.eth", long(2)), power(at, "a.eth", false), look(8250, &["count"])], S);
+        assert_eq!(said.only(&["drop", "rx"]), [format!("{at} drop 1 a.eth no_power"), format!("9208 rx 0 a.eth>b.eth {first} @0")]);
+        assert_eq!(said.end(), if first == "lost" { (0, 2, 0) } else { (1, 1, 0) });
+    }
+}
+
+/// "Until the end of the instant `t` the port still counts as one without power": a frame that arrives in the instant in which `b` gets its power
+/// back is lost there; one that arrives a nanosecond later is taken.
+fn the_receiver_gets_its_power(make: Make) {
+    for (at, heard) in [(9208, "lost"), (9207, "frame 1014:01")] {
+        let said = cable(make).run(&[offer(0, "a.eth", long(1)), power(at, "b.eth", false), power(at, "b.eth", true)], S);
+        assert_eq!(said.only(&["rx"]), [format!("9208 rx 0 a.eth>b.eth {heard} @0")]);
+    }
+}
+
+/// "The same state twice changes nothing, and nobody is told anything."
+fn the_same_state_twice(make: Make) {
+    let plan = cable(make);
+    let once = [offer(0, "a.eth", long(1)), cut(MS), restore(2 * MS), plug(3 * MS, "b.eth", false), plug(4 * MS, "b.eth", true), offer(4 * MS, "a.eth", long(2))];
+    let twice: Vec<_> = once.iter().flat_map(|what| if matches!(what.1, Do::Change(_)) { vec![what.clone(), (what.0 + 5, what.1.clone())] } else { vec![what.clone()] }).collect();
+    assert_eq!(plan.run(&once, S).lines, plan.run(&twice, S).lines);
+    assert_eq!(plan.run(&[restore(1), plug(2, "b.eth", true), power(3, "a.eth", true)], S).lines.len(), 0);
+}
+
+checks![
+    what_a_cable_is,
+    what_can_change,
+    two_frames,
+    short_frames_are_filled,
+    the_slower_socket_counts,
+    two_directions,
+    the_longest_frame,
+    a_full_queue,
+    luck_counts_every_frame,
+    the_delay_changes,
+    a_loss_of_all_is_no_cut,
+    a_waiting_frame_keeps_its_values,
+    a_cut_and_a_repair,
+    the_other_end_is_told,
+    a_plug_in_a_cut_cable,
+    the_sender_loses_its_power,
+    the_receiver_gets_its_power,
+    the_same_state_twice,
+];
+
+// ---- A small cable of our own, right and wrong -----------------------------------------------------------------------------------------
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Wrong {
+    Nothing,
+    NoPauseBetween,
+    NotFilled,
+    OwnSocketOnly,
+    AddsRoundedBits,
+    OneWire,
+    NoLongest,
+    NoQueue,
+    CountsOnlyDraws,
+    Overtakes,
+    DelayOfNow,
+    LossOnTheWay,
+    ValuesOfTheBegin,
+    DeadCut,
+    SentInACut,
+    TellsNobody,
+    ComesUpInACut,
+    LastBitPasses,
+    WaitingStays,
+    PowerAtOnce,
+    CutTwice,
+    TakesAnyChange,
+    MadeOfAnything,
+}
+
+#[derive(Clone)]
+struct Values {
+    delay: u64,
+    loss: Share,
+    limit: Option<u64>,
+}
+
+struct Frame {
+    n: u64,
+    at: u64,
+    data: Data,
+    with: Values,
+    /// Set when it begins
+    starts: u64,
+    ends: u64,
+    arrives: u64,
+    lost: bool,
+}
+
+struct Way {
+    name: PortName,
+    rate: u64,
+    room: u64,
+    plugged: bool,
+    power: Option<u64>,
+    values: Values,
+    waiting: Vec<Frame>,
+    going: Vec<Frame>,
+    free: u64,
+    count: u64,
+    dropped: i64,
+}
+
+struct Cable {
+    wrong: Wrong,
+    ways: Vec<Way>,
+    seed: Seed,
+    cut: bool,
+    offered: u64,
+    delivered: u64,
+    lost: u64,
+    drops: Vec<Dropped>,
+    reports: Vec<(u64, Report)>,
+}
+
+fn wrong_cable(wrong: Wrong, spec: &LinkSpec, ends: &[(PortName, PortSpec)], seed: &Seed) -> Made {
+    if wrong != Wrong::MadeOfAnything && (spec.sends_again || !spec.conditions.is_empty() || !spec.settings.is_empty() || ends.len() != 2) {
+        return Err("refused".into());
+    }
+    let way = |(name, facts): &(PortName, PortSpec)| match &facts.line {
+        Some(Line::Ethernet(line)) => Ok(Way {
+            name: name.clone(),
+            rate: line.rate.get(),
+            room: line.queue_bytes.map_or(u64::MAX, |q| q.get()),
+            plugged: true,
+            power: Some(0),
+            values: Values { delay: 0, loss: Share::NONE, limit: None },
+            waiting: vec![],
+            going: vec![],
+            free: 0,
+            count: 0,
+            dropped: 0,
+        }),
+        _ => Err("no socket".to_string()),
+    };
+    let ways = ends.iter().map(way).collect::<Result<_, _>>()?;
+    Ok(Box::new(Cable { wrong, ways, seed: seed.clone(), cut: false, offered: 0, delivered: 0, lost: 0, drops: vec![], reports: vec![] }))
+}
+
+impl Cable {
+    fn is(&self, name: &PortName) -> Option<usize> {
+        self.ways.iter().position(|w| w.name == *name)
+    }
+    fn up(&self) -> bool {
+        (!self.cut || self.wrong == Wrong::ComesUpInACut) && self.ways.iter().all(|w| w.plugged && w.power.is_some())
+    }
+    fn tell(&mut self, now: u64, i: usize, up: bool) {
+        if self.wrong != Wrong::TellsNobody {
+            self.reports.push((now + 1000, Report::new(self.ways[i].name.clone(), What::Up(up))));
+        }
+    }
+    /// What is on its way in this direction, or both, is lost.
+    fn lose(&mut self, i: usize) {
+        let way = &mut self.ways[i];
+        self.lost += take_if(&mut way.going, |f| !f.lost).len() as u64;
+        way.going.clear();
+        for f in std::mem::take(&mut way.waiting) {
+            self.lost += 1;
+            self.drops.push(Dropped::new(count(f.n), way.name.clone(), Why::Cut));
+        }
+    }
+}
+
+impl Link for Cable {
+    fn facts(&self) -> LinkFacts {
+        let mut facts = LinkFacts::new(1000);
+        facts.ports_notice_cut = true;
+        facts
+    }
+    fn offer(&mut self, at: Time, from: &PortName, item: &Offer) -> Result<(), LinkError> {
+        let i = self.is(from).ok_or_else(|| LinkError::NotMyPort(from.clone()))?;
+        let data = match item {
+            Offer::Ethernet(f) if f.frame.data.len() <= 1514 || self.wrong == Wrong::NoLongest => f.frame.clone(),
+            _ => return Err(LinkError::AtFault { port: from.clone(), why: "sent what this cable cannot carry".into() }),
+        };
+        let cut = self.cut && self.wrong != Wrong::DeadCut && self.wrong != Wrong::SentInACut;
+        let n = self.offered;
+        self.offered += 1;
+        let way = &mut self.ways[i];
+        let hit = self.seed.for_link("cable", "loss", &from.to_string(), way.count, None).hits(way.values.loss);
+        way.count += u64::from(self.wrong != Wrong::CountsOnlyDraws || way.values.loss != Share::NONE);
+        let waits: u64 = way.waiting.iter().map(|f| f.data.data.len() as u64).sum();
+        let why = if cut || !way.plugged {
+            Why::Cut
+        } else if hit {
+            Why::Loss
+        } else if waits + data.data.len() as u64 > way.room && self.wrong != Wrong::NoQueue {
+            way.dropped += 1;
+            self.reports.push((at.ns() + 1000, Report::new(from.clone(), What::QueueFull { count: count(1) })));
+            Why::QueueFull
+        } else {
+            way.waiting.push(Frame { n, at: at.ns(), data, with: way.values.clone(), starts: 0, ends: 0, arrives: 0, lost: false });
+            return Ok(());
+        };
+        self.lost += 1;
+        self.drops.push(Dropped::new(count(n), from.clone(), why));
+        Ok(())
+    }
+    fn decide(&mut self, t: Time, out: &mut Vec<Sent>) {
+        let now = t.ns();
+        let slower = self.ways.iter().map(|w| w.rate).min().unwrap();
+        let taken = self.ways.iter().map(|w| w.free).max().unwrap();
+        for i in 0..self.ways.len() {
+            let to = self.ways[1 - i].name.clone();
+            let free = if self.wrong == Wrong::OneWire { taken.max(self.ways[0].free) } else { self.ways[i].free };
+            let way = &mut self.ways[i];
+            if free > now || way.waiting.is_empty() {
+                continue;
+            }
+            let mut f = way.waiting.remove(0);
+            if self.wrong == Wrong::ValuesOfTheBegin {
+                f.with = way.values.clone();
+            }
+            let rate = if self.wrong == Wrong::OwnSocketOnly { way.rate } else { slower };
+            let rate = BitRate::new(f.with.limit.map_or(rate, |l| l.min(rate))).unwrap();
+            let filled = f.data.data.len().max(if self.wrong == Wrong::NotFilled { 0 } else { 60 }) as u64;
+            let bytes = 8 + filled + 4;
+            let time = |bytes: u64| if self.wrong == Wrong::AddsRoundedBits { bytes * 8 * span(1, rate).unwrap() } else { span(bytes * 8, rate).unwrap() };
+            (f.starts, f.ends) = (now, now + time(bytes));
+            way.free = now + time(bytes + if self.wrong == Wrong::NoPauseBetween { 0 } else { 12 });
+            f.arrives = f.ends + 1000 + f.with.delay;
+            if self.wrong != Wrong::Overtakes {
+                f.arrives = f.arrives.max(way.going.iter().map(|g| g.arrives).max().unwrap_or(0));
+            }
+            let item = Item::Ethernet(Ethernet::new(f.data.clone(), t, kit::t(f.ends)));
+            out.push(Sent::new(count(f.n), way.name.clone(), item, vec![Leg::new(to, kit::t(f.arrives))]));
+            way.going.push(f);
+        }
+    }
+    fn next(&self) -> Option<Time> {
+        let of = |w: &Way| w.going.iter().map(|f| f.arrives).chain((!w.waiting.is_empty()).then_some(w.free)).collect::<Vec<_>>();
+        self.ways.iter().flat_map(of).chain(self.reports.iter().map(|r| r.0)).min().map(kit::t)
+    }
+    fn deliver(&mut self, t: Time, out: &mut Vec<Delivery>) {
+        let now = t.ns();
+        for i in 0..self.ways.len() {
+            let there = &self.ways[1 - i];
+            let takes = there.plugged && there.power.is_some_and(|from| from <= now || self.wrong == Wrong::PowerAtOnce);
+            let (to, way) = (there.name.clone(), &mut self.ways[i]);
+            for f in take_if(&mut way.going, |f| f.arrives == now) {
+                let good = takes && !f.lost;
+                *(if good { &mut self.delivered } else { &mut self.lost }) += 1;
+                let later = now - f.ends;
+                let item = Item::Ethernet(Ethernet::new(f.data, kit::t(f.starts + later), t));
+                let (items, lost) = if good { (vec![item], vec![]) } else { (vec![], vec![0]) };
+                out.push(Delivery::new(count(f.n), way.name.clone(), to.clone(), kit::t(f.at), items, lost));
+            }
+        }
+    }
+    fn counters(&self) -> Counters {
+        Counters::new(count(self.delivered), count(self.lost), count(self.offered - self.delivered - self.lost)).unwrap()
+    }
+    fn change(&mut self, t: Time, change: &LinkChange) -> Result<(), ChangeError> {
+        self.can_change(change)?;
+        let now = t.ns();
+        let was = self.up();
+        match change {
+            LinkChange::Cut | LinkChange::Restore => {
+                let cut = matches!(change, LinkChange::Cut);
+                let same = self.cut == cut && self.wrong != Wrong::CutTwice;
+                self.cut = cut;
+                if same || self.wrong == Wrong::DeadCut {
+                    return Ok(());
+                }
+                if cut && self.wrong != Wrong::SentInACut {
+                    (0..2).for_each(|i| self.lose(i));
+                }
+                let up = self.up();
+                (0..2).for_each(|i| self.tell(now, i, up));
+            }
+            LinkChange::Plug { port, inside } => {
+                let i = self.is(port).unwrap();
+                if self.ways[i].plugged == *inside {
+                    return Ok(());
+                }
+                self.ways[i].plugged = *inside;
+                if !inside {
+                    self.lose(i);
+                }
+                self.joined(now, i, *inside, was);
+            }
+            LinkChange::Power { port, on } => {
+                let i = self.is(port).unwrap();
+                if self.ways[i].power.is_some() == *on {
+                    return Ok(());
+                }
+                self.ways[i].power = on.then_some(now + 1);
+                if !on && self.wrong != Wrong::WaitingStays {
+                    let way = &mut self.ways[i];
+                    let early = u64::from(self.wrong == Wrong::LastBitPasses);
+                    way.going.iter_mut().filter(|f| f.ends >= now + early).for_each(|f| f.lost = true);
+                    for f in std::mem::take(&mut way.waiting) {
+                        self.lost += 1;
+                        self.drops.push(Dropped::new(count(f.n), way.name.clone(), Why::NoPower));
+                    }
+                }
+                self.joined(now, i, *on, was);
+            }
+            LinkChange::Set { key, value, from } => {
+                for way in self.ways.iter_mut().filter(|w| from.as_ref().is_none_or(|from| *from == Sender::Port(w.name.clone()))) {
+                    match (key.as_str(), value) {
+                        ("delay", Value::Whole(ns)) => {
+                            way.values.delay = ns.get() as u64;
+                            if self.wrong == Wrong::DelayOfNow {
+                                way.going.iter_mut().for_each(|f| f.arrives = f.ends + 1000 + way.values.delay);
+                                way.going.retain(|f| f.arrives > now);
+                            }
+                        }
+                        ("loss", Value::Decimal(share)) => {
+                            way.values.loss = Share::new(*share).unwrap();
+                            if self.wrong == Wrong::LossOnTheWay && way.values.loss != Share::NONE {
+                                way.going.iter_mut().for_each(|f| f.lost = true);
+                            }
+                        }
+                        (_, Value::Decimal(rate)) => way.values.limit = Some(rate.get().to_string().parse().unwrap()),
+                        _ => unreachable!(),
+                    }
+                }
+            }
+            _ => unreachable!(),
+        }
+        Ok(())
+    }
+    fn can_change(&self, change: &LinkChange) -> Result<(), ChangeError> {
+        let good = match change {
+            LinkChange::Cut | LinkChange::Restore => true,
+            LinkChange::Plug { port, .. } | LinkChange::Power { port, .. } => self.is(port).is_some(),
+            LinkChange::Set { key, value, from } => {
+                let value = match (key.as_str(), value) {
+                    ("delay", Value::Whole(ns)) => ns.get() >= 0,
+                    ("loss", Value::Decimal(share)) => Share::new(*share).is_ok(),
+                    ("rate_limit", Value::Decimal(rate)) => rate.get() > mm_types::Decimal::ZERO,
+                    _ => false,
+                };
+                value && from.as_ref().is_none_or(|from| matches!(from, Sender::Port(p) if self.is(p).is_some()))
+            }
+            _ => false,
+        };
+        if good || self.wrong == Wrong::TakesAnyChange { Ok(()) } else { Err(ChangeError::new("no")) }
+    }
+    fn report(&mut self, t: Time, out: &mut Vec<Report>) {
+        out.extend(take_if(&mut self.reports, |r| r.0 == t.ns()).into_iter().map(|r| r.1));
+    }
+    fn drops(&mut self, _: Time, out: &mut Vec<Dropped>) {
+        self.drops.sort_by_key(|d| d.n);
+        out.append(&mut self.drops);
+    }
+    fn outputs(&self, _: Time, out: &mut std::collections::BTreeMap<String, Value>) {
+        out.insert("up".into(), Value::Switch(!self.cut));
+        for way in &self.ways {
+            out.insert(format!("{}.dropped", way.name), whole(way.dropped));
+        }
+    }
+}
+
+impl Cable {
+    /// One end came or went.
+    fn joined(&mut self, now: u64, i: usize, came: bool, was: bool) {
+        let up = self.up();
+        if came {
+            self.tell(now, i, up);
+        }
+        if up != was {
+            self.tell(now, 1 - i, up);
+        }
+    }
+}
+
+#[test]
+fn every_check_can_be_passed_and_finds_its_wrong_cable() {
+    macro_rules! wrong {
+        ($($what:ident: $($check:ident),*;)*) => {
+            &[$((stringify!($what), &|s: &LinkSpec, e: &[(PortName, PortSpec)], seed: &Seed| wrong_cable(Wrong::$what, s, e, seed), &[$(stringify!($check)),*])),*]
+        };
+    }
+    let wrong: &[(&str, Make, &[&str])] = wrong![
+        NoPauseBetween: two_frames, short_frames_are_filled;
+        NotFilled: short_frames_are_filled;
+        OwnSocketOnly: the_slower_socket_counts;
+        AddsRoundedBits: the_slower_socket_counts;
+        OneWire: two_directions;
+        NoLongest: the_longest_frame;
+        NoQueue: a_full_queue;
+        CountsOnlyDraws: luck_counts_every_frame;
+        Overtakes: the_delay_changes;
+        DelayOfNow: the_delay_changes;
+        LossOnTheWay: a_loss_of_all_is_no_cut;
+        ValuesOfTheBegin: a_waiting_frame_keeps_its_values;
+        DeadCut: a_cut_and_a_repair, a_loss_of_all_is_no_cut;
+        SentInACut: a_cut_and_a_repair;
+        TellsNobody: a_cut_and_a_repair, the_other_end_is_told;
+        ComesUpInACut: a_plug_in_a_cut_cable;
+        LastBitPasses: the_sender_loses_its_power;
+        WaitingStays: the_sender_loses_its_power;
+        PowerAtOnce: the_receiver_gets_its_power;
+        CutTwice: the_same_state_twice;
+        TakesAnyChange: what_can_change;
+        MadeOfAnything: what_a_cable_is;
+    ];
+    try_checks(CHECKS, &|s, e, seed| wrong_cable(Wrong::Nothing, s, e, seed), wrong);
+}
