@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // A stand-in for the mechmesh program, for the tests of the app's run controls. It takes the call
-// `engine --core <library> <project folder>` and speaks the control interface of proto/control.schema.json, version 0.
+// `engine --core <library> <project folder>` and speaks the control interface of proto/control.schema.json, version 0,
+// in the forms of contract number 1.
 // Where the interface leaves room, it does what the real `mechmesh engine` does.
 // It is no simulator: one part sends the line "hello" ten times a second over one serial cable of 9600 bit/s, and every
 // 50th byte is lost. All times follow from that by arithmetic.
@@ -11,6 +12,9 @@
 // A file engine.json in the project folder steers it: { "mode": "good" }. With that file it also writes engine-calls.jsonl
 // beside it: first how it was started, then every line that it was sent. A run writes the file "started" there: it stands
 // for "the project's own code has run".
+//
+// Two more words of that file, for forms that the made-up system never gives: "events", which are told as they stand as soon
+// as a link is watched, and "started", which is the answer to the call start.
 //
 // The modes: good, not-trusted, trust-changed, crash, floods, silent, garbage, wrong-form, wrong-answer, long-line,
 // ends-early, deaf (stays when its input ends), refuses (start gives an error).
@@ -27,7 +31,7 @@ else await import('./mechmesh.mjs')
 
 function engine(folder) {
   const steer = join(folder, 'engine.json')
-  const { mode, scenarios, flood: floodSize } = { mode: 'good', scenarios: { ten_seconds: 10e9 }, flood: 20_000, ...(existsSync(steer) ? JSON.parse(readFileSync(steer, 'utf8')) : {}) }
+  const { mode, scenarios, flood: floodSize, events, started } = { mode: 'good', scenarios: { ten_seconds: 10e9 }, flood: 20_000, events: [], started: {}, ...(existsSync(steer) ? JSON.parse(readFileSync(steer, 'utf8')) : {}) }
   const log = (line) => existsSync(steer) && appendFileSync(join(folder, 'engine-calls.jsonl'), line + '\n')
   log(JSON.stringify({ pid: process.pid, argv: process.argv.slice(2), cwd: process.cwd(), core: process.env.MECHMESH_CORE ?? null }))
 
@@ -196,7 +200,7 @@ function engine(folder) {
         if (mode === 'long-line') return process.stdout.write('x'.repeat(17 * 1024 * 1024))
         tell({ state: state() })
       })
-      return { ok: {} }
+      return { ok: started }
     },
     pause: () => { if (phase === 'running') phase = 'paused'; return { ok: state() } },
     resume: () => { if (phase === 'paused') { phase = 'running'; before = Date.now() } return { ok: state() } },
@@ -212,6 +216,7 @@ function engine(folder) {
       if (link !== 'cable') return no('no-such-link', `There is no link ${link}.`)
       watched = { limit, sent: [], waiting: [], skipped: 0, told: 0 }
       if (mode === 'floods' && phase === 'running') { flooding = { n: 0 }; return { ok: { records: [] } } }
+      setImmediate(() => { events.forEach(tell) })
       const records = []
       for (let i = next - 1; i >= 0 && records.length < 200; i--) { const { record } = happening(i); if (record) records.unshift(record) }
       return { ok: { records } }

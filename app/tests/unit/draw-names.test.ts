@@ -4,6 +4,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { extname, join, relative, resolve } from 'node:path'
 import ts from 'typescript'
 import { describe, expect, it } from 'vitest'
+import { itemKinds } from '../samples'
 
 const APP = resolve(__dirname, '../..')
 const REPO = resolve(APP, '..')
@@ -29,6 +30,7 @@ const ids = new Set([...library, ...classes, ...types])
 const BY_CHANCE: { file: string; id: string; why: string }[] = [
   { file: 'src/window/MapView.tsx', id: 'air', why: 'the shape of a link, one of the four of the system view' },
   { file: 'src/window/style.css', id: 'air', why: 'the style of that shape' },
+  { file: 'src/window/run/traffic.ts', id: 'bytes', why: 'the kind of an item as proto/contract.schema.json names it, the only one with a drawing of its own' },
 ]
 
 /** All texts of a program file: in quotes, in templates and between tags. Comments are not looked at. */
@@ -73,6 +75,23 @@ describe('no part, link, port type or port class is named in the app', () => {
     expect(namesIn('x.ts', "line('cable power', 'Power')")).toEqual(['power'])
     expect(namesIn('x.css', '.hub.power { color: red } /* .uart */')).toEqual(['power'])
     expect(namesIn('x.ts', "// it is not 'uart'\nconst a = 'the battery of this part is empty'")).toEqual([])
+  })
+  it('the run view names no kind of item but bytes, not even as the name of a field', () => {
+    const kinds = itemKinds().filter((k) => k !== 'bytes')
+    const named = (file: string, source: string) => {
+      const out = textsOf(file, source).filter((t) => kinds.includes(t))
+      const walk = (n: ts.Node) => {
+        if (ts.isIdentifier(n) && kinds.includes(n.text)) out.push(n.text)
+        ts.forEachChild(n, walk)
+      }
+      walk(ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX))
+      return out
+    }
+    expect(kinds).toContain('can')
+    expect(named('x.tsx', "const a = item.can; if ('level' in item) b() // a request")).toEqual(['level', 'can'])
+    const run = sources.filter((s) => /^src\/(window\/run\/.*\.tsx?|shared\/run\.ts|shell\/runs\.ts)$/.test(s.file))
+    expect(run.length).toBeGreaterThan(8)
+    expect(run.flatMap((s) => named(s.file, s.source).map((k) => `${s.file} ${k}`))).toEqual([])
   })
   it('the source of the whole app', () => {
     const hits = sources.flatMap(({ file, source }) => namesIn(file, source).map((id) => ({ file, id })))

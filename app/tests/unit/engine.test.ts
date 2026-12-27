@@ -9,6 +9,7 @@ import type { Program, Where } from '../../src/shell/find-program'
 import { newRunFolder, projectChanged, runnableExamples } from '../../src/shell/run-folders'
 import { Runs, type RunTools } from '../../src/shell/runs'
 import { trustQuestion } from '../../src/shell/trust-question'
+import { samplesOf } from '../samples'
 
 const APP = resolve(__dirname, '../..')
 const ENGINE = join(APP, 'tests/stand-in/engine.mjs')
@@ -273,6 +274,37 @@ describe('an engine that misbehaves', () => {
   it('a program that is none gives a plain error', async () => {
     const runs = await runsOn(project('good'), { command: (f) => ({ ...engineCommand(program, where, APP, f), file: join(root, 'no-such-program') }) })
     await expect(runs.start(TEN)).rejects.toThrow('The mechmesh program cannot be started (ENOENT)')
+  })
+})
+
+describe('the forms of contract number 1', () => {
+  const eventOf = (s: { value: unknown }) => (s.value as { event: object }).event
+  const [good, bad] = [samplesOf('control/event', 'good'), samplesOf('control/event', 'bad')]
+  const started = (kind: 'good' | 'bad') => samplesOf('control/answer', kind).filter((s) => /\/started/.test(s.name)).map((s) => (s.value as { ok: object }).ok)
+
+  it('news of every kind that the schema knows is taken, also if the page does not show it yet', async () => {
+    const kinds = new Set(good.flatMap((s) => Object.keys(eventOf(s))))
+    expect([...kinds].sort()).toEqual(['happened', 'life', 'state', 'text', 'traffic'])
+    const last = { text: { part: 'x', time_ns: 1, text: 'that was all', skipped: 0 } }
+    const runs = await runsOn(project('good', { events: [...good.map(eventOf), last] }))
+    await runs.start(WAIT)
+    await runs.watch('cable')
+    const all = await until(runs, (us) => isGone(us) ?? us.some((u) => u.texts.some((t) => t.text === 'that was all')))
+    expect(all.map((u) => u.gone)).toEqual(all.map(() => null))
+    expect(await runs.pause()).toMatchObject({ phase: 'paused' })
+  })
+
+  it.each(bad.map((s) => [s.name, s] as const))('%s is refused', async (_, sample) => {
+    const runs = await runsOn(project('good', { events: [eventOf(sample)] }), {}, { end: 300 })
+    await runs.start(WAIT)
+    await runs.watch('cable').catch(() => undefined)
+    expect((await until(runs, isGone)).at(-1)?.gone).toContain('in a form that this app does not know')
+  })
+
+  it('a start that tells of places is a start, and one in a wrong form is not', async () => {
+    expect([started('good').length, started('bad').length]).toEqual([1, 1])
+    expect(await (await runsOn(project('good', { started: started('good')[0] }))).start(WAIT)).not.toBeNull()
+    await expect((await runsOn(project('good', { started: started('bad')[0] }))).start(WAIT)).rejects.toThrow('in a form that this app does not know')
   })
 })
 

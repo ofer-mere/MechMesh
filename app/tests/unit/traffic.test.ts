@@ -4,7 +4,7 @@ import { rowsOf } from '../../src/window/run/traffic'
 
 type Tx = Extract<Entry, { tx: unknown }>['tx']
 /** One byte as the engine reports it: number, moment, place in its run, legs. */
-const tx = (n: number, data: string, timing?: Partial<NonNullable<Tx['item']['bytes']['timing']>>, from = 'a.uart', to = ['b.uart']): Entry => {
+const tx = (n: number, data: string, timing?: Partial<NonNullable<Extract<Tx['item'], { bytes: unknown }>['bytes']['timing']>>, from = 'a.uart', to = ['b.uart']): Entry => {
   const time_ns = 1000 + n * 10
   return { tx: { link: 'l', time_ns, n, from, item: { bytes: { data, ...(timing ? { timing: { run_ns: 1000, first: n, of: 99, ...timing } } : {}) } }, legs: to.map((t) => ({ to: t, planned_ns: time_ns + 5 })) } } as unknown as Entry
 }

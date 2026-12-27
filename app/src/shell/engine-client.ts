@@ -105,7 +105,8 @@ interface Waiting {
 }
 
 /**
- * One running engine: a program that speaks the control interface, version 0 in the forms of contract number 1, one JSON object on each line.
+ * One running engine: a program that speaks the control interface, version 0, in the forms of contract number 1: one JSON
+ * object on each line.
  * It is started without a shell. Nothing that it says is used before its form was checked.
  */
 export class EngineClient {

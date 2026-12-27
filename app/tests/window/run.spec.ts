@@ -4,6 +4,7 @@ import { resolve } from 'node:path'
 import { expect as plain, test, type ElectronApplication, type Page } from '@playwright/test'
 import type { LinkRecord } from '../../src/shared/run'
 import { APP, pictures, settled, start } from './open'
+import { itemKinds, leavesOf, sampleItems, sentItem } from '../samples'
 
 mkdirSync(pictures, { recursive: true })
 // Every wait here is for a state. So a slow machine only takes longer.
@@ -150,15 +151,43 @@ test('the bytes on the screen are those of the recording', async () => {
   await expect(phase(page)).toHaveText('Ended. Passed')
   const [run] = readdirSync(resolve(data, 'runs'))
   const records = readFileSync(resolve(data, 'runs', run ?? '', 'recording.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l) as LinkRecord | { end: object })
-  const sent = records.flatMap((r) => ('tx' in r ? [r.tx] : []))
+  const sent = records.flatMap((r) => ('tx' in r && 'bytes' in r.tx.item ? [r.tx.item.bytes.data] : []))
   const lost = records.flatMap((r) => ('rx' in r && r.rx.lost.length > 0 ? [r.rx.n] : []))
   expect(sent.length).toBeGreaterThan(55)
   expect(lost.length).toBeGreaterThan(0)
-  await expect.poll(async () => (await page.locator('[data-row="sent"] .hex').allInnerTexts()).join(' ')).toBe(sent.map((t) => t.item.bytes.data).join(' '))
-  expect((await page.locator('[data-row="sent"] .hex del').allInnerTexts()).map((t) => t.trim())).toEqual(lost.map((n) => sent[n]?.item.bytes.data))
+  await expect.poll(async () => (await page.locator('[data-row="sent"] .hex').allInnerTexts()).join(' ')).toBe(sent.join(' '))
+  expect((await page.locator('[data-row="sent"] .hex del').allInnerTexts()).map((t) => t.trim())).toEqual(lost.map((n) => sent[n]))
   await expect(page.locator('.missing')).toHaveCount(0)
   await page.locator('.rows').evaluate((e) => { e.scrollTop = 0 })
   await page.screenshot({ path: `${pictures}run-ended.png` })
+  expect(complaints).toEqual([])
+  await app.close()
+})
+
+test('an item of every kind is on the screen, with the name of its kind and all its values', async () => {
+  const items = sampleItems().filter((i) => !('bytes' in i))
+  expect(new Set(items.flatMap((i) => Object.keys(i))).size).toBe(itemKinds().length - 1)
+  const long = { ethernet: { frame: { data: 'ab'.repeat(1514) }, starts_ns: 1, ends_ns: 2 } }
+  const all = [...items, long]
+  const lost = (n: number) => ({ rx: { time_ns: 1000 * n + 5, link: 'cable', n, to: 'b.x', lost: n % 2 ? [0] : [] } })
+  const events = [{ traffic: { link: 'cable', records: all.flatMap((item, n) => [sentItem(n, item), lost(n)]), skipped: 0 } }]
+  const { env, project } = ground('kinds')
+  const { app, page, complaints } = await start(project('good', { events }), env)
+  await settled(page)
+  await button(page, 'Start paused').click()
+  await expect(phase(page)).toHaveText('Paused')
+  await chooseCable(page)
+  const rows = page.locator('[data-row="item"]')
+  await expect(rows).toHaveCount(all.length)
+  for (const [n, item] of all.entries()) {
+    await expect(rows.nth(n).locator('strong')).toHaveText(Object.keys(item)[0] ?? '')
+    expect(await rows.nth(n).locator('dd').allInnerTexts()).toEqual(leavesOf(item).map((v) => (v === '' ? '""' : v)))
+    const words = n % 2 ? 'lost, it would have arrived' : 'arrived'
+    await expect(rows.nth(n).locator('td').last()).toHaveText(new RegExp(`^${words} 0\\.0`))
+  }
+  expect(await page.locator('.rows').evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0)
+  await page.locator('.rows').evaluate((e) => { e.scrollTop = 0 })
+  await page.screenshot({ path: `${pictures}run-kinds.png` })
   expect(complaints).toEqual([])
   await app.close()
 })

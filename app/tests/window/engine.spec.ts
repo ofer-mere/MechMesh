@@ -55,8 +55,10 @@ async function answers(file: string, args: string[], core: string, folder: strin
   const begin = (name: string, more: object) => ({ start: { scenario: 'ten_seconds', speed: 1, paused: true, out: resolve(out, name), ...more } })
   const calls: object[] = [
     { state: {} }, { pause: {} }, { resume: {} }, { stop: {} }, { step: { instant: true } }, { speed: { speed: 2 } }, { watch_link: { link: 'cable', limit: 9 } }, { unwatch_link: { link: 'cable' } },
+    { act: { cut: 'cable' } }, { actions: {} }, { report: {} }, // new in contract number 1. When the program can do them, the stand-in must follow
     { hello: { version: 7 } }, { hello: { version: 0 } }, begin('a', { scenario: 'nope' }), begin('a', {}), begin('b', {}), { resume: {} }, { step: { instant: true } }, { pause: {} }, { pause: {} },
     { watch_link: { link: 'nope', limit: 9 } }, { step: { to_ns: 6e8 } }, { watch_link: { link: 'cable', limit: 9 } }, // after the step: how far the run came between resume and pause is up to the PC
+    { act: { cut: 'cable' } }, { actions: {} }, { report: {} },
     { speed: { speed: 'max' } }, { unwatch_link: { link: 'cable' } }, { stop: {} },
     { state: {} }, { pause: {} }, { resume: {} }, { step: { instant: true } }, { speed: { speed: 1 } }, { watch_link: { link: 'cable', limit: 9 } }, { stop: {} }, begin('c', {}), { stop: {} },
   ]
@@ -121,7 +123,7 @@ test('first-run on the real engine: step, run, pause, speed, end, and the bytes 
   // The last bytes on the screen are the last ones of the recording, and shown and not shown make all of them.
   const [run = ''] = recorded()
   const records = linkRecords(run)
-  const bytes = records.flatMap((r) => ('tx' in r ? r.tx.item.bytes.data : []))
+  const bytes = records.flatMap((r) => ('tx' in r && 'bytes' in r.tx.item ? r.tx.item.bytes.data : []))
   expect(bytes.length).toBe(120)
   await expect.poll(async () => (await hexOnScreen(page)).at(-1)).toBe(bytes.at(-1))
   await expect.poll(async () => (await notShown(page)) + 200).toBe(records.length)
