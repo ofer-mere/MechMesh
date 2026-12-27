@@ -236,11 +236,15 @@ fn left() -> Vec<(u32, char)> {
     let all = fs::read_dir("/proc").unwrap().filter_map(|e| e.ok()?.file_name().to_str()?.parse().ok());
     let belongs = |pid: u32| {
         let (state, parent) = state(pid)?;
-        let guard = || fs::read(format!("/proc/{pid}/cmdline")).is_ok_and(|line| line.starts_with(b"/bin/sh\0-c\0\nlist="));
         let inside = fs::read_link(format!("/proc/{pid}/cwd")).is_ok_and(|folder| folder.starts_with(&mine));
-        (pid != me && (inside || parent == me && !guard())).then_some((pid, state))
+        (pid != me && (inside || parent == me && !is_guard(pid))).then_some((pid, state))
     };
     all.filter_map(belongs).collect()
+}
+
+/// Whether this is the small program of a host that ends groups.
+fn is_guard(pid: u32) -> bool {
+    fs::read(format!("/proc/{pid}/cmdline")).is_ok_and(|line| line.starts_with(b"/bin/sh\0-c\0\nlist="))
 }
 
 /// State and parent of a process. The name stands in brackets and can hold anything, so what follows the last one is read.
@@ -683,14 +687,21 @@ fn engine_to_be_killed(what: &str, folder: &Path) {
 }
 
 fn a_part_ends_with_its_engine() {
-    for what in ["python", "loops"] {
-        let folder = scratch(&format!("killed-{what}"));
+    // Once without the guard: a built-in part also notices by itself. (For Python that is `the_signal_follows_the_thread`)
+    for (what, guarded) in [("python", true), ("loops", true), ("loops", false)] {
+        let folder = scratch(&format!("killed-{what}-{guarded}"));
         let mut engine = itself(&["engine", what, folder.to_str().unwrap()]).stdout(Stdio::piped()).spawn().unwrap();
         let mut line = String::new();
         BufReader::new(engine.stdout.take().unwrap()).read_line(&mut line).unwrap();
         let parts: Vec<u32> = line.split_whitespace().map(|n| n.parse().unwrap()).collect();
         thread::sleep(Duration::from_millis(700));
         let before: Vec<bool> = parts.iter().map(|p| alive(*p)).collect();
+        if !guarded {
+            let all = fs::read_dir("/proc").unwrap().filter_map(|e| e.ok()?.file_name().to_str()?.parse().ok());
+            let guards: Vec<u32> = all.filter(|pid| is_guard(*pid) && state(*pid).is_some_and(|(_, parent)| parent == engine.id())).collect();
+            assert_eq!(guards.len(), 1);
+            kill(guards[0]);
+        }
         engine.kill().unwrap();
         engine.wait().unwrap();
         // Control: they were alive as long as the engine was, so it is the end of the engine that ends them

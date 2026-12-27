@@ -193,8 +193,8 @@ fn is_program(path: &Path) -> bool {
 /// [`Store::take_back`].
 ///
 /// ```compile_fail
-/// # fn no(launch: mm_host::Launch) -> mm_host::Permit {
-/// mm_host::Permit { launch, interpreter: "/bin/sh".into() } // the fields are private
+/// # fn no(launch: mm_host::Launch, old: mm_host::Permit) -> mm_host::Permit {
+/// mm_host::Permit { launch, ..old } // the fields are private, and that is the only thing wrong here
 /// # }
 /// ```
 #[derive(Clone, Debug, PartialEq, Eq)]
