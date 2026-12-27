@@ -189,7 +189,7 @@ impl Link for SerialWire {
         if let Err(late) = fits(run, first, waiting + new) {
             // On a quiet wire these bytes would have been in time: what waits before them is the reason, and not the moment or the delay
             let fault = waiting > self.longest && fits(Run { start: at, ..run }, 0, new).is_ok();
-            let why = || format!("sends faster than the cable {} carries: {waiting} bytes wait already", self.name);
+            let why = || format!("sends faster than the cable carries: {waiting} bytes wait already");
             return Err(if fault { LinkError::AtFault { port: from.clone(), why: why() } } else { late.into() });
         }
         (way.run, way.first) = (run, first);

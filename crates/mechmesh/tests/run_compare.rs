@@ -38,6 +38,22 @@ fn a_recording_that_was_cut_off() {
     }
 }
 
+/// The first difference helps also then, but how the rest compares nobody knows. So the exit code is not the one of two whole runs.
+#[test]
+fn a_difference_before_the_end_of_a_run_that_did_not_finish() {
+    let place = Place::new("both");
+    let a = place.recorded(&projects()[0], "a", &[], 0);
+    let text = String::from_utf8(bytes(&a)).unwrap();
+    let changed = text.replacen("\"data\":\"65\"", "\"data\":\"64\"", 1);
+    assert_ne!(text, changed);
+    let cut = place.write("cut/recording.jsonl", &changed[..changed.len() / 2]);
+    for (one, other) in [(&a, &cut), (&cut, &a)] {
+        let said = place.compare(one, other);
+        assert_eq!(said.status.code(), Some(2), "{}", words(&said));
+        assert!(words(&said).contains("the first difference, at line") && words(&said).contains("did not finish"), "{}", words(&said));
+    }
+}
+
 #[test]
 fn a_different_start_is_named_and_the_records_are_still_compared() {
     let place = Place::new("start");

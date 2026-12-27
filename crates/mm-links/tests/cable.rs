@@ -561,6 +561,23 @@ fn what_would_come_after_the_last_moment_is_refused() {
     assert_eq!(link.offer(at, &port("a.uart"), &Offer::bytes(*b"x")), Err(LinkError::TooLate));
 }
 
+/// A sender that is faster than its cable for so long that the end of the queue has no time any more. The moment is not to blame, so the
+/// sentence names the port and how much waits.
+#[test]
+fn a_queue_without_an_end_names_its_sender() {
+    let last = Time::MAX.ns();
+    let mut link = wire(PLAIN).make().unwrap();
+    // 1000 bytes end just in time. More of them do not
+    let at = t(last - DELAY - 90_000_000);
+    assert_eq!(link.offer(at, &port("a.uart"), &Offer::bytes(some(1000))), Ok(()));
+    let Err(LinkError::AtFault { port: from, why }) = link.offer(at, &port("a.uart"), &Offer::bytes(some(1000))) else { panic!("it was taken") };
+    assert!(from == port("a.uart") && why.contains("faster than the cable") && why.contains("1000 bytes wait"), "{why}");
+    // The other direction has a queue of its own
+    assert_eq!(link.offer(at, &port("b.uart"), &Offer::bytes(*b"x")), Ok(()));
+    // Bytes that would come too late on a quiet wire too say nothing about the speed
+    assert_eq!(link.offer(at, &port("a.uart"), &Offer::bytes(some(2000))), Err(LinkError::TooLate));
+}
+
 /// `mm_links::make`: the error "says what of this link cannot be run"; design section 3, "refused before the first instant, never
 /// ignored": the condition `corrupt`, and "two different speeds or line formats on one cable". A share is 0 to 1 (`mm_types::Share`).
 /// Of the six conditions of the format this cable knows `delay` and `loss`. Any other one is refused, also one that nobody knows.

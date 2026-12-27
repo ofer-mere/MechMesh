@@ -19,10 +19,10 @@ use std::time::Duration;
 const LONGEST_PIECE_NS: u64 = 1_000_000;
 /// The settings of a port that change nothing in a run yet. A part that uses one is named in the report.
 const NOT_SIMULATED: [&str; 4] = ["flow_control", "send_queue", "receive_buffer", "latency_timer"];
-/// The same, for a serial port: here the part or its code would have to do it, and no code gets to know these.
-const NOT_SIMULATED_ON_SERIAL: [&str; 4] = ["timeout", "answer_delay", "answer_spread", "address"];
-/// These count for the checker, and nearly every definition gives them. So only a value that the project itself writes is named.
-const NOT_SIMULATED_IF_THE_PROJECT_SAYS_IT: [&str; 5] = ["device", "sends", "level", "accepts_level", "terminator"];
+/// The same, for ports that carry bytes: the part would have to keep these, and no part gets to know them.
+const NOT_SIMULATED_WITH_BYTES: [&str; 3] = ["timeout", "answer_delay", "answer_spread"];
+/// The checker uses these, and nearly every definition gives some. So only a value that the project itself writes is named.
+const NOT_SIMULATED_IF_THE_PROJECT_SAYS_IT: [&str; 6] = ["accepts_level", "address", "device", "level", "sends", "terminator"];
 
 /// A project that can be run once.
 pub struct Prepared {
@@ -64,7 +64,8 @@ impl Refusals {
 pub fn prepare(path: &Path, checker: &mut Checker, wishes: &Wishes, lists: &Lists) -> Result<Prepared, CannotStart> {
     let Checked { file, folder, report, system } = checker.system(path).map_err(CannotStart::NoProject)?;
     let Some(flat) = system else { return Err(CannotStart::Findings(Box::new(report))) };
-    let mut work = Work { checker, flat: &flat, no: Refusals(vec![]), notes: vec![], launches: BTreeMap::new(), outputs: Outputs::new(), fingerprints: BTreeMap::new(), pace: None };
+    let mut work =
+        Work { checker, flat: &flat, no: Refusals(vec![]), notes: vec![], launches: BTreeMap::new(), outputs: Outputs::new(), fingerprints: BTreeMap::new(), pace: None };
     let system = work.system(wishes);
     let links = work.links(&system, lists);
     for part in &system.parts {
@@ -249,10 +250,10 @@ impl<'w> Work<'w> {
             });
             let mut port_spec = PortSpec::new(facts.text("type"), joined, line);
             port_spec.protocol = self.protocol(facts).map(str::to_string);
-            let serial = matches!(port_spec.line, Some(Line::Serial(_)));
+            let bytes = self.checker.vocab.map("types").get(facts.text("type")).is_some_and(|t| t.text("class") == "bytes");
             let own = part.written.map("ports").get(port);
-            let also = NOT_SIMULATED_ON_SERIAL.into_iter().map(|key| (key, Some(facts)));
-            let also = also.chain(NOT_SIMULATED_IF_THE_PROJECT_SAYS_IT.into_iter().map(|key| (key, own))).filter(|_| serial);
+            let also = NOT_SIMULATED_WITH_BYTES.into_iter().map(|key| (key, Some(facts)));
+            let also = also.chain(NOT_SIMULATED_IF_THE_PROJECT_SAYS_IT.into_iter().map(|key| (key, own))).filter(|_| bytes);
             for (key, said) in NOT_SIMULATED.into_iter().map(|key| (key, Some(facts))).chain(also).filter(|_| joined && runs) {
                 if let Some(value) = said.and_then(|said| said.get(key)).filter(|v| v.as_str() != Some("none")) {
                     self.notes.push(format!("{name}.{port}: {key} ({}) is not simulated yet", value.show()));

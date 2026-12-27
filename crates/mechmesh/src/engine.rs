@@ -6,8 +6,8 @@ use crate::fail;
 use crate::run::beside_the_program;
 use mm_check::{Places, resolve};
 use mm_session::{Lists, Served, serve};
-use std::io;
 use std::fs::File;
+use std::io;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
@@ -27,8 +27,13 @@ pub fn engine(args: Args) -> ExitCode {
     };
     let places = Places { root: std::env::current_dir().unwrap_or_default(), core, sources: None };
     let project = resolve(&args.project);
-    let must_open = [("project", project.clone()), ("core library", places.core.join("library.yaml"))];
-    let missing = || must_open.iter().find_map(|(what, file)| Some(format!("the {what} cannot be opened: {}: {}", file.display(), opened(file).err()?)));
+    let must_open = [("project", project.clone(), "project.yaml"), ("core library", places.core.clone(), "library.yaml")];
+    let missing = || {
+        must_open.iter().find_map(|(what, path, inside)| {
+            let file = if path.is_dir() { path.join(inside) } else { path.clone() };
+            Some(format!("the {what} cannot be opened: {}: {}", file.display(), opened(&file).err()?))
+        })
+    };
     let at_the_start = missing();
     serve(Served { project, places, lists: Lists::default(), program: env!("CARGO_PKG_VERSION").into() }, io::stdin(), io::stdout());
     // The client was served all the same, and its calls got answers that say it. A file that was there at one of the two moments is not missing.
