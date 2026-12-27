@@ -103,6 +103,9 @@ function view(folder, how) {
   print(all)
 }
 
+/** Does the patch fit the files as they are now? As the real program, the stand-in looks before it writes anything. */
+const fitsNow = (folder, patch) => patch.files.every(({ file, after }) => mark(bytes(join(folder, file))) === after)
+
 /** Takes the splices of a patch back, and gives the patch that does them again. */
 function takeBack(folder, patch) {
   const files = patch.files.map(({ file, before, after, splices }) => {
@@ -133,6 +136,7 @@ function edit(folder, how, request, number) {
     if (mode === 'garbage') return void process.stdout.write('this is no answer\n')
     if (mode === 'wrong-form') return print({ ok: { form: 'edit-answer-2' } })
     if (request.made_for && JSON.stringify(request.made_for) !== JSON.stringify(fingerprints(folder))) return refuse('changed-since', 'the files have changed')
+    if (request.take_back && !fitsNow(folder, request.take_back)) return refuse('changed-since', 'the files have changed since this step')
     const ops = request.ops ?? []
     const uses = [{ file: YAML, line: 1, text: 'a cable ends there', goes: true }]
     if (mode === 'has-uses' && ops.some((o) => o.remove && !o.remove.with_uses)) return refuse('has-uses', 'it is used in 1 place', { uses })

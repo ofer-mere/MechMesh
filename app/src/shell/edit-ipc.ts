@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import type { WebContents } from 'electron'
-import type { Answer as EditAnswer, NewAnswer, Patch, Result } from '../shared/edit.gen'
+import type { Answer as EditAnswer, NewAnswer, Result } from '../shared/edit.gen'
 import type { Created, EditState, Fits, Library, Outcome, Outside } from '../shared/editing'
 import type { Files } from '../shared/files.gen'
 import type { SystemSource } from '../shared/source'
@@ -29,6 +29,9 @@ interface Shown {
   folder: string | null
   number: number
 }
+
+/** Operations of the page, or a step of the history. */
+type What = { ops: unknown[] } | Direction
 
 const OTHER = 'Another project is open now, so this was not done.'
 const LOOK_ONLY = 'This is a prepared example. It can only be looked at.'
@@ -134,28 +137,14 @@ export class Edits {
   }
 
   undo(number: unknown): Promise<Outcome> {
-    return this.back('undo', number)
+    return this.change('undo', number)
   }
 
   redo(number: unknown): Promise<Outcome> {
-    return this.back('redo', number)
+    return this.change('redo', number)
   }
 
-  private back(direction: Direction, number: unknown): Promise<Outcome> {
-    if (!this.is(number)) return Promise.resolve(STALE)
-    let patch: Patch
-    try {
-      this.sync(this.project())
-      const step = this.history.peek(direction)
-      if (!step) throw new Error(`There is nothing to ${direction}.`)
-      patch = step.patch
-    } catch (e) {
-      return Promise.reject(e as Error)
-    }
-    return this.change({ take_back: patch }, number, direction)
-  }
-
-  private change(body: { ops: unknown[] } | { take_back: Patch }, number: unknown, direction?: Direction): Promise<Outcome> {
+  private change(what: What, number: unknown): Promise<Outcome> {
     if (!this.is(number)) return Promise.resolve(STALE)
     let folder: string
     try {
@@ -163,14 +152,17 @@ export class Edits {
     } catch (e) {
       return Promise.reject(e as Error)
     }
-    return this.reading(folder, () => this.changeNow(folder, body, number, direction))
+    return this.reading(folder, () => this.changeNow(folder, what, number))
   }
 
-  private async changeNow(folder: string, body: { ops: unknown[] } | { take_back: Patch }, number: unknown, direction?: Direction): Promise<Outcome> {
+  private async changeNow(folder: string, what: What, number: unknown): Promise<Outcome> {
     if (!this.is(number)) return STALE // it waited for its turn, and another project was opened meanwhile
     const project = this.project()
     this.sync(project)
-    const request = { form: 'edit-1', made_for: project.files.files, ...body }
+    // The step is taken here and not when the call came: what had its turn before this may have changed the history.
+    const step = typeof what === 'string' ? this.history.peek(what) : null
+    if (step === undefined) throw new Error(`There is nothing to ${what as Direction}.`)
+    const request = { form: 'edit-1', made_for: project.files.files, ...(step === null ? (what as { ops: unknown[] }) : { take_back: step.patch }) }
     const ran = await this.run(['edit'], [folder, '--request', '-'], { input: JSON.stringify(request), writes: true })
     const answer = this.answer(ran, checks.edit_Answer) as EditAnswer
     if (!this.is(number)) return { ...STALE, made: 'ok' in answer }
@@ -179,11 +171,13 @@ export class Edits {
       const reread = answer.error.code === 'changed-since' ? await this.reread(folder, number) : null
       return { kind: 'refused', refusal: answer.error, reread, ...this.history.titles() }
     }
-    const { title, names, notes, gone, patch, result } = answer.ok
+    const { title, names, gone, patch, result } = answer.ok
+    const notes = [...answer.ok.notes]
     this.tools.program.update(result)
     let kept = true
-    if (direction) this.history.moved(direction, patch)
-    else kept = this.history.push(title, patch)
+    if (step !== null) {
+      if (!this.history.moved(what as Direction, step, patch)) notes.push('Earlier steps can no longer be undone here.')
+    } else kept = this.history.push(title, patch)
     this.fitsTo = key(this.project())
     return { kind: 'done', done: { title, names, notes, gone, result }, kept, ...this.history.titles() }
   }
