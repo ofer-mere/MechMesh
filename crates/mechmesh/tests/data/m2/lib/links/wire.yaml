@@ -1,0 +1,17 @@
+format: 1
+kind: link
+id: wire
+name: Wire
+summary: Between two serial ports
+placeholder_values: true
+shape: cable
+joins: [uart]
+smallest_delay: 1us
+ports_notice_cut: false
+conditions:
+  loss: { help: Share of bytes that never arrive }
+settings:
+  length: { type: length, default: 1m, min: 0m, max: 100m }
+default_way: model
+ways:
+  model: { kind: model, behaviour: serial-wire, modelled: behaviour, checked: not-checked }

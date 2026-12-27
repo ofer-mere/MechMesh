@@ -311,6 +311,10 @@ impl Checker {
         };
         let defs = &COMMON["$defs"];
         let mut port = of("port", &defs["portKeys"]);
+        // The schema says too little about some of them to make a field.
+        let of_schema = defs["portKeys"]["properties"].as_object().into_iter().flat_map(|keys| keys.keys());
+        let missing: Vec<&String> = of_schema.filter(|name| port.iter().all(|field| field.key[0] != **name)).collect();
+        port.extend(missing.into_iter().map(|name| plain(names(&[name]), "text")));
         for field in &mut port {
             // The vocabulary knows more about a setting of a port than the schema.
             if let Some(spec) = self.vocab.map("port_settings").get(&field.key[0]) {
@@ -458,9 +462,10 @@ impl Checker {
         let runs_code = payload.get("programs").and_then(Value::as_bool) == Some(true) || payload.get("files").and_then(Value::as_map).is_some_and(|files| files.values().any(is_code));
         let moves = d.map("ways").get(d.text("default_way")).and_then(|way| way.str("moves"));
         let types: Vec<&Value> = ports.iter().filter_map(|port| self.port_type(port.r#type.as_deref()?)).collect();
-        let is_quiet = |type_: &Value| self.vocab.map("classes").get(type_.text("class")).is_some_and(|class| class.text("line") == "quiet");
+        let class_of = |type_: &Value| self.vocab.map("classes").get(type_.text("class"));
+        let is_quiet = |type_: &Value| class_of(type_).is_some_and(|class| class.text("line") == "quiet");
         // Something that no link type joins, such as the antenna of a GPS, only listens to the world.
-        let is_radio = |type_: &&Value| type_.text("class") == "air" && joined.contains(type_.text("medium"));
+        let is_radio = |type_: &&Value| class_of(type_).is_some_and(|class| class.flag("wireless")) && joined.contains(type_.text("medium"));
         let carries = types.iter().filter(|type_| !is_quiet(type_)).count();
         let has_many = ports.iter().any(|port| port.count.is_some() && d.strings("one_network").contains(&port.name.as_str()));
         if d.text("kind") == "assembly" {

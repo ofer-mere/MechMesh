@@ -1,0 +1,73 @@
+{
+  "ok": {
+    "form": "fits-1",
+    "from": {
+      "kind": "port",
+      "path": "relay1.antenna"
+    },
+    "files": {
+      "form": "files-1",
+      "files": {
+        "project.yaml": "sha256:00c76ae1175c0935cb3f8adab75b14c1773b556920d08f71a3c54616ea31e7bd",
+        "project.layout.yaml": "sha256:e13c15d98cbd310160289e8fadbf822e69e0fbb1a61d11bcc02998bca8198cad"
+      }
+    },
+    "link_types": [],
+    "ends": [
+      {
+        "on": {
+          "kind": "port",
+          "path": "station.uart"
+        },
+        "verdict": "no",
+        "types": [],
+        "text": "relay1.antenna is rf-antenna, station.uart is uart. No link joins both"
+      },
+      {
+        "on": {
+          "kind": "port",
+          "path": "station.antenna"
+        },
+        "verdict": "no",
+        "types": [],
+        "text": "relay1.antenna is rf-antenna, station.antenna is rf-antenna. No link joins both"
+      },
+      {
+        "on": {
+          "kind": "port",
+          "path": "relay1.uart"
+        },
+        "verdict": "no",
+        "types": [],
+        "text": "relay1.antenna is rf-antenna, relay1.uart is uart. No link joins both"
+      },
+      {
+        "on": {
+          "kind": "port",
+          "path": "relay2.uart"
+        },
+        "verdict": "no",
+        "types": [],
+        "text": "relay1.antenna is rf-antenna, relay2.uart is uart. No link joins both"
+      },
+      {
+        "on": {
+          "kind": "port",
+          "path": "relay2.antenna"
+        },
+        "verdict": "no",
+        "types": [],
+        "text": "relay1.antenna is rf-antenna, relay2.antenna is rf-antenna. No link joins both"
+      },
+      {
+        "on": {
+          "kind": "link",
+          "path": "sea"
+        },
+        "verdict": "no",
+        "types": [],
+        "text": "sea has a mistake of its own. Repair it first"
+      }
+    ]
+  }
+}

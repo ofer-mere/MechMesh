@@ -7,12 +7,236 @@
         "kind": "project",
         "path": ""
       },
+      "type": null,
       "values": [
+        {
+          "key": [
+            "name"
+          ],
+          "text": "samples",
+          "from": "project",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "description"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "world",
+            "start"
+          ],
+          "text": "2026-06-01T10:00:00Z",
+          "from": "project",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "world",
+            "seed"
+          ],
+          "text": "1",
+          "from": "project",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
         {
           "key": [
             "world",
             "origin",
             "latitude"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "world",
+            "origin",
+            "longitude"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "world",
+            "origin",
+            "altitude"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "world",
+            "sky",
+            "positioning"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "world",
+            "sky",
+            "communication"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "world",
+            "sky",
+            "leap_seconds"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "world",
+            "radio_region"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "world",
+            "surroundings"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "world",
+            "wind"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "world",
+            "temperature"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "world",
+            "magnetic_field"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "world",
+            "pressure"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "time",
+            "mode"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "time",
+            "pace"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "time",
+            "max_lag"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "time",
+            "start_offset"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "time",
+            "freeze_limit"
           ],
           "text": null,
           "from": "nobody",
@@ -25,15 +249,134 @@
     {
       "on": {
         "kind": "part",
-        "path": "gps"
+        "path": "station"
       },
+      "type": "lib/radio",
       "values": [
         {
           "key": [
-            "settings",
-            "rate"
+            "label"
           ],
-          "text": "5Hz",
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "body"
+          ],
+          "text": "mast",
+          "from": "project",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "at"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "facing",
+            "yaw"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "facing",
+            "pitch"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "facing",
+            "roll"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "frame"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "joint"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "powered"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "start_offset"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "settings",
+            "channel"
+          ],
+          "text": "23",
+          "from": "type",
+          "can_set": true,
+          "why_not": null,
+          "variants": [
+            {
+              "variant": "other_channel",
+              "text": "24"
+            }
+          ]
+        },
+        {
+          "key": [
+            "way"
+          ],
+          "text": "model",
           "from": "type",
           "can_set": true,
           "why_not": null,
@@ -44,23 +387,2328 @@
     {
       "on": {
         "kind": "port",
-        "path": "gps.uart"
+        "path": "station.uart"
       },
+      "type": "lib/radio",
       "values": [
+        {
+          "key": [
+            "level"
+          ],
+          "text": "3.3V",
+          "from": "type",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "baud"
+          ],
+          "text": "57600",
+          "from": "project",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "protocol"
+          ],
+          "text": "transparent-serial",
+          "from": "type",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "device"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "data_bits"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "parity"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "stop_bits"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "flow_control"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "send_queue"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "receive_buffer"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "timeout"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "answer_delay"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "answer_spread"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "message_pause"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "max_chunk"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "sends"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "at"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "facing",
+            "yaw"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "facing",
+            "pitch"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "facing",
+            "roll"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "accepts_level"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "address"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        }
+      ]
+    },
+    {
+      "on": {
+        "kind": "port",
+        "path": "station.antenna"
+      },
+      "type": "lib/radio",
+      "values": [
+        {
+          "key": [
+            "frequency"
+          ],
+          "text": "433000000Hz",
+          "from": "setting",
+          "can_set": false,
+          "why_not": "It follows from the setting channel. Change that",
+          "variants": []
+        },
+        {
+          "key": [
+            "bandwidth"
+          ],
+          "text": "1MHz",
+          "from": "type",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "tx_power"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "sensitivity"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "gain"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "protocol"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "gateway"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "mac"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "device"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "send_queue"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "receive_buffer"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "sends"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "at"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "facing",
+            "yaw"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "facing",
+            "pitch"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "facing",
+            "roll"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "address"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        }
+      ]
+    },
+    {
+      "on": {
+        "kind": "part",
+        "path": "relay"
+      },
+      "type": "lib/radio",
+      "values": [
+        {
+          "key": [
+            "label"
+          ],
+          "text": "Relay $(index)",
+          "from": "project",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "body"
+          ],
+          "text": "mast",
+          "from": "project",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "at"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "facing",
+            "yaw"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "facing",
+            "pitch"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "facing",
+            "roll"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "frame"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "joint"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "powered"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "start_offset"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "count"
+          ],
+          "text": "2",
+          "from": "project",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "settings",
+            "channel"
+          ],
+          "text": "23",
+          "from": "type",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "way"
+          ],
+          "text": "model",
+          "from": "type",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        }
+      ]
+    },
+    {
+      "on": {
+        "kind": "port",
+        "path": "relay.uart"
+      },
+      "type": "lib/radio",
+      "values": [
+        {
+          "key": [
+            "level"
+          ],
+          "text": "3.3V",
+          "from": "type",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
         {
           "key": [
             "baud"
           ],
           "text": "9600",
+          "from": "type",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "protocol"
+          ],
+          "text": "transparent-serial",
+          "from": "type",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "device"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "data_bits"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "parity"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "stop_bits"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "flow_control"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "send_queue"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "receive_buffer"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "timeout"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "answer_delay"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "answer_spread"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "message_pause"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "max_chunk"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "sends"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "at"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "facing",
+            "yaw"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "facing",
+            "pitch"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "facing",
+            "roll"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "accepts_level"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "address"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        }
+      ]
+    },
+    {
+      "on": {
+        "kind": "port",
+        "path": "relay.antenna"
+      },
+      "type": "lib/radio",
+      "values": [
+        {
+          "key": [
+            "frequency"
+          ],
+          "text": null,
+          "from": "setting",
+          "can_set": false,
+          "why_not": "It follows from another setting, at each copy",
+          "variants": []
+        },
+        {
+          "key": [
+            "bandwidth"
+          ],
+          "text": "1MHz",
+          "from": "type",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "tx_power"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "sensitivity"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "gain"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "protocol"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "gateway"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "mac"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "device"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "send_queue"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "receive_buffer"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "sends"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "at"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "facing",
+            "yaw"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "facing",
+            "pitch"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "facing",
+            "roll"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "address"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        }
+      ]
+    },
+    {
+      "on": {
+        "kind": "part",
+        "path": "relay1"
+      },
+      "type": "lib/radio",
+      "values": [
+        {
+          "key": [
+            "label"
+          ],
+          "text": "Relay 1",
+          "from": "all-copies",
+          "can_set": false,
+          "why_not": "All copies share this value. Change it at relay",
+          "variants": []
+        },
+        {
+          "key": [
+            "body"
+          ],
+          "text": "mast",
+          "from": "all-copies",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "at"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "facing",
+            "yaw"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "facing",
+            "pitch"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "facing",
+            "roll"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "frame"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": false,
+          "why_not": "All copies share this value. Change it at relay",
+          "variants": []
+        },
+        {
+          "key": [
+            "joint"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": false,
+          "why_not": "All copies share this value. Change it at relay",
+          "variants": []
+        },
+        {
+          "key": [
+            "powered"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": false,
+          "why_not": "All copies share this value. Change it at relay",
+          "variants": []
+        },
+        {
+          "key": [
+            "start_offset"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "settings",
+            "channel"
+          ],
+          "text": "23",
+          "from": "type",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "way"
+          ],
+          "text": "model",
+          "from": "type",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        }
+      ]
+    },
+    {
+      "on": {
+        "kind": "port",
+        "path": "relay1.uart"
+      },
+      "type": "lib/radio",
+      "values": [
+        {
+          "key": [
+            "level"
+          ],
+          "text": "3.3V",
+          "from": "type",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "baud"
+          ],
+          "text": "9600",
+          "from": "type",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "protocol"
+          ],
+          "text": "transparent-serial",
+          "from": "type",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "device"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "data_bits"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "parity"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "stop_bits"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "flow_control"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "send_queue"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "receive_buffer"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "timeout"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "answer_delay"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "answer_spread"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "message_pause"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "max_chunk"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "sends"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "at"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "facing",
+            "yaw"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "facing",
+            "pitch"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "facing",
+            "roll"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "accepts_level"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "address"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        }
+      ]
+    },
+    {
+      "on": {
+        "kind": "port",
+        "path": "relay1.antenna"
+      },
+      "type": "lib/radio",
+      "values": [
+        {
+          "key": [
+            "frequency"
+          ],
+          "text": "433000000Hz",
+          "from": "setting",
+          "can_set": false,
+          "why_not": "It follows from the setting channel. Change that",
+          "variants": []
+        },
+        {
+          "key": [
+            "bandwidth"
+          ],
+          "text": "1MHz",
+          "from": "type",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "tx_power"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "sensitivity"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "gain"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "protocol"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "gateway"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "mac"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "device"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "send_queue"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "receive_buffer"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "sends"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "at"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "facing",
+            "yaw"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "facing",
+            "pitch"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "facing",
+            "roll"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "address"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        }
+      ]
+    },
+    {
+      "on": {
+        "kind": "part",
+        "path": "relay2"
+      },
+      "type": "lib/radio",
+      "values": [
+        {
+          "key": [
+            "label"
+          ],
+          "text": "Relay 2",
+          "from": "all-copies",
+          "can_set": false,
+          "why_not": "All copies share this value. Change it at relay",
+          "variants": []
+        },
+        {
+          "key": [
+            "body"
+          ],
+          "text": "mast",
+          "from": "all-copies",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "at"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "facing",
+            "yaw"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "facing",
+            "pitch"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "facing",
+            "roll"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "frame"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": false,
+          "why_not": "All copies share this value. Change it at relay",
+          "variants": []
+        },
+        {
+          "key": [
+            "joint"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": false,
+          "why_not": "All copies share this value. Change it at relay",
+          "variants": []
+        },
+        {
+          "key": [
+            "powered"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": false,
+          "why_not": "All copies share this value. Change it at relay",
+          "variants": []
+        },
+        {
+          "key": [
+            "start_offset"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "settings",
+            "channel"
+          ],
+          "text": "24",
           "from": "project",
           "can_set": true,
           "why_not": null,
-          "variants": [
-            {
-              "variant": "slow",
-              "text": "4800"
-            }
-          ]
+          "variants": []
+        },
+        {
+          "key": [
+            "way"
+          ],
+          "text": "model",
+          "from": "type",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        }
+      ]
+    },
+    {
+      "on": {
+        "kind": "port",
+        "path": "relay2.uart"
+      },
+      "type": "lib/radio",
+      "values": [
+        {
+          "key": [
+            "level"
+          ],
+          "text": "3.3V",
+          "from": "type",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "baud"
+          ],
+          "text": "9600",
+          "from": "type",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "protocol"
+          ],
+          "text": "transparent-serial",
+          "from": "type",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "device"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "data_bits"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "parity"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "stop_bits"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "flow_control"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "send_queue"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "receive_buffer"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "timeout"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "answer_delay"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "answer_spread"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "message_pause"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "max_chunk"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "sends"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "at"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "facing",
+            "yaw"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "facing",
+            "pitch"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "facing",
+            "roll"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "accepts_level"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "address"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        }
+      ]
+    },
+    {
+      "on": {
+        "kind": "port",
+        "path": "relay2.antenna"
+      },
+      "type": "lib/radio",
+      "values": [
+        {
+          "key": [
+            "frequency"
+          ],
+          "text": "434000000Hz",
+          "from": "setting",
+          "can_set": false,
+          "why_not": "It follows from the setting channel. Change that",
+          "variants": []
+        },
+        {
+          "key": [
+            "bandwidth"
+          ],
+          "text": "1MHz",
+          "from": "type",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "tx_power"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "sensitivity"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "gain"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "protocol"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "gateway"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "mac"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "device"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "send_queue"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "receive_buffer"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "sends"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "at"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "facing",
+            "yaw"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "facing",
+            "pitch"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "facing",
+            "roll"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "address"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        }
+      ]
+    },
+    {
+      "on": {
+        "kind": "part",
+        "path": "buoy"
+      },
+      "type": null,
+      "values": [
+        {
+          "key": [
+            "label"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "body"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "at"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "facing",
+            "yaw"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "facing",
+            "pitch"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "facing",
+            "roll"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "frame"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "joint"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "powered"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "start_offset"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        }
+      ]
+    },
+    {
+      "on": {
+        "kind": "link",
+        "path": "sea"
+      },
+      "type": null,
+      "values": [
+        {
+          "key": [
+            "type"
+          ],
+          "text": "lib/air",
+          "from": "project",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "label"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "cut"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        }
+      ]
+    },
+    {
+      "on": {
+        "kind": "body",
+        "path": "mast"
+      },
+      "type": null,
+      "values": [
+        {
+          "key": [
+            "motion"
+          ],
+          "text": "fixed",
+          "from": "project",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "at"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "facing",
+            "yaw"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "facing",
+            "pitch"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "facing",
+            "roll"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "attached_to"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "model"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "mass"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "size"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
+        },
+        {
+          "key": [
+            "sky_blocked"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
         }
       ]
     }

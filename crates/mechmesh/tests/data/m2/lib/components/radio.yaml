@@ -1,0 +1,14 @@
+format: 1
+kind: component
+id: radio
+name: Small radio
+summary: Sends the bytes of a serial port through the air
+placeholder_values: true
+ports:
+  uart: { type: uart, baud: 9600, level: 3.3V, speeds: [9600, 57600], protocols: [transparent-serial], protocol: transparent-serial }
+  antenna: { type: rf-antenna, channels: { setting: channel, first: 410MHz, step: 1MHz, first_channel: 0 }, bandwidth: 1MHz }
+settings:
+  channel: { type: whole, default: 23, min: 0, max: 83, help: Both radios need the same }
+default_way: model
+ways:
+  model: { kind: model, behaviour: serial-radio, modelled: { timing: traffic, faults: placeholder }, checked: not-checked, not_modelled: [heat] }

@@ -3,19 +3,19 @@
     "form": "fits-1",
     "from": {
       "kind": "port",
-      "path": "gps.uart"
+      "path": "station.uart"
     },
     "files": {
       "form": "files-1",
       "files": {
-        "project.yaml": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-        "project.layout.yaml": null
+        "project.yaml": "sha256:00c76ae1175c0935cb3f8adab75b14c1773b556920d08f71a3c54616ea31e7bd",
+        "project.layout.yaml": "sha256:e13c15d98cbd310160289e8fadbf822e69e0fbb1a61d11bcc02998bca8198cad"
       }
     },
     "link_types": [
       {
-        "type": "lib/serial-cable",
-        "name": "Serial cable",
+        "type": "lib/wire",
+        "name": "Wire",
         "shape": "cable"
       }
     ],
@@ -23,33 +23,60 @@
       {
         "on": {
           "kind": "port",
-          "path": "computer.uart0"
-        },
-        "verdict": "fits",
-        "types": [
-          "lib/serial-cable"
-        ],
-        "text": null
-      },
-      {
-        "on": {
-          "kind": "port",
-          "path": "radio.uart"
-        },
-        "verdict": "mistake",
-        "types": [
-          "lib/serial-cable"
-        ],
-        "text": "baud must be the same everywhere: gps.uart has 9600, radio.uart has 57600"
-      },
-      {
-        "on": {
-          "kind": "port",
-          "path": "computer.eth0"
+          "path": "station.antenna"
         },
         "verdict": "no",
         "types": [],
-        "text": "No link joins both"
+        "text": "station.uart is uart, station.antenna is rf-antenna. No link joins both"
+      },
+      {
+        "on": {
+          "kind": "port",
+          "path": "relay1.uart"
+        },
+        "verdict": "mistake",
+        "types": [
+          "lib/wire"
+        ],
+        "text": "baud must be the same everywhere: station.uart has 57600, relay1.uart has 9600"
+      },
+      {
+        "on": {
+          "kind": "port",
+          "path": "relay1.antenna"
+        },
+        "verdict": "no",
+        "types": [],
+        "text": "station.uart is uart, relay1.antenna is rf-antenna. No link joins both"
+      },
+      {
+        "on": {
+          "kind": "port",
+          "path": "relay2.uart"
+        },
+        "verdict": "mistake",
+        "types": [
+          "lib/wire"
+        ],
+        "text": "baud must be the same everywhere: station.uart has 57600, relay2.uart has 9600"
+      },
+      {
+        "on": {
+          "kind": "port",
+          "path": "relay2.antenna"
+        },
+        "verdict": "no",
+        "types": [],
+        "text": "station.uart is uart, relay2.antenna is rf-antenna. No link joins both"
+      },
+      {
+        "on": {
+          "kind": "link",
+          "path": "sea"
+        },
+        "verdict": "no",
+        "types": [],
+        "text": "sea has a mistake of its own. Repair it first"
       }
     ]
   }

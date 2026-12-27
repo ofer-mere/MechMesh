@@ -99,6 +99,7 @@ fn path_of(on: &Thing, key: &[String]) -> String {
     let words = if key[0] == "settings" { &key[1..] } else { key };
     let thing = match (on.kind, on.path.rsplit_once('/')) {
         ("body", Some((assembly, name))) => format!("{assembly}/bodies.{name}"),
+        ("body", None) => format!("bodies.{}", on.path),
         _ => on.path.clone(),
     };
     format!("{thing}.{}", words.join("."))

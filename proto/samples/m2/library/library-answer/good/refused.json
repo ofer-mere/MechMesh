@@ -1,6 +1,6 @@
 {
   "error": {
     "code": "unreadable",
-    "text": "project.yaml cannot be read, so nobody knows its libraries"
+    "text": "plain/project.yaml cannot be read: the key 'name' appears twice"
   }
 }

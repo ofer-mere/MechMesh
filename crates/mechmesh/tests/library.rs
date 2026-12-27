@@ -48,7 +48,7 @@ fn every_value_has_a_field() {
         let library = &library["ok"];
         let entries: HashMap<&str, &Json> = list(&library["parts"]).iter().chain(list(&library["links"])).map(|e| (e["type"].as_str().unwrap(), e)).collect();
         if view["values"]["complete"] == false {
-            assert_eq!(view["view"]["components"], serde_json::json!([]), "{project} has a drawing and no values");
+            assert_eq!(view["view"]["parts"], serde_json::json!([]), "{project} has a drawing and no values");
             continue;
         }
         for thing in list(&view["values"]["things"]) {
@@ -72,7 +72,7 @@ fn every_value_has_a_field() {
             }
         }
         // The things of the view and of the values are the same.
-        for (kind, name) in [("part", "components"), ("link", "links"), ("body", "bodies")] {
+        for (kind, name) in [("part", "parts"), ("link", "links"), ("body", "bodies")] {
             for thing in list(&view["view"][name]) {
                 let is_it = |t: &&Json| t["on"]["kind"] == kind && t["on"]["path"] == thing["path"];
                 assert!(list(&view["values"]["things"]).iter().find(is_it).is_some(), "{project}: no values for {kind} {}", thing["path"]);
@@ -155,7 +155,14 @@ fn no_name_of_the_library_in_the_code() {
     for entry in ["parts", "links"].iter().flat_map(|name| list(&library["ok"][name])) {
         names.extend(list(&entry["fields"]).iter().filter(|f| f["key"][0] == "settings").map(|f| f["key"][1].as_str().unwrap().to_string()));
     }
-    assert!(names.len() > 100, "{names:?}");
+    // Words of the format itself may be there, also when a setting has the same name.
+    let of_format: String = ["schema/common", "schema/definition", "schema/project"]
+        .iter()
+        .map(|name| std::fs::read_to_string(repository().join("format").join(format!("{name}.schema.json"))).unwrap())
+        .collect();
+    let quantities = std::fs::read_to_string(repository().join("format/vocabulary/units.yaml")).unwrap();
+    names.retain(|name| !of_format.contains(&format!("\"{name}\"")) && !quantities.contains(&format!("\n  {name}:")));
+    assert!(names.len() > 100, "{} {names:?}", names.len());
     let mut found = Vec::new();
     for file in ["mm-check/src/offer.rs", "mm-check/src/values_out.rs", "mm-check/src/fits.rs", "mechmesh/src/library.rs", "mechmesh/src/fits.rs"] {
         let Ok(text) = std::fs::read_to_string(repository().join("crates").join(file)) else { continue };

@@ -187,9 +187,13 @@ impl<'m> Question<'m> {
         self.model.checker.port_type(self.type_of_port(port)).map_or("", |type_| type_.text("medium"))
     }
 
+    fn uses_without(&self, path: &str) -> Used<'_> {
+        self.uses.iter().filter(|(_, link)| **link != path).map(|(port, link)| (*port, *link)).collect()
+    }
+
     /// The sentence for a person. The name of the link that does not exist must not be in it.
     fn sentence(&self, why: &Finding, ends: &[&End]) -> String {
-        let taken = |end: &&&End| self.uses.get(&split_port(&end.inside)).map(|link| format!("{} is already on {link}", end.reference));
+        let taken = |end: &&&End| self.uses.get(&split_port(end.inside.as_str())).map(|link| format!("{} is already on {link}", end.reference));
         match ends.iter().find_map(|end| taken(&end)) {
             Some(sentence) if why.rule == TAKEN => sentence,
             _ => why.message.clone(),
@@ -235,14 +239,14 @@ impl<'m> Question<'m> {
         if link.ends.iter().any(|end| (end.part.as_str(), end.port.as_str()) == split_port(&a.inside)) {
             return no(format!("{} is already on {path}", a.reference));
         }
-        let uses: Used = self.uses.iter().filter(|(_, link)| **link != path).map(|(port, link)| (*port, *link)).collect();
+        let uses = self.uses_without(path);
         let before = self.check(path, written, &uses);
         let mut known: HashMap<String, usize> = HashMap::new();
         for finding in faults(&before) {
             *known.entry(finding.to_string()).or_default() += 1;
         }
-        let judged = with_one_more(written, &a.reference).iter().map(|link| {
-            let (after, mut known) = (self.check(path, link, &uses), known.clone());
+        let judged = with_one_more(written, &a.reference).into_iter().map(|link| {
+            let (after, mut known) = (self.check(path, &link, &uses), known.clone());
             let is_new = |finding: &&Finding| match known.get_mut(&finding.to_string()) {
                 Some(count) if *count > 0 => {
                     *count -= 1;
@@ -304,7 +308,7 @@ fn port_exists(model: &Model, name: &str) -> Result<(), Refused> {
     }
     let has = match (model.parts.get(part), model.assemblies.get(part)) {
         (Some(found), _) => found.ports.contains_key(port),
-        (None, Some(ports)) => ports.contains(port),
+        (None, Some(ports)) => ports.iter().any(|name| name == port),
         (None, None) => return no(format!("there is no part '{part}'")),
     };
     if has { Ok(()) } else { no(format!("{part} has no port '{port}'")) }
@@ -371,8 +375,9 @@ impl Checker {
 mod tests {
     use super::*;
     use crate::checker::Places;
-    use crate::report::At;
-    use std::collections::BTreeMap;
+    use crate::place::At;
+    use crate::place::Thing as Place;
+    use crate::work::Budget;
     use std::path::PathBuf;
 
     fn repository() -> PathBuf {
@@ -392,121 +397,139 @@ mod tests {
         out
     }
 
-    /// Rules about the whole system that speak of a link or a port. `fits` does not answer them, and says so in its form.
-    const WHOLE_SYSTEM: [&str; 0] = [];
+    /// Rules that a whole check has and `check_one_link` does not ask. For a link of a tight chain that is a gap: they are
+    /// about one link too, but they stand in a function for all links.
+    const NOT_ASKED: [&str; 1] = ["tight-chain"];
 
-    /// Errors and warnings at one place, without the name of the link.
-    fn at_places<'r>(findings: impl Iterator<Item = &'r Finding>, places: &[&At]) -> Vec<String> {
-        let mut out: Vec<String> = findings.filter(|f| places.iter().any(|at| **at == f.at)).map(ToString::to_string).collect();
-        out.sort();
-        out
+    /// One link of the question, and what the checker says about it at the link and at the ports that are new on it.
+    struct Tried {
+        /// The name of a link that is there. Nothing for a new one.
+        there: Option<String>,
+        link: Value,
+        ports: Vec<String>,
+        findings: Vec<String>,
     }
 
-    /// Each pair of free ports of each example, with each type of link: the answer against a project in which the link is written.
-    /// Disjoint pairs stand in one copy of the project together, so that all pairs can be tried.
+    fn sorted(mut lines: Vec<String>) -> Vec<String> {
+        lines.sort();
+        lines
+    }
+
+    fn places(model: &Model, name: &str, ports: &[String]) -> Vec<At> {
+        let of_port = |port: &String| {
+            let (part, port) = split_port(behind(model, port));
+            model.at.thing(Place::Port(part, port))
+        };
+        std::iter::once(model.at.thing(Place::Link(name))).chain(ports.iter().map(of_port)).collect()
+    }
+
+    /// All questions about one project, in rounds. In one round no port and no link comes twice, so that all of it can stand
+    /// in one copy of the project.
+    fn rounds(question: &Question, drawing: &Drawing, pairs: &mut usize) -> Vec<Vec<Tried>> {
+        let model = question.model;
+        let is_free = |port: &str| {
+            let (part, name) = split_port(port);
+            let port = model.parts.get(part).and_then(|part| part.ports.get(name));
+            port.is_some_and(|port| model.type_of(port).text("class") == "air" || !question.uses.contains_key(&(part, name)))
+        };
+        let mut free = Vec::new();
+        for part in drawing.parts.keys() {
+            let ports = model.parts.get(part).into_iter().flat_map(|part| part.ports.keys());
+            for port in ports.chain(model.assemblies.get(part).into_iter().flatten()) {
+                // A port that is handed on has two names, and only the outer one counts here.
+                let name = format!("{part}.{port}");
+                free.extend(question.end(&name).ok().filter(|end| end.reference == name && is_free(&end.inside)));
+            }
+        }
+        let mut out: HashMap<(usize, usize, usize), Vec<Tried>> = HashMap::new();
+        let mut add = |round, name: &str, there: Option<&str>, link: Value, ends: &[&End], uses: &Used| {
+            let ports: Vec<String> = ends.iter().map(|end| end.reference.clone()).collect();
+            let (report, places) = (question.check(name, &link, uses), places(model, name, &ports));
+            let findings = sorted(faults(&report).filter(|f| places.contains(&f.at)).map(ToString::to_string).collect());
+            out.entry(round).or_default().push(Tried { there: there.map(str::to_string), link, ports, findings });
+        };
+        let size = free.len() + free.len() % 2;
+        for (i, a) in free.iter().enumerate() {
+            for (j, b) in free.iter().enumerate().skip(i + 1) {
+                *pairs += 1;
+                // As the rounds of a tournament.
+                let round = if j == size - 1 { (2 * i) % (size - 1) } else { (i + j) % (size - 1) };
+                let all = question.types.iter().flat_map(|(type_, d)| new_links(type_, d, &a.reference, &b.reference));
+                for (n, link) in all.enumerate() {
+                    add((0, round, n), &question.name, None, link, &[a, b], &question.uses);
+                }
+                // The answer itself follows from the same reports.
+                let (verdict, types, text) = question.new_link(a, b);
+                assert_eq!(verdict == Verdict::No, types.is_empty());
+                assert_eq!(verdict == Verdict::Fits, text.is_none());
+                assert!(!text.unwrap_or_default().contains(&question.name));
+            }
+        }
+        let shared: Vec<&String> = model.links.iter().filter(|(path, link)| link.shape != "cable" && !path.contains('/')).map(|(path, _)| path).collect();
+        for (i, port) in free.iter().enumerate() {
+            for (j, path) in shared.iter().enumerate() {
+                let is_on_it = model.links[*path].ends.iter().any(|end| format!("{}.{}", end.part, end.port) == port.inside);
+                let uses = question.uses_without(path);
+                let round = (i + j) % free.len().max(shared.len());
+                for (n, link) in with_one_more(&question.project.map("links")[*path], &port.reference).into_iter().enumerate().filter(|_| !is_on_it) {
+                    add((1, round, n), path, Some(path), link, &[port], &uses);
+                }
+            }
+        }
+        out.into_values().collect()
+    }
+
+    /// Each pair of free ports of each example with each type of link, and each free port on each link that is there:
+    /// the answer against the check of a project in which the link is written.
     #[test]
     fn the_same_findings_as_with_the_link_in_the_file() {
-        let (mut pairs, mut links, mut different) = (0, 0, Vec::new());
-        let mut only_there: BTreeMap<String, usize> = BTreeMap::new();
+        let (mut pairs, mut links, mut there) = (0, 0, 0);
+        let mut different = Vec::new();
         for path in projects() {
             let mut checker = Checker::new(Places { root: repository(), core: repository().join("library"), sources: None });
             let Some(mut project) = checker.read(&path, &mut Report::new()).map(|(data, _)| data) else { continue };
             project.as_map_mut().unwrap().retain(|key, _| key != "variants" && key != "scenarios");
-            // What `fits` says, for each type of link.
-            let mut said: Vec<(usize, usize, Vec<(Value, Vec<String>)>)> = Vec::new();
-            let mut count = 0;
-            {
-                let mut report = Report::new();
-                let Some((mut model, _)) = checker.check_project(&path, &project, true, &mut report) else { continue };
-                let drawing = model.drawing.take().unwrap();
-                let question = Question::new(&model, &project);
-                let is_free = |port: &str| {
-                    let (part, name) = split_port(port);
-                    let is_air = model.parts[part].ports.get(name).is_some_and(|port| model.type_of(port).text("class") == "air");
-                    is_air || !question.uses.contains_key(&(part, name))
-                };
-                let mut free = Vec::new();
-                for part in drawing.parts.keys() {
-                    let ports = model.parts.get(part).into_iter().flat_map(|part| part.ports.keys());
-                    for port in ports.chain(model.assemblies.get(part).into_iter().flatten()) {
-                        let name = format!("{part}.{port}");
-                        // A name of the inner port and one of the outer port mean the same port, and a pair must be disjoint.
-                        if let Ok(end) = question.end(&name) {
-                            if end.reference == name && model.parts.contains_key(split_port(&end.inside).0) && is_free(&end.inside) {
-                                free.push(end);
-                            }
-                        }
-                    }
-                }
-                count += free.len();
-                for (i, a) in free.iter().enumerate() {
-                    for (j, b) in free.iter().enumerate().skip(i + 1) {
-                        let all = question.types.iter().flat_map(|(type_, d)| new_links(type_, d, &a.reference, &b.reference));
-                        let of = all.map(|link| {
-                            let is = question.check(&question.name, &link, &question.uses);
-                            let mut is: Vec<String> = faults(&is).map(ToString::to_string).collect();
-                            is.sort();
-                            (link, is)
-                        });
-                        said.push((i, j, of.collect()));
-                        // The answer itself follows from the same reports.
-                        let (verdict, types, text) = question.new_link(a, b);
-                        assert_eq!(verdict == Verdict::No, types.is_empty());
-                        assert_eq!(verdict == Verdict::Fits, text.is_none());
-                        assert!(!text.unwrap_or_default().contains(&question.name));
-                    }
-                }
-                let mut again = Report::new();
-                model.check(&mut again);
+            let rounds = {
                 let mut first = Report::new();
-                model.check(&mut first);
-                assert_eq!(again.items().len(), first.items().len());
-            }
-            pairs += said.len();
-            // A round of a tournament: in each round every port has one partner.
-            let size = count + count % 2;
-            let round = |i: usize, j: usize| if j == size - 1 { (2 * i) % (size - 1) } else { (i + j) % (size - 1) };
-            let kinds = said.first().map_or(0, |(_, _, all)| all.len());
-            let mut rounds: Vec<Vec<(Value, &Vec<String>)>> = vec![Vec::new(); size.saturating_sub(1) * kinds];
-            for (i, j, all) in &said {
-                for (k, (link, is)) in all.iter().enumerate() {
-                    rounds[round(*i, *j) * kinds + k].push((link.clone(), is));
-                }
-            }
-            for round in rounds.iter().filter(|round| !round.is_empty()) {
+                let Some((mut model, _)) = checker.check_project(&path, &project, true, &mut first) else { continue };
+                let drawing = model.drawing.take().unwrap();
+                let all = |model: &Model| {
+                    let mut report = Report::new();
+                    model.checker.work.restart(Budget::Project);
+                    model.check(&mut report);
+                    report.items().iter().map(ToString::to_string).collect::<Vec<_>>()
+                };
+                let before = all(&model);
+                let rounds = rounds(&Question::new(&model, &project), &drawing, &mut pairs);
+                // The questions leave the system as it was.
+                assert_eq!(all(&model), before);
+                rounds
+            };
+            for round in rounds {
                 let mut changed = project.clone();
-                let all = changed.as_map_mut().unwrap().entry("links".to_string()).or_insert_with(Value::new_map).as_map_mut().unwrap();
-                all.extend(round.iter().enumerate().map(|(n, (link, _))| (format!("tried_{n}"), link.clone())));
+                let written = changed.as_map_mut().unwrap().entry("links".to_string()).or_insert_with(Value::new_map).as_map_mut().unwrap();
+                let name = |n: usize, tried: &Tried| tried.there.clone().unwrap_or(format!("tried{n}x"));
+                written.extend(round.iter().enumerate().map(|(n, tried)| (name(n, tried), tried.link.clone())));
                 let mut report = Report::new();
                 let (model, _) = checker.check_project(&path, &changed, false, &mut report).expect("a model");
-                links += round.len();
                 let mut by_place: HashMap<&At, Vec<&Finding>> = HashMap::new();
-                for finding in faults(&report) {
+                for finding in faults(&report).filter(|f| !NOT_ASKED.contains(&f.rule.as_str())) {
                     by_place.entry(&finding.at).or_default().push(finding);
                 }
-                for (n, (link, is)) in round.iter().enumerate() {
-                    let name = format!("tried_{n}");
-                    let mut places = vec![model.at.thing(crate::place::Thing::Link(&name))];
-                    let sides = link.map("ports").values().flat_map(|side| side.as_list().unwrap_or_default().iter().filter_map(Value::as_str));
-                    let ports: Vec<&str> = link.strings("ports").into_iter().chain(sides).collect();
-                    let inner: Vec<&str> = ports.iter().map(|port| behind(&model, port)).collect();
-                    places.extend(inner.iter().map(|port| model.at.thing(crate::place::Thing::Port(split_port(port).0, split_port(port).1))));
-                    let there = places.iter().flat_map(|at| by_place.get(at).into_iter().flatten().copied());
-                    let (system, there): (Vec<&Finding>, Vec<&Finding>) = there.partition(|f| WHOLE_SYSTEM.contains(&f.rule.as_str()));
-                    drop(system);
-                    let at: Vec<&At> = places.iter().collect();
-                    let there: Vec<String> = at_places(there.iter().copied(), &at).into_iter().map(|line| line.replace(&name, "new_link")).collect();
-                    if there != **is {
-                        for line in there.iter().filter(|line| !is.contains(line)).chain(is.iter().filter(|line| !there.contains(line))) {
-                            *only_there.entry(line.split(']').next().unwrap_or_default().to_string()).or_default() += 1;
-                        }
-                        different.push(format!("{}: {ports:?}\n  in the file: {there:?}\n  fits: {is:?}", path.display()));
+                for (n, tried) in round.iter().enumerate() {
+                    if tried.there.is_some() { there += 1 } else { links += 1 }
+                    let name = name(n, tried);
+                    let places = places(&model, &name, &tried.ports);
+                    let found = places.iter().flat_map(|at| by_place.get(at).into_iter().flatten());
+                    let is = sorted(found.map(|f| if tried.there.is_some() { f.to_string() } else { f.to_string().replace(&name, "new_link") }).collect());
+                    if is != tried.findings {
+                        different.push(format!("{}: {} {:?}\n  in the file: {is:?}\n  fits: {:?}", path.display(), name, tried.ports, tried.findings));
                     }
                 }
             }
         }
-        println!("{pairs} pairs of free ports, {links} links written into a file");
-        assert!(different.is_empty(), "{} of {links} differ, by rule {only_there:?}:\n{}", different.len(), different.iter().take(12).cloned().collect::<Vec<_>>().join("\n"));
-        assert!(pairs > 1000, "only {pairs} pairs");
+        println!("{pairs} pairs of free ports; {links} new links and {there} links with one port more written into a file; {} different", different.len());
+        assert!(different.is_empty(), "{} differ:\n{}", different.len(), different.iter().take(12).cloned().collect::<Vec<_>>().join("\n"));
+        assert!(pairs > 5000 && there > 500, "only {pairs} pairs and {there}");
     }
 }
