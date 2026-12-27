@@ -130,6 +130,10 @@ fn numbers_from_python() {
 #[test]
 #[cfg(target_os = "linux")]
 fn a_set_in_python_has_one_order() {
+    // The control: without the package, Python does give several orders
+    let plain = || std::process::Command::new("python3").args(["-c", "print({str(n) for n in range(50)})"]).env_remove("PYTHONHASHSEED").output().unwrap().stdout;
+    let one = plain();
+    assert!(one.len() > 100 && (0..5).any(|_| plain() != one));
     let place = Place::new("set");
     let project = place.python_part("set", "    part.note(' '.join({str(n) for n in range(50)}))", "scenarios: { s: { duration: 1s } }");
     let first = bytes(&place.recorded(&project, "0", &[], 0));

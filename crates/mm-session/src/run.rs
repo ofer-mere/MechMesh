@@ -66,7 +66,7 @@ pub fn run(prepared: Prepared, how: &How, lists: &Lists) -> Result<Report, Canno
     };
     let python = permits.first().map(|permit| (permit.interpreter().to_path_buf(), python_version(permit)));
     let (host, hosting) = host(&prepared, how, lists, &permits).map_err(pc)?;
-    let Prepared { system, file, findings, notes, links, realism, .. } = prepared;
+    let Prepared { system, file, findings, mut notes, links, limits, realism, .. } = prepared;
     let sink: Box<dyn Sink> = match &how.out {
         Some(folder) => Box::new(FileSink::create(folder).map_err(|e| CannotStart::Pc(e.to_string()))?),
         None => Box::new(Nowhere),
@@ -75,6 +75,9 @@ pub fn run(prepared: Prepared, how: &How, lists: &Lists) -> Result<Report, Canno
     let engine = engine(&system, links, host, sink, how.order).map_err(|e| CannotStart::Pc(e.to_string()))?;
     let driven = drive(engine);
     let took = began.elapsed();
+    if let Some(RunError::NoAnswer { .. }) = driven.error {
+        notes.push(format!("a part has {:?} of the PC's time for each answer. The project can change that with time.freeze_limit", limits.turn));
+    }
     let mut report = Report::new(&system, &file, &findings, &notes, realism, &driven, how, &hosting, python, took);
     if let Some(folder) = &how.out {
         report.store(folder);

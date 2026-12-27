@@ -110,14 +110,16 @@ pub fn run(args: Args) -> ExitCode {
 
 /// What this project would start, for a user who has not said yes.
 fn ask(starts: &Starts, project: &Path) -> String {
-    let mut text = format!("this project starts code that you have not trusted yet, so nothing was started.\nThe project: {}", starts.project().display());
+    // A folder may have a line break in its name. It must not look like a line of ours
+    let one = |path: &Path| plain(&path.display().to_string()).replace('\n', "\\n");
+    let mut text = format!("this project starts code that you have not trusted yet, so nothing was started.\nThe project: {}", one(starts.project()));
     for launch in starts.launches() {
-        text += &format!("\nIt would start: {}\n  in the folder {}", launch.line(), launch.folder().display());
+        text += &format!("\nIt would start: {}\n  in the folder {}", launch.line(), one(launch.folder()));
     }
     if let Some(python) = starts.interpreter() {
-        text += &format!("\nWith the program: {}", python.display());
+        text += &format!("\nWith the program: {}", one(python));
     }
-    text + &format!("\nThis code runs with your rights. MechMesh does not fence it in yet.\nIf you want that: mechmesh trust {}", project.display())
+    text + &format!("\nThis code runs with your rights. MechMesh does not fence it in yet.\nIf you want that: mechmesh trust {}", one(project))
 }
 
 fn tell(report: &Report, out: Option<&Path>) -> io::Result<()> {

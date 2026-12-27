@@ -39,7 +39,9 @@ fn a_part_that_fails() {
         assert_eq!(lives, [expected], "{name}");
         assert_eq!((&report["verdict"], &report["reason"]), (&json!("failed"), &json!(reason)), "{name}");
         let full = report["lives"][0]["text"].as_str().unwrap();
-        assert!(!full.is_empty() && full.contains(text), "{name}: {full}");
+        assert!(full.contains(text) && (name == "hangs" || !full.is_empty()), "{name}: {full}");
+        // A part that hangs says nothing, so the report tells the limit
+        assert_eq!(report["notes"].to_string().contains("1.5s of the PC's time"), name == "hangs", "{report}");
     }
 }
 

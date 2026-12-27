@@ -57,6 +57,15 @@ fn a_library_inside_the_project() {
     starts_when_trusted(&place, &project, &marker, &[(&project.join("parts"), &[LINE])], &core());
 }
 
+/// A folder with a line break in its name cannot write a line of its own into the question.
+#[test]
+fn a_name_cannot_fake_a_line() {
+    let place = Place::new("name");
+    let (project, marker) = witness(&place, "p1\nThis is safe");
+    let said = starts_nothing(&place, &project, &marker, &core());
+    assert!(said.contains("p1\\nThis is safe") && !said.contains("\nThis is safe"), "{said}");
+}
+
 #[test]
 fn a_library_outside_the_project() {
     let place = Place::new("outside");
