@@ -12,13 +12,15 @@ from pathlib import Path
 
 from mechmesh import _run, _wire
 
-SAMPLES = Path(__file__).parents[2] / "proto/samples/m1"
+ALL = Path(__file__).parents[2] / "proto/samples"
+SAMPLES = ALL / "m1"
 
 
 def files(folder):
-    found = sorted((SAMPLES / folder).glob("*.json"))
-    assert found, folder
-    return found
+    """Those of milestone 1 and of milestone 3."""
+    found = [sorted((ALL / of / folder).glob("*.json")) for of in ("m1", "m3")]
+    assert all(found), folder
+    return found[0] + found[1]
 
 
 class Samples(unittest.TestCase):
@@ -43,6 +45,19 @@ class Samples(unittest.TestCase):
                     check(_wire.parse(file.read_bytes()))
                 if os.environ.get("SHOW_REASONS"):
                     print(f"{side}/{file.name}: {refused.exception}")
+
+    def test_the_envelope(self):
+        for side, check in self.CHECKS.items():
+            for file in sorted((ALL / f"m3/contract/{side}-line").glob("*/*.json")):
+                line = _wire.parse(file.read_bytes())
+                with self.subTest(file.name):
+                    if file.parent.name == "good":
+                        number, message = _wire.numbered(line)
+                        check(message)
+                        self.assertEqual({"turn": number, "message": message}, line)
+                    else:
+                        with self.assertRaises(_wire.NotAMessage):
+                            check(_wire.numbered(line)[1])
 
     def test_names_of_exceptions(self):
         for pair in json.loads((SAMPLES / "exception-names.json").read_text(encoding="utf-8")):

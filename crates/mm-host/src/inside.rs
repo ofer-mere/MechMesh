@@ -146,8 +146,8 @@ fn broke(why: String) -> ReplyKind {
     ReplyKind::Crashed { kind: CrashKind::BrokeContract, text: why }
 }
 
-/// The reply when the engine's own message is too long, for every kind of host. The part has done nothing wrong, so this is no crash, and nobody waited, so it is no missing answer:
-/// the contract's only other reply that ends the run is "no answer", and its text names the message and the limit.
+/// The reply when the engine's own message is too long, for every kind of host. The part has done nothing wrong, so this is no crash, and nobody waited, so it
+/// is no missing answer. The text names the message and the limit.
 pub(crate) fn engine_said_too_much(message: &ToPart, length: usize) -> ReplyKind {
     let name = match message {
         ToPart::Start(_) => "start",

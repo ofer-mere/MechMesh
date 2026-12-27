@@ -17,7 +17,7 @@ def build(part):
 mechmesh.run(build)
 ```
 
-`build` is called once, at time 0. It says what the part does at which moment, and then returns. A complete example with its definition file and its library is in `examples/first-run-python`.
+`build` is called once, when the part starts: at time 0, and again in a new process if an event of the scenario restarts the part. It says what the part does at which moment, and then returns. A complete example with its definition file and its library is in `examples/first-run-python`.
 
 In the library's `library.yaml` you name the behaviour and its file, and in the part's definition you use the name:
 
@@ -45,6 +45,14 @@ All times are whole nanoseconds of simulated time. `mechmesh.US`, `mechmesh.MS` 
 | `part.on_bytes(port, fn)` | Call `fn(data)` when bytes arrive |
 | `part.on_message(port, pause_ns, fn)` | Call `fn(data)` for bytes that are followed by a pause, for protocols that end a message this way |
 | `part.send(port, data)` | Send bytes |
+| `part.send_can(port, id, data, extended, remote, replace)`, `part.on_can(port, fn)` | Send a CAN frame; call `fn(frame)` for each that arrives, with `frame.id`, `frame.data` and more |
+| `part.send_ethernet(port, frame)`, `part.on_ethernet(port, fn)` | The same for Ethernet frames, as bytes without the checksum |
+| `part.set_level(port, level)`, `part.on_level(port, fn)` | Drive a pin; call `fn(level)` when the pin sees another level: `"high"`, `"low"` or `"open"` |
+| `part.request(port, address, fn, write, read)` | Ask a device on an I2C bus. `fn(response)` is called once, with `response.status` and `response.data`, also if nobody answers |
+| `part.on_request(port, fn)` | Be such a device: call `request.answer(data)` or `request.refuse()` before `fn` returns |
+| `part.on_link(port, fn)`, `part.on_queue_full(port, fn)` | What the plug itself notices: the cable works or not, frames that the port did not take |
+| `part.on_change(fn)` | Call `fn(what, name, value)` when an event changed a setting, a fault, a plug or a value of a port |
+| `part.faults`, `part.life`, `part.payload` | The faults that are set now; how often this part has started before; what the project loaded into it |
 | `part.output(name, value)` | Set an output that the definition lists. Whole number, float, `Decimal`, text or bool |
 | `part.note(text)`, `print(...)` | A line in the recording |
 | `part.random(name, below)` | A whole number from 0 to `below` - 1. Give each use its own name |
@@ -57,7 +65,9 @@ All times are whole nanoseconds of simulated time. `mechmesh.US`, `mechmesh.MS` 
 - **Only `print` and `part.note` reach the recording.** What goes to standard error (`logging`, `warnings`) is kept only for the report of a crash.
 - A set of texts has the same order in every run. A set of your own objects has not: sort it before you use it. The part's folder, `id()` and `os.getpid()` differ from run to run too.
 - **Bytes arrive in pieces of any size.** The end of a piece is not the end of a message. Collect them until your message is complete.
-- At one moment, arrivals come first, then timers in the order in which they were made.
+- At one moment, changes come first, then arrivals, then timers in the order in which they were made.
+- **An event can change a setting.** Read `part.settings` when you need a value, and keep no copy of it.
+- **A part that lost its power or was restarted begins anew**, in a new process, and remembers nothing. `part.now_ns` is then not 0.
 - An exception ends the run, and the report shows where it was. Catch what you can handle.
 - The part runs in an empty folder of its own, not in the folder of its code. For a file beside the code, use `os.path.dirname(__file__)`.
 - Only a few environment variables reach the part, and `PYTHONPATH` is not one of them. Packages that are installed for `python3` can be imported.

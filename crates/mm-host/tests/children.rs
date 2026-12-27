@@ -5,7 +5,7 @@
 
 use mm_contract::*;
 use mm_host::*;
-use mm_types::{Seed, Time};
+use mm_types::{Count, Seed, Time};
 use std::collections::BTreeMap;
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
@@ -729,9 +729,9 @@ fn by_hand(file: &Path, more: &[(&str, &str)]) -> (Child, FromPart) {
     let mut command = Command::new("python3");
     command.arg("-B").arg(helper().join("run_part.py")).arg(file).env_clear().env("PATH", env::var_os("PATH").unwrap()).env("MECHMESH_PARENT", std::process::id().to_string());
     let mut child = command.envs(more.iter().copied()).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().unwrap();
-    wire::write(child.stdin.as_mut().unwrap(), &start()).unwrap();
-    let answer = wire::read(child.stdout.as_mut().unwrap()).unwrap().unwrap();
-    (child, answer)
+    wire::write(child.stdin.as_mut().unwrap(), &Numbered::new(Count::ZERO, start())).unwrap();
+    let answer: Numbered<FromPart> = wire::read(child.stdout.as_mut().unwrap()).unwrap().unwrap();
+    (child, answer.message)
 }
 
 /// Why a host has a thread of its own for starting children.

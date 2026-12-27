@@ -14,6 +14,72 @@ class Refuse(Exception):
     """Raise it in `build` with a sentence for the user: this part cannot run like this. No run starts then."""
 
 
+class CanFrame:
+    """A frame that arrived from a CAN bus.
+
+    id, extended            the identifier, and whether it has 29 bits in place of 11
+    remote                  it asks for data and carries none
+    data                    bytes, at most 8
+    starts_ns, ends_ns      when it was on the wire, as this port saw it
+    """
+
+    def __init__(self, item):
+        self.id, self.extended, self.remote = item["id"], item["extended"], item["remote"]
+        self.data = bytes.fromhex(item["data"]["data"])
+        self.starts_ns, self.ends_ns = item["starts_ns"], item["ends_ns"]
+
+
+class Request:
+    """Another device asks this one. Call `answer` or `refuse` once, before your function returns: a device that says nothing now is silent for
+    the one that asks.
+
+    address     the address that it used
+    write       bytes that it wrote
+    read        how many bytes it wants. `answer` must give exactly so many
+    """
+
+    def __init__(self, part, port, item):
+        self.address, self.write, self.read = item["address"], bytes.fromhex(item["write"]["data"]), item["read"]
+        self._part, self._port, self._id = part, port, item["id"]
+        self._turn = part._turns
+        self._open = True
+
+    def answer(self, data=b"", hold_ns=0):
+        """Takes what was written, and gives these bytes. `hold_ns`: the device lets the other one wait for so long first."""
+        data = _bytes(data)
+        if len(data) != self.read:
+            raise ValueError(f"the request reads {self.read} bytes, and the answer has {len(data)}")
+        self._say("ok", data, hold_ns)
+
+    def refuse(self, hold_ns=0):
+        """Does not take a byte that was written."""
+        self._say("refused_byte", b"", hold_ns)
+
+    def _say(self, status, data, hold_ns):
+        hold = Part._ns(hold_ns, "a time to hold")
+        if not self._open:
+            raise ValueError("this request has its answer already")
+        if self._turn != self._part._turns:
+            raise ValueError("this request is over. A device must answer before its function returns; `hold_ns` makes the other one wait")
+        self._open = False
+        self._part._give(self._port, {"response": {"id": self._id, "status": status, "data": {"data": data.hex()}, "hold_ns": hold}})
+
+
+class Response:
+    """How a request of this part ended.
+
+    status      "ok", or why not: "no_address", "device_silent", "refused_byte", "bus_stuck", "queue_full"
+    data        the bytes that were read. Empty if the status is not "ok"
+    """
+
+    def __init__(self, status, data=b""):
+        self.status, self.data = status, data
+
+    @property
+    def ok(self):
+        return self.status == "ok"
+
+
 class Timer:
     """Something that will happen. `cancel()` stops it, also a rhythm."""
 
@@ -32,17 +98,23 @@ class Part:
 
     All times are whole nanoseconds of simulated time, counted from the start of the run.
 
-    now_ns      the time now
+    now_ns      the time now. In `build` it is the moment at which this part starts: 0, or later if it was started again
+    life        how often this part has started before in this run
     name        the full name in the project, "robot3/gps"
-    settings    name to value: int (whole numbers, and times in ns), Decimal, str or bool
+    settings    name to value: int (whole numbers, and times in ns), Decimal, str or bool. An event can change them: read them when you need them
+    faults      name to value of the faults that an event has set. Empty as long as nothing is wrong
     ports       name to facts: {"class": "uart", "connected": True, "protocol": ..., "line": {"serial": {"baud": 9600, ...}}}
     messages    name to {"port", "protocol", "sends"}; "sends" is the name of a message to its rate, a Decimal
+    payload     what the project loaded into this part, in the form of the contract, or None
     """
 
     def __init__(self, start):
-        self.now_ns = 0
+        self.now_ns = self._start = start["at_ns"]
+        self.life = start["life"]
+        self.payload = start.get("payload")
         self.name = start["name"]
         self.settings = {name: _wire.from_value(value) for name, value in start["settings"].items()}
+        self.faults = {}
         self.ports = start["ports"]
         self.messages = {
             name: {**message, "sends": {what: _wire.from_value({"decimal": rate}) for what, rate in message["sends"].items()}}
@@ -51,12 +123,18 @@ class Part:
         self._id = start["part"]
         self._seed = start["seed"]
         self._start_offset = start["start_offset_ns"]
-        self._readers = {}
+        self._readers = {}  # (port, kind of item) to the function that gets the item
+        self._changed = None
+        self._turns = 0
+        self._asked = 0
+        self._waiting = {}  # (port, number of the request) to the function that gets its end
         self._timers = []  # a heap of (time, number of the timer, timer): at one moment the older timer goes first
         self._made = 0
         self._draws = {}
         self._sent, self._outputs, self._notes = [], {}, []
         self._told = {}
+        for change in start.get("changes", ()):
+            self._apply(change)
 
     # ---------------------------------------------------------------- time
 
@@ -84,7 +162,7 @@ class Part:
             raise ValueError(f"a rate of {rate} Hz never happens. It must be above 0")
         if exact > _SECOND:
             raise ValueError(f"a rate of {rate} Hz is too fast. At most {_SECOND} Hz can be simulated")
-        first = max(self.now_ns, self._start_offset)
+        first = max(self.now_ns, self._start + self._start_offset)
         timer = Timer(fn, lambda k: first + k * _SECOND * exact.denominator // exact.numerator)
         self._put(first, timer)
         return timer
@@ -93,7 +171,7 @@ class Part:
 
     def on_bytes(self, port, fn):
         """Calls `fn(data)` when bytes arrive. They come in pieces of any size: the end of a piece is **not** the end of a message."""
-        self._read(port, lambda data, timing, next_by: fn(data))
+        self._read(port, lambda piece: fn(bytes.fromhex(piece["data"])))
 
     def on_message(self, port, pause_ns, fn):
         """Calls `fn(data)` for each group of bytes that ends with a quiet line of at least `pause_ns`.
@@ -103,18 +181,93 @@ class Part:
         """
         self._read(port, _Messages(self, port, self._ns(pause_ns, "a pause"), fn).piece)
 
+    def on_can(self, port, fn):
+        """Calls `fn(frame)` for each frame that arrives from a CAN bus, with a `CanFrame`. The frames of this part itself do not come back."""
+        self._read(port, lambda item: fn(CanFrame(item)), "can")
+
+    def on_ethernet(self, port, fn):
+        """Calls `fn(frame)` with the bytes of each Ethernet frame, from the destination to the end of what it carries, without the checksum."""
+        self._read(port, lambda item: fn(bytes.fromhex(item["frame"]["data"])), "ethernet")
+
+    def on_level(self, port, fn):
+        """Calls `fn(level)` once whenever the pin begins to see another level: "high", "low" or "open" (nothing drives it).
+
+        It makes no difference why: another device drives the wire, or the wire was cut.
+        """
+        self._read(port, fn, "level")
+
+    def on_request(self, port, fn):
+        """Calls `fn(request)` when another device asks this one, with a `Request`. Answer it before `fn` returns."""
+        self._read(port, lambda item: fn(Request(self, port, item)), "request")
+
+    def on_link(self, port, fn):
+        """Calls `fn(up)` when the plug notices that its cable works (True) or does not work any more (False). Only plugs that can notice it, such
+        as Ethernet, say so. At the start of the run it works, and nobody says so."""
+        self._read(port, fn, "up")
+
+    def on_queue_full(self, port, fn):
+        """Calls `fn(count)` when the port did not take so many frames, because too many were waiting there."""
+        self._read(port, lambda what: fn(what["count"]), "queue_full")
+
+    def on_change(self, fn):
+        """Calls `fn(what, name, value)` after an event of the scenario has changed this part itself. `settings`, `faults` and `ports` have the new
+        value already. Without this function they change all the same.
+
+        what "setting" or "fault"   the name of the setting or the fault, and its value
+        what "plug"                 the name of the port, and whether the plug is inside. A real device often does not notice this
+        what "port"                 "port.key", and the value of that port
+        """
+        if self._changed:
+            raise ValueError("this part already has a function for changes")
+        self._changed = fn
+
     # ---------------------------------------------------------------- what it does
 
     def send(self, port, data):
         """Sends bytes. On a port that is not connected they are lost, as with a real device."""
+        data = _bytes(data)
         self._port(port)
-        try:
-            data = memoryview(data).tobytes()
-        except TypeError:
-            hint = ' A text becomes bytes with text.encode()' if isinstance(data, str) else ""
-            raise TypeError(f"only bytes can be sent, not {type(data).__name__}.{hint}") from None
         if data:
-            self._sent.append({"port": port, "at_ns": self.now_ns, "item": {"bytes": {"data": data.hex()}}})
+            self._give(port, {"bytes": {"data": data.hex()}})
+
+    def send_can(self, port, id, data=b"", extended=False, remote=False, replace=False):
+        """Sends one CAN frame. `replace`: throw away what still waits in this port with the same identifier."""
+        data = _bytes(data)
+        self._port(port)
+        extended, remote, replace = bool(extended), bool(remote), bool(replace)
+        if isinstance(id, bool) or not isinstance(id, int) or not 0 <= id < (2**29 if extended else 2**11):
+            raise ValueError(f"{id!r} is no identifier of {29 if extended else 11} bits")
+        if len(data) > 8 or remote and data:
+            raise ValueError(f"a frame has at most 8 bytes, and none if it is remote, not {len(data)}")
+        self._give(port, {"can": {"id": id, "extended": extended, "remote": remote, "data": {"data": data.hex()}, "replace": replace}})
+
+    def send_ethernet(self, port, frame):
+        """Sends one Ethernet frame, from the destination to the end of what it carries, without the checksum."""
+        frame = _bytes(frame)
+        self._port(port)
+        if not 14 <= len(frame) <= 1514:
+            raise ValueError(f"an Ethernet frame has 14 to 1514 bytes here, not {len(frame)}")
+        self._give(port, {"ethernet": {"frame": {"data": frame.hex()}}})
+
+    def set_level(self, port, level):
+        """Drives a pin: "high", "low", or "open" for nothing."""
+        self._port(port)
+        if level not in ("high", "low", "open"):
+            raise ValueError(f'a level is "high", "low" or "open", not {level!r}')
+        self._give(port, {"level": level})
+
+    def request(self, port, address, fn, write=b"", read=0):
+        """Asks the device with this address: writes these bytes, then reads so many. Calls `fn(response)` exactly once, with a `Response`, also if
+        no device answers. If the port is not connected, nothing answers, and `fn` is never called."""
+        write = _bytes(write)
+        self._port(port)
+        for name, x, limit in [("an address", address, 2**16), ("a number of bytes to read", read, 2**32)]:
+            if isinstance(x, bool) or not isinstance(x, int) or not 0 <= x < limit:
+                raise ValueError(f"{x!r} is not {name}")
+        number, self._asked = self._asked, self._asked + 1
+        if self.ports[port]["connected"]:
+            self._waiting[port, number] = fn
+        self._give(port, {"request": {"id": number, "address": address, "write": {"data": write.hex()}, "read": read}})
 
     def output(self, name, value):
         """Sets an output that the definition lists under `outputs:`. It is recorded when it differs from the last time."""
@@ -131,7 +284,7 @@ class Part:
         """The next random whole number from 0 to `below` - 1 of the draw `name`, for example "noise".
 
         It is computed from the project's seed, the name of the part, `name` and a count. So it is the same in every run, and two draws with
-        different names do not disturb each other. Never use Python's own `random` in a part: its numbers differ from run to run.
+        different names do not disturb each other. A part that is started again draws other numbers. Never use Python's own `random` in a part: its numbers differ from run to run.
         """
         if not isinstance(name, str) or not re.fullmatch("[a-z0-9_]+", name):
             raise ValueError(f"{name!r} cannot name a random number. Use only a-z, 0-9 and _")
@@ -139,7 +292,8 @@ class Part:
             raise ValueError(f"the limit of a random number is a whole number from 1 to 2^64, not {below!r}")
         count = self._draws.get(name, 0)
         self._draws[name] = count + 1
-        text = f"mechmesh-luck-1\n{self._seed}\ncomponent/{self.name}\n{name}\n\n{count}"
+        owner = f"component/{self.name}" + (f"#{self.life}" if self.life else "")
+        text = f"mechmesh-luck-1\n{self._seed}\n{owner}\n{name}\n\n{count}"
         return int.from_bytes(hashlib.sha256(text.encode()).digest()[:8], "big") * below >> 64
 
     # ---------------------------------------------------------------- below: MechMesh's side. Authors do not need it
@@ -156,24 +310,60 @@ class Part:
         if port not in self.ports:
             raise ValueError(f"this part has no port {port!r}. Its ports are: {', '.join(sorted(self.ports)) or 'none'}")
 
-    def _read(self, port, piece):
+    def _read(self, port, fn, kind="bytes"):
         self._port(port)
-        if port in self._readers:
+        if (port, kind) in self._readers:
             raise ValueError(f"the port {port!r} already has a function that reads it")
-        self._readers[port] = piece
+        self._readers[port, kind] = fn
+
+    def _give(self, port, item):
+        self._sent.append({"port": port, "at_ns": self.now_ns, "item": item})
+
+    def _apply(self, change):
+        """Changes what the author reads, and gives what `on_change` gets."""
+        ((kind, change),) = change.items()
+        if kind == "part":
+            ((what, one),) = change.items()
+            value = _wire.from_value(one["value"])
+            (self.settings if what == "setting" else self.faults)[one["key"]] = value
+            return what, one["key"], value
+        port = self.ports.setdefault(change["port"], {})
+        ((what, one),) = change["change"].items()
+        if what == "plug":
+            port["plugged"] = one["inside"]
+            return "plug", change["port"], one["inside"]
+        value = _wire.from_value(one["value"])
+        port.setdefault("values", {})[one["key"]] = value
+        return "port", f"{change['port']}.{one['key']}", value
+
+    def _arrive(self, port, item):
+        """One item, or what the link says by itself: for the author these are the same kind of news, and each comes once."""
+        ((kind, one),) = item.items()
+        if kind == "report":
+            ((kind, one),) = one.items()
+        if kind == "response":
+            fn = self._waiting.pop((port, one["id"]), None)
+            if fn:
+                fn(Response(one["status"], bytes.fromhex(one["data"]["data"]) if "data" in one else b""))
+            return
+        reader = self._readers.get((port, kind))
+        if reader:
+            reader(one)
 
     def _put(self, time, timer):
         self._made += 1
         heapq.heappush(self._timers, (time, self._made, timer))
 
-    def _turn(self, now, arrivals):
-        """Everything that happens now: first what arrives, then the timers that are due."""
+    def _turn(self, now, arrivals, changes=()):
+        """Everything that happens now: first what has changed, then what arrives, then the timers that are due."""
         self.now_ns = now
+        self._turns += 1
+        # All changes first: a function then sees the part as it is after this moment's events, not half of them
+        for news in [self._apply(change) for change in changes]:
+            if self._changed:
+                self._changed(*news)
         for arrival in arrivals:
-            reader = self._readers.get(arrival["port"])
-            if reader:
-                piece = arrival["item"]["bytes"]
-                reader(bytes.fromhex(piece["data"]), piece.get("timing"), piece.get("next_by_ns"))
+            self._arrive(arrival["port"], arrival["item"])
         while self._timers and self._timers[0][0] <= now:
             _, number, timer = heapq.heappop(self._timers)
             if timer._on:
@@ -203,6 +393,15 @@ class Part:
         return done
 
 
+def _bytes(data):
+    """Bytes of the author, as a copy."""
+    try:
+        return memoryview(data).tobytes()
+    except TypeError:
+        hint = " A text becomes bytes with text.encode()" if isinstance(data, str) else ""
+        raise TypeError(f"only bytes can be sent, not {type(data).__name__}.{hint}") from None
+
+
 class _Messages:
     """Puts pieces together until the line was quiet for long enough."""
 
@@ -214,7 +413,8 @@ class _Messages:
         self._end = 0
         self._timer = None
 
-    def piece(self, data, timing, next_by):
+    def piece(self, item):
+        data, timing, next_by = bytes.fromhex(item["data"]), item.get("timing"), item.get("next_by_ns")
         start = end = self._part.now_ns
         longest = self._longest
         if timing:

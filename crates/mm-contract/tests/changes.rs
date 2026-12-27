@@ -43,7 +43,7 @@ fn what_is_not_used_is_not_written() {
     let link = LinkSpec::new("l", "core/y", "y", Count::ZERO, vec![port("a")]);
     let sent = Sent::new(Count::ZERO, port("a"), Item::Level(Level::High), vec![]);
     let tx = TxRecord::of(Time::ZERO, "l", sent);
-let keys = |data: Json|    let keys = |data: Json| data.as_object().unwrap().keys().cloned().collect::<std::collections::BTreeSet<_>>().into_iter().collect::<Vec<_>>();
+    let keys = |data: Json| data.as_object().unwrap().keys().cloned().collect::<std::collections::BTreeSet<_>>().into_iter().collect::<Vec<_>>();
     assert_eq!(keys(serde_json::to_value(&part).unwrap()), ["kind", "messages", "name", "ports", "settings", "start_offset"]);
     assert_eq!(keys(serde_json::to_value(&link).unwrap()), ["behaviour", "conditions", "ends", "kind", "name", "settings", "smallest_delay_ns"]);
     assert_eq!(keys(serde_json::to_value(&tx).unwrap()), ["from", "item", "legs", "link", "n", "time_ns"]);

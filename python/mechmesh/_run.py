@@ -54,14 +54,14 @@ def main(file):
         if kind == "stop":
             say({"stopped": {"part": said["part"]}})
             return
-        now = said.get("time_ns", 0)
+        now = said["at_ns"] if kind == "start" else said["time_ns"]
         try:
             if kind == "start":
                 part = Part(said)
                 _load(file)(part)
-                part._turn(0, ())
+                part._turn(now, ())
             else:
-                part._turn(now, said["arrivals"])
+                part._turn(now, said["arrivals"], said.get("changes", ()))
             answer = {"done": part._done(_lines(printed))}
             last = False
         except BaseException as e:  # also SystemExit: a part that ends itself has crashed
