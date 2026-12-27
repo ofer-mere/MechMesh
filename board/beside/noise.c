@@ -33,6 +33,7 @@
 #include <sys/mman.h>
 #include <sys/prctl.h>
 #include <sys/socket.h>
+#include <sys/stat.h>
 #include <sys/syscall.h>
 #include <sys/un.h>
 #include <unistd.h>
@@ -44,8 +45,8 @@
 #define REAL(name) static __typeof__(name) *real; if (!real) real = (__typeof__(name) *)dlsym(RTLD_NEXT, #name)
 
 static uint64_t seed;
-static int memory = -1;                                 /* handed over, not asked for yet */
-static int memory_unsized = -1;                         /* given to the kernel, which has not "made it full size" yet */
+static int memory = -1;                                 /* the descriptor that was handed over */
+static int unnamed = -1;                                /* the newest file without a name, until it gets its size */
 static const char *sockets = "";
 
 /* An error for a person: on the kernel's own output, which is the board's console. No memory is asked for here. */
@@ -81,22 +82,15 @@ int memfd_create(const char *name, unsigned flags)
     return fd < 0 && errno == EINVAL && flags & MFD_EXEC ? real(name, flags & ~MFD_EXEC) : fd;
 }
 
-/* 3. The board's memory. The kernel opens a file without a name two times: first for a trial of one page, which gets a
- *    small file of its own, then for the memory. That is the file that the controller made. */
-static int unnamed_file(void)
-{
-    static int trial_done;
-    if (!trial_done) { trial_done = 1; return memfd_create("trial", MFD_CLOEXEC | MFD_EXEC); }
-    if (memory < 0) { say("the board's memory file was not handed over", ""); errno = EPERM; return -1; }
-    memory_unsized = memory;
-    memory = -1;
-    return memory_unsized;
-}
+/* 3. The board's memory. The kernel makes files without a name: small ones for trials (how many depends on its mode),
+ *    and one for the memory. It gives each its size by writing one zero at the last place. So the size tells which one
+ *    is the memory: there the file that the controller made takes its place, and nothing is written, because it has its
+ *    size already and Linux would count the place in the file against the limit on written files. */
 #define OPEN(name)                                                                                                     \
     int name(const char *path, int flags, ...)                                                                         \
     {                                                                                                                  \
         REAL(name);                                                                                                    \
-        if ((flags & O_TMPFILE) == O_TMPFILE) return unnamed_file();                                                   \
+        if ((flags & O_TMPFILE) == O_TMPFILE) return unnamed = memfd_create("trial", MFD_CLOEXEC | MFD_EXEC);          \
         va_list rest;                                                                                                  \
         va_start(rest, flags);                                                                                         \
         mode_t mode = flags & O_CREAT ? va_arg(rest, mode_t) : 0;                                                      \
@@ -105,13 +99,19 @@ static int unnamed_file(void)
     }
 OPEN(open)
 OPEN(open64)
-/* The kernel gives its memory file the full size by writing one zero at the end. It has that size, and Linux would
- * count the place in the file against the limit on written files. So exactly this one write is not carried out. */
 ssize_t write(int fd, const void *data, size_t length)
 {
-    if (fd >= 0 && fd == memory_unsized) { memory_unsized = -1; return length; }
     REAL(write);
-    return real(fd, data, length);
+    if (fd < 0 || fd != unnamed) return real(fd, data, length);
+    unnamed = -1;
+    off_t size = lseek(fd, 0, SEEK_CUR) + length;
+    if (size <= 65536) return real(fd, data, length);   /* a trial: one page */
+    struct stat file;
+    if (memory < 0 || fstat(memory, &file)) say("the board's memory file was not handed over", "");
+    else if (file.st_size != size) say("the board's memory file has another size than the kernel's \"mem=\"", "");
+    else if (dup3(memory, fd, O_CLOEXEC) >= 0) { close(memory); memory = -1; return length; }
+    errno = EPERM;
+    return -1;
 }
 
 /* 4. Sockets that the controller has connected already. So the fence can refuse every new one. */
