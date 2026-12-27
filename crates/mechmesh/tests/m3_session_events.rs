@@ -193,8 +193,12 @@ fn with_script(place: &Place, name: &str, code: &str) -> PathBuf {
 }
 
 /// Row 16. Line 4 begins at 2.000343711 s, inside the cut, and is lost. Lines 0 to 3, 5 and 6 arrive, so the sixth one is line 6: it begins at
-/// 3.000343711 s and is complete 7.5 ms + 1 us later, at 3.007844711 s. The script sees that, and what it asks for takes effect 1 ns later.
-const THE_SAME_LIST: &str = "      - { at: 2s, cut: cable, for: 500ms }\n      - { at: 3007844712ns, set: cable.delay, to: 10ms }\n";
+/// 3.000343711 s and is complete 7.5 ms + 1 us later, at 3.007844711 s. The script is told of that instant, and what it asks for takes effect the reaction time of the project later: 1 ms, or what
+/// `time.script_reaction` says (decision 44, `System::script_reaction`). The cut has a moment of its own and was asked for before the first
+/// instant, so it does not wait.
+fn the_same_list(reaction: u64) -> String {
+    format!("      - {{ at: 2s, cut: cable, for: 500ms }}\n      - {{ at: {}ns, set: cable.delay, to: 10ms }}\n", 3_007_844_711 + reaction)
+}
 
 #[cfg(target_os = "linux")]
 #[test]
@@ -203,9 +207,17 @@ fn a_script_and_a_list_say_the_same() {
     let place = Place::new("m3-script");
     let script = with_script(&place, "script", PLAY);
     let out = place.recorded(&script, "script-out", &[], 0);
-    let list = place.recorded(&project(&place, "list", THE_SAME_LIST, ""), "list-out", &[], 0);
+    let list = place.recorded(&project(&place, "list", &the_same_list(MS), ""), "list-out", &[], 0);
     same(&text(&out), &text(&list)).unwrap_or_else(|e| panic!("{e}"));
     assert_eq!((asked_by(&out, "script").len(), asked_by(&list, "scenario").len()), (2, 2));
+    // The shortest reaction that a project may ask for
+    let quick = with_script(&place, "quick", PLAY);
+    let file = quick.join("project.yaml");
+    fs::write(&file, fs::read_to_string(&file).unwrap() + "time: { script_reaction: 1ns }\n").unwrap();
+    let quick = place.recorded(&quick, "quick-out", &[], 0);
+    let list = place.recorded(&project(&place, "quick-list", &the_same_list(1), ""), "quick-list-out", &[], 0);
+    same(&text(&quick), &text(&list)).unwrap_or_else(|e| panic!("{e}"));
+    assert!(same(&text(&quick), &text(&out)).is_err());
     // Only what a person did is offered for the file
     assert!(report(&out)["by_hand"].as_array().unwrap().is_empty());
     // 12 equal runs, whatever the way they are run
@@ -264,7 +276,7 @@ fn the_projects_are_right_files() {
     fs::create_dir_all(place.0.join("script")).unwrap();
     place.write("script/play.py", PLAY);
     for project in
-        [project(&place, "pasted", &format!("{IN_THE_FILE}{pasted}"), ""), project(&place, "list", THE_SAME_LIST, ""), project(&place, "script", "", "    script: play.py\n")]
+        [project(&place, "pasted", &format!("{IN_THE_FILE}{pasted}"), ""), project(&place, "list", &the_same_list(MS), ""), project(&place, "script", "", "    script: play.py\n")]
     {
         let said = check(&project);
         assert_eq!(said.status.code(), Some(0), "{}", words(&said));
@@ -274,7 +286,7 @@ fn the_projects_are_right_files() {
     assert_eq!(check(&clash).status.code(), Some(1));
 }
 
-/// The numbers of [`THE_SAME_LIST`] on a run of today, without events: line 6 is complete at 3.007844711 s, and line 4 lies inside the cut.
+/// The numbers of [`the_same_list`] on a run of today, without events: line 6 is complete at 3.007844711 s, and line 4 lies inside the cut.
 #[test]
 fn the_moment_of_the_script_is_right() {
     let place = Place::new("m3-moment");
