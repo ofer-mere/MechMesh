@@ -22,8 +22,8 @@ mod order;
 mod run;
 
 use mm_contract::{
-    Asked, AskedRecord, ChangeError, Counters, EndReason, EventRecord, EventSource, Host, LifeRecord, Link, LinkError, PartId, PortName, Present, Sink, SinkError, System, TestRecord,
-    Value, Verdict,
+    Asked, AskedRecord, ChangeError, Counters, EndReason, EventRecord, EventSource, Host, LifeRecord, Link, LinkError, PartId, PortName, Present, Sink, SinkError, System,
+    TestRecord, Value, Verdict,
 };
 use mm_types::{Count, Time};
 use std::collections::BTreeMap;

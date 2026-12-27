@@ -16,8 +16,8 @@ use crate::order::Caller;
 use crate::{CannotRun, Finish, Finished, Life, NotFinished, Order, Progress, RunError, StepError, Summary, Window, WindowFn, check};
 use mm_contract::{
     Advance, Arrival, Asked, ChangeError, Counters, CrashKind, Delivery, EndReason, EndRecord, EventSource, Host, LifeKind, LifeRecord, Link, LinkError, Next, NoLinkRecord,
-    PartId, PartSpec, PortName, Present, Record, Reply, ReplyKind, RunRecord, RxRecord, Sent, Sink, Start, Stop, StopReason, System, TestRecord, TiePlace, TieRecord, ToPart, TxRecord,
-    Value, Verdict,
+    PartId, PartSpec, PortName, Present, Record, Reply, ReplyKind, RunRecord, RxRecord, Sent, Sink, Start, Stop, StopReason, System, TestRecord, TiePlace, TieRecord, ToPart,
+    TxRecord, Value, Verdict,
 };
 use mm_types::{Count, Time};
 use std::collections::{BTreeMap, BTreeSet};

@@ -104,8 +104,8 @@ pub trait Link: Send {
     /// [`report`](Link::report): [`What::Up`] if [`LinkFacts::ports_notice_cut`], and [`What::Level`] with what a reader sees, also if it is
     /// what it was before. Else a part that was started again would keep a wrong picture for ever.
     ///
-    /// **After `Plug { inside: false }`** that port is told as after a cut, one smallest delay later: `Up(false)` where plugs notice, and the
-    /// level of its pull on a wire. A port without power is told nothing.
+    /// **After `Plug { inside: false }`** that port is told as after a cut, one smallest delay later: `Up(false)` where plugs notice; on a
+    /// wire a reader gets the level of its pull, if it saw another level before. A port without power is told nothing.
     ///
     /// Where plugs notice, the other ends are told too: `Up(false)` when one end goes away (its plug or its power), `Up(true)` when all are
     /// back and the cable is whole. **At time 0 nobody is told:** a part begins with its own pull and with `Up`.
