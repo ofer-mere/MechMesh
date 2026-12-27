@@ -261,7 +261,6 @@ fn drive(mut link: Box<dyn Link>, list: &[(u64, Do)], device: Device, end: u64, 
             offers.extend(answers);
             offers.sort_by_key(from);
             if backwards {
-                offers.reverse();
                 // Two offers of one port stay in the order in which the part gave them
                 offers.sort_by(|a, b| from(b).cmp(&from(a)));
             }
