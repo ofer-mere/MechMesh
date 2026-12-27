@@ -31,7 +31,7 @@ Click a part, a port, a link, a body, or the name of the project in the bar. The
 
 - **Delete** removes the chosen thing. If something else uses it, the window first lists every line that would go too, with file and line.
 - **Rename** changes the name in every place that uses it.
-- **Undo** and **Redo** take back every change of this session, also places on the map. They work until you close the project or the files are changed outside the window. Then the window says so and starts a new history.
+- **Undo** and **Redo** take back the last 200 changes of this session, also places on the map. The window says it when the oldest one is dropped. They work until you close the project or the files are changed outside the window. Then the window says so and starts a new history.
 
 ## With the keyboard
 

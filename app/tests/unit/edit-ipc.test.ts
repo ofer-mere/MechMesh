@@ -102,6 +102,13 @@ describe('editing in the shell', () => {
     expect(await edits.apply({ ops: [{ remove: { things: [] } }] })).toMatchObject({ kind: 'refused', refusal: { code: 'has-uses', uses: [{ goes: true }] } })
   })
 
+  it('says once that the oldest step was dropped, at the moment at which it goes', async () => {
+    const { edits } = await opened('limit', {}, { history: new History({ steps: 2, bytes: 1e6 }) })
+    const said = []
+    for (let i = 0; i < 4; i++) said.push(((await edits.apply({ ops: [op] })) as { forgotten: unknown }).forgotten)
+    expect(said).toEqual([null, null, 'Undo keeps the last 2 changes. Older ones can no longer be undone.', null])
+  })
+
   it('says it when a step is too large to keep', async () => {
     const { edits } = await opened('large-step', {}, { history: new History({ steps: 200, bytes: 100 }) })
     expect(await edits.apply({ ops: [op] })).toMatchObject({ undo: null, forgotten: 'This step is too large to keep, so it cannot be undone. Earlier steps can no longer be undone here.' })

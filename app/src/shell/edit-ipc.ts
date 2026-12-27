@@ -73,6 +73,7 @@ export class Edits {
   /** The last question that a refusal became, and the project and files that it was about. */
   /** Why the history was cleared or shortened, until an answer has taken it to the page. */
   private forgotten: string | null = null
+  private saidLimit = false
   private listed = { number: 0, about: '' }
   /** The last reading or writing of each folder, for which the next one waits, and how many there are. */
   private readonly turns = new Map<string, { last: Promise<unknown>; count: number }>()
@@ -299,6 +300,11 @@ export class Edits {
     if (step !== null) {
       if (!this.history.moved(what as Direction, step, patch)) this.forget(NO_MORE)
     } else if (!this.history.push(title, patch)) this.forget(`This step is too large to keep, so it cannot be undone. ${NO_MORE}`)
+    const dropped = this.history.takeDropped()
+    if (dropped !== null && !this.saidLimit) {
+      this.saidLimit = true
+      this.forgotten = LIMIT[dropped](this.history.most[dropped])
+    }
     this.fitsTo = key(this.project())
     return { kind: 'done', done: { title, names, notes, gone, result }, forgotten: this.takeForgotten(), ...this.titles() }
   }
@@ -411,6 +417,7 @@ export class Edits {
   private forget(why: string | null) {
     const { undo, redo } = this.history.titles()
     this.history.clear()
+    this.saidLimit = false
     this.forgotten = why !== null && (undo !== null || redo !== null || this.forgotten !== null) ? why : null
   }
 
@@ -519,6 +526,11 @@ export class Edits {
 const STALE: Extract<Outcome, { kind: 'stale' }> = { kind: 'stale', made: false, undo: null, redo: null }
 
 const noMatter = () => undefined
+
+const LIMIT = {
+  steps: (most: number) => `Undo keeps the last ${most} changes. Older ones can no longer be undone.`,
+  bytes: (most: number) => `Undo and Redo keep at most ${most / 1024 / 1024} MB of changes. Some can no longer be taken back or done again.`,
+}
 
 /** Half of a character that needs two: no file can hold it. */
 const broken = (x: unknown): boolean => (typeof x === 'string' ? /\p{Surrogate}/u.test(x) : typeof x === 'object' && x !== null && Object.entries(x).some((e) => e.some(broken)))

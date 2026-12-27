@@ -108,3 +108,21 @@ test('B4: "Check again" after a change from outside says that the history is gon
   await expect(page.getByText('The file was changed outside. Earlier steps can no longer be undone here.')).toBeVisible()
   await expect(page.getByTitle('Nothing to undo')).toBeVisible()
 })
+
+test('B3: the window says it once when the oldest of more than 200 steps goes', async () => {
+  test.setTimeout(240_000)
+  const g = robot('b3')
+  const { page } = await start(g.folder, g.env)
+  await settled(page)
+  await page.locator('.bar .project').click()
+  const words = page.getByText('Undo keeps the last 200 changes. Older ones can no longer be undone.')
+  for (let i = 1; i <= 202; i++) {
+    await field(page, 'world.seed').fill(String(100 + i))
+    await page.keyboard.press('Enter')
+    await expect.poll(g.text).toContain(`seed: ${100 + i}`)
+    await quiet(page)
+    if (i === 200) await expect(words).toHaveCount(0)
+  }
+  await expect(words).toHaveCount(1)
+  await expect(words).not.toContainText('times')
+})
