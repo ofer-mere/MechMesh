@@ -175,3 +175,33 @@ fn the_client_goes_away() {
         assert_eq!(report(&out)["verdict"], "stopped");
     }
 }
+
+/// The input ends while a part hangs. Nobody waits for the part: the engine ends, and the part with it.
+#[cfg(target_os = "linux")]
+#[test]
+fn the_client_goes_away_while_a_part_hangs() {
+    let place = Place::new("calls-hangs");
+    let number = place.0.join("number");
+    let code = format!(
+        "    def act():\n        with open({:?}, 'w') as file:\n            file.write(str(os.getpid()) + '.')\n        while True: pass\n    part.after(5, act)",
+        number.to_str().unwrap()
+    );
+    let project = place.python_part("hangs", &code, "time: { freeze_limit: 100s }\nscenarios: { s: { duration: 1s } }");
+    let mut client = Client::new(&place, &project);
+    client.ok(start("s", json!("max"), false, None));
+    let wait_for = |what: &str, is_so: &dyn Fn() -> bool| {
+        let began = std::time::Instant::now();
+        while !is_so() {
+            assert!(began.elapsed() < Duration::from_secs(60), "waited too long for {what}");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    };
+    let read = || std::fs::read_to_string(&number).unwrap_or_default();
+    wait_for("the part", &|| read().ends_with('.'));
+    let pid = read().trim_end_matches('.').to_string();
+    let runs = || std::fs::read_to_string(format!("/proc/{pid}/stat")).is_ok_and(|s| !s.contains(") Z "));
+    assert!(runs());
+    let (code, took, _) = client.close();
+    assert!(code == Some(0) && took > Duration::from_secs(1) && took < Duration::from_secs(20), "{code:?} after {took:?}");
+    wait_for("the end of the part", &|| !runs());
+}
