@@ -5,9 +5,8 @@ kind: project
 name: broken
 libraries: { lib: ../../library }
 world: { start: "2026-06-01T10:00:00Z", seed: 1 }
-bodies: { robot: { motion: { by: physics }, joints: [left, right] } }
+bodies: { robot: { motion: fixed, joints: [left, right] } }
 components:
-  physics: { type: lib/wheeled-physics, body: robot }
   drive_left: { type: lib/can-motor-drive, body: robot, joint: left, settings: { node_id: 1 }, ports: { can: { terminator: true } } }
   drive_right: { type: lib/can-motor-drive, body: robot, joint: right, settings: { node_id: 1 }, ports: { can: { terminator: true } } }
 links:

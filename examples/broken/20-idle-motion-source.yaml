@@ -1,11 +1,11 @@
 # expect: motion-source
-# Broken on purpose: the flight controller runs its own physics while the airframe also computes motion. One of them moves nothing.
+# Broken on purpose: the flight controller runs its own physics while the drone follows a written path. One of them moves nothing.
 format: 1
 kind: project
 name: broken
 libraries: { lib: ../../library }
 world: { start: "2026-06-01T10:00:00Z", seed: 1 }
-bodies: { drone: { motion: { by: airframe } } }
+bodies: { drone: { motion: { by: path } } }
 components:
-  airframe: { type: lib/multirotor-physics, body: drone }
+  path: { type: lib/scripted-motion, body: drone, run: { files: { path: ./paths/climb.csv } } }
   fc: { type: lib/flight-controller, body: drone, way: sitl_own_physics, run: { files: { simulator_build: ./autopilot } } }

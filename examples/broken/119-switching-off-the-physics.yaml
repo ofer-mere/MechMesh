@@ -1,12 +1,12 @@
 # expect: motion-source
-# Broken on purpose: physics is no device. Without it the world would stand still, so an event cannot switch it off.
+# Broken on purpose: an outside simulator that moves the robot is no device. Without it the world would stand still, so an event cannot switch it off.
 format: 1
 kind: project
 name: broken
-libraries: { lib: ../../library }
+libraries: { stand-in: ./stand-in }
 world: { start: "2026-06-01T10:00:00Z", seed: 1 }
-bodies: { robot: { motion: { by: physics }, mass: 20kg } }
+bodies: { robot: { motion: { by: simulator }, mass: 20kg } }
 components:
-  physics: { type: lib/wheeled-physics }
+  simulator: { type: stand-in/outside-simulator }
 scenarios:
-  one: { duration: 10s, events: [ { at: 5s, power_off: physics } ] }
+  one: { duration: 10s, events: [ { at: 5s, power_off: simulator } ] }

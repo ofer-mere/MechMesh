@@ -16,11 +16,10 @@ bodies:
   van: { motion: fixed, at: [400m, 0m, 1m] }
 
 components:
-  physics: { type: lib/wheeled-physics }      # one physics for all robots, so that they can push each other
   robot:
     type: lib/field-robot
     count: 5
-    motion: { by: physics }
+    motion: fixed                    # each robot stands where its setting "start" says
     settings: { number: $(index), code: ./agent }
     copies:
       robot1: { settings: { start: [10m, 0m, 0m] } }
@@ -62,8 +61,8 @@ scenarios:
       - { at: 6min, set: jammer.active, to: true, for: 30s }
       - { at: 7min, set: shared_air.loss, to: 40%, over: 60s }
     tests:
-      dead_robot_stays: { check: robot3/bodies.base.speed, equals: 0m/s, during: [130s, 10min] }
-      others_work: { check: robot4/bodies.base.moved, above: 50m, must: at_end }
+      dead_robot_is_off: { check: robot3/computer.run.agent.running, equals: false, during: [130s, 10min] }
+      others_work: { check: robot4/computer.run.agent.running, equals: true, must: at_end }
       air_not_full: { check: shared_air.airtime, below: 80% }
       station_alive: { check: station.run.station.running, equals: true, must: at_end }
       gps_recovers: { check: robot5/gps.has_fix, equals: true, must: at_end }

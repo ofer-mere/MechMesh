@@ -1,0 +1,10 @@
+# Wrong on purpose, for ../../117-assembly-with-its-own-physics.yaml: a robot that brings its own outside simulator.
+format: 1
+kind: assembly
+id: robot-with-its-own-simulator
+name: Some robot
+summary: Made up for a test
+placeholder_values: true
+bodies: { base: { motion: { by: simulator }, mass: 20kg } }
+components:
+  simulator: { type: this/outside-simulator }

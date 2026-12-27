@@ -1,11 +1,9 @@
 # expect: assembly-motion
-# Broken on purpose: each of these robots would bring its own physics, so two of them could never push each other.
+# Broken on purpose: each of these robots would bring its own outside simulator, so two of them could never push each other.
 format: 1
-kind: assembly
-id: 117-assembly-with-its-own-physics
-name: Some part
-summary: Made up for a test
-placeholder_values: true
-bodies: { base: { motion: { by: physics }, mass: 20kg } }
+kind: project
+name: broken
+libraries: { stand-in: ./stand-in }
+world: { start: "2026-06-01T10:00:00Z", seed: 1 }
 components:
-  physics: { type: this/wheeled-physics }
+  robot: { type: stand-in/robot-with-its-own-simulator }

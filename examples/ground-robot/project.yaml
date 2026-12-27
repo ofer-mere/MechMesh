@@ -18,16 +18,15 @@ world:
 
 bodies:
   robot:
-    motion: { by: physics }
-    mass: 45kg
+    motion: { by: path }             # the place comes from paths/robot.csv. The wheels do not change it
     size: [0.7m, 0.5m, 0.4m]
     joints:
-      wheel_left: { at: [0m, 0.25m, 0.1m], axis: left, radius: 98mm }
-      wheel_right: { at: [0m, -0.25m, 0.1m], axis: left, radius: 98mm }
+      wheel_left: { at: [0m, 0.25m, 0.1m], axis: left }
+      wheel_right: { at: [0m, -0.25m, 0.1m], axis: left }
   operator: { motion: fixed, at: [12m, 0m, 0m] }
 
 components:
-  physics: { type: lib/wheeled-physics }
+  path: { type: lib/scripted-motion, run: { files: { path: ./paths/robot.csv } } }
   computer:
     type: lib/linux-computer
     body: robot
@@ -105,8 +104,8 @@ scenarios:
       - { at: 120s, set: bumper.pressed, to: true }
       - { at: 150s, power_off: laptop, for: 10s }
     tests:
-      moves: { check: bodies.robot.moved, above: 5m, must: eventually, during: [0s, 60s] }
-      stops_on_bumper: { check: bodies.robot.speed, below: 0.05m/s, during: [122s, 180s] }
+      drives: { check: drive_left.velocity, above: 10deg/s, must: eventually, during: [0s, 60s] }
+      stops_on_bumper: { check: drive_left.velocity, between: [-1deg/s, 1deg/s], during: [122s, 180s] }
       gps_silent: { check: gps_cable.up, equals: false, must: at_end }
 
   long_drive:

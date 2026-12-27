@@ -14,12 +14,12 @@ world:
   origin: { latitude: 60.0deg, longitude: 10.0deg, altitude: 200m }
 
 bodies:
-  rover: { motion: { by: physics }, mass: 60kg, size: [1m, 0.6m, 0.5m], joints: { wheel1: { at: [0m, 0.3m, 0.1m], axis: left, radius: 0.12m }, wheel2: { at: [0m, -0.3m, 0.1m], axis: left, radius: 0.12m } } }
+  rover: { motion: { by: path }, size: [1m, 0.6m, 0.5m], joints: { wheel1: { at: [0m, 0.3m, 0.1m], axis: left }, wheel2: { at: [0m, -0.3m, 0.1m], axis: left } } }
   provider: { motion: fixed, at: [900m, 0m, 0m] }
   desk: { motion: fixed, at: [800m, 0m, 0m] }
 
 components:
-  physics: { type: lib/wheeled-physics }
+  path: { type: lib/scripted-motion, run: { files: { path: ./paths/rover.csv } } }    # the place of the rover comes from this file
   computer:
     type: lib/linux-computer
     label: Rover computer
@@ -63,7 +63,7 @@ accepted:
 
 variants:
   slow_bus: { wheel2.can.bitrate: 250000 }
-  parked: { bodies.rover.motion: fixed, physics.way: none }
+  parked: { bodies.rover.motion: fixed, path.way: none }
 
 scenarios:
   link_lost:
