@@ -29,9 +29,6 @@ const ids = new Set([...library, ...classes, ...types])
 const BY_CHANCE: { file: string; id: string; why: string }[] = [
   { file: 'src/window/MapView.tsx', id: 'air', why: 'the shape of a link, one of the four of the system view' },
   { file: 'src/window/style.css', id: 'air', why: 'the style of that shape' },
-  // These wait for the owners of the files. draw.css has the new rules; nothing uses the old ones any more.
-  { file: 'src/window/Card.tsx', id: 'power', why: 'expected until M2-W4b takes it out' },
-  { file: 'src/window/style.css', id: 'power', why: 'two rules that nothing uses any more; the lead takes them out' },
 ]
 
 /** All texts of a program file: in quotes, in templates and between tags. Comments are not looked at. */

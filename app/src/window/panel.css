@@ -16,6 +16,8 @@
 .field.missing .origin { color: var(--error); font-weight: 600; }
 .field .back { margin-left: 8px; font-size: 12px; }
 .field .at-field { display: flex; gap: 6px; margin-top: 3px; font-size: 12px; overflow-wrap: anywhere; }
+.not-saved { margin-top: 3px; padding: 4px 7px; font-size: 12px; border-left: 3px solid var(--error); background: var(--panel); overflow-wrap: anywhere; }
+.not-saved strong { color: var(--error); }
 .field .in-variant { color: var(--ink); }
 .together { font-size: 12px; color: var(--soft); }
 .more-values { justify-self: start; }

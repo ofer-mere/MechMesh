@@ -6,6 +6,7 @@ import type { MenuCommand } from '../../shared/source'
 import type { SystemView } from '../../shared/system-view.gen'
 import { useEditStore } from '../edit-store'
 import { partOfPort, useStore } from '../store'
+import { NAME, send } from './typed-store'
 import { exact } from './values'
 
 interface PanelStore {
@@ -67,7 +68,7 @@ export function rename(name: string) {
     const path = on.path.slice(0, on.path.length - lastWord(on.path).length) + name
     useStore.setState({ follow: { kind: chosen.kind, path: path + chosen.path.slice(on.path.length) } })
   }
-  useEditStore.getState().apply([{ rename: { on: exact(on), name } }])
+  send(exact(on), { [NAME]: name }, [{ rename: { on: exact(on), name } }])
 }
 
 export function remove() {

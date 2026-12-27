@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useId, useMemo, useRef, useState } from 'react'
 import type { Thing } from '../../map/things'
 import type { Finding } from '../../shared/findings.gen'
 import type { Value } from '../../shared/system-view.gen'
@@ -6,6 +6,7 @@ import { useEditStore } from '../edit-store'
 import { Mark } from '../Mark'
 import { useStore } from '../store'
 import { Facts } from './Facts'
+import { at, giveUp, send, sendAgain, useTyped } from './typed-store'
 import { emptied, exact, findingsAt, groupsOf, hintOf, isOwn, opsFor, ORIGIN, type Group, type Row } from './values'
 
 interface Props {
@@ -20,13 +21,14 @@ interface Props {
 /** All values of one thing, as inputs. It sends what was typed and judges nothing: that is the work of the program. */
 export function Fields({ on, facts, findings, open = false }: Props) {
   const { editable, values, library } = useEditStore()
+  const typed = useTyped((s) => s.typed)
   const [all, setAll] = useState(open)
   const { kind, path } = on
   const groups = useMemo(() => (editable ? groupsOf(values, library, { kind, path }) : null), [editable, values, library, kind, path])
   if (groups === null) return <Facts values={facts} />
 
   const rows = groups.flatMap((g) => g.rows)
-  const shown = (r: Row) => all || r.value.text !== null || r.field.needed || r.field.kind === 'body' || findingsAt(r, rows, on, findings).length > 0
+  const shown = (r: Row) => all || r.value.text !== null || r.field.needed || r.field.kind === 'body' || typed.some(at(exact(on), r.id)) || findingsAt(r, rows, on, findings).length > 0
   const hidden = rows.filter((r) => !shown(r)).length
   const inFields = new Set(rows.map((r) => r.fact))
   return (
@@ -37,7 +39,7 @@ export function Fields({ on, facts, findings, open = false }: Props) {
       <Facts values={facts.filter((f) => !inFields.has(f.name))} />
       {(hidden > 0 || (all && !open)) && (
         <button type="button" className="go more-values" aria-expanded={all} onClick={() => { setAll(!all) }}>
-          {all ? 'Show only what is set' : `${hidden} more ${hidden === 1 ? 'value' : 'values'} can be set`}
+          {all ? 'Show only what is set' : `Show ${hidden} more ${hidden === 1 ? 'value' : 'values'}`}
         </button>
       )}
     </div>
@@ -46,31 +48,25 @@ export function Fields({ on, facts, findings, open = false }: Props) {
 
 /**
  * The inputs of one group. What a person types stays here until it is sent: when the input is left, or with Enter.
- * After that the input shows what the project says, so it can never keep a value that is not in the file.
+ * After that the input shows what the project says. Only a text that was refused stays, marked, until it is given up.
  */
 function GroupInputs({ on, group, rows, all, facts, findings }: { on: Thing; group: Group; rows: Row[]; all: Row[]; facts: readonly Value[]; findings: readonly Finding[] }) {
   const [drafts, setDrafts] = useState<Record<string, string>>({})
-  /** Sent, and not answered yet. */
-  const [sent, setSent] = useState<Record<string, string>>({})
-  useEffect(
-    () =>
-      useEditStore.subscribe((now) => {
-        if (!now.running && now.waiting === 0) setSent((s) => (Object.keys(s).length === 0 ? s : {}))
-      }),
-    [],
-  )
+  const typed = useTyped((s) => s.typed).filter(at(exact(on)))
   if (rows.length === 0) return null
 
-  const send = (typed: Record<string, string>) => {
+  const sendAll = (texts: Record<string, string>) => {
     setDrafts({})
-    const ops = opsFor(exact(on), group, typed)
-    if (ops.length === 0) return
-    setSent({ ...sent, ...typed })
-    useEditStore.getState().apply(ops)
+    const ops = opsFor(exact(on), group, texts)
+    if (ops.length > 0) send(exact(on), texts, ops)
+    else giveUp(exact(on), Object.keys(texts)) // the person typed what the project says already
   }
-  const newBody = (row: Row, name: string) => {
-    setSent({ ...sent, [row.id]: name })
-    useEditStore.getState().apply([{ 'add-body': { name } }, { set: { on: exact(on), key: row.value.key, typed: name } }])
+  const sendDrafts = (more: Record<string, string> = {}) => {
+    const texts = { ...drafts, ...more }
+    if (Object.keys(texts).length === 0) return
+    // One of them alone may have been refused because the other one was missing.
+    const refused = group.together ? typed.filter((t) => t.why !== null && group.rows.some((r) => r.id === t.row)) : []
+    sendAll({ ...Object.fromEntries(refused.map((t) => [t.row, t.text])), ...texts })
   }
   const canEmpty = group.together && rows.some((r) => isOwn(r.value) && r.value.can_set)
   return (
@@ -81,36 +77,49 @@ function GroupInputs({ on, group, rows, all, facts, findings }: { on: Thing; gro
       onBlur={(e) => {
         if (document.activeElement === e.target) return // the whole window lost the focus: the person is not done here
         if (group.together && e.currentTarget.contains(e.relatedTarget)) return
-        send(drafts)
+        sendDrafts()
       }}
     >
       {group.key.length > 0 && group.key.join() !== 'settings' && <h4>{group.key.join('.')}</h4>}
-      {rows.map((row) => (
+      {rows.map((row) => {
+        const sent = typed.find((t) => t.row === row.id)
+        return (
         <RowInput
           key={row.id}
           on={on}
           row={row}
           invented={facts.some((f) => f.name === row.fact && f.invented && f.text === row.value.text)}
           findings={findingsAt(row, all, on, findings)}
-          typed={drafts[row.id] ?? sent[row.id]}
+          typed={drafts[row.id] ?? sent?.text}
           draft={drafts[row.id] !== undefined}
-          waiting={Object.keys(drafts).length > 0}
+          refused={sent?.why ?? null}
+          waiting={Object.keys(drafts).length > 0 || (sent?.why ?? null) !== null}
           type={(text) => { setDrafts({ ...drafts, [row.id]: text }) }}
-          forget={() => { setDrafts(Object.fromEntries(Object.entries(drafts).filter(([id]) => id !== row.id))) }}
+          forget={() => {
+            setDrafts(Object.fromEntries(Object.entries(drafts).filter(([id]) => id !== row.id)))
+            giveUp(exact(on), [row.id])
+          }}
           choose={(text) => {
             if (group.together) setDrafts({ ...drafts, [row.id]: text })
-            else send({ ...drafts, [row.id]: text })
+            else sendDrafts({ [row.id]: text })
           }}
-          enter={() => { send(drafts) }}
-          reset={group.together ? null : () => { send({ [row.id]: '' }) }}
-          newBody={(name) => { newBody(row, name) }}
+          enter={() => {
+            if (Object.keys(drafts).length === 0 && sent) sendAgain(sent.ops)
+            else sendDrafts()
+          }}
+          reset={group.together ? null : () => { sendAll({ [row.id]: '' }) }}
+          newBody={(name) => { send(exact(on), { [row.id]: name }, [{ 'add-body': { name } }, { set: { on: exact(on), key: row.value.key, typed: name } }]) }}
         />
-      ))}
+        )
+      })}
       {group.together && (
         <p className="together">
           These values are sent together, when you leave the last one or press Enter.{' '}
           {canEmpty && (
-            <button type="button" className="go" onClick={() => { send(emptied(group)) }}>
+            <button type="button" className="go" onClick={() => {
+              giveUp(exact(on), group.rows.map((r) => r.id))
+              sendAll(emptied(group))
+            }}>
               Take them out
             </button>
           )}
@@ -128,7 +137,9 @@ interface RowProps {
   /** What the person typed. undefined: nothing, so the value of the project is shown. */
   typed: string | undefined
   draft: boolean
-  /** Something was typed in this group and is not sent. */
+  /** Why the typed text was not written. */
+  refused: string | null
+  /** Something was typed here that Enter can send. */
   waiting: boolean
   type: (text: string) => void
   forget: () => void
@@ -139,7 +150,7 @@ interface RowProps {
   newBody: (name: string) => void
 }
 
-function RowInput({ on, row, invented, findings, typed, draft, waiting, type, forget, choose, enter, reset, newBody }: RowProps) {
+function RowInput({ on, row, invented, findings, typed, draft, refused, waiting, type, forget, choose, enter, reset, newBody }: RowProps) {
   const id = useId()
   const { value, field } = row
   const own = isOwn(value)
@@ -148,7 +159,7 @@ function RowInput({ on, row, invented, findings, typed, draft, waiting, type, fo
   const missing = field.needed && value.text === null
   const says = missing ? 'needed' : invented ? `${ORIGIN[value.from]}, invented` : ORIGIN[value.from]
   const hint = hintOf(field)
-  const input = { id, text: typed ?? written, usual, describedBy: `${id}-about`, invalid: findings.some((f) => f.level === 'error') || missing }
+  const input = { id, text: typed ?? written, usual, describedBy: refused === null ? `${id}-about` : `${id}-about ${id}-refused`, invalid: refused !== null || findings.some((f) => f.level === 'error') || missing }
 
   return (
     <div
@@ -158,7 +169,7 @@ function RowInput({ on, row, invented, findings, typed, draft, waiting, type, fo
         if (e.key === 'Enter' && waiting && !(e.target instanceof HTMLButtonElement)) {
           e.preventDefault()
           enter()
-        } else if (e.key === 'Escape' && draft) {
+        } else if (e.key === 'Escape' && (draft || refused !== null)) {
           e.stopPropagation() // only the text goes, not the card
           forget()
         }
@@ -179,6 +190,14 @@ function RowInput({ on, row, invented, findings, typed, draft, waiting, type, fo
             </button>
           )}
         </small>
+        {refused !== null && (
+          <p id={`${id}-refused`} className="not-saved" role="status">
+            <strong>Not saved.</strong> {refused}{' '}
+            <button type="button" className="go" title="Escape does the same" onClick={forget}>
+              Back to what the file says
+            </button>
+          </p>
+        )}
         {!value.can_set && value.why_not !== null && <small className="why">{value.why_not}.</small>}
         {value.variants.map((v) => (
           <small key={v.variant} className="in-variant">

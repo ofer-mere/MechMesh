@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import type { Operation } from '../shared/editing'
+import { sendAgain } from './panel/typed-store'
 import { useEditStore, type Question as Asked } from './edit-store'
 
 type Use = Extract<Asked['refusal'], { uses: unknown }>['uses'][number]
@@ -28,7 +29,7 @@ function Dialog({ question }: { question: Asked }) {
     else {
       breakLock()
       // Then the change is tried again. If the lock could not be removed, the store does nothing that waits behind it.
-      if (ops.length > 0) apply(ops)
+      if (ops.length > 0) sendAgain(ops)
     }
   }
   const uses = usesOf(refusal)

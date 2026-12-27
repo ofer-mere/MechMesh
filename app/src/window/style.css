@@ -15,7 +15,6 @@
   --shade: 0 1px 2px #16262d1f;
   --cable: #46606b;
   --bus: #0c7a5e;
-  --power: #a85c08;
   --air: #2a69b8;
   --service: #7848a8;
   --error: #bd2626;
@@ -41,7 +40,6 @@
     --shade: 0 1px 2px #0006;
     --cable: #93aab3;
     --bus: #3fbd98;
-    --power: #e29a45;
     --air: #74aaf0;
     --service: #b98be6;
     --error: #ff7b72;
@@ -190,10 +188,8 @@ main { position: relative; min-width: 0; overflow: hidden; }
 .hub.bus { --wire: var(--bus); border-width: 0 0 0 7px; border-radius: 2px; box-shadow: var(--shade), inset 0 0 0 1px var(--wire); }
 .hub.air { --wire: var(--air); border-style: dashed; border-radius: 23px; align-items: center; }
 .hub.service { --wire: var(--service); border-style: dotted; border-width: 3px; border-radius: 12px; align-items: center; }
-.hub.power { --wire: var(--power); flex-direction: row; align-items: center; justify-content: flex-start; gap: 10px; border-width: 7px 0 0; }
 .wire { fill: none; stroke: var(--cable); stroke-width: 2; }
 .wire.bus { stroke: var(--bus); stroke-width: 2.5; }
-.wire.power { stroke: var(--power); stroke-width: 1.4; }
 .wire.air { stroke: var(--air); stroke-dasharray: 7 5; }
 .wire.service { stroke: var(--service); stroke-width: 2.4; stroke-dasharray: 0.1 5.5; stroke-linecap: round; }
 .wire.bad { stroke: var(--error); stroke-width: 3; }
