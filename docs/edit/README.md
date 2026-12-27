@@ -15,7 +15,7 @@ mechmesh edit my-robot set gps.uart baud 115200
 mechmesh check my-robot
 ```
 
-The last command prints three errors, and that is right: the checker has found what this small system still lacks. A GPS receiver uses the world, so it must be on a body, and the world must say where on Earth it is.
+The last command prints errors, and that is right: the checker has found what this small system still lacks. A GPS receiver uses the world, so it must be on a body, and the world must say where on Earth it is.
 
 ```
 mechmesh edit my-robot add-body --name robot

@@ -4,6 +4,7 @@ mod edit_help;
 
 use edit_help::{edit, repository, run, said, walk_file, work};
 use serde_json::Value as Json;
+use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -112,15 +113,20 @@ fn the_first_example_of_the_guide() {
         assert_eq!(first, "mechmesh", "{line}");
         let output = run(&folder, &rest.split_whitespace().collect::<Vec<_>>());
         if rest.starts_with("check") {
-            checks.push((output.status.code(), said(&output).trim_end().lines().last().unwrap_or("").to_string()));
+            // `error[needs-body] ...`: the name of the rule, not the words behind it.
+            let words = said(&output);
+            let rules: BTreeSet<String> = words.lines().filter_map(|line| Some(line.split_once("error[")?.1.split_once(']')?.0.to_string())).collect();
+            checks.push((output.status.code(), rules, words.trim_end().lines().last().unwrap_or("").to_string()));
         } else {
             assert_eq!(output.status.code(), Some(0), "{line}: {}", said(&output));
         }
     }
     println!("{checks:?}");
     assert!(commands.last().unwrap().starts_with("mechmesh check"));
-    let [(Some(1), first), (Some(0), last)] = &checks[..] else { panic!("{checks:?}") };
-    assert!(first.starts_with("3 errors") && page.contains("prints three errors"), "{first}");
+    let [(Some(1), first, _), (Some(0), none, last)] = &checks[..] else { panic!("{checks:?}") };
+    // What the page explains: the body, and the place on Earth.
+    assert_eq!(first.iter().collect::<Vec<_>>(), ["needs-body", "needs-origin"]);
+    assert!(none.is_empty(), "{none:?}");
     assert!(last.starts_with("0 errors"), "{last}");
 }
 
