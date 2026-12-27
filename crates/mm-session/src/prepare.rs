@@ -104,6 +104,11 @@ impl<'w> Work<'w> {
         if project.has("tests") {
             self.no.add("tests", "the project has tests that must hold");
         }
+        let variants = project.map("variants");
+        if !variants.is_empty() {
+            let names = variants.keys().map(String::as_str).collect::<Vec<_>>().join(", ");
+            self.notes.push(format!("the project has variants ({names}). This run was the project without them: MechMesh cannot run a variant yet"));
+        }
         let (scenario, end) = self.scenario(wishes);
         let mut system = System::new(project.text("name"), seed, end);
         system.scenario = scenario.map(str::to_string);

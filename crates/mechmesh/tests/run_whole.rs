@@ -7,16 +7,6 @@ use serde_json::{Value as Json, json};
 use std::collections::BTreeMap;
 use std::path::Path;
 
-/// Every way to run a project that must change nothing.
-const WAYS: [&[&str]; 6] = [
-    &["--processes", "one"],
-    &["--processes", "each"],
-    &["--order", "reversed"],
-    &["--order", "shuffled:7"],
-    &["--processes", "each", "--order", "reversed"],
-    &["--processes", "each", "--order", "shuffled:11"],
-];
-
 #[test]
 fn one_recording_however_it_is_run() {
     for project in projects() {

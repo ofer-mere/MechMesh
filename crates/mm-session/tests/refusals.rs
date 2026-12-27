@@ -174,6 +174,13 @@ fn what_cannot_be_run_yet() {
         (
             "its two ports are set differently",
             vec![
+                ("project.yaml", sensor, text!("{sensor}, ports: {{ uart: {{ parity: even }} }}")),
+                ("project.yaml", "", "accepted: [{ rule: must-match, at: cable, reason: for this test }]"),
+            ],
+        ),
+        (
+            "its two ports are set differently",
+            vec![
                 ("project.yaml", sensor, text!("{sensor}, ports: {{ uart: {{ baud: 19200 }} }}")),
                 ("project.yaml", "", "accepted: [{ rule: must-match, at: cable, reason: for this test }]"),
             ],
@@ -339,6 +346,7 @@ fn what_is_not_simulated_is_told() {
         let notes = notes(changes);
         assert!(notes.len() == 1 && notes[0].contains(word), "{word:?}: {notes:?}");
     };
+    one(&[("project.yaml", "", "variants: { slow: { gps.rate: 1Hz } }")], "variants (slow). This run was the project without them");
     one(&[("project.yaml", "", "time: { mode: paced, pace: 2 }")], "as fast as possible");
     one(&[("project.yaml", gps, text!("{gps}, ports: {{ uart: {{ receive_buffer: 128B }} }}"))], "receive_buffer (128B) is not simulated yet");
     one(&[("project.yaml", gps, "box: { type: unknown, has_ports: { a: { type: uart, level: 3.3V, baud: 9600 } } }\n  gps: { type: mine/sensor")], "box has only ports");

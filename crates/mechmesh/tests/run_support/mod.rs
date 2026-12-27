@@ -136,3 +136,13 @@ pub fn of_kind<'r>(records: &'r [(String, Json)], kind: &'r str) -> impl Iterato
 pub fn report(out: &Path) -> Json {
     serde_json::from_slice(&fs::read(out.join("report.json")).unwrap()).unwrap()
 }
+
+/// Every way to run a project that must change nothing.
+pub const WAYS: [&[&str]; 6] = [
+    &["--processes", "one"],
+    &["--processes", "each"],
+    &["--order", "reversed"],
+    &["--order", "shuffled:7"],
+    &["--processes", "each", "--order", "reversed"],
+    &["--processes", "each", "--order", "shuffled:11"],
+];

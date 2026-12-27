@@ -33,8 +33,7 @@ fn twelve(also_under_load: bool) {
     let mut round = |numbers: std::ops::Range<usize>| {
         for n in numbers {
             for (which, (project, place)) in places.iter().enumerate() {
-                let processes = if n % 2 == 0 { "one" } else { "each" };
-                let made = bytes(&place.recorded(project, &n.to_string(), &["--processes", processes], 0));
+                let made = bytes(&place.recorded(project, &n.to_string(), WAYS[n % 6], 0));
                 equal[which] += usize::from(*first[which].get_or_insert_with(|| made.clone()) == made);
             }
         }
