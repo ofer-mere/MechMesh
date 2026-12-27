@@ -3,7 +3,7 @@
 //! **Nothing that a project says is ignored without a word.** What this version cannot run is refused here, before anything starts,
 //! and all of it at once. What does not change the exchange of data, but is not simulated either, becomes a note in the report.
 
-use crate::{CannotStart, Lists, Wishes, trusted};
+use crate::{CannotStart, Lists, Speed, Wishes, trusted};
 use mm_check::system::{Checked, Flat, Placed, declared};
 use mm_check::{Checker, Report};
 use mm_contract::{BehaviourRef, Code, LARGEST_START_OFFSET_NS, Line, Link, LinkSpec, MessageSpec, Parity, PartId, PartSpec, PortName, PortSpec, SerialLine, System, Value};
@@ -34,6 +34,8 @@ pub struct Prepared {
     pub(crate) links: Vec<Box<dyn Link>>,
     pub(crate) launches: BTreeMap<PartId, Launch>,
     pub(crate) limits: Limits,
+    /// The speed that the project asks for.
+    pub(crate) pace: Option<Speed>,
     /// How true to life each part and link is, for the report.
     pub(crate) realism: Json,
 }
@@ -56,7 +58,7 @@ impl Refusals {
 pub fn prepare(path: &Path, checker: &mut Checker, wishes: &Wishes, lists: &Lists) -> Result<Prepared, CannotStart> {
     let Checked { file, folder, report, system } = checker.system(path).map_err(CannotStart::NoProject)?;
     let Some(flat) = system else { return Err(CannotStart::Findings(Box::new(report))) };
-    let mut work = Work { checker, flat: &flat, no: Refusals(vec![]), notes: vec![], launches: BTreeMap::new(), fingerprints: BTreeMap::new() };
+    let mut work = Work { checker, flat: &flat, no: Refusals(vec![]), notes: vec![], launches: BTreeMap::new(), fingerprints: BTreeMap::new(), pace: None };
     let system = work.system(wishes);
     let links = work.links(&system, lists);
     for part in &system.parts {
@@ -68,11 +70,11 @@ pub fn prepare(path: &Path, checker: &mut Checker, wishes: &Wishes, lists: &List
     }
     let limits = work.limits();
     let (realism, folder) = (work.realism(), real(&folder));
-    let Work { no: Refusals(mut no), notes, launches, .. } = work;
+    let Work { no: Refusals(mut no), notes, launches, pace, .. } = work;
     // Only when nothing else is wrong: it looks for an interpreter on this PC
     let starts = if no.is_empty() { Starts::new(&folder, launches.values().cloned()).map_err(|why| no.push(why)).ok() } else { None };
     match starts {
-        Some(starts) => Ok(Prepared { system, file, findings: report, notes, starts, links, launches, limits, realism }),
+        Some(starts) => Ok(Prepared { system, file, findings: report, notes, starts, links, launches, limits, realism, pace }),
         None => Err(CannotStart::NotYet(no)),
     }
 }
@@ -86,6 +88,7 @@ struct Work<'w> {
     flat: &'w Flat,
     no: Refusals,
     notes: Vec<String>,
+    pace: Option<Speed>,
     launches: BTreeMap<PartId, Launch>,
     /// By the file that is started: many parts can share one behaviour.
     fingerprints: BTreeMap<PathBuf, Result<String, String>>,
@@ -145,10 +148,18 @@ impl<'w> Work<'w> {
     /// `time` of the project, without `start_offset` and `freeze_limit`.
     fn time(&mut self) {
         let time = self.flat.project.map("time");
-        match time.get("mode").and_then(Written::as_str) {
-            Some("real") => self.no.add("time.mode", "the project asks for real time"),
-            Some("paced") => self.notes.push("the project asks for a paced run (time.mode: paced). This run went as fast as possible".into()),
-            _ if time.contains_key("pace") => self.notes.push("the project gives a pace (time.pace). This run went as fast as possible".into()),
+        let mode = time.get("mode").and_then(Written::as_str);
+        let pace = time.get("pace");
+        match (mode, pace) {
+            (Some("real"), _) => self.no.add("time.mode", "the project asks for real time"),
+            (Some("fast"), Some(_)) => {
+                self.notes.push("the project gives a pace (time.pace) and asks for a run as fast as possible (time.mode: fast), so the pace was not used".into())
+            }
+            (_, Some(pace)) => match pace.as_decimal().and_then(|n| n.to_string().parse().ok()) {
+                Some(speed) => self.pace = Some(speed),
+                None => self.no.say(format!("time.pace: {} cannot be used: {}", pace.show(), crate::BadSpeed)),
+            },
+            (Some("paced"), None) => self.pace = Some(Speed::REAL_TIME),
             _ => {}
         }
     }

@@ -1,0 +1,3 @@
+errors
+error | library | nope | "the folder ./nope does not exist"
+error | library | near | "the folder ./near has no library.yaml"

@@ -134,8 +134,10 @@ impl Checker {
     }
 
     /// A path for a finding: from the root folder on, with `/`. A path outside the root is shown in full.
+    /// The root folder itself is `.`, so that no finding has an empty place.
     pub fn show(&self, path: &Path) -> String {
         match path.strip_prefix(&self.places.root) {
+            Ok(inside) if inside.as_os_str().is_empty() => ".".to_string(),
             Ok(inside) => inside.to_string_lossy().replace('\\', "/"),
             // Not on Linux, where a file name can hold a `\`.
             Err(_) if cfg!(windows) => path.to_string_lossy().replace('\\', "/"),
@@ -183,7 +185,7 @@ impl Checker {
     pub(crate) fn show_folder(&self, folder: &Path) -> String {
         let shown = self.show(folder);
         match shown.as_str() {
-            "" => ".".to_string(),
+            "." => shown,
             _ if Path::new(&shown).is_absolute() => shown,
             _ => format!("./{shown}"),
         }

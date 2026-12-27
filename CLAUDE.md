@@ -83,7 +83,7 @@ Main ideas:
 
 ## Status
 
-See the status table in `README.md`. In short: the architecture is written, experiment 1 is published, experiments 2 to 27 are done but not published yet, and the first product code exists: the checker in `crates/` (see `docs/checker/README.md` and `docs/development.md`) and the first piece of the desktop app in `app/` (see `docs/app/README.md`). The engine is started: `mechmesh run` runs a project with serial cables, simple built-in parts and parts in Python from start to end and writes a recording; pause, step, every other link and boards with real programs are not there yet. `mechmesh new` and `mechmesh edit` change a project from the command line (see `docs/edit/README.md`). The plan from here to version 1 is `docs/roadmap.md`.
+See the status table in `README.md`. In short: the architecture is written, experiment 1 is published, experiments 2 to 27 are done but not published yet, and the first product code exists: the checker in `crates/` (see `docs/checker/README.md` and `docs/development.md`) and the first piece of the desktop app in `app/` (see `docs/app/README.md`). The engine is started: `mechmesh run` runs a project with serial cables, simple built-in parts and parts in Python from start to end and writes a recording; it can be paused, stepped and slowed down, from the app or through `mechmesh engine` (see `docs/run/README.md`). Every other link and boards with real programs are not there yet. `mechmesh new` and `mechmesh edit` change a project from the command line (see `docs/edit/README.md`). The plan from here to version 1 is `docs/roadmap.md`.
 
 ## Layout
 
@@ -101,9 +101,12 @@ See the status table in `README.md`. In short: the architecture is written, expe
 | `examples/` | Example projects, and `examples/broken` with files that are each wrong in one way |
 | `docs/checker/` | What the checker does, how far it is proven, and where it differs from its prototype |
 | `docs/development.md` | How to build and test |
-| `app/` | The desktop app (Electron, React, TypeScript): today a read-only map of a project with the checker's findings |
+| `app/` | The desktop app (Electron, React, TypeScript): a map of a project with the checker's findings, and the controls to run it |
 | `proto/` | The form of the data that the engine side gives to the app, as JSON Schema |
 | `docs/app/` | What the app does, how to build it, and what is proven |
+| `docs/run/` | What `mechmesh run`, `compare`, `engine` and `trust` do, and what is proven |
+| `docs/release/` | The page that comes with the archive for Linux |
+| `scripts/` | Making and testing the archive for Linux, and measurements |
 | `docs/edit/` | What `mechmesh new` and `mechmesh edit` do, and what is proven |
 | `CONTRIBUTING.md` | How to contribute |
 | `CLAUDE.local.md` | Your own local notes. Not committed |

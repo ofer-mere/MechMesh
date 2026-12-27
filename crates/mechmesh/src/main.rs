@@ -2,11 +2,13 @@
 
 mod compare;
 mod edit;
+mod engine;
 mod fits;
 mod library;
 mod new;
 mod part_host;
 mod run;
+mod trust;
 
 use clap::{Args, Parser, Subcommand};
 use mm_check::{Checker, Places, Report, View, resolve};
@@ -38,7 +40,7 @@ enum Command {
         #[command(flatten)]
         folders: Folders,
     },
-    /// Run a project from its start to its end, as fast as possible.
+    /// Run a project from its start to its end.
     ///
     /// Exit code 0: the run passed. 1: it failed, or it did not finish. 2: it could not start.
     Run(run::Args),
@@ -46,6 +48,12 @@ enum Command {
     ///
     /// Exit code 0: they are equal. 1: they differ. 2: they cannot be compared, also because a run did not finish.
     Compare(compare::Args),
+    /// Run a project for a program that watches and steers it, over the standard input and output. The form of the lines is described in proto/.
+    Engine(engine::Args),
+    /// Say that you trust the code that a project starts, after a look at the list of it.
+    ///
+    /// Exit code 0: it is trusted, or needs no trust. 1: you did not say yes. 2: it could not be asked.
+    Trust(trust::Args),
     /// One built-in part in a process of its own. Only the engine starts this.
     #[command(hide = true)]
     PartHost(part_host::Args),
@@ -127,6 +135,8 @@ fn main() -> ExitCode {
         },
         Command::Run(args) => run::run(args),
         Command::Compare(args) => compare::compare(&args),
+        Command::Engine(args) => engine::engine(args),
+        Command::Trust(args) => trust::trust(&args),
         Command::PartHost(args) => part_host::part_host(&args),
         Command::Fits { target, from, without, folders } => fits::run(&target, &from, without.as_deref(), &mut folders.checker()),
         Command::Library { target, folders } => library::run(&target, &mut folders.checker()),

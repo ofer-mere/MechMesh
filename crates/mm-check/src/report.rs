@@ -63,7 +63,14 @@ pub struct Finding {
     pub message: String,
 }
 
-/// The text with all control characters written out, such as `\n` and `\u{1b}`.
+/// Does this sign change what a person sees around it? Control characters, and the signs that turn the direction
+/// of the text, have no width, or break a line. A joined emoji or a word in Persian can hold one of them too,
+/// and is then harder to read. That is the price: a finding must not show another text than the file holds.
+fn misleads(c: char) -> bool {
+    c.is_control() || matches!(c, '\u{61c}' | '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2060}'..='\u{2069}' | '\u{feff}')
+}
+
+/// The text with all signs written out that would change what a person sees, such as `\n`, `\u{1b}` and `\u{202e}`.
 ///
 /// Findings quote files of strangers. Raw control characters could add lines that look like
 /// findings, hide text, or clear the screen.
@@ -72,7 +79,7 @@ struct Visible<'a>(&'a str);
 impl fmt::Display for Visible<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let mut rest = self.0;
-        while let Some(at) = rest.find(char::is_control) {
+        while let Some(at) = rest.find(misleads) {
             f.write_str(&rest[..at])?;
             let mut after = rest[at..].chars();
             if let Some(c) = after.next() {
@@ -256,6 +263,21 @@ mod tests {
         let mut r = Report::new();
         r.error("quote", "a\n0 errors, 0 warnings\u{1b}[8m", "tab\t, end\r, bell\u{7}, C1 \u{9b}, a \\ and é שלום 🤖 stay");
         assert_eq!(r.items()[0].to_string(), "error[quote] a\\n0 errors, 0 warnings\\u{1b}[8m: tab\\t, end\\r, bell\\u{7}, C1 \\u{9b}, a \\ and é שלום 🤖 stay");
+    }
+
+    #[test]
+    fn no_sign_changes_what_a_person_sees() {
+        let all = "\u{61c}\u{200b}\u{200c}\u{200d}\u{200e}\u{200f}\u{2028}\u{2029}\u{202a}\u{202b}\u{202c}\u{202d}\u{202e}\u{2060}\u{2066}\u{2067}\u{2068}\u{2069}\u{feff}";
+        for c in all.chars() {
+            let mut r = Report::new();
+            r.error("quote", format!("a{c}"), format!("'b{c}c'"));
+            let written = format!("\\u{{{:x}}}", c as u32);
+            assert_eq!(r.items()[0].to_string(), format!("error[quote] a{written}: 'b{written}c'"));
+        }
+        // Their neighbours are signs like any other: a thin space, a dash, a space without a break.
+        let mut r = Report::new();
+        r.error("quote", "a", "\u{200a}\u{2010}\u{2027}\u{202f}\u{205f}");
+        assert_eq!(r.items()[0].to_string(), "error[quote] a: \u{200a}\u{2010}\u{2027}\u{202f}\u{205f}");
     }
 
     #[test]

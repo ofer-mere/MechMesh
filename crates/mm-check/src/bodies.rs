@@ -70,7 +70,7 @@ impl Model<'_> {
     fn check_body<'m>(&'m self, name: &'m str, body: &Body, moved: &mut Moved<'m>, report: &mut Report) {
         if body.motion == Motion::Free && matches!(self.moved_by.get(&body.prefix), Some(None | Some(Motion::Free))) {
             let assembly = body.prefix.trim_end_matches('/');
-            let message = format!("nobody says who moves its body '{name}'. Write motion: {{ by: <the physics part> }} on this assembly, or motion: fixed");
+            let message = format!("nobody says who moves its body '{name}'. Write motion: {{ by: <the part that moves it> }} on this assembly, or motion: fixed");
             self.error(report, "motion-source", Thing::Part(assembly), message);
         }
         self.check_body_values(name, &body.facts, report);
@@ -92,9 +92,8 @@ impl Model<'_> {
             }
             if let Some(carrier_body) = body.facts.str("attached_to") {
                 if let Some(carrier) = self.mover(&format!("{}{carrier_body}", body.prefix)).filter(|c| *c != by) {
-                    let message = format!(
-                        "is moved by {by}, but it rides on {carrier_body}, which is moved by {carrier}. Joined bodies push on each other, so one physics part must move both"
-                    );
+                    let message =
+                        format!("is moved by {by}, but it rides on {carrier_body}, which is moved by {carrier}. Joined bodies push on each other, so one part must move both");
                     self.error(report, "joined-bodies", Thing::Body(name), message);
                 }
             }
@@ -170,10 +169,12 @@ impl Model<'_> {
             let needs: Vec<&str> = needs.into_iter().collect();
             self.error(report, "needs-body", Thing::Part(path), format!("uses {} from the world, so it must be on a body", needs.join(", ")));
         } else if part.body.is_none() {
-            for (word, name) in [("joint", &part.joint), ("frame", &part.frame)] {
-                if let Some(name) = name.as_ref().filter(|name| *name != "none") {
-                    self.warning(report, "needs-body", Thing::Part(path), format!("{word} '{name}' has no meaning, because the part is on no body"));
-                }
+            // One missing body is one mistake, also if both words need it.
+            let words = [("joint", &part.joint), ("frame", &part.frame)];
+            let on_it: Vec<String> = words.iter().filter_map(|(word, name)| Some(format!("{word} '{}'", name.as_ref().filter(|name| *name != "none")?))).collect();
+            if !on_it.is_empty() {
+                let have = if on_it.len() == 1 { "has" } else { "have" };
+                self.warning(report, "needs-body", Thing::Part(path), format!("{} {have} no meaning, because the part is on no body", on_it.join(" and ")));
             }
         }
         for (word, name) in [("joint", &part.joint), ("frame", &part.frame)] {
@@ -204,7 +205,7 @@ bodies: { a: { motion: { by: p1 }, mass: 1kg }, b: { motion: { by: s } }, c: { m
                 "error[motion-source] p b: is moved by s, but switch with way 'model' does not compute motion",
                 "error[motion-source] p c: is moved by 'x', which does not exist",
                 "not-checked[body-mass] p d: has no 'mass' and no 'model', so p1 must invent how heavy it is",
-                "error[joined-bodies] p d: is moved by p1, but it rides on e, which is moved by p2. Joined bodies push on each other, so one physics part must move both",
+                "error[joined-bodies] p d: is moved by p1, but it rides on e, which is moved by p2. Joined bodies push on each other, so one part must move both",
             ]
         );
     }

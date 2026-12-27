@@ -32,7 +32,7 @@ mechmesh view path/to/project              # for programs: the project written o
 | `notice` | Nothing is wrong, but you should know it |
 | `accepted` | A finding that the project accepted, with a reason. It stays visible |
 
-A finding is always one line. Control characters in it are written out, for example `\n`.
+A finding is always one line. Control characters in it are written out, for example `\n`, and so are the signs that turn the direction of the text, have no width, or break a line, for example `\u{202e}`.
 
 The core library is looked for in the folder given with `--core`, then in the folder named by the environment variable `MECHMESH_CORE`, then in `./library`.
 

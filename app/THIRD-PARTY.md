@@ -20,7 +20,7 @@ Rule: nothing under GPL, AGPL, LGPL or EPL is linked into our code. `elkjs` (EPL
 
 **Electron contains Chromium, Node.js and FFmpeg, which have their own licences.** FFmpeg is LGPL-2.1: Electron ships it as a separate library file, and our code does not use it. Whoever makes an installer must ship these two files from `node_modules/electron/dist` with it: `LICENSE` and `LICENSES.chromium.html`.
 
-An installer must also ship the licence texts of the other packages in this table. There is no installer yet, so this is not done.
+The archive for Linux ships them, and the licence texts of the other packages in this table (`scripts/make-archive.sh`). `react-compiler-runtime` brings no licence text, only the word MIT; the archive says so.
 
 ## Only for building and testing
 

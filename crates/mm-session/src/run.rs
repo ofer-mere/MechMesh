@@ -1,12 +1,17 @@
 //! One run from its start to its end.
 
+use crate::conduct::{Begin, conduct};
+use crate::lines::Speed;
+use crate::live::{Live, Seen};
 use crate::{CannotStart, How, Lists, Prepared, Processes, Report, trusted};
 use mm_contract::{Code, Host, Link, PartId, Sink, SinkError, System};
-use mm_engine::{CannotRun, Engine, Finish, Finished, Life, NotFinished, Order, RunError, Summary, strict_window};
+use mm_engine::{CannotRun, Engine, Life, Order, RunError, Summary, strict_window};
 use mm_host::{ChildHost, InProcess, Limits, Permit, Program, Router};
 use mm_record::FileSink;
+use serde_json::Value as Json;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
+use std::sync::{Arc, mpsc};
 use std::time::Instant;
 
 /// Nothing is stored.
@@ -33,49 +38,86 @@ pub struct Drive<S> {
 }
 
 /// Works through all instants, as fast as possible.
-pub fn drive<S: Sink>(mut engine: Engine<S>) -> Drive<S> {
-    let (mut lives, mut error) = (vec![], None);
-    while engine.next_time().is_some() {
-        match engine.step() {
-            Ok(progress) => lives.extend(progress.lives),
-            Err(stopped) => {
-                lives.extend(stopped.progress.lives);
-                error = Some(stopped.error);
-                break;
-            }
-        }
-    }
-    match engine.finish(Finish::AtEnd) {
-        Ok(Finished { summary, sink, .. }) => Drive { lives, error, summary: Some(summary), sink },
-        // The error of the instant says more than the one of the end, which follows from it
-        Err(NotFinished { error: last, sink, .. }) => Drive { lives, error: error.or(Some(last)), summary: None, sink },
-    }
+pub fn drive<S: Sink>(engine: Engine<S>) -> Drive<S> {
+    alone(engine, Speed::Max)
 }
 
-/// Runs a project once. The answer is the report. With [`How::out`] it also lies beside the recording in that folder.
-pub fn run(prepared: Prepared, how: &How, lists: &Lists) -> Result<Report, CannotStart> {
+/// Works through all instants without a client.
+fn alone<S: Sink>(engine: Engine<S>, speed: Speed) -> Drive<S> {
+    // As long as `nobody` is there the run goes on, and it never says anything
+    let (nobody, asks) = mpsc::channel();
+    let (driven, _) = conduct(engine, Begin { end: mm_types::Time::ZERO, speed, paused: false }, &asks, None);
+    drop(nobody);
+    driven
+}
+
+/// A run in which nothing has happened yet.
+pub(crate) struct Begun {
+    pub engine: Engine<Box<dyn Sink>>,
+    pub speed: Speed,
+    pub about: About,
+}
+
+/// Everything that the report says beside what happened.
+pub(crate) struct About {
+    pub system: System,
+    file: String,
+    findings: mm_check::Report,
+    notes: Vec<String>,
+    realism: Json,
+    limits: Limits,
+    how: How,
+    hosting: Hosting,
+    python: Option<(PathBuf, Result<String, String>)>,
+    began: Instant,
+}
+
+/// Asks for the user's permits, makes the folder and the host, and writes the first line of the recording. The first instant starts the parts.
+/// `live` gets every record too.
+pub(crate) fn begin(prepared: Prepared, how: &How, lists: &Lists, live: Option<Arc<Live>>) -> Result<Begun, CannotStart> {
     let pc = CannotStart::Pc;
     // Before each run, and before anything is made on the disk
     let permits = trusted::permits(&prepared.starts)?;
     let python = trusted::python(&permits);
     let (host, hosting) = host(&prepared, how, lists, &permits).map_err(pc)?;
-    let Prepared { system, file, findings, mut notes, links, limits, realism, .. } = prepared;
-    let sink: Box<dyn Sink> = match &how.out {
+    let Prepared { system, file, findings, mut notes, links, limits, realism, pace, .. } = prepared;
+    let speed = how.speed.or(pace).unwrap_or(Speed::Max);
+    if let Some(pace) = pace.filter(|pace| *pace != speed) {
+        notes.push(format!("the project asks for the speed {pace} (time.pace), and this run was started with the speed {speed}"));
+    }
+    let mut sink: Box<dyn Sink> = match &how.out {
         Some(folder) => Box::new(FileSink::create(folder).map_err(|e| CannotStart::Pc(e.to_string()))?),
         None => Box::new(Nowhere),
     };
+    if let Some(live) = live {
+        sink = Box::new(Seen { to: sink, live });
+    }
     let began = Instant::now();
     let engine = engine(&system, links, host, sink, how.order).map_err(|e| CannotStart::Pc(e.to_string()))?;
-    let driven = drive(engine);
-    let took = began.elapsed();
-    if let Some(RunError::NoAnswer { .. }) = driven.error {
-        notes.push(format!("a part has {:?} of the PC's time for each answer. The project can change that with time.freeze_limit", limits.turn));
+    let how = How { speed: Some(speed), ..how.clone() };
+    Ok(Begun { engine, speed, about: About { system, file, findings, notes, realism, limits, how, hosting, python, began } })
+}
+
+impl About {
+    /// The report of the run. With [`How::out`] it also lies beside the recording in that folder.
+    pub fn report<S>(mut self, driven: &Drive<S>) -> Report {
+        let took = self.began.elapsed();
+        if let Some(RunError::NoAnswer { .. }) = driven.error {
+            self.notes.push(format!("a part has {:?} of the PC's time for each answer. The project can change that with time.freeze_limit", self.limits.turn));
+        }
+        let About { system, file, findings, notes, realism, how, hosting, python, .. } = self;
+        let mut report = Report::new(&system, &file, &findings, &notes, realism, driven, &how, &hosting, python, took);
+        if let Some(folder) = &how.out {
+            report.store(folder);
+        }
+        report
     }
-    let mut report = Report::new(&system, &file, &findings, &notes, realism, &driven, how, &hosting, python, took);
-    if let Some(folder) = &how.out {
-        report.store(folder);
-    }
-    Ok(report)
+}
+
+/// Runs a project once. The answer is the report. With [`How::out`] it also lies beside the recording in that folder.
+pub fn run(prepared: Prepared, how: &How, lists: &Lists) -> Result<Report, CannotStart> {
+    let Begun { engine, speed, about } = begin(prepared, how, lists, None)?;
+    Ok(about.report(&alone(engine, speed)))
 }
 
 /// The engine as every run of milestone 1 has it: nobody runs ahead.
