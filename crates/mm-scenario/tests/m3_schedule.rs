@@ -227,18 +227,19 @@ fn a_hundred_steps(make: Make) {
 }
 
 /// 333 ns: step k at floor(3.33 k): 3, 6, 9, 13 (13.32), … 333. And 50 ns: two steps in one ns, of which only the last one counts. Steps 2 and 3
-/// fall on ns 1, so there it is 3 %.
+/// fall on ns 1, so there it is 3 %. Step 1 falls on the moment itself and is left out (ruling W3-3 in `M3-open-readings.md`). Step 100 always comes,
+/// also with 1 ns.
 fn steps_in_short_times(make: Make) {
     let seen = run(make, &[asked(S, fog("1"), 0, 333)]);
     let steps = fogs(&seen);
     assert_eq!(steps[..4], [(S + 3, dec("0.01")), (S + 6, dec("0.02")), (S + 9, dec("0.03")), (S + 13, dec("0.04"))]);
     assert_eq!((steps.len(), steps[99].clone()), (100, (S + 333, dec("1"))));
     let seen = run(make, &[asked(S, fog("1"), 0, 50)]);
-    // Step 1 falls on the moment itself, of which the design says two things (progress file of M3-W3, "For the lead"). So it is not looked at
-    let later: Vec<_> = seen.events.iter().filter(|(at, ..)| *at > S).collect();
-    assert_eq!(later.len(), 25 * 2);
-    assert_eq!(*later[0], (S + 1, Phase::Step(3), fog("0.03").does()));
-    assert_eq!(*later[49], (S + 50, Phase::Step(100), fog("1").does()));
+    assert_eq!(seen.events.len(), 50);
+    assert_eq!(seen.events[0], (S + 1, Phase::Step(3), fog("0.03").does()));
+    assert_eq!(seen.events[49], (S + 50, Phase::Step(100), fog("1").does()));
+    let seen = run(make, &[asked(S, fog("1"), 0, 1)]);
+    assert_eq!(seen.events, [(S + 1, Phase::Step(100), fog("1").does())]);
 }
 
 /// A whole number is rounded to the nearest, half away from zero: the value, not the difference. Up from 0 to 50 the steps are 0.5, 1, 1.5: 1, 1, 2.
@@ -601,6 +602,7 @@ enum Wrong {
     PowerOnIsARestart,
     FirstStepAtOnce,
     EveryStepOfOneMoment,
+    AStepAtTheMomentItself,
     RoundsTheTimeOfAStep,
     HalfToEven,
     RoundsTheDifference,
@@ -796,6 +798,10 @@ impl EventSource for Model {
                             let long = if self.wrong == Wrong::FirstStepAtOnce { over.ns() * (k - 1) / 99 } else { long };
                             let step = Will::Step(i, k as u8, part_of_the_way(self.wrong, &from, to, k.into()));
                             if long == 0 && self.wrong != Wrong::FirstStepAtOnce {
+                                if let (Wrong::AStepAtTheMomentItself, Will::Step(_, k, value)) = (self.wrong, step) {
+                                    let number = Count::new(self.numbers[i].unwrap()).unwrap();
+                                    out.push(Event::new(time, asked.by, number, Phase::Step(k), set(on.clone(), value).does()));
+                                }
                                 continue;
                             }
                             if steps.last().is_some_and(|(at, _)| *at == now + long) && self.wrong != Wrong::EveryStepOfOneMoment {
@@ -933,7 +939,7 @@ fn a_right_source_passes() {
 
 #[test]
 fn every_wrong_source_is_caught() {
-    let cases: [(Wrong, Rule); 26] = [
+    let cases: [(Wrong, Rule); 27] = [
         (Wrong::NeverGoesBack, back_again),
         (Wrong::BackToTheProject, back_to_what_a_person_set),
         (Wrong::NewBeforeUndo, an_undo_before_a_new_event),
@@ -942,6 +948,7 @@ fn every_wrong_source_is_caught() {
         (Wrong::FirstStepAtOnce, a_hundred_steps),
         (Wrong::EveryStepOfOneMoment, steps_in_short_times),
         (Wrong::RoundsTheTimeOfAStep, steps_in_short_times),
+        (Wrong::AStepAtTheMomentItself, steps_in_short_times),
         (Wrong::HalfToEven, steps_of_whole_numbers),
         (Wrong::RoundsTheDifference, steps_of_whole_numbers),
         (Wrong::EndCountsFromTheLastStep, a_slope_that_ends),

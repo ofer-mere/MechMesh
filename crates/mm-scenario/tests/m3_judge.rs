@@ -2,8 +2,8 @@
 //!
 //! Each rule runs on the product (not built yet), on a small right judge of this file, and on wrong ones, of which each must be caught.
 //!
-//! **Readings (progress file of M3-W3, "For the lead"):** with `change` the `value` of a result is the difference; a test `at_end` whose `during`
-//! the run did not reach to its end is invalid.
+//! Rulings P9 to P11, A-1 and A-2 in `M3-open-readings.md`: with `change` the `value` of a result is the difference; a floating number counts as the
+//! shortest decimal that reads back to it; a run that ended early keeps what was certain already, and `at_end` has one look or none.
 
 use mm_contract::*;
 use mm_scenario::{Judge, ScriptSaid, TestOutcome, Values};
@@ -133,7 +133,8 @@ fn eventually(make: Make) {
     assert_eq!(one(Compare::Below(whole(2)), (2, 9)), (Failed, 8, None, Some(whole(9))), "1 was too early");
 }
 
-/// True at the end of `during`, whatever was before. How many looks it counts is not said, so only that there was one.
+/// True at the end of `during`, whatever was before. Only that one look decides, so it counts one. No value at the end: invalid, with none, although
+/// there were values before (ruling A-2).
 fn at_end(make: Make) {
     for (is, during, result, value) in [
         (Compare::Equals(whole(8)), (2, 8), Passed, 8),
@@ -143,8 +144,10 @@ fn at_end(make: Make) {
     ] {
         let got = &run(make, &[look("x", is.clone(), Must::AtEnd, during)], &seconds)[0].record;
         assert_eq!((got.result, got.first, got.value.clone()), (result, None, Some(whole(value))), "{is:?}");
-        assert!(got.looks.get() > 0);
+        assert_eq!(got.looks.get(), 1, "{is:?}");
     }
+    let got = run(make, &[look("x", Compare::AtLeast(whole(0)), Must::AtEnd, (2, 8))], &|now| seconds(now).filter(|_| now < 8 * S));
+    assert_eq!((got[0].record.result, got[0].record.looks.get()), (Invalid, 0));
 }
 
 /// Nothing to look at: invalid, for each `must`. Moments without a value in between do not count, neither as true nor as false.
@@ -172,8 +175,9 @@ fn the_moments(make: Make) {
 
 // ---- comparing -------------------------------------------------------------------------------------------------------------------------
 
-/// Numbers are compared as numbers, whatever kind they are, and exactly. 0.1 of a floating number is a little more than 0.1:
-/// 0.1000000000000000055…, so it is above it and not equal to it.
+/// Numbers are compared as numbers, whatever kind they are, and exactly. A floating number counts as the shortest decimal that reads back to it, which is
+/// how it is printed (ruling P11): the floating 0.1 holds 0.1000000000000000055…, and it is equal to 0.1 all the same. After that nothing is rounded:
+/// 0.1 + 0.2 in floating numbers prints as 0.30000000000000004, and that is above 0.3.
 fn numbers_are_numbers(make: Make) {
     use Compare::*;
     let holds = |value: Value, is: Compare| {
@@ -191,7 +195,12 @@ fn numbers_are_numbers(make: Make) {
             [true, true, false, false, false]
         );
     }
-    assert_eq!([Equals(dec("0.1")), Above(dec("0.1")), Below(dec("0.1"))].map(|is| holds(number(0.1), is)), [false, true, false]);
+    assert_eq!([Equals(dec("0.1")), Above(dec("0.1")), Below(dec("0.1"))].map(|is| holds(number(0.1), is)), [true, false, false]);
+    assert_eq!([Equals(number(0.1)), Above(number(0.1)), Below(number(0.1))].map(|is| holds(dec("0.1"), is)), [true, false, false]);
+    assert_eq!([Equals(dec("0.3")), Above(dec("0.3")), Below(dec("0.3"))].map(|is| holds(number(0.1 + 0.2), is)), [false, true, false]);
+    // Two decimals that are one floating number stay two
+    assert_eq!([Equals(dec("0.1")), Above(dec("0.1"))].map(|is| holds(dec("0.10000000000000000001"), is)), [false, true]);
+    assert_eq!([Equals(dec("0.1000000000000000055")), Below(dec("0.1000000000000000055"))].map(|is| holds(number(0.1), is)), [false, true]);
     assert_eq!([Above(whole(-3)), Below(whole(-3)), Equals(dec("-2.5"))].map(|is| holds(number(-2.5), is)), [true, false, true]);
     assert_eq!([Equals("red".into()), Not("red".into()), Not("blue".into())].map(|is| holds("red".into(), is)), [true, false, true]);
     assert_eq!([Equals(true.into()), Equals(false.into()), Not(false.into())].map(|is| holds(true.into(), is)), [true, false, true]);
@@ -209,6 +218,16 @@ fn a_change(make: Make) {
     let exact = |now: u64| Some(dec(&format!("0.{}", now / S)));
     let got = run(make, &[changed("x", Compare::Equals(dec("0.2")), Must::AtEnd, (1, 3))], &exact);
     assert_eq!((got[0].record.result, got[0].record.value.clone()), (Passed, Some(dec("0.2"))), "0.3 - 0.1");
+}
+
+/// The difference of two floating numbers is that of their decimals: 0.3 - 0.1 is 0.2. Floating arithmetic gives 0.19999999999999998.
+fn a_change_of_floating_numbers(make: Make) {
+    let world = |now: u64| Some(number([0.0, 0.1, 0.2, 0.3][(now / S).min(3) as usize]));
+    let got = run(make, &[changed("x", Compare::Equals(dec("0.2")), Must::AtEnd, (1, 3)), changed("y", Compare::Below(dec("0.2")), Must::AtEnd, (1, 3))], &world);
+    assert_eq!(results(&got), [Passed, Failed]);
+    // It may be written as a decimal or as a floating number, but it is 0.2
+    let value = got[0].record.value.clone().unwrap();
+    assert_eq!(compare(Wrong::Nothing, &value, &dec("0.2")), Some(Ordering::Equal), "{value:?}");
 }
 
 /// No value at the end of the instant `during.0`: then no look has a value, also if there is one later.
@@ -260,7 +279,8 @@ fn programs(make: Make) {
 
 // ---- a run that ended too early ----------------------------------------------------------------------------------------------------------
 
-/// The run ended at 4 s and not at 10. What was seen counts, and what was not reached is invalid.
+/// The run ended at 4 s and not at 10. A result that is certain already stands; everything else whose `during` did not reach its end is invalid, so half
+/// of an `always` is no promise. An end at exactly 4 s was seen (ruling A-1).
 fn a_run_that_ended_early(make: Make) {
     let tests = [
         look("seen", Compare::Equals(whole(2)), Must::Eventually, (1, 9)),
@@ -268,8 +288,14 @@ fn a_run_that_ended_early(make: Make) {
         look("false", Compare::Below(whole(3)), Must::Always, (1, 9)),
         look("later", Compare::AtLeast(whole(0)), Must::Always, (5, 9)),
         look("end", Compare::AtLeast(whole(0)), Must::AtEnd, (1, 9)),
+        look("half", Compare::AtLeast(whole(0)), Must::Always, (1, 9)),
+        look("not yet", Compare::Above(whole(100)), Must::Eventually, (1, 9)),
+        look("never", Compare::Above(whole(100)), Must::Eventually, (1, 4)),
+        look("just", Compare::Equals(whole(4)), Must::AtEnd, (1, 4)),
     ];
-    assert_eq!(results(&run_until(make, &tests, 4, vec![], &seconds)), [Passed, Passed, Failed, Invalid, Invalid]);
+    let got = run_until(make, &tests, 4, vec![], &seconds);
+    assert_eq!(results(&got), [Passed, Passed, Failed, Invalid, Invalid, Invalid, Invalid, Failed, Passed]);
+    assert_eq!([&got[4], &got[8]].map(|o| o.record.looks.get()), [0, 1]);
 }
 
 // ---- the sentence ----------------------------------------------------------------------------------------------------------------------
@@ -292,11 +318,17 @@ fn the_sentence(make: Make) {
     }
     // A very small number is not 0, and the sentence must not say so
     test.unit = Unit::new("rpm", ExactDecimal::parse("6").unwrap());
-    let said = run(make, &[test], &|_| Some(number(6e-13))).remove(0).sentence;
+    let said = run(make, std::slice::from_ref(&test), &|_| Some(number(6e-13))).remove(0).sentence;
     assert!(!said.contains("was 0 rpm"), "{said}");
+    // Rounded to 15 valid digits, if it does not end before: 1 and 2 in a unit of 3. A floating number is printed as its decimal
+    for (size, value, words) in [("3", whole(1), "0.333333333333333 x"), ("3", whole(2), "0.666666666666667 x"), ("1", number(0.1), "was 0.1 x")] {
+        test.unit = Unit::new("x", ExactDecimal::parse(size).unwrap());
+        let said = run(make, std::slice::from_ref(&test), &|_| Some(value.clone())).remove(0).sentence;
+        assert!(said.contains(words), "{words} is not in: {said}");
+    }
 }
 
-const RULES: [Rule; 12] = [
+const RULES: [Rule; 13] = [
     always,
     eventually,
     at_end,
@@ -304,6 +336,7 @@ const RULES: [Rule; 12] = [
     the_moments,
     numbers_are_numbers,
     a_change,
+    a_change_of_floating_numbers,
     a_change_without_a_beginning,
     needs,
     programs,
@@ -370,6 +403,11 @@ mod product {
     }
     #[test]
     #[ignore = "waits for W8a"]
+    fn a_change_of_floating_numbers() {
+        super::a_change_of_floating_numbers(&real);
+    }
+    #[test]
+    #[ignore = "waits for W8a"]
     fn a_change_without_a_beginning() {
         super::a_change_without_a_beginning(&real);
     }
@@ -417,6 +455,14 @@ enum Wrong {
     EndIsTheLastLook,
     NoUnit,
     RoundsTheSentence,
+    WhatAFloatHolds,
+    RoundsAFloat,
+    FloatingDifference,
+    CountsEveryLook,
+    HalfIsEnough,
+    EarlyIsInvalid,
+    AllDigits,
+    TwelveDigits,
 }
 
 #[derive(Default)]
@@ -434,26 +480,30 @@ struct Model {
     tests: Vec<TestSpec>,
     end: Time,
     notes: Vec<Notes>,
+    /// The last moment at which it looked.
+    until: u64,
 }
 
-/// As a fraction. A floating number is whole after some doublings; those of these tests need no more than 100, and are small enough.
+/// As a fraction: the digits, and a power of ten below them. A floating number is printed as the shortest decimal that reads back to it.
 fn fraction(value: &Value) -> Option<(i128, i128)> {
-    match value {
-        Value::Whole(n) => Some((i64::from(*n).into(), 1)),
-        Value::Decimal(d) => {
-            let text = d.to_string();
-            let (whole, part) = text.split_once('.').unwrap_or((&text, ""));
-            Some((format!("{whole}{part}").parse().unwrap(), 10i128.pow(part.len() as u32)))
-        }
-        Value::Number(_) => {
-            let (mut n, mut below) = (float(value), 1);
-            while n.fract() != 0.0 {
-                (n, below) = (n * 2.0, below * 2);
-            }
-            Some((n as i128, below))
-        }
-        _ => None,
+    let text = match value {
+        Value::Whole(n) => i64::from(*n).to_string(),
+        Value::Decimal(d) => d.to_string(),
+        Value::Number(n) => n.get().to_string(),
+        _ => return None,
+    };
+    let (whole, part) = text.split_once('.').unwrap_or((&text, ""));
+    Some((format!("{whole}{part}").parse().unwrap(), 10i128.pow(part.len() as u32)))
+}
+
+/// What a floating number really holds: it is whole after some doublings. Those of these tests need no more than 60.
+fn held(value: &Value) -> Option<(i128, i128)> {
+    let Value::Number(_) = value else { return fraction(value) };
+    let (mut n, mut below) = (float(value), 1);
+    while n.fract() != 0.0 {
+        (n, below) = (n * 2.0, below * 2);
     }
+    Some((n as i128, below))
 }
 
 fn float(value: &Value) -> f64 {
@@ -469,9 +519,13 @@ fn compare(wrong: Wrong, a: &Value, b: &Value) -> Option<Ordering> {
     if wrong == Wrong::KindsDiffer && std::mem::discriminant(a) != std::mem::discriminant(b) {
         return None;
     }
-    let (Some((n, below)), Some((m, under))) = (fraction(a), fraction(b)) else { return (a == b).then_some(Ordering::Equal) };
-    // The very small number of the last rule has a large lower part; it is only compared with 0
-    if wrong == Wrong::ThroughFloats || below > 1 << 70 { float(a).partial_cmp(&float(b)) } else { Some((n * under).cmp(&(m * below))) }
+    let read = |v: &Value| match (wrong, v) {
+        (Wrong::WhatAFloatHolds, _) => held(v),
+        (Wrong::RoundsAFloat, Value::Number(n)) => fraction(&number(format!("{:.14e}", n.get()).parse().unwrap())),
+        _ => fraction(v),
+    };
+    let (Some((n, below)), Some((m, under))) = (read(a), read(b)) else { return (a == b).then_some(Ordering::Equal) };
+    if wrong == Wrong::ThroughFloats { float(a).partial_cmp(&float(b)) } else { Some((n * under).cmp(&(m * below))) }
 }
 
 fn holds(wrong: Wrong, value: &Value, is: &Compare) -> bool {
@@ -488,11 +542,16 @@ fn holds(wrong: Wrong, value: &Value, is: &Compare) -> bool {
     }
 }
 
-/// Of two numbers of one kind; a decimal one with one digit after the point.
-fn difference(a: &Value, b: &Value) -> Value {
+fn difference(wrong: Wrong, a: &Value, b: &Value) -> Value {
     match (a, b) {
         (Value::Whole(a), Value::Whole(b)) => whole(i64::from(*a) - i64::from(*b)),
-        _ => dec(&format!("{:.1}", float(a) - float(b))),
+        (Value::Number(a), Value::Number(b)) if wrong == Wrong::FloatingDifference => number(a.get() - b.get()),
+        _ => {
+            let ((n, below), (m, under)) = (fraction(a).unwrap(), fraction(b).unwrap());
+            let all = below.max(under);
+            let (n, places) = (n * (all / below) - m * (all / under), all.ilog10() as usize);
+            dec(&format!("{}{}.{:0places$}", if n < 0 { "-" } else { "" }, n.abs() / all, n.abs() % all))
+        }
     }
 }
 
@@ -506,6 +565,7 @@ impl Judging for Model {
     }
 
     fn look(&mut self, t: Time, now: &dyn Values) {
+        self.until = t.ns();
         for (test, note) in self.tests.iter().zip(&mut self.notes) {
             let How::Look { at, is, change, during, .. } = &test.how else { continue };
             if t < during.0 || t > during.1 || (t == during.1 && self.wrong == Wrong::EndNotIncluded) {
@@ -518,7 +578,7 @@ impl Judging for Model {
                 }
                 let from =
                     if self.wrong == Wrong::ChangeToTheLookBefore { note.before.replace(value.clone().unwrap_or(whole(0))).or(note.begin.clone()) } else { note.begin.clone() };
-                value = value.and_then(|v| Some(difference(&v, &from?)));
+                value = value.and_then(|v| Some(difference(self.wrong, &v, &from?)));
             }
             if self.wrong == Wrong::NothingIsFalse && value.is_none() {
                 note.fails.get_or_insert((t.ns(), whole(0)));
@@ -562,8 +622,21 @@ impl Judging for Model {
                 _ => note.holds.is_some(),
             };
             let nothing = note.looks == 0 || (*must == Must::AtEnd && at_end.is_none());
+            // Ruling A-1: what is not certain yet needs the end of `during`
+            let certain = match must {
+                Must::Always => note.fails.is_some(),
+                Must::Eventually => note.holds.is_some(),
+                _ => false,
+            };
+            let early = self.until < during.1.ns() && *must != Must::AtEnd;
+            let half = match self.wrong {
+                Wrong::HalfIsEnough => false,
+                Wrong::EarlyIsInvalid => early,
+                _ => early && !certain,
+            };
             let result = match (nothing, good) {
                 (true, _) if self.wrong != Wrong::NothingIsPassed => Invalid,
+                _ if half => Invalid,
                 (_, true) => Passed,
                 _ if nothing => Passed,
                 _ => Failed,
@@ -573,7 +646,11 @@ impl Judging for Model {
                 (Must::Eventually, Passed) => note.holds.clone(),
                 _ => None,
             };
-            let mut record = TestRecord::new(&test.name, result, Count::new(note.looks).unwrap());
+            let mut record = TestRecord::new(
+                &test.name,
+                result,
+                Count::new(if *must == Must::AtEnd && self.wrong != Wrong::CountsEveryLook { u64::from(!nothing) } else { note.looks }).unwrap(),
+            );
             record.first = first.as_ref().map(|(at, _)| t(*at));
             let shown = first.or(note.last.clone().map(|(at, v, _)| (at, v)));
             record.value = shown.as_ref().map(|(_, v)| v.clone());
@@ -582,8 +659,14 @@ impl Judging for Model {
                     let size: f64 = if self.wrong == Wrong::NoUnit { 1.0 } else { unit.size().to_string().parse().unwrap() };
                     let n = float(value) / size;
                     let n = if self.wrong == Wrong::RoundsTheSentence { (n * 1e6).round() / 1e6 } else { n };
-                    // Without the last digits, which are only dust of the division
-                    let text = if n != 0.0 && n.abs() < 1e-6 { format!("{n:e}") } else { format!("{}", (n * 1e9).round() / 1e9) };
+                    // 15 valid digits: the others are only dust of the division
+                    let text = if self.wrong == Wrong::AllDigits {
+                        n
+                    } else if self.wrong == Wrong::TwelveDigits {
+                        format!("{n:.11e}").parse().unwrap()
+                    } else {
+                        format!("{n:.14e}").parse::<f64>().unwrap()
+                    };
                     format!("{text} {}", unit.word())
                 }
                 _ => format!("{value:?}"),
@@ -618,7 +701,7 @@ impl Judging for Model {
 fn model(wrong: Wrong) -> impl Fn(Vec<TestSpec>, Time) -> Box<dyn Judging> {
     move |tests, end| {
         let notes = tests.iter().map(|_| Notes::default()).collect();
-        Box::new(Model { wrong, tests, end, notes }) as Box<dyn Judging>
+        Box::new(Model { wrong, tests, end, notes, until: 0 }) as Box<dyn Judging>
     }
 }
 
@@ -631,7 +714,7 @@ fn a_right_judge_passes() {
 
 #[test]
 fn every_wrong_judge_is_caught() {
-    let cases: [(Wrong, Rule); 17] = [
+    let cases: [(Wrong, Rule); 25] = [
         (Wrong::EndNotIncluded, always),
         (Wrong::KeepsTheLastFalse, always),
         (Wrong::EventuallyMustStay, eventually),
@@ -649,6 +732,14 @@ fn every_wrong_judge_is_caught() {
         (Wrong::EndIsTheLastLook, a_run_that_ended_early),
         (Wrong::NoUnit, the_sentence),
         (Wrong::RoundsTheSentence, the_sentence),
+        (Wrong::WhatAFloatHolds, numbers_are_numbers),
+        (Wrong::RoundsAFloat, numbers_are_numbers),
+        (Wrong::FloatingDifference, a_change_of_floating_numbers),
+        (Wrong::CountsEveryLook, at_end),
+        (Wrong::HalfIsEnough, a_run_that_ended_early),
+        (Wrong::EarlyIsInvalid, a_run_that_ended_early),
+        (Wrong::AllDigits, the_sentence),
+        (Wrong::TwelveDigits, the_sentence),
     ];
     for (wrong, rule) in cases {
         let caught = std::panic::catch_unwind(|| rule(&model(wrong))).is_err();
