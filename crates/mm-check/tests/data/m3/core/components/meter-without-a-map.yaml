@@ -1,0 +1,11 @@
+format: 1
+kind: component
+id: meter-without-a-map
+name: meter-without-a-map
+summary: Made up for a test
+placeholder_values: true
+ports:
+  q: { type: rs485, baud: 115200, address: 9, protocols: [modbus-rtu] }
+default_way: model
+ways:
+  model: { kind: model, behaviour: chip, modelled: behaviour, checked: not-checked }

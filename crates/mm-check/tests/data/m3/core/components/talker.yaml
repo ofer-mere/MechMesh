@@ -1,0 +1,11 @@
+format: 1
+kind: component
+id: talker
+name: talker
+summary: Made up for a test
+placeholder_values: true
+ports:
+  c: { type: can-fd, bitrate: 500000 }
+default_way: model
+ways:
+  model: { kind: model, behaviour: own-code, modelled: behaviour, checked: not-checked }

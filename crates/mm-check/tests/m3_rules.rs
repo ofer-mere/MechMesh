@@ -7,7 +7,7 @@
 //! `expected.txt`: a line with `#`, then one of
 //!
 //! - `level | rule | place | "words" "words"`: exactly one finding more than the twin has, and nothing less. `level+`: one or more, all of this
-//!   kind. `rule` `*`: the design gives no name. `place` `*`: any, `~text`: holds the text. The words may stand in the message or the place.
+//!   kind. `rule` `*`: the design gives no name; `!name`: any other than this one. `place` `*`: any, `~text`: holds the text. The words may stand in the message or the place.
 //! - `none`: the project has no error and no warning that the twin does not have. For these, project and twin may be equal: then neither has one.
 //!
 //! Findings about invented values, about code that is not written yet, and notices that nobody asks for are not looked at.
@@ -76,7 +76,7 @@ fn judge(expected: &str, case: &[Finding], twin: &[Finding]) -> Result<(), Strin
     let words: Vec<&str> = words.split('"').skip(1).step_by(2).collect();
     let fits = |f: &Finding| {
         f.level == level
-            && (rule == "*" || rule == f.rule)
+            && (rule == "*" || rule.strip_prefix('!').map_or(rule == f.rule, |not| not != f.rule))
             && (place == "*" || f.place.contains(place.trim_start_matches('~')))
             && words.iter().all(|w| f.message.contains(w) || f.place.contains(w))
     };
@@ -167,7 +167,7 @@ fn c9_the_path_file() {
 #[test]
 #[ignore = "waits for W7a"]
 fn c10_not_built_yet() {
-    check("c10", 7);
+    check("c10", 18);
 }
 
 #[test]
@@ -191,7 +191,7 @@ fn c13_a_list_that_is_not_used() {
 #[test]
 #[ignore = "waits for W7a"]
 fn c14_events() {
-    check("c14", 5);
+    check("c14", 8);
 }
 
 #[test]
@@ -218,9 +218,29 @@ fn c5_a_thousand_entries() {
     judge("error | * | ~b | \"1000\"", &with_plain_numbers(place(1001)), &with_plain_numbers(place(1000))).unwrap();
 }
 
+/// C5: at most 200,000 points of paths in a project, counted after the copies are written out: two robots with one file of 100,000 points, and one cart
+/// with one point more. The error names the number and the largest file (ruling W3-12 in `M3-open-readings.md`).
+#[test]
+#[ignore = "waits for W7a"]
+fn c5_points_of_all_paths() {
+    let place = |points: usize| {
+        let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("m3_points_{points}"));
+        fs::create_dir_all(&folder).unwrap();
+        let path = |points: usize| (0..points).map(|k| format!("{k},0,0,0,0,0,0\n")).collect::<String>();
+        let text = "format: 1\nkind: project\nname: p\nlibraries: { lib: core }\nworld: { start: \"2026-06-01T10:00:00Z\", seed: 1 }\n\
+                    bodies: { f: { motion: { by: legs } } }\ncomponents:\n  legs: { type: lib/cart, run: { files: { path: ./short.csv } } }\n  \
+                    walk: { type: lib/own-path, count: 2, settings: { route: ./long.csv } }\n";
+        fs::write(folder.join("project.yaml"), text).unwrap();
+        fs::write(folder.join("long.csv"), path(points)).unwrap();
+        fs::write(folder.join("short.csv"), path(1)).unwrap();
+        findings(&resolve(&folder))
+    };
+    judge("error | !cannot-run-yet | * | \"200001\" \"long.csv\"", &with_plain_numbers(place(100_000)), &with_plain_numbers(place(99_999))).unwrap();
+}
+
 /// 1,000 and 1000 are the same number for a reader.
 fn with_plain_numbers(mut all: Vec<Finding>) -> Vec<Finding> {
-    all.iter_mut().for_each(|f| f.message = f.message.replace("1,000", "1000"));
+    all.iter_mut().for_each(|f| f.message = f.message.replace("1,000", "1000").replace("200,001", "200001"));
     all
 }
 
@@ -228,7 +248,12 @@ fn with_plain_numbers(mut all: Vec<Finding>) -> Vec<Finding> {
 
 /// The text without the keys that come with milestone 3, so that the checker of today can read it.
 fn without_new_keys(text: &str) -> String {
-    let mut text = text.replace("who_sends: one-driver", "who_sends: first-to-start").replace(", stops_at: low", "").replace(", stops_at: high", "").replace("change: true, ", "");
+    let mut text = text
+        .replace("who_sends: one-driver", "who_sends: first-to-start")
+        .replace(", stops_at: low", "")
+        .replace(", stops_at: high", "")
+        .replace("change: true, ", "")
+        .replace("time: { script_reaction: 1ns }\n", "");
     for key in [", needs: [", ", stand_in: {"] {
         while let Some(from) = text.find(key) {
             let mut depth = 0;
@@ -259,7 +284,7 @@ fn copy_without_new_keys(from: &Path, to: &Path) {
 }
 
 /// The cases themselves are right files but for the one mistake: no twin has an error in the checker of today, if the new keys are taken out. Only the
-/// robots that bring what moves them are refused today, with exactly that rule, and an event that names all copies at once, which design 5 allows.
+/// robots that bring what moves them are refused today, with exactly that rule, an event that names all copies at once, and a restart of an assembly, which design 5 allows.
 #[test]
 fn the_twins_are_right_files() {
     let place = Path::new(env!("CARGO_TARGET_TMPDIR")).join("m3_rules");
@@ -277,7 +302,10 @@ fn the_twins_are_right_files() {
         let errors = report.items().iter().map(|item| parse(&item.to_string())).filter(|f| f.level == "error");
         wrong.extend(
             errors
-                .filter(|f| !((name.starts_with("motion-") || name == "prepared") && f.rule == "assembly-motion" || name == "prepared" && f.message.contains("has several copies")))
+                .filter(|f| {
+                    !((name.starts_with("motion-") || name == "prepared") && f.rule == "assembly-motion"
+                        || name == "prepared" && (f.message.contains("has several copies") || f.message.contains("cannot be used with 'restart'")))
+                })
                 .map(|f| format!("{name}: {f:?}")),
         );
     }
@@ -325,5 +353,7 @@ fn a_wrong_checker_is_caught() {
     let none = |case: &[Finding]| judge("# why\nnone", case, &[]).is_ok();
     assert!(none(&[]) && none(std::slice::from_ref(&noise)) && !none(std::slice::from_ref(&other)));
     let ruled = |f: &str| judge("# why\nerror+ | cannot-run-yet | * |", &[parse(f), parse(f)], &[]).is_ok();
+    let other = |f: &str| judge("# why\nerror | !cannot-run-yet | * |", &[parse(f)], &[]).is_ok();
+    assert!(!other("error[cannot-run-yet] a: b") && other("error[bad-value] a: b"));
     assert!(ruled("error[cannot-run-yet] a: b") && !ruled("error[bad-value] a: b") && !ruled("notice[cannot-run-yet] a: b"));
 }

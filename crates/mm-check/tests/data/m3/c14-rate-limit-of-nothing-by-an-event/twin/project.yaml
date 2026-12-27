@@ -1,0 +1,15 @@
+format: 1
+kind: project
+name: p
+libraries: { lib: core }
+world: { start: "2026-06-01T10:00:00Z", seed: 1 }
+components:
+  a: { type: lib/board, way: own }
+  b: { type: lib/board, way: own }
+links:
+  l: { cable: lib/thin-cord, ports: [a.e0, b.e0] }
+scenarios:
+  s:
+    duration: 60s
+    events:
+      - { at: 5s, set: l.rate_limit, to: 1bit/s }

@@ -23,14 +23,22 @@ fn limit() -> Target {
     Target::Setting { part: "solo".into(), key: "limit".into() }
 }
 
+fn tone(bell: &str) -> Verb {
+    Verb::Set { on: Target::Setting { part: bell.into(), key: "tone".into() }, to: Value::try_from(4i64).unwrap() }
+}
+
 type Rule = fn(&Prepared);
 
 /// Design 5: "`power_off: robot2` is written out as one event for each part inside, in the order of the names, all in one instant". The same for a
 /// counted name. The list is sorted by moment, then by the name of what changes: `bell1` before `crew1/head`. An event that already names one copy
 /// stays one.
+///
+/// The same for `set` and `restart` (ruling W3-20 in `M3-open-readings.md`): a restart of an assembly is that of every part inside. In `tour` the part
+/// `legs` moves a body, so it is left out of all three, in the order `horn`, `lamp`.
 fn written_out(p: &Prepared) {
     let seen: Vec<(Time, Verb)> = p.system.events.iter().map(|e| (e.at.unwrap(), e.verb.clone())).collect();
     let off = |part: &str| Verb::PowerOff { part: part.into() };
+    let again = |part: &str| Verb::Restart { part: part.into() };
     let expected = [
         (t(3), Verb::Set { on: limit(), to: dec("7") }),
         (t(5), off("crew2/head")),
@@ -43,6 +51,19 @@ fn written_out(p: &Prepared) {
         (t(9), off("crew2/head")),
         (t(9), off("crew2/tail")),
         (t(20), off("bell2")),
+        (t(25), tone("bell1")),
+        (t(25), tone("bell2")),
+        (t(25), tone("bell3")),
+        (t(30), again("crew1/head")),
+        (t(30), again("crew1/tail")),
+        (t(30), again("crew2/head")),
+        (t(30), again("crew2/tail")),
+        (t(40), off("tour/horn")),
+        (t(40), off("tour/lamp")),
+        (t(41), Verb::PowerOn { part: "tour/horn".into() }),
+        (t(41), Verb::PowerOn { part: "tour/lamp".into() }),
+        (t(42), again("tour/horn")),
+        (t(42), again("tour/lamp")),
     ];
     assert_eq!(seen, expected);
     assert!(p.system.events.iter().all(|e| e.by == By::Scenario));
@@ -59,6 +80,9 @@ fn words_and_ends(p: &Prepared) {
     }
     assert_eq!(of("power_off", "crew1/tail", t(9)).lasts, None);
     of("power_off", "crew2/tail", t(5));
+    assert_eq!(of("set", "bell3.tone", t(25)).written["to"], "4");
+    of("restart", "crew2/head", t(30));
+    of("restart", "tour/lamp", t(42));
     let slope = of("set", "solo.limit", t(3));
     assert_eq!((slope.lasts, slope.over), (None, Some(t(1))));
     assert_eq!((slope.written["to"].as_str(), slope.written["over"].as_str()), ("7deg/s", "1s"));
@@ -124,6 +148,9 @@ mod product {
         let mut checker = Checker::new(Places { root: folder.clone(), core: data.join("core"), sources: None });
         let checked = checker.system(&folder).unwrap();
         assert!(checked.system.is_some(), "{:?}", checked.report.items().iter().map(|i| i.to_string()).filter(|l| l.starts_with("error")).collect::<Vec<_>>());
+        // The part that moves a body is left out, and the user is told
+        let told = checked.report.items().iter().map(|i| i.to_string()).filter(|l| l.starts_with("notice") && l.contains("tour") && l.contains("legs")).count();
+        assert!(told > 0, "nobody says that tour/legs is left out");
         let one = checker.prepared(&checked, Some("s"), None).unwrap();
         assert_eq!(checker.prepared(&checked, None, None).unwrap(), one, "it is the only scenario");
         assert!(checker.prepared(&checked, Some("other"), None).is_err_and(|e| e.concat().contains("other")));
@@ -182,6 +209,24 @@ fn right() -> Prepared {
     }
     events.push(event(20, Verb::PowerOff { part: "bell2".into() }, &[("power_off", "bell2")]));
 
+    for bell in ["bell1", "bell2", "bell3"] {
+        events.push(event(25, tone(bell), &[("set", &format!("{bell}.tone")), ("to", "4")]));
+    }
+    for part in ["crew1/head", "crew1/tail", "crew2/head", "crew2/tail"] {
+        events.push(event(30, Verb::Restart { part: part.into() }, &[("restart", part)]));
+    }
+    for (at, word) in [(40, "power_off"), (41, "power_on"), (42, "restart")] {
+        for name in ["tour/horn", "tour/lamp"] {
+            let part = name.to_string();
+            let verb = match at {
+                40 => Verb::PowerOff { part },
+                41 => Verb::PowerOn { part },
+                _ => Verb::Restart { part },
+            };
+            events.push(event(at, verb, &[(word, name)]));
+        }
+    }
+
     let mut system = System::new("p", Seed::from(1), t(60));
     system.events = events;
     let whole = |n: i64| Whole::try_from(n).unwrap();
@@ -226,10 +271,23 @@ fn what_is_written_by_hand_passes() {
 #[test]
 fn every_wrong_one_is_caught() {
     type Break = fn(&mut Prepared);
-    let cases: [(&str, Break, Rule); 12] = [
+    let cases: [(&str, Break, Rule); 17] = [
         ("the counted name stays", |p| drop(p.system.events.drain(4..6)), written_out),
         ("the order of the file", |p| p.system.events[3..10].rotate_left(3), written_out),
         ("a copy of its own names all copies", |p| p.system.events.push(p.system.events[10].clone()), written_out),
+        ("a value goes to the first copy only", |p| drop(p.system.events.drain(12..14)), written_out),
+        ("the restart of an assembly is lost", |p| drop(p.system.events.drain(14..18)), written_out),
+        (
+            "the part that moves a body loses its power",
+            |p| p.system.events.insert(19, event(40, Verb::PowerOff { part: "tour/legs".into() }, &[("power_off", "tour/legs")])),
+            written_out,
+        ),
+        (
+            "the part that moves a body starts again",
+            |p| p.system.events.insert(23, event(42, Verb::Restart { part: "tour/legs".into() }, &[("restart", "tour/legs")])),
+            written_out,
+        ),
+        ("the words of a value name them all", |p| drop(p.system.events[13].written.insert("set".into(), "bell.tone".into())), words_and_ends),
         ("only the first one gets `for`", |p| p.system.events[4].lasts = None, words_and_ends),
         ("the words name them all", |p| drop(p.system.events[4].written.insert("power_off".into(), "bell".into())), words_and_ends),
         ("the words have a moment", |p| drop(p.system.events[0].written.insert("at".into(), "3s".into())), words_and_ends),

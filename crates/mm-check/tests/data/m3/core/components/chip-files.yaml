@@ -1,0 +1,20 @@
+format: 1
+kind: component
+id: chip-files
+name: chip-files
+summary: Made up for a test
+placeholder_values: true
+ports:
+  q: { type: i2c, level: 3.3V, role: target, address: 0x40, max_clock: 400kHz }
+payload:
+  files:
+    table: { help: What the register holds }
+registers:
+  over: [q]
+  style: chip
+  byte_order: high-byte-first
+  map:
+    one: { address: 0xFE, size: 2, access: read, from: files.table }
+default_way: model
+ways:
+  model: { kind: model, behaviour: chip, modelled: behaviour, checked: not-checked }

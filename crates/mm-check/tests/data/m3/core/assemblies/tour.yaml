@@ -1,0 +1,13 @@
+format: 1
+kind: assembly
+id: tour
+name: tour
+summary: Made up for a test
+placeholder_values: true
+settings:
+  route: { type: file, help: The written path }
+bodies: { frame: { motion: { by: legs }, mass: 2kg } }
+components:
+  legs: { type: this/cart, run: { files: { path: $(route) } } }
+  lamp: { type: this/bell }
+  horn: { type: this/bell }
