@@ -398,3 +398,21 @@ mod on_unix {
         fs::remove_dir_all(&folder).unwrap();
     }
 }
+
+/// The lines in an answer are those of the file that the person has, also after other operations of the same request.
+#[test]
+fn lines_of_the_first_file() {
+    let folder = folder_with("first-lines", "05-connected.yaml");
+    let two = json!([
+        { "set": { "on": { "kind": "project", "path": "" }, "key": ["description"], "typed": "x" } },
+        { "add-body": { "name": "mast" } },
+        { "remove": { "things": [part("battery")], "with_uses": true } },
+        { "remove": { "things": [part("gps")], "with_uses": true } }
+    ]);
+    let (code, answer) = request(&folder, ".", &ops(two));
+    assert_eq!(code, Some(0), "{answer}");
+    let text = walk_file("05-connected.yaml");
+    let line = |start: &str| text.lines().position(|line| line.starts_with(start)).unwrap() + 1;
+    let gone: Vec<(usize, &str)> = answer["ok"]["gone"].as_array().unwrap().iter().map(|one| (one["line"].as_u64().unwrap() as usize, one["text"].as_str().unwrap())).collect();
+    assert_eq!(gone, [(line("  power:"), "the bus power ends at battery.regulated"), (line("  gps_computer:"), "the cable gps_computer ends at gps.uart")]);
+}
