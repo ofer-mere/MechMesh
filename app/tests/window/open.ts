@@ -91,3 +91,41 @@ export async function hold(page: Page, from: { x: number; y: number }, to: { x: 
 /** Where every box stands on the map, whatever part of it is in sight. */
 export const spots = (page: Page) =>
   page.locator('.react-flow__node:not(.react-flow__node-body)').evaluateAll((all) => Object.fromEntries(all.map((e) => [e.getAttribute('data-id') ?? '', (e as HTMLElement).style.transform])))
+
+/** A script between the app and a program, so that a test can change or slow down what the program says. */
+export function between(root: string, code: string) {
+  const file = resolve(root, 'between.mjs')
+  writeFileSync(file, code)
+  return file
+}
+export const slowly = (root: string, milliseconds: number) =>
+  between(
+    root,
+    `import { spawnSync } from 'node:child_process'
+const input = process.argv.includes('--request') ? (await import('node:fs')).readFileSync(0) : ''
+if (process.argv[2] === 'edit') await new Promise((done) => setTimeout(done, ${milliseconds}))
+const env = { ...process.env }
+delete env.ELECTRON_RUN_AS_NODE
+const r = spawnSync(${JSON.stringify(REAL ?? '')}, process.argv.slice(2), { input, env, maxBuffer: 1 << 28 })
+process.stdout.write(r.stdout)
+process.stderr.write(r.stderr)
+process.exitCode = r.status
+`,
+  )
+
+export const alive = (pid: number) => {
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch {
+    return false
+  }
+}
+/** Closes the window as its button does. Playwright's own close waits for the programs too. */
+export const shut = async (app: ElectronApplication) => {
+  const pid = await app.evaluate(({ BrowserWindow }) => {
+    setTimeout(() => BrowserWindow.getAllWindows()[0]?.close())
+    return process.pid
+  })
+  return () => alive(pid)
+}

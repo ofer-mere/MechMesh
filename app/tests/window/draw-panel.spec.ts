@@ -4,7 +4,7 @@ import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import type { Operation } from '../../src/shared/editing'
-import { APP, pictures, settled, STAND_IN, start } from './open'
+import { APP, between, pictures, settled, shut, slowly, STAND_IN, start } from './open'
 
 const REPO = resolve(APP, '..')
 const named = process.env['MECHMESH_REAL_BIN'] ?? (process.platform === 'win32' ? resolve(REPO, '.cache/bin/mechmesh.exe') : undefined)
@@ -37,43 +37,6 @@ function pretend(name: string, how: Record<string, unknown>) {
   return { ...g, steer, sent, edits }
 }
 
-/** A script between the app and a program, so that a test can change or slow down what the program says. */
-function between(root: string, code: string) {
-  const file = resolve(root, 'between.mjs')
-  writeFileSync(file, code)
-  return file
-}
-const slowly = (root: string, milliseconds: number) =>
-  between(
-    root,
-    `import { spawnSync } from 'node:child_process'
-const input = process.argv.includes('--request') ? (await import('node:fs')).readFileSync(0) : ''
-if (process.argv[2] === 'edit') await new Promise((done) => setTimeout(done, ${milliseconds}))
-const env = { ...process.env }
-delete env.ELECTRON_RUN_AS_NODE
-const r = spawnSync(${JSON.stringify(REAL ?? '')}, process.argv.slice(2), { input, env, maxBuffer: 1 << 28 })
-process.stdout.write(r.stdout)
-process.stderr.write(r.stderr)
-process.exitCode = r.status
-`,
-  )
-
-const alive = (pid: number) => {
-  try {
-    process.kill(pid, 0)
-    return true
-  } catch {
-    return false
-  }
-}
-/** Closes the window as its button does. Playwright's own close waits for the programs too. */
-const shut = async (app: ElectronApplication) => {
-  const pid = await app.evaluate(({ BrowserWindow }) => {
-    setTimeout(() => BrowserWindow.getAllWindows()[0]?.close())
-    return process.pid
-  })
-  return () => alive(pid)
-}
 const field = (page: Page, name: string) => page.locator(`[data-field="${name}"]`)
 const input = (page: Page, name: string) => field(page, name).locator('input')
 const quiet = (page: Page) => expect(page.getByText('Saving…')).toHaveCount(0)

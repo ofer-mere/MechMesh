@@ -50,7 +50,7 @@ function counting(page: () => Promise<PageCount>, times = { page: 200, hold: 60_
 }
 
 describe('the rule', () => {
-  it('nothing waits: it closes, also when the page does not answer', async () => {
+  it('nothing waits: it closes, also when the page never spoke, because it is not loaded yet', async () => {
     for (const page of [() => Promise.resolve(NOTHING), () => new Promise<PageCount>(() => undefined)]) {
       const { closing, tools } = counting(page)
       closing.requested()
@@ -73,6 +73,30 @@ describe('the rule', () => {
     shellHas(0)
     await expect.poll(() => tools.close.mock.calls.length).toBe(1)
     expect(tools.ask).not.toHaveBeenCalled()
+  })
+
+  it('a page that stands still is waited for: its last count holds, and it closes only when the page says 0', async () => {
+    let free: (count: PageCount) => void = () => undefined
+    const { closing, tools } = counting(() => new Promise((done) => (free = done)), { page: 50, hold: 60_000 })
+    closing.tell({ unfinished: 1, notMade: 0 })
+    closing.requested()
+    await expect.poll(() => tools.show.mock.calls).toEqual([[1]])
+    await new Promise((done) => setTimeout(done, 200))
+    expect(tools.close).not.toHaveBeenCalled()
+    free(NOTHING)
+    await expect.poll(() => tools.close.mock.calls.length).toBe(1)
+    expect(tools.ask).not.toHaveBeenCalled()
+  })
+
+  it('a page that stood at 0 and does not answer: a value may stand in an input, so the question comes', async () => {
+    const { closing, tools, answer } = counting(() => new Promise<PageCount>(() => undefined), { page: 50, hold: 200 })
+    closing.tell(NOTHING)
+    closing.requested()
+    await expect.poll(() => tools.ask.mock.calls.length).toBe(1)
+    expect(tools.ask.mock.calls[0]?.[0]).toBe(0)
+    expect(tools.close).not.toHaveBeenCalled()
+    answer(true)
+    await expect.poll(() => tools.close.mock.calls.length).toBe(1)
   })
 
   it('asks after a while; "Wait" goes on waiting, and a second wish to close asks at once', async () => {
@@ -126,9 +150,9 @@ describe('with the store and the shell', () => {
   async function opened(name: string, how: Record<string, unknown>) {
     const s = bridgeTo(shell())
     const { edit } = (globalThis as unknown as { window: { mechmesh: { edit: EditBridge } } }).window.mechmesh
-    let look: () => void = () => undefined
-    edit.report = () => {
-      look()
+    let look: (count: PageCount) => void = () => undefined
+    edit.report = (count) => {
+      look(count)
       return Promise.resolve({ ok: undefined })
     }
     edit.onClosing = (l) => {
@@ -149,8 +173,8 @@ describe('with the store and the shell', () => {
       ask: () => Promise.resolve(false),
       close,
     })
-    look = () => {
-      closing.look()
+    look = (count) => {
+      closing.tell(count)
     }
     return { store, folder, closing, close }
   }
