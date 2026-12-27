@@ -2,7 +2,7 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
-import { drawingGround, REAL, settled, shut, start } from './open'
+import { drawingGround, hold, middle, REAL, settled, shut, slowly, start } from './open'
 
 test.skip(REAL === undefined, 'MECHMESH_REAL_BIN names no real mechmesh program')
 
@@ -126,3 +126,28 @@ test('B3: the window says it once when the oldest of more than 200 steps goes', 
   await expect(words).toHaveCount(1)
   await expect(words).not.toContainText('times')
 })
+
+for (const how of ['Escape', 'a click elsewhere', 'nothing'] as const)
+  test(`S3: a line that was let go before the verdict came, and then ${how}`, async () => {
+    const g = ground(`s3-${how.replaceAll(' ', '-')}`)
+    const text = ROBOT.slice(0, ROBOT.indexOf('links:'))
+    writeFileSync(g.file, text)
+    const { page } = await start(g.folder, { ...g.env, MECHMESH_BIN: slowly(resolve(g.folder, '..'), 2500, 'fits') })
+    await settled(page)
+    // Both boxes show all their ports, so that the line can end at one before the verdict is there.
+    for (const part of ['gps', 'computer']) await page.locator(`[data-part="${part}"] .more`).click()
+    await page.getByRole('button', { name: 'Show everything' }).click()
+    await settled(page)
+    await hold(page, await middle(page, '[data-port="gps.uart"]'), await middle(page, '[data-port="computer.uart0"]'))
+    await page.mouse.up()
+    const words = page.locator('.pull-words')
+    await expect(words).toContainText('Escape or a click gives this line up')
+    await expect(page.getByTestId('waits')).toBeVisible()
+    if (how === 'Escape') await page.keyboard.press('Escape')
+    if (how === 'a click elsewhere') await page.mouse.click(400, 740)
+    await expect(words).toHaveCount(0, { timeout: 10_000 })
+    await page.waitForTimeout(3000) // the verdict comes now, and an edit would be made
+    await quiet(page)
+    if (how === 'nothing') expect(g.text()).toContain('gps_computer')
+    else expect(g.text()).toBe(text)
+  })

@@ -98,12 +98,12 @@ export function between(root: string, code: string) {
   writeFileSync(file, code)
   return file
 }
-export const slowly = (root: string, milliseconds: number) =>
+export const slowly = (root: string, milliseconds: number, command = 'edit') =>
   between(
     root,
     `import { spawnSync } from 'node:child_process'
 const input = process.argv.includes('--request') ? (await import('node:fs')).readFileSync(0) : ''
-if (process.argv[2] === 'edit') await new Promise((done) => setTimeout(done, ${milliseconds}))
+if (process.argv[2] === '${command}') await new Promise((done) => setTimeout(done, ${milliseconds}))
 const env = { ...process.env }
 delete env.ELECTRON_RUN_AS_NODE
 const r = spawnSync(${JSON.stringify(REAL ?? '')}, process.argv.slice(2), { input, env, maxBuffer: 1 << 28 })
