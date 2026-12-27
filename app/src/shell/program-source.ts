@@ -27,6 +27,12 @@ export interface OpenProject {
   files: Files | null
 }
 
+/** One answer about a folder. */
+export interface Read extends OpenProject {
+  view: SystemView
+  findings: Findings
+}
+
 /** Asks the `mechmesh` program about a project folder: `mechmesh view --core <library> <folder>`. */
 export class ProgramSource implements SystemSource {
   private findings: Findings | null = null
@@ -41,12 +47,23 @@ export class ProgramSource implements SystemSource {
   ) {}
 
   async open(folder: string): Promise<SystemView> {
+    const answer = await this.read(folder)
+    this.take(answer)
+    return answer.view
+  }
+
+  /** Asks about a folder. What is open does not change: only `take` does that. */
+  async read(folder: string): Promise<Read> {
     const target = resolve(folder) // a full path, so it can never be read as an option
     await isProjectFolder(target)
-    const answer = read(await this.run(target))
-    this.findings = answer.findings
-    this.last = { folder: target, values: answer.values ?? null, files: answer.files ?? null }
-    return answer.view
+    const { view, findings, values, files } = read(await this.run(target))
+    return { folder: target, view, findings, values: values ?? null, files: files ?? null }
+  }
+
+  /** Makes this the open project. */
+  take({ folder, findings, values, files }: Read) {
+    this.findings = findings
+    this.last = { folder, values, files }
   }
 
   project(): OpenProject | null {

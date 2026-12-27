@@ -2,7 +2,8 @@ import { existsSync, statSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { basename, dirname, extname, isAbsolute, join, resolve, sep } from 'node:path'
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, protocol, session, type MenuItemConstructorOptions, type WebContents } from 'electron'
-import type { Answer, MenuCommand, StartPage, SystemSource } from '../shared/source'
+import type { Answer, MenuCommand, StartPage } from '../shared/source'
+import { answerOf } from './answer-of'
 import { joinEdits } from './edit-ipc'
 import { findProgram, type Where } from './find-program'
 import { FixtureSource } from './fixture-source'
@@ -27,7 +28,6 @@ const APP = resolve(__dirname, '../../..')
 const examples = new FixtureSource(join(APP, 'fixtures'))
 const where: Where = { env: process.env, beside: app.isPackaged ? [dirname(process.execPath), process.resourcesPath] : [APP] }
 const program = new ProgramSource(where, APP)
-let current: SystemSource | null = null
 
 // The only folders that the page may ask for: the ones that the shell itself named.
 const prepared = new Set<string>() // folders with prepared answers
@@ -47,10 +47,7 @@ async function startPage(): Promise<StartPage> {
 async function open(folder: string) {
   const isExample = prepared.has(folder)
   if (!isExample && !projects.has(folder)) throw new Error('This folder was not chosen by you, so it is not opened.')
-  const source = isExample ? examples : program
-  // In turn with the edits of this project, so that a view is never made between the two files of one.
-  const view = await (isExample ? source.open(folder) : edits.reading(folder, () => source.open(folder)))
-  current = source
+  const view = await (isExample ? edits.openExample(folder) : edits.open(folder))
   await runs.opened(isExample ? null : folder)
   if (!isExample) await remember(recentFile(), folder).catch(() => undefined) // a list that cannot be written is no reason to fail
   return view
@@ -107,7 +104,7 @@ function answer<T>(channel: string, call: (sender: WebContents, ...args: unknown
     try {
       return { ok: await call(event.sender, ...(args as unknown[])) }
     } catch (e) {
-      return { error: e instanceof Error ? e.message : String(e) }
+      return answerOf(e)
     }
   })
 }
@@ -119,8 +116,7 @@ const text = (x: unknown) => {
 answer('start-page', startPage)
 answer('open', (_sender, folder) => open(text(folder)))
 answer('check', (_sender, variant) => {
-  if (!current) throw new Error('Open a project first.')
-  return current.check(variant === undefined ? undefined : text(variant))
+  return edits.source().check(variant === undefined ? undefined : text(variant))
 })
 answer('choose-folder', chooseFolder)
 answer('dropped-folder', (_sender, path) => droppedFolder(text(path)))
@@ -128,7 +124,7 @@ answer('start-folder', startFolder)
 const runs = joinRuns(answer, where, APP)
 const edits = joinEdits(
   answer,
-  { program, examples, where, appFolder: APP, shows: () => (current === program ? 'project' : current === examples ? 'example' : 'nothing') },
+  { program, examples, where, appFolder: APP },
   (sender) => pickFolder(sender, { title: 'New project: choose an empty folder', buttonLabel: 'Create', properties: ['openDirectory', 'createDirectory', 'promptToCreate'] }),
   (folder) => projects.add(folder),
 )

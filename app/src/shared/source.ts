@@ -41,8 +41,11 @@ export interface SystemSource {
   check(variant?: string): Promise<Findings>
 }
 
-/** An answer on its way from the shell to the page. An error is a sentence for people. */
-export type Answer<T> = { ok: T } | { error: string }
+/**
+ * An answer on its way from the shell to the page. An error is a sentence for people. `details` are words of the
+ * mechmesh program that we did not write: at most 600 letters, shown apart from the sentence and only as text.
+ */
+export type Answer<T> = { ok: T } | { error: string; details?: string }
 
 /** What the menu asks the page to do. */
 export type MenuCommand = 'open-folder' | 'check-again'

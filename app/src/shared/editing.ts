@@ -15,6 +15,11 @@ export interface Titles {
 }
 
 export interface EditState extends Titles {
+  /**
+   * The number of this opening of the project. The page sends it back with everything it asks, so that nothing that a
+   * person does on one project is done on another one. It is a counter: the page can name no folder with it.
+   */
+  project: number
   /** false: the project can only be looked at, and `why` says why. */
   editable: boolean
   why: string | null
@@ -32,8 +37,11 @@ export type Outcome = Titles &
       }
     /** Nothing was written. `reread`: the files were changed outside; this is the project as it is now. */
     | { kind: 'refused'; refusal: Refusal; reread: Result | null }
-    /** Another project was opened while the program worked. There is nothing to show. */
-    | { kind: 'stale' }
+    /**
+     * Another project is open now, so there is nothing to show. `made`: was the change made all the same, in the
+     * project for which it was meant? null: nobody knows. It cannot be undone here.
+     */
+    | { kind: 'stale'; made: boolean | null }
   )
 
 /** The files were changed by somebody else. The history is gone. */
@@ -44,20 +52,23 @@ export interface Outside extends Titles {
 
 export type Created = { folder: string; notes: string[] } | { refused: string }
 
+/** `project` is the number of `EditState`. With another number than that of the open project nothing is done. */
 export interface EditBridge {
   /** The values and the two titles of the open project. */
   state(): Promise<Answer<EditState>>
   /** One or more operations: all are done, or none. */
-  apply(ops: Operation[]): Promise<Answer<Outcome>>
-  undo(): Promise<Answer<Outcome>>
-  redo(): Promise<Answer<Outcome>>
+  apply(ops: Operation[], project: number | null): Promise<Answer<Outcome>>
+  undo(project: number | null): Promise<Answer<Outcome>>
+  redo(project: number | null): Promise<Answer<Outcome>>
   /** null: the files are as the app last saw them (or an edit runs; ask again when it has ended). */
-  outside(): Promise<Answer<Outside | null>>
+  outside(project: number | null): Promise<Answer<Outside | null>>
   /** Only after an edit of the open project was refused with `busy`. The answer is a sentence. */
-  breakLock(): Promise<Answer<string>>
-  library(): Promise<Answer<Library>>
+  breakLock(project: number | null): Promise<Answer<string>>
+  library(project: number | null): Promise<Answer<Library>>
   /** Where a link from this port may end. `without`: a link that is left out, to plug its end elsewhere. */
-  fits(port: string, without?: string): Promise<Answer<Fits>>
+  fits(port: string, without: string | undefined, project: number | null): Promise<Answer<Fits>>
   /** Shows the folder dialog of the system and makes a project there. null: the person closed the dialog. */
   newProject(): Promise<Answer<Created | null>>
+  /** The person closed the project: the shell has no open project then. */
+  closed(): Promise<Answer<void>>
 }

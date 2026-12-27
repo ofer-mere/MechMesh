@@ -11,6 +11,8 @@ interface State {
   first: StartPage | null
   /** The folder of the open project. */
   folder: string | null
+  /** The folder that is being opened now, also when it is the open one again. */
+  opening: string | null
   /** Something is being read: one project at a time, so that a view never meets the findings of another project. */
   busy: boolean
   /** When the open project was last read. */
@@ -62,11 +64,12 @@ export const useStore = create<State>()((set, get) => {
     } catch (e) {
       set({ problem: sentence(e) })
     } finally {
-      set({ busy: false })
+      set({ busy: false, opening: null })
     }
   }
 
   async function read(folder: string) {
+    set({ opening: folder })
     const view = await source.open(folder)
     const findings = onTheMap(view, await source.check())
     const again = get().folder === folder
@@ -88,6 +91,7 @@ export const useStore = create<State>()((set, get) => {
   return {
     first: null,
     folder: null,
+    opening: null,
     busy: false,
     checkedAt: null,
     view: null,

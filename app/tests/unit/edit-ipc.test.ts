@@ -77,7 +77,7 @@ describe('editing in the shell', () => {
 
   it('a prepared example and a program without files can only be looked at', async () => {
     const s = shell()
-    s.state.shows = 'example'
+    await s.edits.all.openExample(join(APP, 'fixtures/team'))
     expect(s.edits.state()).toMatchObject({ editable: false, why: 'This is a prepared example. It can only be looked at.' })
     await expect(s.edits.apply({ ops: [op] })).rejects.toThrow('only be looked at')
     const library = await s.edits.library()
