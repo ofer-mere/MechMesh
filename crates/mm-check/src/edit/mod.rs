@@ -269,6 +269,9 @@ impl Checker {
             (None, Some(patch)) => (scene.take_back(patch)?, false),
             _ => return Err(Stop::Failed("a request has either 'ops' with at least one operation, or 'take_back'".to_string())),
         };
+        for file in scene.changes().iter().filter(|file| file.is_one()) {
+            write::may_be_changed(file.path)?;
+        }
         let result = if only_places { scene.placed()? } else { scene.whole()? };
         if let Some(lock) = lock {
             let [project, layout] = scene.changes();

@@ -457,6 +457,27 @@ mod on_unix {
         assert_eq!(fs::metadata(&file).unwrap().permissions().mode() & 0o777, 0o640);
     }
 
+    #[test]
+    fn a_read_only_file() {
+        let folder = folder_with("read-only", "05-connected.yaml");
+        edit(&folder, "place gps 1 2");
+        let rights = |name: &str, mode: u32| fs::set_permissions(folder.join(name), fs::Permissions::from_mode(mode)).unwrap();
+        let body = ops(json!([{ "add-body": {} }]));
+        let place = ops(json!([{ "place": { "places": [{ "on": part("gps"), "at": [5, 5] }] } }]));
+        rights("project.yaml", 0o444);
+        refused(&folder, &body, "read-only", "project.yaml is read-only; MechMesh does not change it");
+        assert_eq!(run(&folder, &["edit", ".", "add-body", "--dry-run"]).status.code(), Some(1));
+        // Only the file that would change counts.
+        assert_eq!(request(&folder, ".", &place).0, Some(0));
+        rights("project.layout.yaml", 0o444);
+        let place = ops(json!([{ "place": { "places": [{ "on": part("gps"), "at": [6, 6] }] } }]));
+        refused(&folder, &place, "read-only", "project.layout.yaml is read-only");
+        rights("project.yaml", 0o644);
+        assert_eq!(request(&folder, ".", &body).0, Some(0));
+        // Taking the layout away would change it too.
+        refused(&folder, &ops(json!([{ "place": { "forget": true } }])), "read-only", "");
+    }
+
     /// The administrator may write everywhere, so this says nothing for him.
     #[test]
     fn a_folder_without_write_rights() {

@@ -65,6 +65,18 @@ pub(super) fn is_normal(path: &Path) -> Result<bool, Stop> {
     }
 }
 
+/// A person who made a file read-only meant that nobody changes it. The new text would take its place all the same, so this
+/// is asked before. A file that nobody may write counts too, or the administrator would never see this sentence.
+pub(super) fn may_be_changed(path: &Path) -> Result<(), Stop> {
+    let Ok(facts) = path.symlink_metadata() else { return Ok(()) };
+    // Opening changes nothing, and the system knows every way to forbid it.
+    let is_forbidden = || matches!(OpenOptions::new().write(true).open(path), Err(e) if e.kind() == ErrorKind::PermissionDenied);
+    if facts.permissions().readonly() || is_forbidden() {
+        return Err(Refusal::new("read-only", format!("{} is read-only; MechMesh does not change it", name_of(path))).into());
+    }
+    Ok(())
+}
+
 /// The bytes that stand there now. Nothing if there is no file.
 fn bytes(path: &Path) -> Result<Option<Vec<u8>>, Stop> {
     if !is_normal(path)? {
