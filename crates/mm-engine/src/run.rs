@@ -180,6 +180,8 @@ impl<S: Sink> Run<S> {
     // ---- Step 2 ----------------------------------------------------------------------------------------------------------
 
     /// Every link that is due hands over what arrives now. Gives what each part hears, in the order of rule 13.4.
+    ///
+    /// The error of a link stays at the link: the parts act all the same, and [`Run::links_decide`] ends the run.
     fn links_deliver(&mut self, now: Time) -> Result<BTreeMap<usize, Vec<Arrival>>, RunError> {
         let mut due: Vec<usize> = (0..self.links.len()).filter(|l| self.links[*l].next == Some(now)).collect();
         self.caller.arrange(&mut due);
@@ -202,8 +204,9 @@ impl<S: Sink> Run<S> {
         for (link, d) in delivered {
             let part = self.parts.binary_search_by(|p| p.spec.name.as_str().cmp(d.to.part())).ok();
             let Some(part) = part.filter(|p| self.parts[*p].ports.get(d.to.port()).is_some_and(|(_, on)| *on == Some(link))) else {
-                // Only a link with a fault does this. Nobody could be handed it, and silence would hide it
-                return Err(RunError::Link { link: self.links[link].name.clone(), error: LinkError::NotMyPort(d.to) });
+                // Only a link with a fault does this. Nobody can be handed it, and silence would hide it
+                self.links[link].error.get_or_insert(LinkError::NotMyPort(d.to));
+                continue;
             };
             // What was lost completely is no arrival, and a part that is gone or silent is handed nothing
             if !d.items.is_empty() && self.parts[part].life != PartLife::Silent {

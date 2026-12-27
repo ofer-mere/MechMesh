@@ -312,3 +312,31 @@ fn a_delivery_to_a_foreign_port_is_an_error_of_the_link() {
         }
     }
 }
+
+/// `Engine::step`: with a link error all `rx`, `tie`, `part` and `life` of the instant are written. `Link`: "the links that have not
+/// failed still get all their offers, and `decide` if it is their turn [...] in whatever step".
+#[test]
+fn an_instant_with_a_foreign_delivery_is_worked_through() {
+    let cases = [(Fault::None, "w1", LinkError::NotMyPort(port("e.uart"))), (Fault::Refuses(110, LinkError::TooLate), "w0", LinkError::TooLate)];
+    for (fault, name, error) in cases {
+        for order in ORDERS {
+            let mut w0 = pipe(&["c.uart", "d.uart"], 10);
+            w0.fault = fault.clone();
+            let mut w1 = pipe(&["a.uart", "b.uart"], 10);
+            w1.hub = Some(port("e.uart"));
+            let w2 = pipe(&["f.uart", "g.uart"], 10);
+            let calls = [&w1, &w2].map(|w| std::sync::Arc::clone(&w.calls));
+            let sender = |at| plan(vec![(at, vec![send("uart", "x")])]);
+            let mut net = Net::new(200).part("a", &["uart"], sender(100)).part("b", &["uart"], quiet()).part("c", &["uart"], sender(110));
+            net = net.part("d", &["uart"], plan(vec![(110, vec![out("v", 1)])])).part("e", &["uart"], quiet());
+            net = net.part("f", &["uart"], sender(100)).part("g", &["uart"], on_arrival(vec![out("got", 1)]));
+            let run = net.link("w0", w0).link("w1", w1).link("w2", w2).start(order, false).unwrap().run_to_the_end(Finish::AtEnd);
+            let lines: Vec<&str> = run.lines.iter().map(String::as_str).filter(|l| l.starts_with("110 ")).collect();
+            assert_eq!(lines[..4], ["110 rx w1 #0 e.uart", "110 rx w2 #0 g.uart", "110 part d v=1", "110 part g got=1"], "{order:?}");
+            assert!(lines.len() == 5 && lines[4].starts_with("110 end failed LinkFailed"), "{lines:?}");
+            assert_eq!(run.error.unwrap().error, RunError::Link { link: name.into(), error: error.clone() });
+            // The one that failed decides no more, the healthy one does
+            assert_eq!(calls.map(|c| c.lock().unwrap().contains(&Call::Decide(110))), [false, true]);
+        }
+    }
+}
