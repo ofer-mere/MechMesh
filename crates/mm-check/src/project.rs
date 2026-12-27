@@ -19,7 +19,7 @@ use std::sync::Arc;
 
 /// Findings about whether things fit. A user may accept these, with a reason. The others mean that
 /// the file cannot be understood, so there is nothing to run. Sorted, because a message lists them.
-const ACCEPTABLE: [&str; 25] = [
+const ACCEPTABLE: [&str; 27] = [
     "answer-delay",
     "bandwidth",
     "body-mass",
@@ -33,6 +33,7 @@ const ACCEPTABLE: [&str; 25] = [
     "must-match",
     "no-route",
     "not-set",
+    "open-input",
     "port-not-reachable",
     "port-types-differ",
     "power-current",
@@ -41,6 +42,7 @@ const ACCEPTABLE: [&str; 25] = [
     "radio-range",
     "signal-level",
     "silent",
+    "stop-input",
     "termination",
     "tight-chain",
     "unknown-speed",

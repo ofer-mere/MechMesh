@@ -6,7 +6,7 @@ A test (`the_list_of_changes_is_complete` in `reference_findings.rs`) takes thes
 
 The files are written again with `cargo test -p mm-check --test reference_findings -- --ignored`.
 
-**Entries: 126.** They come from these decisions of December 2026:
+**Entries: 127.** They come from these decisions of December 2026:
 
 - **A link whose code does not exist yet counts** in the notice `cannot-run-yet`, as a part does (27 December). Since milestone 1 the library lists `serial-wire` as built in, so the serial cable is not counted there any more; where a line is the prototype's again because of that, it has no entry. The other decisions about rules of that day changed nothing in these files.
 - **MechMesh simulates no motion** (26 December). So `wheeled-physics`, `multibody-physics` and `multirotor-physics` left the library with their code names (`differential-drive`, `rigid-body-thrust`, and the adapters `mujoco` and `gazebo`). In the examples a body now stands still or follows a written path. A broken example whose rule is about an outside simulator uses a stand-in from `examples/broken/stand-in`.
@@ -309,6 +309,12 @@ The files are written again with `cargo test -p mm-check --test reference_findin
 - old: `2 errors, 0 warnings, 1 not checked, 1 about invented values, 1 to know`
   - new: `1 errors, 0 warnings, 1 not checked, 1 about invented values, 1 to know`
   - why: the line above this one changes the sum
+
+### examples/broken/52-cannot-be-accepted.yaml
+
+- old: `error[not-acceptable] examples/broken/52-cannot-be-accepted.yaml accepted (unknown-type, switch): only these can be accepted: answer-delay, bandwidth, body-mass, built-in-physics, channel-overlap, clock-too-fast, ip-address-twice, ip-networks-differ, max-chunk, must-differ, must-match, no-route, not-set, port-not-reachable, port-types-differ, power-current, power-voltage, queue, radio-range, signal-level, silent, termination, tight-chain, unknown-speed, world-value`
+  - new: `error[not-acceptable] examples/broken/52-cannot-be-accepted.yaml accepted (unknown-type, switch): only these can be accepted: answer-delay, bandwidth, body-mass, built-in-physics, channel-overlap, clock-too-fast, ip-address-twice, ip-networks-differ, max-chunk, must-differ, must-match, no-route, not-set, open-input, port-not-reachable, port-types-differ, power-current, power-voltage, queue, radio-range, signal-level, silent, stop-input, termination, tight-chain, unknown-speed, world-value`
+  - why: the new warnings about open inputs are about whether things fit, so a user can accept them with a reason
 
 ### examples/broken/55-shared-pins.yaml
 
