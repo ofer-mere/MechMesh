@@ -397,9 +397,8 @@ mod tests {
         out
     }
 
-    /// Rules that a whole check has and `check_one_link` does not ask. For a link of a tight chain that is a gap: they are
-    /// about one link too, but they stand in a function for all links.
-    const NOT_ASKED: [&str; 1] = ["tight-chain"];
+    /// Rules that a whole check has and `check_one_link` does not ask. None today.
+    const NOT_ASKED: [&str; 0] = [];
 
     /// One link of the question, and what the checker says about it at the link and at the ports that are new on it.
     struct Tried {

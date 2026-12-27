@@ -77,14 +77,12 @@ impl Model<'_> {
     }
 
     /// Which ports are on a link, and on which one. For [`Model::check_one_link`].
-    #[allow(dead_code)] // for the question "which link fits between these two ports?", which is not built yet
     pub(crate) fn port_uses(&self) -> Used<'_> {
         self.links.iter().flat_map(|(path, link)| link.ends.iter().map(move |end| ((end.part.as_str(), end.port.as_str()), path.as_str()))).collect()
     }
 
     /// All rules about one link more, from [`Model::build_link`], as if it were the last link of the system.
     /// The system stays as it is, so there is nothing to take out again.
-    #[allow(dead_code)] // as above
     pub(crate) fn check_one_link(&self, path: &str, link: &Link, uses: &Used, report: &mut Report) {
         let work = &self.checker.work;
         work.restart(Budget::Project);
@@ -92,6 +90,7 @@ impl Model<'_> {
         if work.look(1 + link.ends.len()) {
             self.check_ends(path, link, uses, &mut Used::new(), report);
             self.check_link(path, link, report);
+            self.check_chain(path, link, report);
         }
         if let Some(message) = work.too_much("this question") {
             self.error(report, "too-large", Thing::Link(path), message);
@@ -340,21 +339,25 @@ impl Model<'_> {
     /// Frames that pass through parts: only on tight chains, and only through models.
     fn check_chains(&self, report: &mut Report) {
         for (path, link) in &self.links {
-            let is_tight = link.def.flag("tight_chain");
-            let passes = |part: &Part, port: &str| part.def.strings("passes_on").contains(&part.ports[port].text("base"));
-            let passing: Vec<&str> = link.ends.iter().filter(|e| passes(&self.parts[&e.part], &e.port)).map(|e| e.part.as_str()).collect();
-            if is_tight && passing.is_empty() {
-                self.error(report, "tight-chain", Thing::Link(path), format!("{} is for parts that pass frames on, and neither end does", link.def.text("name")));
-            }
-            if !is_tight && passing.len() == 2 {
-                let message = format!("{} pass frames on within a very short time. Join them with a link type that is a tight chain", passing.join(" and "));
-                self.error(report, "tight-chain", Thing::Link(path), message);
-            }
-            for part in passing.into_iter().filter(|_| is_tight) {
-                if let Some(kind) = self.parts[part].way_facts().str("kind").filter(|k| *k != "model") {
-                    let message = format!("runs as '{kind}', but the parts of a tight chain run together, so each must be a model");
-                    self.error(report, "tight-chain", Thing::Part(part), message);
-                }
+            self.check_chain(path, link, report);
+        }
+    }
+
+    fn check_chain(&self, path: &str, link: &Link, report: &mut Report) {
+        let is_tight = link.def.flag("tight_chain");
+        let passes = |part: &Part, port: &str| part.def.strings("passes_on").contains(&part.ports[port].text("base"));
+        let passing: Vec<&str> = link.ends.iter().filter(|e| passes(&self.parts[&e.part], &e.port)).map(|e| e.part.as_str()).collect();
+        if is_tight && passing.is_empty() {
+            self.error(report, "tight-chain", Thing::Link(path), format!("{} is for parts that pass frames on, and neither end does", link.def.text("name")));
+        }
+        if !is_tight && passing.len() == 2 {
+            let message = format!("{} pass frames on within a very short time. Join them with a link type that is a tight chain", passing.join(" and "));
+            self.error(report, "tight-chain", Thing::Link(path), message);
+        }
+        for part in passing.into_iter().filter(|_| is_tight) {
+            if let Some(kind) = self.parts[part].way_facts().str("kind").filter(|k| *k != "model") {
+                let message = format!("runs as '{kind}', but the parts of a tight chain run together, so each must be a model");
+                self.error(report, "tight-chain", Thing::Part(part), message);
             }
         }
     }
