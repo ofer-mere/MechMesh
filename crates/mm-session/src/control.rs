@@ -18,7 +18,7 @@ use crate::look::{Look, files, look};
 use crate::run::{Begun, begin};
 use crate::{CannotStart, Drive, How, Lists, Wishes, prepare};
 use mm_check::{Checker, Places};
-use mm_contract::{EndReason, LifeKind, Verdict};
+use mm_contract::{Counters, EndReason, LifeKind, Verdict};
 use mm_engine::RunError;
 use mm_host::{Store, Trust, UserSaidYes};
 use mm_types::{Count, Time};
@@ -192,6 +192,8 @@ impl Control {
             Call::Speed { speed } => Ask::Speed(speed),
             Call::WatchLink { link, limit } => Ask::Watch { link, limit },
             Call::UnwatchLink { link } => Ask::Unwatch { link },
+            // The packages of the control interface and of the report write these three
+            Call::Act(_) | Call::Actions {} | Call::Report {} => return Some(Err(Fault::new(Code::NotReadable, "This version cannot do that yet."))),
         };
         match &self.run {
             Some(run) if run.asks.send((id, ask.clone())).is_ok() => None,
@@ -248,6 +250,8 @@ impl Control {
             speed: self.look().ok().and_then(|look| look.pace).unwrap_or(Speed::Max),
             real_speed: 0.0,
             links: BTreeMap::new(),
+            parts: BTreeMap::new(),
+            bodies: BTreeMap::new(),
             outputs: BTreeMap::new(),
         }
     }
@@ -287,10 +291,21 @@ fn one_run(served: &Served, id: Count, start: StartCall, live: &Arc<Live>, asks:
         Err(fault) => return drop(begun.send(Err(fault))),
     };
     let Begun { engine, speed, about } = run;
-    let (end, links) = (about.system.end, about.system.links.iter().map(|l| (l.name.clone(), Default::default())).collect());
+    let (end, links) = (about.system.end, about.system.links.iter().map(|l| (l.name.clone(), Counters::default().into())).collect());
     live.answer(Answer::Ok(id, Reply::Nothing {}));
     let _ = begun.send(Ok(()));
-    let known = State { project: project.clone(), phase: Phase::Running, time: Time::ZERO, end: Some(end), speed, real_speed: 0.0, links, outputs: BTreeMap::new() };
+    let known = State {
+        project: project.clone(),
+        phase: Phase::Running,
+        time: Time::ZERO,
+        end: Some(end),
+        speed,
+        real_speed: 0.0,
+        links,
+        parts: BTreeMap::new(),
+        bodies: BTreeMap::new(),
+        outputs: BTreeMap::new(),
+    };
     // The last sentence of a panic goes to the error output by itself
     let done = catch_unwind(AssertUnwindSafe(|| {
         let client = Client { live, project };

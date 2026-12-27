@@ -50,13 +50,15 @@ for (const schema of folders(folder)) {
     const def = Object.keys(names.$defs).find((d) => plain(d) === plain(root))
     // The title names the whole schema: a recording has only one kind of line.
     const check = plain(names.title) === plain(root) ? whole : ajv.getSchema(`${id}#/$defs/${def}`)
+    // A form inside others, or the envelope of a message, is not what the whole schema describes
+    const outer = check === whole || (names.oneOf ?? []).some((e) => e.$ref === `#/$defs/${def}`)
     if (!check) { fail(`${schema}/${root}: the schema has no such form`); continue }
     for (const kind of ['good', 'bad']) {
       for (const file of readdirSync(join(folder, schema, root, kind)).sort()) {
         const name = `${schema}/${root}/${kind}/${file}`
         const value = read(join(folder, schema, root, kind, file))
         count[kind] += 1
-        for (const c of new Set([check, whole])) if (c(value) !== (kind === 'good')) fail(`${name}: ${kind === 'good' ? ajv.errorsText(c.errors) : 'it passes'}`)
+        for (const c of outer ? new Set([check, whole]) : [check]) if (c(value) !== (kind === 'good')) fail(`${name}: ${kind === 'good' ? ajv.errorsText(c.errors) : 'it passes'}`)
         if (kind !== 'bad' || check(value)) continue
         const said = why(check.errors)
         if (talk) console.log(`${name}\n    ${said}`)

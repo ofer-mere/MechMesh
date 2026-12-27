@@ -1,0 +1,1 @@
+{"form": "tests-1", "scenarios": [{"name": "cut", "folder": "cut", "verdict": "passed"}, {"name": "fall", "folder": "fall", "verdict": "failed", "reason": "test-invalid", "text": "The test stopped showed nothing."}, {"name": "x", "folder": "x", "text": "It could not begin."}]}

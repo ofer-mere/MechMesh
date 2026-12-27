@@ -1,0 +1,90 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://mechmesh.invalid/proto/report.schema.json",
+  "title": "Report",
+  "description": "What came of one run: everything that a page needs to show it. The page computes nothing. It holds what the recording does not: texts of errors, folders, and facts about the PC. Texts may come from strangers: show them as text, never as HTML.",
+  "type": "object", "additionalProperties": false,
+  "required": ["form", "program", "project", "end_ns", "realism", "stand_ins", "tests", "events", "by_hand", "links", "lives", "notes", "findings", "hosting", "pc", "real_time_ms"],
+  "properties": {
+    "form": { "const": "report-1", "description": "Name and version of this form. A reader refuses any other value." },
+    "program": { "type": "string", "description": "The version of MechMesh." },
+    "project": {
+      "type": "object", "additionalProperties": false, "required": ["name", "files", "seed"],
+      "properties": {
+        "name": { "type": "string" },
+        "files": { "$ref": "files.schema.json#/$defs/FileMap", "description": "The files of the project as they were read." },
+        "seed": { "$ref": "contract.schema.json#/$defs/SeedText" }
+      }
+    },
+    "scenario": { "type": "string", "description": "Missing: the project ran without one." },
+    "verdict": { "$ref": "recording.schema.json#/$defs/Verdict", "description": "Missing: the recording has no last line. Such a run never counts as passed." },
+    "reason": { "anyOf": [{ "$ref": "recording.schema.json#/$defs/EndReason" }, { "enum": ["cannot-record", "internal-fault"] }], "description": "Why the run failed, in one fixed word." },
+    "text": { "type": "string", "description": "The same as a sentence." },
+    "time_ns": { "$ref": "contract.schema.json#/$defs/Ns", "description": "The last instant that was worked through. Missing: not one was." },
+    "end_ns": { "$ref": "contract.schema.json#/$defs/RunEnd", "description": "How far it should have gone." },
+    "realism": {
+      "type": "object", "additionalProperties": false, "required": ["parts", "links"],
+      "description": "How true to life each part and each link is. One without a label is not here.",
+      "properties": {
+        "parts": { "type": "object", "additionalProperties": { "$ref": "#/$defs/Realism" } },
+        "links": { "type": "object", "additionalProperties": { "$ref": "#/$defs/Realism" } }
+      }
+    },
+    "stand_ins": { "type": "array", "items": { "type": "string" }, "description": "Full names of the computers that did not run the user's programs, but a written list." },
+    "about_paths": { "type": "string", "description": "Given exactly when a body follows a written path: the sentence that says that bodies do not react to the drives." },
+    "tests": { "type": "array", "items": { "$ref": "#/$defs/Test" }, "description": "In the order in which they were judged." },
+    "events": { "type": "array", "items": { "$ref": "recording.schema.json#/$defs/Asked" }, "description": "Every event that began, in order." },
+    "by_hand": { "type": "array", "items": { "type": "string" }, "description": "The events that a person asked for, each as one line for `events` of a scenario: with them in the project file, the run comes out the same." },
+    "links": { "type": "object", "additionalProperties": { "$ref": "control.schema.json#/$defs/LinkState" }, "description": "How each link was at the end." },
+    "lives": { "type": "array", "items": { "$ref": "control.schema.json#/$defs/LifeEvent" }, "description": "The parts that are gone, with the full texts." },
+    "notes": { "type": "array", "items": { "type": "string" }, "description": "What the user should know: what was not simulated, what was sent to a port without a link, what was left over at the end." },
+    "findings": { "type": "array", "items": { "type": "string" }, "description": "What the checker said about the project." },
+    "hosting": {
+      "type": "object", "additionalProperties": false, "required": ["processes", "order"],
+      "description": "How the run was done. It changes no recording.",
+      "properties": {
+        "processes": { "enum": ["one", "each"] },
+        "order": { "type": "string", "description": "by-name, reversed, or shuffled: and a number" },
+        "speed": { "$ref": "control.schema.json#/$defs/Speed", "description": "The speed that was asked for. Missing: as the project says." }
+      }
+    },
+    "pc": {
+      "type": "object", "additionalProperties": false, "required": ["system", "processor"],
+      "properties": {
+        "system": { "type": "string" },
+        "processor": { "type": "string" },
+        "processors": { "type": "integer", "minimum": 1, "maximum": 4294967295 },
+        "python": {
+          "type": "object", "additionalProperties": false, "required": ["program", "version"],
+          "properties": { "program": { "type": "string" }, "version": { "type": "string" } }
+        }
+      }
+    },
+    "real_time_ms": { "$ref": "contract.schema.json#/$defs/Count", "description": "How long it took on this PC." }
+  },
+  "dependentSchemas": {
+    "reason": { "type": "object", "required": ["verdict"], "properties": { "verdict": { "const": "failed" } } }
+  },
+  "$defs": {
+    "Realism": {
+      "type": "object", "additionalProperties": false, "required": ["modelled", "not_modelled"],
+      "properties": {
+        "modelled": { "oneOf": [{ "type": "string" }, { "type": "object", "additionalProperties": { "type": "string" } }], "description": "In one word of the vocabulary, or each side of its behaviour with its word." },
+        "checked": { "type": "string", "description": "Against what it was compared." },
+        "not_modelled": { "type": "array", "items": { "type": "string" }, "description": "What a real one does and this one does not." }
+      }
+    },
+    "Test": {
+      "type": "object", "additionalProperties": false, "required": ["name", "result", "text", "looks", "needs"],
+      "properties": {
+        "name": { "type": "string" },
+        "result": { "enum": ["passed", "failed", "invalid"] },
+        "text": { "type": "string", "description": "One sentence: what was wanted and what was seen." },
+        "looks": { "$ref": "contract.schema.json#/$defs/Count" },
+        "first_ns": { "$ref": "contract.schema.json#/$defs/Ns" },
+        "value": { "$ref": "contract.schema.json#/$defs/Value" },
+        "needs": { "type": "array", "items": { "type": "string" }, "description": "The tests that had to pass for this one to count." }
+      }
+    }
+  }
+}

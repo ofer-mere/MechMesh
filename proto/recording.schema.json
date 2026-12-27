@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://mechmesh.invalid/proto/recording.schema.json",
   "title": "RecordLine",
-  "description": "One line of a recording, form 1. The file is recording.jsonl: one record on each line, run first, end last. Without an end the run did not finish. Inside one instant the order is: step, then name of the link or part, then the order inside it; no_link comes before every tx. A recording holds simulated time only, and nothing about the PC.",
+  "description": "One line of a recording, form 1. The file is recording.jsonl: one record on each line, run first, end last. Without an end the run did not finish. Inside one instant the order is: step, then kind (step 1: asked, event, drop; step 2: rx, report, tie, drop; step 3: part, life; step 4: no_link, life, tx, drop), then name of the link or part, then the order inside it. All test lines stand just before the end. A recording holds simulated time only, and nothing about the PC.",
   "oneOf": [
     { "type": "object", "additionalProperties": false, "required": ["run"], "properties": { "run": { "$ref": "#/$defs/Run" } } },
     { "$ref": "#/$defs/LinkRecord" },
@@ -10,6 +10,11 @@
     { "type": "object", "additionalProperties": false, "required": ["part"], "properties": { "part": { "$ref": "#/$defs/Part" } } },
     { "type": "object", "additionalProperties": false, "required": ["life"], "properties": { "life": { "$ref": "#/$defs/Life" } } },
     { "type": "object", "additionalProperties": false, "required": ["no_link"], "properties": { "no_link": { "$ref": "#/$defs/NoLink" } } },
+    { "type": "object", "additionalProperties": false, "required": ["asked"], "properties": { "asked": { "$ref": "#/$defs/Asked" } } },
+    { "type": "object", "additionalProperties": false, "required": ["event"], "properties": { "event": { "$ref": "#/$defs/HappenedEvent" } } },
+    { "type": "object", "additionalProperties": false, "required": ["report"], "properties": { "report": { "$ref": "#/$defs/LinkReport" } } },
+    { "type": "object", "additionalProperties": false, "required": ["drop"], "properties": { "drop": { "$ref": "#/$defs/Drop" } } },
+    { "type": "object", "additionalProperties": false, "required": ["test"], "properties": { "test": { "$ref": "#/$defs/Test" } } },
     { "type": "object", "additionalProperties": false, "required": ["end"], "properties": { "end": { "$ref": "#/$defs/End" } } }
   ],
   "$defs": {
@@ -19,6 +24,224 @@
         { "type": "object", "additionalProperties": false, "required": ["tx"], "properties": { "tx": { "$ref": "#/$defs/Tx" } } },
         { "type": "object", "additionalProperties": false, "required": ["rx"], "properties": { "rx": { "$ref": "#/$defs/Rx" } } }
       ]
+    },
+    "Whole": { "type": "integer", "minimum": -9007199254740992, "maximum": 9007199254740992 },
+    "Pose": {
+      "type": "object", "additionalProperties": false, "required": ["east_nm", "north_nm", "up_nm", "yaw_ndeg", "pitch_ndeg", "roll_ndeg"],
+      "description": "A place and a direction, in whole nanometres and whole billionths of a degree.",
+      "properties": {
+        "east_nm": { "$ref": "#/$defs/Whole" }, "north_nm": { "$ref": "#/$defs/Whole" }, "up_nm": { "$ref": "#/$defs/Whole" },
+        "yaw_ndeg": { "$ref": "#/$defs/Whole" }, "pitch_ndeg": { "$ref": "#/$defs/Whole" }, "roll_ndeg": { "$ref": "#/$defs/Whole" }
+      }
+    },
+    "SystemBody": {
+      "type": "object", "additionalProperties": false, "required": ["name", "place", "moves"],
+      "properties": {
+        "name": { "type": "string" },
+        "attached_to": { "type": "string", "description": "The body that carries it. Its place counts from there." },
+        "place": { "$ref": "#/$defs/Pose" },
+        "moves": {
+          "oneOf": [
+            { "const": "fixed" },
+            { "type": "object", "additionalProperties": false, "required": ["path"], "properties": { "path": {
+              "type": "object", "additionalProperties": false, "required": ["by", "points"], "description": "It follows a written path, straight from point to point.",
+              "properties": {
+                "by": { "type": "string", "description": "The part that brings the path." },
+                "points": { "type": "array", "items": {
+                  "type": "object", "additionalProperties": false, "required": ["at_ns", "pose"],
+                  "properties": { "at_ns": { "$ref": "contract.schema.json#/$defs/Ns" }, "pose": { "$ref": "#/$defs/Pose" } }
+                } }
+              }
+            } } }
+          ]
+        }
+      }
+    },
+    "BreakTest": {
+      "type": "object", "additionalProperties": false, "required": ["shows", "rises"],
+      "description": "How the generated scenario breaks a link of this type and sees that it works.",
+      "properties": {
+        "slow": {
+          "description": "Missing: this type cannot be slowed.",
+          "oneOf": [
+            { "type": "object", "additionalProperties": false, "required": ["set"], "properties": { "set": { "$ref": "#/$defs/KeyTo" } } },
+            { "type": "object", "additionalProperties": false, "required": ["each_port"], "properties": { "each_port": { "$ref": "#/$defs/KeyTo" } } }
+          ]
+        },
+        "shows": { "type": "string", "description": "The value of the link that shows life: delivered" },
+        "rises": { "enum": ["while_working", "at_cut_and_repair"] }
+      }
+    },
+    "KeyTo": {
+      "type": "object", "additionalProperties": false, "required": ["key", "to"],
+      "properties": { "key": { "type": "string" }, "to": { "$ref": "contract.schema.json#/$defs/Value" } }
+    },
+    "PartName": { "type": "string", "description": "The full name of a part: robot3/gps" },
+    "Sender": {
+      "description": "Only what this sender sends. side: a name that the link knows, for a link without an own port for each sender.",
+      "oneOf": [
+        { "type": "object", "additionalProperties": false, "required": ["port"], "properties": { "port": { "$ref": "contract.schema.json#/$defs/PortName" } } },
+        { "type": "object", "additionalProperties": false, "required": ["side"], "properties": { "side": { "type": "string" } } }
+      ]
+    },
+    "Target": {
+      "description": "What a set works on.",
+      "oneOf": [
+        { "type": "object", "additionalProperties": false, "required": ["link"], "properties": { "link": {
+          "type": "object", "additionalProperties": false, "required": ["link", "key"],
+          "properties": { "link": { "type": "string" }, "key": { "type": "string" }, "from": { "$ref": "#/$defs/Sender" } }
+        } } },
+        { "type": "object", "additionalProperties": false, "required": ["setting"], "properties": { "setting": { "$ref": "#/$defs/PartKey" } } },
+        { "type": "object", "additionalProperties": false, "required": ["fault"], "properties": { "fault": { "$ref": "#/$defs/PartKey" } } },
+        { "type": "object", "additionalProperties": false, "required": ["port"], "properties": { "port": {
+          "type": "object", "additionalProperties": false, "required": ["port", "key"],
+          "properties": { "port": { "$ref": "contract.schema.json#/$defs/PortName" }, "key": { "type": "string" } }
+        } } }
+      ]
+    },
+    "PartKey": {
+      "type": "object", "additionalProperties": false, "required": ["part", "key"],
+      "properties": { "part": { "$ref": "#/$defs/PartName" }, "key": { "type": "string" } }
+    },
+    "OfLink": { "type": "object", "additionalProperties": false, "required": ["link"], "properties": { "link": { "type": "string" } } },
+    "OfPart": { "type": "object", "additionalProperties": false, "required": ["part"], "properties": { "part": { "$ref": "#/$defs/PartName" } } },
+    "OfPort": { "type": "object", "additionalProperties": false, "required": ["port"], "properties": { "port": { "$ref": "contract.schema.json#/$defs/PortName" } } },
+    "NoteText": { "type": "object", "additionalProperties": false, "required": ["text"], "properties": { "text": { "type": "string" } } },
+    "Verb": {
+      "description": "An event in the words of the project file, with full names.",
+      "oneOf": [
+        { "type": "object", "additionalProperties": false, "required": ["set"], "properties": { "set": {
+          "type": "object", "additionalProperties": false, "required": ["on", "to"],
+          "properties": { "on": { "$ref": "#/$defs/Target" }, "to": { "$ref": "contract.schema.json#/$defs/Value" } }
+        } } },
+        { "type": "object", "additionalProperties": false, "required": ["cut"], "properties": { "cut": { "$ref": "#/$defs/OfLink" } } },
+        { "type": "object", "additionalProperties": false, "required": ["restore"], "properties": { "restore": { "$ref": "#/$defs/OfLink" } } },
+        { "type": "object", "additionalProperties": false, "required": ["power_off"], "properties": { "power_off": { "$ref": "#/$defs/OfPart" } } },
+        { "type": "object", "additionalProperties": false, "required": ["power_on"], "properties": { "power_on": { "$ref": "#/$defs/OfPart" } } },
+        { "type": "object", "additionalProperties": false, "required": ["restart"], "properties": { "restart": { "$ref": "#/$defs/OfPart" } } },
+        { "type": "object", "additionalProperties": false, "required": ["unplug"], "properties": { "unplug": { "$ref": "#/$defs/OfPort" } } },
+        { "type": "object", "additionalProperties": false, "required": ["plug_in"], "properties": { "plug_in": { "$ref": "#/$defs/OfPort" } } },
+        { "type": "object", "additionalProperties": false, "required": ["note"], "properties": { "note": { "$ref": "#/$defs/NoteText" } } }
+      ]
+    },
+    "By": { "enum": ["scenario", "script", "hand", "generated"], "description": "Who asked. generated: the scenario that MechMesh makes by itself for each link." },
+    "AskedInFile": {
+      "type": "object", "additionalProperties": false, "required": ["by", "verb"],
+      "description": "An event of the project file, known before the run.",
+      "properties": {
+        "at_ns": { "$ref": "contract.schema.json#/$defs/Ns" },
+        "by": { "$ref": "#/$defs/By" },
+        "verb": { "$ref": "#/$defs/Verb" },
+        "for_ns": { "$ref": "contract.schema.json#/$defs/Ns" },
+        "over_ns": { "$ref": "contract.schema.json#/$defs/Ns" }
+      }
+    },
+    "Asked": {
+      "type": "object", "additionalProperties": false, "required": ["time_ns", "by", "number", "verb"],
+      "description": "Step 1: an event begins, from the project file, a script or a hand alike.",
+      "properties": {
+        "time_ns": { "$ref": "contract.schema.json#/$defs/Ns" },
+        "by": { "$ref": "#/$defs/By" },
+        "number": { "$ref": "contract.schema.json#/$defs/Count", "description": "Counted as they come up, from 0. Its event lines have the same." },
+        "verb": { "$ref": "#/$defs/Verb" },
+        "for_ns": { "$ref": "contract.schema.json#/$defs/Ns", "description": "It is undone after this time. Missing: it stays." },
+        "over_ns": { "$ref": "contract.schema.json#/$defs/Ns", "description": "The value moves there in 100 steps in this time. Missing: at once." }
+      }
+    },
+    "LinkChange": {
+      "oneOf": [
+        { "const": "cut" },
+        { "const": "restore" },
+        { "type": "object", "additionalProperties": false, "required": ["set"], "properties": { "set": {
+          "type": "object", "additionalProperties": false, "required": ["key", "value"],
+          "properties": { "key": { "type": "string" }, "value": { "$ref": "contract.schema.json#/$defs/Value" }, "from": { "$ref": "#/$defs/Sender" } }
+        } } },
+        { "type": "object", "additionalProperties": false, "required": ["plug"], "properties": { "plug": {
+          "type": "object", "additionalProperties": false, "required": ["port", "inside"],
+          "properties": { "port": { "$ref": "contract.schema.json#/$defs/PortName" }, "inside": { "type": "boolean" } }
+        } } },
+        { "type": "object", "additionalProperties": false, "required": ["power"], "properties": { "power": {
+          "type": "object", "additionalProperties": false, "required": ["port", "on"],
+          "properties": { "port": { "$ref": "contract.schema.json#/$defs/PortName" }, "on": { "type": "boolean" } }
+        } } },
+        { "type": "object", "additionalProperties": false, "required": ["port_value"], "properties": { "port_value": {
+          "type": "object", "additionalProperties": false, "required": ["port", "key", "value"],
+          "properties": { "port": { "$ref": "contract.schema.json#/$defs/PortName" }, "key": { "type": "string" }, "value": { "$ref": "contract.schema.json#/$defs/Value" } }
+        } } }
+      ]
+    },
+    "Does": {
+      "description": "What the engine changed.",
+      "oneOf": [
+        { "type": "object", "additionalProperties": false, "required": ["link"], "properties": { "link": {
+          "type": "object", "additionalProperties": false, "required": ["link", "change"],
+          "properties": { "link": { "type": "string" }, "change": { "$ref": "#/$defs/LinkChange" } }
+        } } },
+        { "type": "object", "additionalProperties": false, "required": ["part"], "properties": { "part": {
+          "type": "object", "additionalProperties": false, "required": ["part", "change"],
+          "properties": { "part": { "$ref": "#/$defs/PartName" }, "change": { "$ref": "contract.schema.json#/$defs/PartChange" } }
+        } } },
+        { "type": "object", "additionalProperties": false, "required": ["port"], "properties": { "port": {
+          "type": "object", "additionalProperties": false, "required": ["port", "change"],
+          "properties": { "port": { "$ref": "contract.schema.json#/$defs/PortName" }, "change": { "$ref": "contract.schema.json#/$defs/PortChange" } }
+        } } },
+        { "type": "object", "additionalProperties": false, "required": ["power"], "properties": { "power": {
+          "type": "object", "additionalProperties": false, "required": ["part", "on"],
+          "properties": { "part": { "$ref": "#/$defs/PartName" }, "on": { "type": "boolean" } }
+        } } },
+        { "type": "object", "additionalProperties": false, "required": ["restart"], "properties": { "restart": { "$ref": "#/$defs/OfPart" } } },
+        { "type": "object", "additionalProperties": false, "required": ["note"], "properties": { "note": { "$ref": "#/$defs/NoteText" } } }
+      ]
+    },
+    "Phase": {
+      "description": "do: at its moment. step: one of the 100 steps of over. undo: at the end of for.",
+      "oneOf": [
+        { "enum": ["do", "undo"] },
+        { "type": "object", "additionalProperties": false, "required": ["step"], "properties": { "step": { "type": "integer", "minimum": 0, "maximum": 255 } } }
+      ]
+    },
+    "HappenedEvent": {
+      "type": "object", "additionalProperties": false, "required": ["time_ns", "by", "number", "phase", "does"],
+      "description": "Step 1: something was changed, after the asked line that it belongs to.",
+      "properties": {
+        "time_ns": { "$ref": "contract.schema.json#/$defs/Ns" },
+        "by": { "$ref": "#/$defs/By" },
+        "number": { "$ref": "contract.schema.json#/$defs/Count" },
+        "phase": { "$ref": "#/$defs/Phase" },
+        "does": { "$ref": "#/$defs/Does" }
+      }
+    },
+    "LinkReport": {
+      "type": "object", "additionalProperties": false, "required": ["time_ns", "link", "to", "what"],
+      "description": "Step 2: a link told a port something by itself.",
+      "properties": {
+        "time_ns": { "$ref": "contract.schema.json#/$defs/Ns" },
+        "link": { "type": "string" },
+        "to": { "$ref": "contract.schema.json#/$defs/PortName" },
+        "what": { "$ref": "contract.schema.json#/$defs/What" }
+      }
+    },
+    "Drop": {
+      "type": "object", "additionalProperties": false, "required": ["time_ns", "link", "n", "from", "why"],
+      "description": "An item that never got onto the link. It has no tx, and it counts as lost. It can stand in step 1, 2 or 4.",
+      "properties": {
+        "time_ns": { "$ref": "contract.schema.json#/$defs/Ns" },
+        "link": { "type": "string" },
+        "n": { "$ref": "contract.schema.json#/$defs/Count" },
+        "from": { "$ref": "contract.schema.json#/$defs/PortName" },
+        "why": { "enum": ["queue_full", "replaced", "cut", "no_power", "loss"] }
+      }
+    },
+    "Test": {
+      "type": "object", "additionalProperties": false, "required": ["name", "result", "looks"],
+      "description": "Just before the end: what came of one test of the scenario.",
+      "properties": {
+        "name": { "type": "string" },
+        "result": { "enum": ["passed", "failed", "invalid"], "description": "invalid: the test could not be judged. That is not passed." },
+        "looks": { "$ref": "contract.schema.json#/$defs/Count", "description": "How often it was looked at. A test sees nothing between two looks." },
+        "first_ns": { "$ref": "contract.schema.json#/$defs/Ns", "description": "The first moment that decided it." },
+        "value": { "$ref": "contract.schema.json#/$defs/Value", "description": "The value at that moment." }
+      }
     },
     "Run": {
       "type": "object", "additionalProperties": false, "required": ["recording", "program", "contract", "system"],
@@ -33,6 +256,8 @@
       "type": "object", "additionalProperties": false, "required": ["end", "expect_crash", "largest_start_offset_ns", "links", "parts", "project", "seed"],
       "description": "The project as it ran.",
       "properties": {
+        "bodies": { "type": "array", "items": { "$ref": "#/$defs/SystemBody" }, "description": "Sorted by name. Missing: none." },
+        "events": { "type": "array", "items": { "$ref": "#/$defs/AskedInFile" }, "description": "The events of the scenario that are known before the run. Missing: none." },
         "end": { "$ref": "contract.schema.json#/$defs/RunEnd", "description": "The last moment, in ns. It is worked through completely." },
         "expect_crash": { "type": "array", "items": { "type": "string" }, "uniqueItems": true, "description": "Full names of the parts that may crash without making the run fail. Sorted." },
         "largest_start_offset_ns": { "$ref": "contract.schema.json#/$defs/Count", "description": "A choice of this version, not a fact about devices." },
@@ -48,6 +273,9 @@
       "properties": {
         "behaviour": { "$ref": "#/$defs/Behaviour", "description": "Missing: the part has only ports, and is silent." },
         "kind": { "type": "string", "description": "Its type: core/line-sensor" },
+        "link_settings": { "type": "object", "additionalProperties": { "type": "array", "items": { "$ref": "contract.schema.json#/$defs/PortName" } }, "description": "Settings that a link hears too, with the ports whose links hear them. Missing: none." },
+        "payload": { "$ref": "contract.schema.json#/$defs/Payload" },
+        "powered": { "type": "boolean", "description": "Missing: true." },
         "messages": { "$ref": "contract.schema.json#/$defs/Messages" },
         "name": { "type": "string", "description": "The full name." },
         "ports": { "$ref": "contract.schema.json#/$defs/Ports" },
@@ -76,10 +304,12 @@
       "type": "object", "additionalProperties": false, "required": ["behaviour", "conditions", "ends", "kind", "name", "settings", "smallest_delay_ns"],
       "properties": {
         "behaviour": { "type": "string" },
+        "break_test": { "$ref": "#/$defs/BreakTest" },
         "conditions": { "$ref": "contract.schema.json#/$defs/Values" },
         "ends": { "type": "array", "items": { "$ref": "contract.schema.json#/$defs/PortName" } },
         "kind": { "type": "string", "description": "Its type: core/serial-cable" },
         "name": { "type": "string" },
+        "sends_again": { "type": "boolean", "description": "Its ports send again by themselves what was lost by a cut. Missing: false." },
         "settings": { "$ref": "contract.schema.json#/$defs/Values" },
         "smallest_delay_ns": { "$ref": "contract.schema.json#/$defs/Count", "description": "The delay of the link type, before the condition delay." }
       }
@@ -92,7 +322,7 @@
         "link": { "type": "string" },
         "n": { "$ref": "contract.schema.json#/$defs/Count", "description": "That of its tx. The bytes are not written again." },
         "to": { "$ref": "contract.schema.json#/$defs/PortName" },
-        "lost": { "type": "array", "items": { "type": "integer", "minimum": 0, "maximum": 4294967295 }, "description": "Positions of the lost bytes in the piece, from 0." }
+        "lost": { "type": "array", "items": { "type": "integer", "minimum": 0, "maximum": 4294967295 }, "description": "Positions of the lost bytes in the piece, from 0. For everything that is not bytes: [0] if it was lost." }
       }
     },
     "Tie": {
@@ -162,12 +392,14 @@
               "planned_ns": { "$ref": "contract.schema.json#/$defs/Ns", "description": "What the link expects now. What really happened stands in rx." }
             }
           }
-        }
+        },
+        "attempt": { "type": "integer", "minimum": 0, "maximum": 4294967295, "description": "How often this item was on the wire before. Missing: never." },
+        "tied_with": { "type": "array", "items": { "$ref": "contract.schema.json#/$defs/PortName" }, "description": "Ports that wanted the link at the same moment with an equal right. A name decided. Missing: none." }
       }
     },
     "Counters": {
       "type": "object", "additionalProperties": false, "required": ["delivered", "in_flight", "lost", "sent"],
-      "description": "sent = delivered + in_flight + lost. Bytes on a serial cable.",
+      "description": "sent = delivered + in_flight + lost. Bytes on a serial cable, else frames, levels or requests.",
       "properties": {
         "delivered": { "$ref": "contract.schema.json#/$defs/Count" },
         "in_flight": { "$ref": "contract.schema.json#/$defs/Count" },
@@ -177,7 +409,7 @@
     },
     "Links": { "type": "object", "additionalProperties": { "$ref": "#/$defs/Counters" }, "description": "Name of a link to its counters." },
     "Verdict": { "enum": ["passed", "failed", "stopped"], "description": "stopped: the user stopped the run before its end, and until then nothing had failed." },
-    "EndReason": { "enum": ["crashed", "refused", "no-answer", "message-too-long", "link-failed"], "description": "crashed: a part crashed that expect_crash does not name." },
+    "EndReason": { "enum": ["crashed", "refused", "no-answer", "message-too-long", "link-failed", "test-failed", "test-invalid"], "description": "crashed: a part crashed that expect_crash does not name. The two about tests count only if nothing else failed." },
     "End": {
       "type": "object", "additionalProperties": false, "required": ["time_ns", "verdict", "links"],
       "properties": {

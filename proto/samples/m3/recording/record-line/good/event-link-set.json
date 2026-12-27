@@ -1,0 +1,1 @@
+{"event": {"time_ns": 5000000000, "by": "scenario", "number": 0, "phase": {"step": 100}, "does": {"link": {"link": "eth", "change": {"set": {"key": "delay", "value": {"whole": 1000}}}}}}}

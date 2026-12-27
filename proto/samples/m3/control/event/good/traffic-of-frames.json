@@ -1,0 +1,1 @@
+{"event": {"traffic": {"link": "can", "skipped": 0, "records": [{"tx": {"time_ns": 5000000000, "link": "can", "n": 4, "from": "a.can", "item": {"can": {"id": 291, "extended": false, "remote": false, "data": {"data": "0102ff"}, "starts_ns": 4999890000, "ends_ns": 5000000000}}, "legs": []}}]}}}

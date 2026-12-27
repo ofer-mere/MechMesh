@@ -1,4 +1,4 @@
-{"start": {"contract": 1, "part": 1, "name": "robot3/gps", "behaviour": "serial-stream", "seed": "123456789012345678901234567890",
+{"start": {"contract": 1, "part": 1, "at_ns": 0, "life": 0, "name": "robot3/gps", "behaviour": "serial-stream", "seed": "123456789012345678901234567890",
   "settings": {"attempts": {"whole": -5}, "greeting": {"text": "hello\nworld \u00e4"}, "loud": {"switch": true}, "rate": {"decimal": "0.05"}, "scale": {"number": "0.30000000000000004"}},
   "ports": {"free": {"class": "uart", "connected": false},
     "uart": {"class": "uart", "protocol": "x-text-lines", "connected": true, "line": {"serial": {"baud": 9600, "data_bits": 8, "parity": "none", "half_stop_bits": 2, "longest_piece_ns": 1000000}}}},

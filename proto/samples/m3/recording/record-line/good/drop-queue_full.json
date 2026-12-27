@@ -1,0 +1,1 @@
+{"drop": {"time_ns": 1, "link": "can", "n": 4, "from": "a.can", "why": "queue_full"}}

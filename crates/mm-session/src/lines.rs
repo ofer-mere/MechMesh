@@ -6,7 +6,8 @@
 //! **No `untagged` and no `flatten` for reading.** With the features of `serde_json` in this workspace they fail as soon as a number is not
 //! whole. Where the interface allows two forms, this file looks at the data itself.
 
-use mm_contract::{Counters, CrashKind, EndReason, LifeKind, RxRecord, TxRecord, Value, Verdict};
+use crate::forms::{Actions, ReportFile};
+use mm_contract::{Counters, CrashKind, EndReason, EventRecord, LifeKind, RxRecord, TxRecord, Value, Verdict, WrittenEvent};
 use mm_types::{Count, LONGEST_RUN, Time};
 use serde::de::Error as _;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
@@ -111,7 +112,7 @@ mod number {
 }
 
 /// A field that may be missing, but not `null`.
-fn given<'de, T: Deserialize<'de>, D: Deserializer<'de>>(d: D) -> Result<Option<T>, D::Error> {
+pub(crate) fn given<'de, T: Deserialize<'de>, D: Deserializer<'de>>(d: D) -> Result<Option<T>, D::Error> {
     T::deserialize(d).map(Some)
 }
 
@@ -151,6 +152,12 @@ pub enum Call {
     UnwatchLink {
         link: String,
     },
+    /// Something is to happen now, in the words of the project file. The only call that changes a recording.
+    Act(WrittenEvent),
+    /// What can be done to each thing.
+    Actions {},
+    /// The report of a run that has ended.
+    Report {},
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -300,15 +307,28 @@ pub enum Reply {
     Hello(Box<HelloAnswer>),
     State(Box<State>),
     Watched(Watched),
+    Started(Started),
+    Acted(Acted),
+    Actions(Box<Actions>),
+    Report(Box<ReportFile>),
     Nothing {},
 }
 
-/// The four forms have no field in common, so one field of each tells which it is.
+/// One field of each form tells which it is: the first that no form before it has.
 impl<'de> Deserialize<'de> for Reply {
     fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Reply, D::Error> {
         let data = Json::deserialize(d)?;
         let has = |name: &str| data.get(name).is_some();
-        let read = if has("program") {
+        let form = data.get("form").and_then(Json::as_str);
+        let read = if form == Some("actions-1") {
+            serde_json::from_value(data).map(Reply::Actions)
+        } else if form == Some("report-1") {
+            serde_json::from_value(data).map(Reply::Report)
+        } else if has("paths") {
+            serde_json::from_value(data).map(Reply::Started)
+        } else if has("at_ns") {
+            serde_json::from_value(data).map(Reply::Acted)
+        } else if has("program") {
             serde_json::from_value(data).map(Reply::Hello)
         } else if has("phase") {
             serde_json::from_value(data).map(Reply::State)
@@ -360,6 +380,10 @@ pub enum Code {
     NotStarted,
     NotPaused,
     NoSuchLink,
+    /// The event cannot happen: the sentence says why. Nothing has changed.
+    CannotAct,
+    /// There is no report yet: no run has ended.
+    NoReport,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -425,12 +449,92 @@ pub enum LinkRecord {
     Rx(RxRecord),
 }
 
+/// The answer to `start`, if a body follows a written path.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Started {
+    /// For drawing: name of a body to 1 to 1,000 points of its path.
+    pub paths: BTreeMap<String, Vec<Place>>,
+    /// The sentence that must stay visible: the bodies follow written paths, and do not react to the drives.
+    pub about_paths: String,
+}
+
+/// East, north and up in metres, and the direction (yaw) in degrees: finite numbers, rounded for drawing only. Nothing computes with them.
+pub type Place = [f64; 4];
+
+/// The answer to `act`: the moment at which the event takes effect.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Acted {
+    #[serde(rename = "at_ns")]
+    pub at: Time,
+}
+
 // ---- the state of a run ----------------------------------------------------------------------------------------------------------
 
 /// Name of a file of the project to its fingerprint, as in the form `files-1`. None: there is no such file.
 pub type Files = BTreeMap<String, Option<String>>;
 /// Full name of a part to its outputs.
 pub type Outputs = BTreeMap<String, BTreeMap<String, Value>>;
+
+/// How a link is now.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(from = "WrittenLinkState", into = "WrittenLinkState")]
+pub struct LinkState {
+    pub counters: Counters,
+    /// False while it is cut.
+    pub up: bool,
+    /// What the engine and the session measure at this link: `Engine::link_outputs`, the delays and the share that arrived.
+    pub outputs: BTreeMap<String, Value>,
+}
+
+impl From<Counters> for LinkState {
+    /// A link that works, and has no outputs.
+    fn from(counters: Counters) -> LinkState {
+        LinkState { counters, up: true, outputs: BTreeMap::new() }
+    }
+}
+
+/// The form without a level more, so that a client of milestone 1 reads the counters as before.
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct WrittenLinkState {
+    delivered: Count,
+    in_flight: Count,
+    lost: Count,
+    sent: Count,
+    #[serde(default = "yes", skip_serializing_if = "is_true")]
+    up: bool,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    outputs: BTreeMap<String, Value>,
+}
+
+fn yes() -> bool {
+    true
+}
+fn is_true(it: &bool) -> bool {
+    *it
+}
+
+impl From<WrittenLinkState> for LinkState {
+    fn from(w: WrittenLinkState) -> LinkState {
+        let mut counters = Counters::default();
+        (counters.delivered, counters.in_flight, counters.lost, counters.sent) = (w.delivered, w.in_flight, w.lost, w.sent);
+        LinkState { counters, up: w.up, outputs: w.outputs }
+    }
+}
+impl From<LinkState> for WrittenLinkState {
+    fn from(LinkState { counters: c, up, outputs }: LinkState) -> WrittenLinkState {
+        WrittenLinkState { delivered: c.delivered, in_flight: c.in_flight, lost: c.lost, sent: c.sent, up, outputs }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PartState {
+    /// False: it was switched off, and is silent. A part that has crashed has power.
+    pub powered: bool,
+}
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(try_from = "WrittenState", into = "WrittenState")]
@@ -446,7 +550,11 @@ pub struct State {
     pub speed: Speed,
     /// The measured speed. 0 while nothing moves.
     pub real_speed: f64,
-    pub links: BTreeMap<String, Counters>,
+    pub links: BTreeMap<String, LinkState>,
+    /// A part that is not here has power.
+    pub parts: BTreeMap<String, PartState>,
+    /// Where each body is at `time`. Empty without bodies and before the start.
+    pub bodies: BTreeMap<String, Place>,
     pub outputs: Outputs,
 }
 
@@ -521,7 +629,11 @@ struct WrittenState {
     speed: Speed,
     #[serde(with = "number")]
     real_speed: f64,
-    links: BTreeMap<String, Counters>,
+    links: BTreeMap<String, LinkState>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    parts: BTreeMap<String, PartState>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    bodies: BTreeMap<String, Place>,
     outputs: Outputs,
     #[serde(default, deserialize_with = "given", skip_serializing_if = "Option::is_none")]
     verdict: Option<VerdictWord>,
@@ -540,9 +652,9 @@ enum PhaseWord {
     Ended,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-enum VerdictWord {
+pub enum VerdictWord {
     Passed,
     Failed,
     Stopped,
@@ -568,7 +680,18 @@ impl TryFrom<WrittenState> for State {
             (PhaseWord::Ended, Some(outcome)) => Phase::Ended(outcome),
             _ => return Err("`verdict` is given exactly when the phase is `ended`"),
         };
-        Ok(State { project: w.project, phase, time: w.time, end: w.end_ns, speed: w.speed, real_speed: w.real_speed, links: w.links, outputs: w.outputs })
+        Ok(State {
+            project: w.project,
+            phase,
+            time: w.time,
+            end: w.end_ns,
+            speed: w.speed,
+            real_speed: w.real_speed,
+            links: w.links,
+            parts: w.parts,
+            bodies: w.bodies,
+            outputs: w.outputs,
+        })
     }
 }
 impl From<State> for WrittenState {
@@ -585,7 +708,21 @@ impl From<State> for WrittenState {
             Some(Outcome::Stopped) => (Some(VerdictWord::Stopped), None, None),
             Some(Outcome::Failed(reason, text)) => (Some(VerdictWord::Failed), reason, text),
         };
-        WrittenState { project: s.project, phase, time: s.time, end_ns: s.end, speed: s.speed, real_speed: s.real_speed, links: s.links, outputs: s.outputs, verdict, reason, text }
+        WrittenState {
+            project: s.project,
+            phase,
+            time: s.time,
+            end_ns: s.end,
+            speed: s.speed,
+            real_speed: s.real_speed,
+            links: s.links,
+            parts: s.parts,
+            bodies: s.bodies,
+            outputs: s.outputs,
+            verdict,
+            reason,
+            text,
+        }
     }
 }
 
@@ -605,6 +742,7 @@ pub enum Event {
     Traffic(Traffic),
     Life(LifeEvent),
     Text(TextEvent),
+    Happened(Happened),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -670,6 +808,15 @@ impl From<LifeEvent> for WrittenLife {
         };
         WrittenLife { part: l.part, time_ns: l.time, what, kind, text: l.text }
     }
+}
+
+/// Something was changed in the run, by the scenario, a script or a hand.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Happened {
+    pub events: Vec<EventRecord>,
+    /// How many were left out between the last event of this kind and the first of `events`.
+    pub skipped: Count,
 }
 
 /// A part printed something.

@@ -1,0 +1,1 @@
+{"start": {"contract": 1, "part": 0, "at_ns": 0, "name": "a", "behaviour": "b", "seed": "1", "settings": {}, "ports": {}, "messages": {}, "start_offset_ns": 0, "until_ns": 1, "echo": {}}}

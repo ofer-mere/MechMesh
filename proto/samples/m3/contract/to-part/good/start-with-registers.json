@@ -1,0 +1,7 @@
+{"start": {"contract": 1, "part": 3, "at_ns": 6000000000, "life": 1, "name": "left/drive", "behaviour": "speed-drive", "seed": "1", "settings": {}, "messages": {}, "start_offset_ns": 0, "until_ns": 7000000000, "echo": {}, "ports": {}, "payload": {"registers": {"over": ["i2c"], "byte_order": "low-byte-first", "reads": "next", "writes": "one", "bytes_per_address": 1, "unmapped": "refuse",
+  "map": {
+    "chip_id": {"address": 0, "size": 1, "signed": false, "access": "read", "reset": 80},
+    "control": {"address": 27, "size": 1, "signed": false, "access": "read-write"},
+    "command": {"address": 126, "size": 1, "signed": false, "access": "write"},
+    "pressure": {"address": 4, "size": 3, "signed": false, "access": "read", "scale": "0.01", "from": "code"},
+    "offset": {"address": 7, "size": 2, "signed": true, "access": "read", "from": {"setting": "offset"}}}}}}}

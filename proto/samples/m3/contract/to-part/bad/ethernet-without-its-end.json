@@ -1,0 +1,1 @@
+{"advance": {"part": 3, "time_ns": 5000000000, "until_ns": 5000100000, "echo": {}, "arrivals": [{"port": "p", "item": {"ethernet": {"frame": {"data": "00"}, "starts_ns": 1}}}]}}

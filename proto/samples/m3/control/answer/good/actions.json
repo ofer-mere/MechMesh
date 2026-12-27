@@ -1,0 +1,8 @@
+{"id": 1, "ok": {"form": "actions-1", "things": [
+  {"on": {"kind": "link", "path": "can"}, "actions": [
+    {"event": {"cut": "can"}, "label": "Cut the link", "can_last": true},
+    {"event": {"set": "can.disturbed"}, "label": "Disturb frames", "can_last": true, "value": {"kind": "share", "least": "0%", "most": "100%", "usual": "0%"}}]},
+  {"on": {"kind": "port", "path": "left/drive.can"}, "actions": [{"event": {"unplug": "left/drive.can"}, "label": "Pull the plug", "can_last": true}]},
+  {"on": {"kind": "part", "path": "button"}, "actions": [
+    {"event": {"restart": "button"}, "label": "Restart", "can_last": false},
+    {"event": {"set": "button.mode"}, "label": "Mode", "can_last": false, "value": {"kind": "choice", "choices": ["soft", "hard"]}}]}]}}

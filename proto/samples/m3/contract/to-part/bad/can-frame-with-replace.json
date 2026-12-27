@@ -1,0 +1,1 @@
+{"advance": {"part": 3, "time_ns": 5000000000, "until_ns": 5000100000, "echo": {}, "arrivals": [{"port": "p", "item": {"can": {"id": 1, "extended": false, "remote": false, "data": {"data": ""}, "replace": false, "starts_ns": 1, "ends_ns": 2}}}]}}
