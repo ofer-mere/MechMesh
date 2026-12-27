@@ -95,6 +95,10 @@ fn the_core_library_is_offered_whole() {
     wanted.extend(assemblies.map(|name| format!("lib/{}", name.trim_end_matches(".yaml"))));
     assert_eq!(parts.iter().map(|p| p["type"].as_str().unwrap().to_string()).collect::<BTreeSet<_>>(), wanted);
     assert!(parts.iter().all(|part| part["name"].as_str().is_some_and(|name| !name.is_empty())));
+    // MechMesh simulates no motion: a part that says where a body is follows a path, and is no physics.
+    let group_of = |id: &str| parts.iter().find(|p| p["type"].as_str().unwrap().ends_with(id)).map(|p| p["group"].as_str().unwrap().to_string());
+    assert_eq!(group_of("/scripted-motion").as_deref(), Some("motion"));
+    assert!(parts.iter().all(|part| part["group"] != "physics"));
 }
 
 /// The app draws its prepared examples without the program. The stored answer must be the one that the program gives.
