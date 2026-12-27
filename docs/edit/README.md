@@ -45,6 +45,7 @@ mechmesh check my-robot
 - **Look inside comments and scripts.** A name in them stays. The answer says so when there may be one.
 - **Change `project.local.yaml`.** It belongs to one PC.
 - **Write through a symbolic link.**
+- **Look at variants when it judges a link.** `connect`, `replug` and `mechmesh fits` judge the project as it is written, without its variants. A link that they accept can still bring a finding in a variant; `mechmesh check` reports it. Known and open.
 
 ## Two programs at once
 
