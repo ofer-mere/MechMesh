@@ -80,6 +80,8 @@ struct LinkNow {
     decides: bool,
     /// Its error in this instant. It ends the run.
     error: Option<LinkError>,
+    /// It delivered something before anybody could send. Its own counters are not to be believed.
+    invents: bool,
 }
 
 /// How a part goes: alone, or with the whole run.
@@ -103,7 +105,7 @@ impl<S: Sink> Run<S> {
             wake: None,
             held: Held::default(),
         };
-        let link = |(name, link): (String, Box<dyn Link>)| LinkNow { name, next: link.next(), link, decides: false, error: None };
+        let link = |(name, link): (String, Box<dyn Link>)| LinkNow { name, next: link.next(), link, decides: false, error: None, invents: false };
         Ok(Run {
             end: system.end,
             expect_crash: system.expect_crash.clone(),
@@ -180,6 +182,8 @@ impl<S: Sink> Run<S> {
     // ---- Step 2 ----------------------------------------------------------------------------------------------------------
 
     /// Every link that is due hands over what arrives now. Gives what each part hears, in the order of rule 13.4.
+    ///
+    /// The error of a link stays at the link: the parts act all the same, and [`Run::links_decide`] ends the run.
     fn links_deliver(&mut self, now: Time) -> Result<BTreeMap<usize, Vec<Arrival>>, RunError> {
         let mut due: Vec<usize> = (0..self.links.len()).filter(|l| self.links[*l].next == Some(now)).collect();
         self.caller.arrange(&mut due);
@@ -188,6 +192,11 @@ impl<S: Sink> Run<S> {
             let link = &mut self.links[number];
             link.decides = true;
             link.link.deliver(now, &mut out);
+            if now == Time::ZERO && !out.is_empty() {
+                // Nobody can have sent it. What is not possible is not recorded
+                (link.error, link.invents) = (Some(LinkError::NotLater), true);
+                out.clear();
+            }
             delivered.extend(out.drain(..).map(|d| (number, d)));
         }
         if self.sorts {
@@ -202,8 +211,9 @@ impl<S: Sink> Run<S> {
         for (link, d) in delivered {
             let part = self.parts.binary_search_by(|p| p.spec.name.as_str().cmp(d.to.part())).ok();
             let Some(part) = part.filter(|p| self.parts[*p].ports.get(d.to.port()).is_some_and(|(_, on)| *on == Some(link))) else {
-                // Only a link with a fault does this. Nobody could be handed it, and silence would hide it
-                return Err(RunError::Link { link: self.links[link].name.clone(), error: LinkError::NotMyPort(d.to) });
+                // Only a link with a fault does this. Nobody can be handed it, and silence would hide it
+                self.links[link].error.get_or_insert(LinkError::NotMyPort(d.to));
+                continue;
             };
             // What was lost completely is no arrival, and a part that is gone or silent is handed nothing
             if !d.items.is_empty() && self.parts[part].life != PartLife::Silent {
@@ -334,11 +344,11 @@ impl<S: Sink> Run<S> {
                         broken(format!("at {} ns it gave a crash the time {} ns. A crash has the time of the turn\n{text}", now.ns(), at.ns()))
                     });
                 }
-                held::check(&done, &part.spec, now, window).map_err(broken)?;
+                held::check(&part.held, &done, &part.spec, now, window).map_err(broken)?;
                 if let Next::Wake(at) = done.next {
                     part.wake = Some(at);
                 }
-                part.held.add(done);
+                part.held.add(done, now, window);
                 Ok(())
             }
             ReplyKind::Refuse(refuse) if now == Time::ZERO => Err(Fall::Refused(refuse.reason)),
@@ -422,7 +432,7 @@ impl<S: Sink> Run<S> {
     // ---- The end ---------------------------------------------------------------------------------------------------------
 
     pub fn counters(&self) -> BTreeMap<String, Counters> {
-        self.links.iter().map(|l| (l.name.clone(), l.link.counters())).collect()
+        self.links.iter().map(|l| (l.name.clone(), if l.invents { Counters::default() } else { l.link.counters() })).collect()
     }
 
     pub fn flush(&mut self) -> Result<(), RunError> {
@@ -485,7 +495,7 @@ impl<S: Sink> Run<S> {
 }
 
 fn id(number: usize) -> PartId {
-    PartId(u32::try_from(number).expect("`check::system` counts the parts"))
+    PartId(u32::try_from(number).expect("no system has 2^32 parts"))
 }
 
 fn count(n: u64) -> Count {

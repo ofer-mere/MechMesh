@@ -7,11 +7,12 @@
 //!   follow, and the end of a write does not end a piece (rule 5.3).
 //! - Each byte has its own luck, with its own count (rule 1.5).
 //!
-//! The setting `length` changes nothing: the smallest delay of the link type stands for the way along the wire.
+//! The setting `length` is accepted and changes nothing: the smallest delay of the link type stands for the way along the wire.
+//! The definition of the link says so to the user, under `not_modelled`.
 
 use mm_contract::{Bytes, Counters, Delivery, Item, Leg, Line, Link, LinkError, LinkFacts, LinkSpec, Offer, PortName, PortSpec, Sent, SerialLine, Timing, Value};
 use mm_types::serial::{Run, longest_piece};
-use mm_types::{Count, Seed, Share, Time, TooLate};
+use mm_types::{Count, LONGEST_RUN, Seed, Share, Time, TooLate};
 use std::collections::VecDeque;
 
 pub struct SerialWire {
@@ -83,9 +84,12 @@ impl SerialWire {
                 ("delay", Value::Whole(ns)) => delay += u64::try_from(ns.get()).map_err(|_| bad("a delay cannot be below 0"))?,
                 ("delay", _) => return Err(bad("a delay must be a whole number of nanoseconds")),
                 ("loss", Value::Decimal(share)) => loss = Share::new(*share).map_err(|e| bad(&e.to_string()))?,
-                ("loss", _) => return Err(bad("a loss must be a decimal number from 0 to 1")),
+                ("loss", _) => return Err(bad("a loss must be given as an exact decimal, also 0 and 1")),
                 _ => return Err(format!("MechMesh cannot run the condition {condition:?} of the serial cable {name} yet")),
             }
+        }
+        if delay > LONGEST_RUN.ns() {
+            return Err(format!("the delay of the serial cable {name} is {delay} ns, which is longer than the longest run"));
         }
         // The smaller limit of the two ends counts, for both directions. Places in a piece are written as `u32`
         let limit = line.longest_piece_ns().min(other.longest_piece_ns()).get();

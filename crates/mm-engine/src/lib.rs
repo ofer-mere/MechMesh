@@ -67,6 +67,9 @@ impl<S: Sink> Engine<S> {
     /// moment. So one link that fails leaves no `tx` of that instant, also not of another link. What was sent into open ports
     /// in that instant is not recorded and not counted: the count in [`EndRecord::no_link`](mm_contract::EndRecord::no_link) is
     /// always the sum of the `no_link` records.
+    ///
+    /// **A link that delivers something at time 0** has a fault, because every arrival is later than its offer. This is
+    /// [`LinkError::NotLater`]. The delivery is neither recorded nor counted: such a link has the counters 0.
     pub fn step(&mut self) -> Result<Progress, Box<StepError>> {
         self.run.step()
     }
