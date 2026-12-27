@@ -4,7 +4,8 @@ use mm_types::Time;
 use std::collections::BTreeMap;
 
 /// The first pass: the project runs without its events, and for each link the longest gap between two rises of what it shows
-/// ([`BreakTest::shows`](mm_contract::BreakTest::shows)) is measured, from 0 to the end.
+/// ([`BreakTest::shows`](mm_contract::BreakTest::shows)) is measured, from 0 to the end. A link that never rises has no gap:
+/// its windows get the shortest length, 1 s each, and 3 s for [`StretchKind::Repaired`].
 pub struct Quiet {
     system: System,
     longest: BTreeMap<String, Time>,
@@ -46,7 +47,8 @@ pub struct Generated {
 pub struct Stretch {
     pub link: String,
     pub kind: StretchKind,
-    /// It is looked at from 50 ms later on.
+    /// With [`Rises::WhileWorking`] it is compared with the first look from 50 ms later on; with [`Rises::AtCutAndRepair`] with the value at the
+    /// end of the instant `from`. What rises in the instant `from` belongs to the stretch before.
     pub from: Time,
     pub to: Time,
     pub shows: String,

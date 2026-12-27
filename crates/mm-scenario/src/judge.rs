@@ -9,7 +9,9 @@ pub trait Values {
 
 /// Looks at the values after each instant and gives a result for each test.
 ///
-/// - The comparison is exact: a whole and a decimal number are compared as numbers, a number of a part ([`Value::Number`]) by its value.
+/// - The comparison is exact, and all kinds of numbers are compared as numbers. **A number of a part ([`Value::Number`]) counts as the shortest
+///   decimal that reads back to the same number,** which is how it is printed: 0.1 equals 0.1. This holds for every comparison and for the
+///   difference of `change`, and only this crate does it. The sentence of a result may round to 15 valid digits, the comparison never does.
 /// - A test with `needs` counts only if each test in it passed. Else it is invalid, also if a needed one is invalid.
 /// - **Invalid is not passed.** A test at which there was nothing to look at has shown nothing.
 /// - `change`: the first value is the one at the end of the instant `during.0`. If there was none, no look of this test has a value.
@@ -67,7 +69,11 @@ impl Judge {
     }
 
     /// The results, in the order of [`Judge::new`]. `said`: what each program of [`Judge::scripts`] said, in that order; one that is missing
-    /// counts as invalid. A run that ended before its time judges what it saw: a test whose `during` was not reached is invalid.
+    /// counts as invalid.
+    ///
+    /// **A run that ended before its time** keeps the results that were already certain: `always` that was false once has failed, `eventually`
+    /// that was true once has passed. Every other test whose `during` did not reach its end is invalid. If the run ended exactly at the end of
+    /// `during`, that end was seen. `at_end` counts one look, or none if it is invalid.
     pub fn finish(self, said: Vec<ScriptSaid>) -> Vec<TestOutcome> {
         todo!("milestone 3, the package of the tests")
     }

@@ -21,7 +21,7 @@ impl std::error::Error for BadSchedule {}
 ///
 /// 1. **The value to go back to is read when the event is applied,** after the undos of that instant.
 /// 2. **`over`:** step k of 100 is at `at + floor(k * over / 100)` with the value `v0 + (v1 - v0) * k / 100`. A decimal number stays exact, a whole one
-///    is rounded to the nearest, half away from zero. Step 100 is exactly the goal. At `at` itself nothing changes yet. Of several steps in one
+///    is rounded to the nearest, half away from zero. Step 100 is exactly the goal. At `at` itself nothing changes yet: a step whose moment is `at` is left out. Of several steps in one
 ///    nanosecond only the last one counts.
 /// 3. **`for`:** at `at + for` the thing goes back in one jump. For a cut, a loss of power and a pulled plug the undo is the opposite event, and
 ///    nothing if the thing was already like that before. `power_on` of a part that has power and `power_off` of one that has none change

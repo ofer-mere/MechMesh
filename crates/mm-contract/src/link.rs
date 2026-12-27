@@ -73,6 +73,12 @@ pub trait Link: Send {
     fn offer(&mut self, at: Time, from: &PortName, item: &Offer) -> Result<(), LinkError>;
 
     /// All parts have spoken at `t`. Adds what is now closed and on its way, or nothing.
+    ///
+    /// **The legs and the end of an item are those of an attempt that succeeds.** If the attempt fails and the port sends again, there is no `rx`
+    /// for it: the next `tx` with the same `n` says it, or a [`Dropped`] if the port gives the item up. If the port does not send again, an `rx`
+    /// that is lost follows at the planned moment.
+    ///
+    /// The response of a device has no `tx`: it is an `rx` with the `n` of its request.
     fn decide(&mut self, t: Time, out: &mut Vec<Sent>);
 
     /// The next moment at which something arrives or must be decided. None: nothing until an offer comes.
@@ -96,9 +102,13 @@ pub trait Link: Send {
     ///
     /// **After `Plug { inside: true }` and `Power { on: true }`** the link tells that port its present state one smallest delay later, with
     /// [`report`](Link::report): [`What::Up`] if [`LinkFacts::ports_notice_cut`], and [`What::Level`] with what a reader sees, also if it is
-    /// what it was before. Else a part that was started again would keep a wrong picture for ever. Where plugs notice, the other ends are
-    /// told too: `Up(false)` when one end goes away, `Up(true)` when all are back and the cable is whole. **At time 0 nobody is told:** a
-    /// part begins with its own pull and with `Up`.
+    /// what it was before. Else a part that was started again would keep a wrong picture for ever.
+    ///
+    /// **After `Plug { inside: false }`** that port is told as after a cut, one smallest delay later: `Up(false)` where plugs notice; on a
+    /// wire a reader gets the level of its pull, if it saw another level before. A port without power is told nothing.
+    ///
+    /// Where plugs notice, the other ends are told too: `Up(false)` when one end goes away (its plug or its power), `Up(true)` when all are
+    /// back and the cable is whole. **At time 0 nobody is told:** a part begins with its own pull and with `Up`.
     ///
     /// **`Plug { inside: false }` at a port that asks:** its request that waits or is on the bus counts as lost, and the link says nothing
     /// about it, now or later. The side of the part ends it: see [`Response`](crate::Response). Only the `QueueFull` of a request that was
@@ -124,7 +134,8 @@ pub trait Link: Send {
     ///
     /// The same state twice (a second `Cut`, a plug that is inside already) is allowed, changes nothing, and nobody is told anything.
     ///
-    /// **It never refuses what [`can_change`](Link::can_change) accepted.** A refusal here is a fault in MechMesh and ends the run.
+    /// **It never refuses what [`can_change`](Link::can_change) accepted.** A refusal here is a fault in MechMesh and ends the run with
+    /// [`LinkError::ChangeRefused`].
     ///
     /// The default refuses everything, with a sentence.
     fn change(&mut self, t: Time, change: &LinkChange) -> Result<(), ChangeError> {
@@ -228,7 +239,8 @@ pub enum Why {
     Cut,
     /// The port lost its power, or has none. It waited there, or it is a request that had not ended.
     NoPower,
-    /// Lost by luck, before it was on the wire.
+    /// Lost by luck, before it was on the wire. No link of milestone 3 gives it: what a cable loses by luck was sent, so it has a `tx` and an `rx`
+    /// that says so.
     Loss,
 }
 
@@ -377,6 +389,9 @@ pub enum LinkError {
     /// After `decide` the link asked for a moment that is not later than now. Only the engine says this. It is a fault in the
     /// link, and without this error the run would stand still.
     NotLater,
+    /// [`Link::change`] refused what [`Link::can_change`] had accepted. Only the engine says this. It is a fault in the link, and it ends the
+    /// run.
+    ChangeRefused(ChangeError),
 }
 
 impl fmt::Display for LinkError {
@@ -386,6 +401,9 @@ impl fmt::Display for LinkError {
             LinkError::AtFault { port, why } => write!(f, "{port} {why}"),
             LinkError::TooLate => TooLate.fmt(f),
             LinkError::NotLater => f.write_str("this is a fault in MechMesh, not in the project: the link asks for a moment that is not later than now"),
+            LinkError::ChangeRefused(why) => {
+                write!(f, "this is a fault in MechMesh, not in the project: the link refuses a change that it had accepted before: {why}")
+            }
         }
     }
 }
