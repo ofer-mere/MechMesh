@@ -340,6 +340,8 @@ class Buses(unittest.TestCase):
     def test_an_end_that_is_set_stays_when_the_plug_is_pulled(self):
         """Of two requests the link refuses the second, or on an empty port this part does. The plug adds no end and takes none away."""
         plug = lambda inside: [{"port": {"port": "i2c", "change": {"plug": {"inside": inside}}}}]  # noqa: E731
+        # 11 periods are 110 ns: an end that the plug added would come before the 1 us of the one that is set
+        self.part.ports["i2c"]["line"]["i2c"]["clock"] = 100_000_000
         self.turn()
         self.ends("i2c", "a")
         self.ends("i2c", "refused by the link")
@@ -347,16 +349,16 @@ class Buses(unittest.TestCase):
         self.turn(now=500, changes=plug(False))
         self.turn(("i2c", {"report": {"response": {"id": 1, "status": "queue_full"}}}), now=1007)
         self.run_to(10**6)
-        self.assertEqual(self.seen, [("refused by the link", 1007, "queue_full", b""), ("a", 28000, "no_address", b"")])
+        self.assertEqual(self.seen, [("a", 610, "no_address", b""), ("refused by the link", 1007, "queue_full", b"")])
         self.seen.clear()
         self.turn(now=10**6)
         self.ends("i2c", "c")
         self.ends("i2c", "d")
         self.turn(now=10**6)
-        self.turn(now=10**6 + 100, changes=plug(True))
-        self.turn(now=10**6 + 200, changes=plug(False))
+        self.turn(now=10**6 + 50, changes=plug(True))
+        self.turn(now=10**6 + 100, changes=plug(False))
         self.run_to(2 * 10**6)
-        self.assertEqual(self.seen, [("d", 1001000, "queue_full", b""), ("c", 1027500, "no_address", b"")])
+        self.assertEqual(self.seen, [("c", 1000110, "no_address", b""), ("d", 1001000, "queue_full", b"")])
         self.assertEqual((self.part._waiting, self.part._set), ({}, set()), "nothing is kept")
 
     def test_a_request_never_ends_at_once(self):
