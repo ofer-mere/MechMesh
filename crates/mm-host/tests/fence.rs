@@ -566,14 +566,14 @@ mod linux {
     /// Nothing crashes here: with a limit of 0 this PC might write a file.
     fn a_hard_core_limit_of_zero_is_said_once(place: &Place) {
         // An administrator can raise it again, so there is nothing to see
-        if Command::new("prlimit").args(["--core=0", "prlimit", "--core=1", "true"]).stderr(Stdio::null()).status().is_ok_and(|s| s.success()) {
+        if Command::new("sh").args(["-c", "ulimit -c 0 && ulimit -c 1"]).stderr(Stdio::null()).status().is_ok_and(|s| s.success()) {
             println!("  NOT TRIED: this user may raise the limit from 0");
             return;
         }
         let ours = env::current_exe().unwrap();
         // The file that is started as the fence takes the limit away before it becomes the fence
         let low = place.own.join("low.sh");
-        fs::write(&low, format!("#!/bin/sh\nexec prlimit --core=0 {} \"$@\"\n", ours.display())).unwrap();
+        fs::write(&low, format!("#!/bin/sh\nulimit -c 0\nexec {} \"$@\"\n", ours.display())).unwrap();
         fs::set_permissions(&low, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
         let said = File::create(&place.said).unwrap();
         for form in [Form::WithKeeper, Form::Alone] {
