@@ -5,13 +5,13 @@
 //! could not end what stands below it any more.
 
 use super::connection::{framed, receive, send};
-use super::kernel::{Question, answer, next_question, still_waits};
+use super::kernel::{Question, Reply, answer, next_question, still_waits};
 use super::walls::{START_LIMIT, connection, not_started, only_the_engine, wanted};
 use super::{Ended, How, KeeperLimits, MissingCall, NOT_STARTED, News, NotStarted, RefusedSignal, Role, Started, Wall, WhyEnded, below};
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
 use rustix::io::Errno;
 use rustix::net::{RecvFlags, SendFlags};
-use rustix::process::{Pid, PidfdFlags, Signal, WaitOptions, WaitStatus, pidfd_open, set_child_subreaper, setsid, waitpid};
+use rustix::process::{Pid, PidfdFlags, Signal, WaitOptions, WaitStatus, pidfd_open, set_child_subreaper, setsid};
 use std::io::Write;
 use std::os::fd::{AsFd, OwnedFd};
 use std::os::unix::net::UnixStream;
@@ -147,8 +147,8 @@ impl Keeper {
                     }
                 }
             }
-            self.collect();
-            if self.how.is_some() {
+            let some = self.collect();
+            if self.how.is_some() || !some {
                 break None;
             }
             if let Some(why) = self.too_much() {
@@ -210,20 +210,25 @@ impl Keeper {
         let Some(line) = &self.questions else { return };
         // An error here: the asker is gone already
         let Ok(q) = next_question(line.as_fd()) else { return };
-        let error = if super::filter::name_of(q.call) == "kill" { self.kill(&q, out) } else { self.missing(&q, out) };
+        let reply = if super::filter::name_of(q.call) == "kill" { self.kill(&q, out) } else { self.missing(&q, out) };
         if let Some(line) = &self.questions {
-            let _ = answer(line.as_fd(), q.id, error);
+            let _ = answer(line.as_fd(), q.id, reply);
         }
     }
 
     /// The numbers came by value. Linux looks at the low 32 bits, and so does this.
-    fn kill(&mut self, q: &Question, out: &mut Out) -> Option<i32> {
+    fn kill(&mut self, q: &Question, out: &mut Out) -> Reply {
         let (to, signal) = (q.arguments[0] as i32, q.arguments[1] as i32);
-        let line = self.questions.as_ref()?;
+        let Some(line) = &self.questions else { return Reply::Error(Errno::PERM.raw_os_error()) };
+        if to == q.process {
+            // A signal to itself, perhaps "stop": that must come from the call itself, or the call is broken off and made again
+            self.seen.sent += 1;
+            return Reply::CarryOut;
+        }
         match below::signal(to, signal, || still_waits(line.as_fd(), q.id)) {
             Ok(()) => {
                 self.seen.sent += 1;
-                None
+                Reply::Done
             }
             Err(e) => {
                 if e == Errno::PERM {
@@ -232,12 +237,12 @@ impl Keeper {
                         out.put(&News::RefusedSignal(RefusedSignal { signal, to, by_the_program: q.process as u32 == self.program }), false);
                     }
                 }
-                Some(e.raw_os_error())
+                Reply::Error(e.raw_os_error())
             }
         }
     }
 
-    fn missing(&mut self, q: &Question, out: &mut Out) -> Option<i32> {
+    fn missing(&mut self, q: &Question, out: &mut Out) -> Reply {
         self.seen.missing_in_all += 1;
         match self.seen.missing.iter_mut().find(|(call, _)| *call == q.call) {
             Some((_, times)) => *times += 1,
@@ -247,7 +252,7 @@ impl Keeper {
                 out.put(&News::MissingCall(MissingCall { call: super::filter::name_of(q.call), arguments, by_the_program: q.process as u32 == self.program }), false);
             }
         }
-        Some(Errno::NOSYS.raw_os_error())
+        Reply::Error(Errno::NOSYS.raw_os_error())
     }
 
     fn too_much(&self) -> Option<WhyEnded> {
@@ -260,7 +265,7 @@ impl Keeper {
     /// Take in every process that has ended. `false`: there is none left at all.
     fn collect(&mut self) -> bool {
         loop {
-            match waitpid(None, WaitOptions::NOHANG) {
+            match rustix::process::wait(WaitOptions::NOHANG) {
                 Ok(Some((process, status))) if process.as_raw_nonzero().get() as u32 == self.program => self.how = Some(how(status)),
                 Ok(Some(_)) | Err(Errno::INTR) => {}
                 Ok(None) => return true,

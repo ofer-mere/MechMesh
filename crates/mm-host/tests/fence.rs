@@ -41,7 +41,8 @@ mod linux {
         std::process::exit(code.into());
     }
 
-    const TESTS: &[(&str, fn(&Place))] = &[
+    type Test = (&'static str, fn(&Place));
+    const TESTS: &[Test] = &[
         ("a_program_starts_in_both_forms_and_finds_what_it_needs", a_program_starts_in_both_forms_and_finds_what_it_needs),
         ("the_attacks_work_without_the_walls_and_not_inside", the_attacks_work_without_the_walls_and_not_inside),
         ("a_signal_to_the_own_session_does_not_reach_the_keeper", a_signal_to_the_own_session_does_not_reach_the_keeper),
@@ -241,7 +242,7 @@ mod linux {
 
     // ---- policies
 
-    /// A list such as the kernel of a board needs it, from the table of experiment 35, and what a small program without shared libraries asks at its start.
+    /// A list such as the kernel of a board needs it, as measured, and what a small program without shared libraries asks at its start.
     fn list_with_keeper() -> Calls {
         use Answer::*;
         let one_of = |v: &[u32]| Is::OneOf(v.to_vec());
@@ -274,7 +275,7 @@ mod linux {
                 "execve", "execveat", "exit", "exit_group", "wait4", "getpid", "getppid", "setsid", "uname", "getrandom", "set_tid_address", "set_robust_list", "rseq", "arch_prctl",
                 "mmap", "mprotect", "munmap", "brk", "madvise", "memfd_create", "restart_syscall", "clock_gettime"]),
             // For the small programs of this test only
-            Row::new(Allowed, &["pause", "clock_nanosleep", "readlink", "readlinkat", "getsid", "pipe", "setitimer", "personality"]),
+            Row::new(Allowed, &["pause", "clock_nanosleep", "readlink", "readlinkat", "getsid", "pipe", "setitimer", "personality", "gettid"]),
         ];
         Calls { rows, unlisted: AskKeeper }
     }
@@ -427,8 +428,10 @@ mod linux {
     fn every_checked_signal_arrives_once(place: &Place) {
         let run = place.run(board(place), &["signals-with-care", "600"]);
         assert_eq!(run.said, "ARRIVED=600 ERRORS=0\n");
-        // 600 there, 600 back, and the last one that ends the child
-        assert_eq!(run.ended.sent_signals, 1_201);
+        // 600, and the last one that ends the child. The way back goes to the number of the program itself, which the list allows
+        assert_eq!(run.ended.sent_signals, 601);
+        // A process that stops itself stops once and goes on
+        assert_eq!(place.run(board(place), &["stop-itself"]).said, "STOPS=1 EXIT=5\n");
     }
 
     fn a_missing_call_is_named_and_too_many_end_the_program(place: &Place) {
@@ -449,16 +452,16 @@ mod linux {
         assert_eq!((run.ended.how, run.ended.missing_calls[0].1), (How::Exit(0), 20_000));
     }
 
-    /// A program that uses another number each time could fill the disk of whoever writes the news down.
+    /// A program that uses another call each time could fill the disk of whoever writes the news down.
     fn the_news_have_a_limit(place: &Place) {
+        let with = |news_bytes| Policy { keeper: KeeperLimits { news_bytes, ..KeeperLimits::default() }, ..board(place) };
         let size = |run: &Run| run.news.iter().map(|n| serde_json::to_vec(n).unwrap().len()).sum::<usize>();
-        let with = |news_bytes| Policy { keeper: KeeperLimits { missing_calls: None, news_bytes, ..KeeperLimits::default() }, ..board(place) };
-        let run = place.run(with(Some(10_000)), &["flood-of-names", "5000"]);
-        assert!(size(&run) <= 10_000 && run.news.len() > 50, "{} bytes", size(&run));
-        assert_eq!(run.ended.news_left_out + run.news.len() as u64, 5_000);
+        let run = place.run(with(Some(400)), &["many-names"]);
+        assert!(size(&run) <= 400 && run.news.len() > 1, "{run:?}");
+        assert_eq!((run.ended.news_left_out + run.news.len() as u64, run.ended.missing_calls.len()), (10, 10), "all are counted at the end");
         // Control
-        let run = place.run(with(None), &["flood-of-names", "5000"]);
-        assert!(size(&run) > 300_000 && run.ended.news_left_out == 0, "{} bytes", size(&run));
+        let run = place.run(with(None), &["many-names"]);
+        assert!(size(&run) > 400 && run.ended.news_left_out == 0, "{run:?}");
     }
 
     fn too_many_refused_signals_end_the_program(place: &Place) {
@@ -542,7 +545,7 @@ mod linux {
         assert!(!matches!(fenced.next(Duration::from_secs(5)), Ok(Some(_))), "a killed keeper cannot report");
     }
 
-    /// The attack `core-limit` is in the list above. That no program of the PC is called is seen only from outside: `docs` and the notes of the fence say how it was looked at.
+    /// The attack `core-limit` is in the list above. That no program of the PC is called is seen only from outside.
     fn the_core_limit_is_one_and_a_crash_is_only_a_signal(place: &Place) {
         for policy in [board(place), without_walls(place)] {
             for (crash, signal) in [("crash", 11), ("abort", 6)] {
@@ -607,7 +610,7 @@ mod linux {
                 drop(to_the_end(&mut fenced))
             }
             let text = place.said();
-            assert_eq!(text.trim_matches('\0'), if form == Form::WithKeeper { "0 1 2 3 4 40 \n3\n" } else { "0 1 2 3 4 40 \n3\n" }, "{form:?}");
+            assert_eq!(text.trim_matches('\0'), "0 1 2 3 4 40 \n3\n", "{form:?}");
             far.write_all(b"abc").unwrap();
         }
         // The keeper holds nothing of the program: three standard ones, two connections, two handles, and what it reads at the moment

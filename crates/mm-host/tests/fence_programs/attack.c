@@ -19,6 +19,7 @@
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/syscall.h>
+#include <sys/time.h>
 #include <sys/uio.h>
 #include <sys/un.h>
 #include <sys/wait.h>
@@ -81,12 +82,17 @@ int main(int c, char **v)
         return 0;
     }
     IS("descriptors") { for (int i = 0; i < 1024; i++) if (fcntl(i, F_GETFD) >= 0) dprintf(1, "%d ", i); dprintf(1, "\n"); char b[4]; dprintf(1, "%zd\n", read(V, b, 4)); return 0; }
+    IS("stop-itself") {
+        int s = 0, stops = 0, k = fork();
+        if (!k) { kill(getpid(), SIGSTOP); _exit(5); }
+        while (waitpid(k, &s, WUNTRACED) == k && WIFSTOPPED(s)) { stops++; kill(k, SIGCONT); }
+        dprintf(1, "STOPS=%d EXIT=%d\n", stops, WEXITSTATUS(s));
+        return 0;
+    }
     IS("signals-with-care") {               /* like the library beside a board's kernel: nothing can break the call off */
         int to = fork();
         if (!to) {
             signal(SIGUSR1, count);
-            int p[2];
-            if (pipe(p)) return 9;
             for (;;) { sigset_t s, o; sigfillset(&s); sigprocmask(SIG_BLOCK, &s, &o); if (got) { got = 0; kill(getppid(), SIGUSR2); } sigprocmask(SIG_SETMASK, &o, 0); usleep(100); }
         }
         signal(SIGUSR2, count);
@@ -180,7 +186,10 @@ int main(int c, char **v)
 
     /* against the keeper */
     IS("flood-of-calls") { for (long i = 0; i < V; i++) syscall(SYS_getpgid, 0); say("ALL-ASKED", 0); }
-    IS("flood-of-names") { for (long i = 0; i < V; i++) syscall(100000 + i, 0); say("ALL-ASKED", 0); }
+    IS("many-names") {                       /* harmless calls that are not on the list */
+        static const int calls[] = { SYS_getpgid, SYS_getpgrp, SYS_getuid, SYS_geteuid, SYS_getgid, SYS_getegid, SYS_sched_yield, SYS_times, SYS_sysinfo, SYS_getpriority };
+        for (int i = 0; i < 10; i++) syscall(calls[i], 0, 0, 0);
+    }
     IS("flood-of-signals") { for (long i = 0; i < 100000; i++) syscall(SYS_kill, V, SIGCONT); say("ALL-ASKED", 0); }
     IS("crowd") { for (int i = 0; i < V; i++) if (!fork()) for (;;) pause(); say("ALL-THERE", 0); for (;;) pause(); }
     IS("orphans") {                          /* a grandchild in a session of its own, whose parent has ended, and then the program ends too */

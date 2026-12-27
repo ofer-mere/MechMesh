@@ -42,7 +42,8 @@ pub(super) fn is_below(process: u32) -> bool {
 
 /// Send the signal, if the process stands below this one. `before` is asked at the last moment.
 pub(super) fn signal(process: i32, signal: i32, before: impl FnOnce() -> bool) -> Result<(), Errno> {
-    let pid = Pid::from_raw(process).filter(|_| process > 0).ok_or(Errno::PERM)?;
+    // 0 and the negative numbers mean groups or everybody
+    let pid = Some(process).filter(|p| *p > 0).and_then(Pid::from_raw).ok_or(Errno::PERM)?;
     // A number of a thread that is no process is "invalid" here
     let handle = pidfd_open(pid, PidfdFlags::empty()).map_err(|e| if e == Errno::INVAL { Errno::SRCH } else { e })?;
     if !is_below(process as u32) {

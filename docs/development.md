@@ -68,5 +68,5 @@ Few crates; one is split only when it hurts.
 - A message to the user says what is wrong, where, and what to write instead.
 - Quantities are exact decimal numbers. Binary floating point is used only where a result is fuzzy by nature.
 - Maps keep the order of the file, so that findings come in the same order on every run.
-- No `unsafe`.
+- No `unsafe`. One small file is the exception, `crates/mm-host/src/fence/kernel.rs`: the calls to Linux that the fence needs and no package offers. The architecture test finds a second one.
 - Every new dependency needs a reason and a licence that is MIT, Apache-2.0 or BSD. GPL and AGPL code is never copied into this repository.

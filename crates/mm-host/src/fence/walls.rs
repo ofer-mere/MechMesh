@@ -22,7 +22,7 @@ use std::time::Duration;
 pub(super) const START_LIMIT: Duration = Duration::from_secs(20);
 
 /// Set the core limit to exactly 1 byte, for this process and all that it starts. Linux then neither writes a crash file nor calls the program of
-/// the PC that collects crashes; with 0 that program is called all the same (experiment 35).
+/// the PC that collects crashes; with 0 that program is called all the same. Measured on Linux 5.15 to 6.18.
 ///
 /// `false`: the hard limit is 0 already, and only an administrator can raise it.
 pub(super) fn no_crash_file() -> bool {
@@ -150,8 +150,9 @@ fn place(policy: &Policy, given: Vec<OwnedFd>, starter: &mut UnixStream) -> Resu
     let lifted: Vec<OwnedFd> = given.iter().map(|fd| lift(fd)).collect::<Result<_, _>>()?;
     *starter = lift(&*starter)?.into();
     drop(given);
+    // The file itself is closed again at once: it may stand at a number that is wanted
     let nothing = File::options().read(true).write(true).open("/dev/null").map_err(|e| not_started(Wall::Descriptors, format!("/dev/null cannot be opened: {e}")))?;
-    let nothing = lift(&nothing)?;
+    let nothing = lift(&nothing).inspect(|_| drop(nothing))?;
     for number in 0..3 {
         let from = policy.descriptors.iter().position(|n| *n == number).map_or(&nothing, |at| &lifted[at]);
         match number {

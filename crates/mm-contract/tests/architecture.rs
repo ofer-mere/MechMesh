@@ -38,7 +38,7 @@ const RULES: [Rule; 13] = [
     Rule { name: "mm-scenario", own: &["mm-types", "mm-contract"], outside: &[], tests: &[] },
     Rule { name: "mm-links", own: &["mm-types", "mm-contract"], outside: &[], tests: &[] },
     Rule { name: "mm-parts", own: &["mm-types", "mm-contract"], outside: &[], tests: &[] },
-    Rule { name: "mm-host", own: &["mm-types", "mm-contract"], outside: &["serde", "serde_json", "sha2"], tests: &[] },
+    Rule { name: "mm-host", own: &["mm-types", "mm-contract"], outside: &["landlock", "libc", "nix", "rustix", "serde", "serde_json", "sha2", "syscalls"], tests: &[] },
     Rule { name: "mm-record", own: &["mm-types", "mm-contract"], outside: &["serde", "serde_json"], tests: &[] },
     Rule {
         name: "mm-session",
@@ -55,6 +55,8 @@ const CLOCK_AND_WAITING: [&str; 9] = ["Instant", "SystemTime", "UNIX_EPOCH", "el
 /// One file more may wait, and only that. The lock of `mechmesh edit` is tried 20 times, 50 ms apart (design of milestone 2,
 /// 2.4, point 3). It counts its tries and reads no clock, and no code of a run waits there.
 const MAY_WAIT: (&str, [&str; 2]) = ("mechmesh/src/edit.rs", ["sleep", "Duration"]);
+/// **The only file of the repository with `unsafe`:** the kernel calls of the fence that no crate offers.
+const MAY_BE_UNSAFE: &str = "mm-host/src/fence/kernel.rs";
 /// Only this one starts a process.
 const MAY_START_A_PROCESS: [&str; 1] = ["mm-host"];
 /// The order of a hash map changes from run to run, so no recording may depend on one.
@@ -255,7 +257,13 @@ fn wrong_source(name: &str, source: &str, test: bool) -> Vec<String> {
 fn wrong_file(name: &str, file: &str, source: &str, test: bool) -> Vec<String> {
     let may_wait = format!("{name}/{file}") == MAY_WAIT.0;
     let is_waiting = |wrong: &String| MAY_WAIT.1.iter().any(|word| *wrong == format!("{name} must not use {word}"));
-    wrong_source(name, source, test).into_iter().filter(|wrong| !(may_wait && is_waiting(wrong))).collect()
+    let mut wrong: Vec<String> = wrong_source(name, source, test).into_iter().filter(|wrong| !(may_wait && is_waiting(wrong))).collect();
+    let code: String = without_texts(source).split_whitespace().collect();
+    let allows = ["allow(unsafe_code", "expect(unsafe_code", "warn(unsafe_code"].iter().any(|a| code.contains(a));
+    if format!("{name}/{file}") != MAY_BE_UNSAFE && (allows || words(&without_texts(source)).any(|w| w == "unsafe")) {
+        wrong.push(format!("{name} must not use unsafe"));
+    }
+    wrong
 }
 
 fn root() -> PathBuf {
@@ -387,6 +395,23 @@ fn forbidden_source_is_found() {
     // A test may read files, start processes and print. It may not wait or hang on the order of a hash map
     assert_eq!(wrong_source("mm-links", "use std::{fs, process::Command}; println!(\"x\");", true), [""; 0]);
     assert_eq!(wrong_source("mm-links", "std::thread::sleep(pause); HashSet::new()", true), ["mm-links must not use sleep", "mm-links must not use HashSet"]);
+}
+
+/// Also in a test, and also in another file of the fence.
+#[test]
+fn a_second_unsafe_is_found() {
+    let source = "fn a() { unsafe { b() } }";
+    assert_eq!(wrong_file("mm-host", "src/fence/kernel.rs", source, false), [""; 0]);
+    for (name, file, test) in
+        [("mm-host", "src/fence/keeper.rs", false), ("mm-host", "tests/fence.rs", true), ("mm-links", "src/fence/kernel.rs", false), ("mechmesh", "src/main.rs", false)]
+    {
+        for source in [source, "#![allow(unsafe_code)]", "#[expect(unsafe_code, reason = \"\")]\nfn a() {}", "unsafe extern \"C\" { fn a(); }"] {
+            assert_eq!(wrong_file(name, file, source, test), [format!("{name} must not use unsafe")], "{file}: {source}");
+        }
+        for source in ["#![forbid(unsafe_code)]", "#![deny(unsafe_code)] // unsafe", "let why = \"unsafe\";"] {
+            assert_eq!(wrong_file(name, file, source, test), [""; 0], "{file}: {source}");
+        }
+    }
 }
 
 /// The engine, the record of places and the scenarios work with every link. Control: a bus that is added to one of them is found.

@@ -133,7 +133,7 @@ pub struct Ended {
     pub missing_calls: Vec<(String, u64)>,
     /// `kill`s that the keeper refused. What the list of calls refuses by itself is not seen by anybody and not counted.
     pub refused_signals: u64,
-    /// `kill`s that the keeper carried out.
+    /// `kill`s that the keeper carried out, or let a process carry out on itself.
     pub sent_signals: u64,
     /// The most processes below the keeper that one of its counts found.
     pub most_processes: u64,

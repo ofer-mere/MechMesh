@@ -63,9 +63,22 @@ pub(super) fn still_waits(line: BorrowedFd<'_>, id: u64) -> bool {
     unsafe { libc::ioctl(line.as_raw_fd(), libc::SECCOMP_IOCTL_NOTIF_ID_VALID, &raw const id) == 0 }
 }
 
-/// The asked call gives back 0, or this error.
-pub(super) fn answer(line: BorrowedFd<'_>, id: u64, error: Option<i32>) -> io::Result<()> {
-    let mut form = libc::seccomp_notif_resp { id, val: 0, error: -error.unwrap_or(0), flags: 0 };
+/// What becomes of the asked call.
+pub(super) enum Reply {
+    /// It gives back 0.
+    Done,
+    Error(i32),
+    /// Linux carries it out as it was made. Only for a call whose arguments are plain numbers: what a pointer points to could be exchanged after our look.
+    CarryOut,
+}
+
+pub(super) fn answer(line: BorrowedFd<'_>, id: u64, reply: Reply) -> io::Result<()> {
+    let (error, flags) = match reply {
+        Reply::Done => (0, 0),
+        Reply::Error(e) => (-e, 0),
+        Reply::CarryOut => (0, libc::SECCOMP_USER_NOTIF_FLAG_CONTINUE as u32),
+    };
+    let mut form = libc::seccomp_notif_resp { id, val: 0, error, flags };
     // SAFETY: the command says the size of the form (`_IOWR` with this type). It is ours and lives longer than the call.
     match unsafe { libc::ioctl(line.as_raw_fd(), libc::SECCOMP_IOCTL_NOTIF_SEND, &raw mut form) } {
         0 => Ok(()),
