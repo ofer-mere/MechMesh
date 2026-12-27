@@ -1,9 +1,12 @@
 //! MechMesh: the built-in behaviours of parts, by name.
 //!
 //! This crate sees only the contract, as the part of a stranger does. It knows nothing about links, the engine or files.
-//! The first behaviour, `serial-stream`, comes with work package M1-W4.
+//!
+//! **A new behaviour** is a module with a type that implements [`Part`], and one line in [`make`].
 
 #![forbid(unsafe_code)]
+
+mod serial_stream;
 
 use mm_contract::Part;
 
@@ -11,8 +14,10 @@ use mm_contract::Part;
 /// [`Start::behaviour`](mm_contract::Start::behaviour): a part in another process knows no more. Everything else comes with
 /// `start`, so nothing can be wrong with the settings here. The error is a sentence for the user that names the behaviour.
 pub fn make(behaviour: &str) -> Result<Box<dyn Part>, String> {
-    let _ = behaviour;
-    todo!("M1-W4")
+    match behaviour {
+        "serial-stream" => Ok(Box::new(serial_stream::SerialStream::default())),
+        other => Err(format!("MechMesh has no built-in part with the behaviour {other:?}")),
+    }
 }
 
 #[cfg(test)]
@@ -23,5 +28,8 @@ mod tests {
     #[test]
     fn the_signature_of_make() {
         let _: fn(&str) -> Result<Box<dyn Part>, String> = make;
+        assert!(make("serial-stream").is_ok());
+        let said = make("gnss-receiver").err().unwrap();
+        assert!(said.contains("gnss-receiver"), "{said}");
     }
 }

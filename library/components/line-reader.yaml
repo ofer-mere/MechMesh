@@ -1,0 +1,19 @@
+format: 1
+kind: component
+id: line-reader
+name: Line reader
+summary: Reads lines of text from a serial port and counts them
+placeholder_values: true
+
+ports:
+  uart: { type: uart, level: 3.3V, baud: 9600, speeds: [9600, 19200, 38400, 57600, 115200], protocols: [x-text-lines] }
+
+# The block "serial-stream" with no message of its own: it only counts what it receives.
+outputs:
+  bytes_received: { type: whole }
+  lines_received: { type: whole }
+  last_line: { type: text, help: "The last complete line, without the line feed" }
+
+default_way: model
+ways:
+  model: { kind: model, behaviour: serial-stream, modelled: traffic, checked: not-checked, not_modelled: ["answers to set-up commands"] }

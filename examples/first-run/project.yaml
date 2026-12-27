@@ -1,0 +1,21 @@
+# The first run: a sensor sends a line of text twice a second over a serial cable to a reader.
+format: 1
+kind: project
+name: first-run
+
+libraries:
+  lib: core                          # the library that comes with MechMesh
+
+world:
+  start: "2026-06-01T10:00:00Z"
+  seed: 1
+
+components:
+  sensor: { type: lib/line-sensor }
+  reader: { type: lib/line-reader }
+
+links:
+  cable: { cable: lib/serial-cable, ports: [sensor.uart, reader.uart] }
+
+scenarios:
+  ten_seconds: { duration: 10s }
