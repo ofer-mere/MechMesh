@@ -13,10 +13,10 @@ use crate::place::{At, On};
 use crate::report::{Finding, Level, Report};
 use crate::values_out::no_values;
 use crate::wiring::{MAX_ENDS, split_port};
+use mm_format::edit::fingerprint;
 use mm_types::value::show_decimal;
 use mm_types::{Map, Value};
 use serde_json::{Value as Json, json};
-use sha2::{Digest, Sha256};
 use std::cell::Cell;
 use std::collections::{HashMap, HashSet};
 use std::io::{self, Write};
@@ -663,16 +663,6 @@ impl Drawn<'_> {
         };
         json!({ "kind": kind, "path": path })
     }
-}
-
-/// The fingerprint of a file: sha256 over its bytes.
-// To be replaced by the function of mm-format that the text editor brings.
-fn fingerprint(bytes: &[u8]) -> String {
-    let mut out = "sha256:".to_string();
-    for byte in Sha256::digest(bytes) {
-        out.push_str(&format!("{byte:02x}"));
-    }
-    out
 }
 
 /// The files of a project while a question about it is answered.
