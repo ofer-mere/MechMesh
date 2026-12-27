@@ -173,7 +173,9 @@ describe('a run', () => {
     let all: Entry[] = await runs.watch('cable')
     expect(all).toHaveLength(4)
     await runs.resume()
-    const news = await until(runs, ended)
+    // The end is told at once; the last records may follow it.
+    const count = (us: RunUpdate[]) => us.flatMap((u) => u.traffic?.entries ?? []).length
+    const news = await until(runs, (us) => us.some((u) => u.state?.phase === 'ended') && count(us) >= 116)
     all = [...all, ...news.flatMap((u) => u.traffic?.entries ?? [])]
     const records = all.filter((e) => !('left_out' in e))
     expect(records.map((r) => JSON.stringify(r))).toHaveLength(new Set(records.map((r) => JSON.stringify(r))).size)
