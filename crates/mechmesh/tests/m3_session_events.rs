@@ -177,10 +177,10 @@ def play(run):
 scenario.run(play)
 ";
 
-/// A project with this script. The user says yes to it as the app asks for it.
+/// A project with this script, and `top` at the end of its file. The user says yes to it as the app asks for it.
 #[cfg(target_os = "linux")]
-fn with_script(place: &Place, name: &str, code: &str) -> PathBuf {
-    let project = project(place, name, "", "    script: play.py\n");
+fn with_script(place: &Place, name: &str, code: &str, top: &str) -> PathBuf {
+    let project = project(place, name, "", &format!("    script: play.py\n{top}"));
     place.write(&format!("{name}/play.py"), code);
     let never = place.run(&project).arg("--out").arg(place.0.join("never")).output().unwrap();
     assert_eq!(never.status.code(), Some(2), "a script is code of the project: {}", words(&never));
@@ -205,15 +205,13 @@ fn the_same_list(reaction: u64) -> String {
 #[ignore = "waits for W8b"]
 fn a_script_and_a_list_say_the_same() {
     let place = Place::new("m3-script");
-    let script = with_script(&place, "script", PLAY);
+    let script = with_script(&place, "script", PLAY, "");
     let out = place.recorded(&script, "script-out", &[], 0);
     let list = place.recorded(&project(&place, "list", &the_same_list(MS), ""), "list-out", &[], 0);
     same(&text(&out), &text(&list)).unwrap_or_else(|e| panic!("{e}"));
     assert_eq!((asked_by(&out, "script").len(), asked_by(&list, "scenario").len()), (2, 2));
     // The shortest reaction that a project may ask for
-    let quick = with_script(&place, "quick", PLAY);
-    let file = quick.join("project.yaml");
-    fs::write(&file, fs::read_to_string(&file).unwrap() + "time: { script_reaction: 1ns }\n").unwrap();
+    let quick = with_script(&place, "quick", PLAY, "time: { script_reaction: 1ns }\n");
     let quick = place.recorded(&quick, "quick-out", &[], 0);
     let list = place.recorded(&project(&place, "quick-list", &the_same_list(1), ""), "quick-list-out", &[], 0);
     same(&text(&quick), &text(&list)).unwrap_or_else(|e| panic!("{e}"));
@@ -233,7 +231,7 @@ fn a_script_and_a_list_say_the_same() {
 fn a_script_with_the_clock_of_the_pc_is_seen() {
     let place = Place::new("m3-clock");
     let code = PLAY.replace("import", "import time\nimport").replace("\"2s\"", "f\"{10**9 + time.time_ns() % 10**9}ns\"");
-    let script = with_script(&place, "clock", &code);
+    let script = with_script(&place, "clock", &code, "");
     let runs: Vec<Vec<u8>> = (0..3).map(|n| bytes(&place.recorded(&script, &format!("out-{n}"), &[], 0))).collect();
     assert!(runs[0] != runs[1] || runs[1] != runs[2]);
 }
@@ -253,7 +251,7 @@ fn a_script_that_fails() {
         ("nobody", "    run.at(\"1s\").cut(\"nobody\")".to_string(), 1),
         ("good", format!("    {clash}"), 0),
     ] {
-        let script = with_script(&place, name, &play(&body));
+        let script = with_script(&place, name, &play(&body), "");
         let out = place.recorded(&script, &format!("{name}-out"), &[], code);
         assert_eq!(report(&out)["verdict"], if code == 0 { "passed" } else { "failed" }, "{name}");
     }
