@@ -64,7 +64,7 @@ describe('what was not made', () => {
     store().focus()
     store().undo()
     await idle()
-    expect(store()).toMatchObject({ message: 'There is nothing to undo.', lost: [CHANGED] })
+    expect(store()).toMatchObject({ message: null, lost: [CHANGED] })
   })
 
   it('a change that was refused because the file was changed outside is said there too', async () => {

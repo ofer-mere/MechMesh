@@ -243,7 +243,7 @@ export class Edits {
     this.sync(project)
     // The step is taken here and not when the call came: what had its turn before this may have changed the history.
     const step = typeof what === 'string' ? this.history.peek(what) : null
-    if (step === undefined) throw new Error(`There is nothing to ${what as Direction}.`)
+    if (step === undefined) return { kind: 'nothing', forgotten: this.takeForgotten(), ...this.titles() }
     const { ops, answers } = typeof what === 'string' ? {} : what
     // The files of the question are the ones of the project, or nothing is done: so `made_for` names what was shown.
     if (answers !== undefined && (answers !== this.listed.number || this.listed.about !== key(project))) throw new Error(ASK_AGAIN)

@@ -171,6 +171,17 @@ describe('the store for editing', () => {
     expect(store().lost).toEqual(['The file was changed outside. Earlier steps can no longer be undone here.'])
   })
 
+  it('more undos than there are steps do nothing, and what was pressed after them is done', async () => {
+    const { folder } = await opened('too-often')
+    store().apply([set('a')])
+    for (let i = 0; i < 5; i++) store().undo()
+    for (let i = 0; i < 3; i++) store().redo()
+    store().apply([set('b')])
+    await idle()
+    expect(store()).toMatchObject({ message: null, lost: [], undoTitle: 'Do set', redoTitle: null })
+    expect(readFileSync(join(folder, 'project.yaml'), 'utf8').match(/^# edit /gm)).toHaveLength(2)
+  })
+
   it('a question is gone when the project was read again and is not the same, and stays when it is', async () => {
     const { folder } = await opened('asked', { edit: 'has-uses' })
     const remove: Operation[] = [{ remove: { things: [{ kind: 'part', path: 'gps' }] } }]

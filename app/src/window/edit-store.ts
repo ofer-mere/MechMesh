@@ -234,6 +234,11 @@ export const useEditStore = create<EditStore>()((set, get) => {
         return
       }
       const titles = { undoTitle: outcome.undo, redoTitle: outcome.redo }
+      if (outcome.kind === 'nothing') {
+        set(titles)
+        if (outcome.forgotten !== null) lose(outcome.forgotten, null, false)
+        return
+      }
       if (outcome.kind === 'done') {
         take(outcome.done.result)
         set({ ...titles, notes: outcome.done.notes, message: null, details: null })

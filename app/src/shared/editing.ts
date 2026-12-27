@@ -45,6 +45,8 @@ export type Outcome = Titles &
         /** Why steps can no longer be undone or redone since this one. null: they still can. */
         forgotten: string | null
       }
+    /** There was no step to undo or redo, so nothing was done, and that is no mistake of the person. */
+    | { kind: 'nothing'; forgotten: string | null }
     /** Nothing was written. `reread`: the files were changed outside; this is the project as it is now. */
     | {
         kind: 'refused'

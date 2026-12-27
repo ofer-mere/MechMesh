@@ -34,7 +34,7 @@ describe('editing in the shell', () => {
     expect(yaml(folder)).toBe(before)
     expect(await edits.redo()).toMatchObject({ kind: 'done', undo: 'Do set', redo: null })
     expect(yaml(folder)).toBe(after)
-    await expect(edits.redo()).rejects.toThrow('There is nothing to redo.')
+    expect(await edits.redo()).toMatchObject({ kind: 'nothing' })
   })
 
   it('a new edit empties what was undone', async () => {
