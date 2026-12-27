@@ -26,9 +26,7 @@ fn the_walk() {
 
     // A part and its place are one request, as the app sends it.
     for (type_, name, at) in [("linux-computer", "computer", "360, 120"), ("gps-receiver", "gps", "0, 120"), ("battery", "battery", "360, 380")] {
-        let ops = format!(
-            r#"[{{"add-part":{{"type":"lib/{type_}","name":"{name}"}}}},{{"place":{{"places":[{{"on":{{"kind":"part","path":"{name}"}},"at":[{at}]}}]}}}}]"#
-        );
+        let ops = format!(r#"[{{"add-part":{{"type":"lib/{type_}","name":"{name}"}}}},{{"place":{{"places":[{{"on":{{"kind":"part","path":"{name}"}},"at":[{at}]}}]}}}}]"#);
         let (code, answer) = request(&folder, ".", &format!(r#"{{"form":"edit-1","ops":{ops}}}"#));
         assert_eq!(code, Some(0), "{answer}");
         assert_eq!(answer["ok"]["title"], format!("Add {name}"));

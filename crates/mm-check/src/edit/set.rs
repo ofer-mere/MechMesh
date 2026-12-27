@@ -235,13 +235,13 @@ impl Unset {
             return Err(cannot(format!("'{}' of {} must be there", key.join("."), called(&on))).into());
         }
         let all = scene.with_empty_parents(project, "project", vec![at.clone()]);
-        let gone = all.iter().filter(|other| **other != at).map(|at| emptied(scene, at)).collect();
+        let gone = all.iter().filter(|other| **other != at).map(|at| emptied(&scene.project, at)).collect();
         let project = all.into_iter().map(|at| Change::Remove { at }).collect();
         Ok(Plan { title: title("Set back", &on, &key), project, gone, ..Plan::default() })
     }
 }
 
 /// The line about something that went because nothing is left in it.
-pub(super) fn emptied(scene: &Scene, at: &[Step]) -> Line {
-    Line { file: scene.project.name.clone(), line: scene.project.line(at), text: format!("nothing is left in {}", super::scene::shown(at)) }
+pub(super) fn emptied(open: &super::scene::Open, at: &[Step]) -> Line {
+    Line { file: open.name.clone(), line: open.line(at), text: format!("nothing is left in {}", super::scene::shown(at)) }
 }

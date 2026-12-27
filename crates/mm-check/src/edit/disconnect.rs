@@ -42,7 +42,7 @@ impl Disconnect {
                 all = scene.with_empty_parents(project, "project", all);
             }
         }
-        let gone = all.iter().filter(|cut| **cut != at).map(|cut| emptied(scene, cut)).collect();
+        let gone = all.iter().filter(|cut| **cut != at).map(|cut| emptied(&scene.project, cut)).collect();
         let project = all.into_iter().map(|at| Change::Remove { at }).collect();
         Ok(Plan { title: format!("Disconnect {} from {link}", split_port(&port).0), project, gone, ..Plan::default() })
     }

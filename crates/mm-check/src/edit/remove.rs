@@ -132,13 +132,16 @@ impl Remove {
         };
         let known = cuts.clone();
         let cuts = whole(cuts, project, "project");
-        plan.gone.extend(cuts.iter().filter(|at| !known.contains(at)).map(|at| emptied(scene, at)));
+        plan.gone.extend(cuts.iter().filter(|at| !known.contains(at)).map(|at| emptied(&scene.project, at)));
         // What stands below something that goes needs no change of its own.
         plan.project.retain(|change| !matches!(change, Change::Put { at, .. } if cuts.iter().any(|cut| at.starts_with(cut))));
         plan.project.extend(cuts.into_iter().map(|at| Change::Remove { at }));
         if !layout_cuts.is_empty() {
-            let layout = &scene.layout()?.data;
-            plan.layout = whole(layout_cuts, layout, "helper-files").into_iter().map(|at| Change::Remove { at }).collect();
+            let layout = scene.layout()?;
+            let known = layout_cuts.clone();
+            let cuts = whole(layout_cuts, &layout.data, "helper-files");
+            plan.gone.extend(cuts.iter().filter(|at| !known.contains(at)).map(|at| emptied(layout, at)));
+            plan.layout = cuts.into_iter().map(|at| Change::Remove { at }).collect();
         }
 
         if !kept.is_empty() {
