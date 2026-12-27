@@ -347,6 +347,7 @@ class Buses(unittest.TestCase):
         self.ends("i2c", "refused by the link")
         self.turn()
         self.turn(now=500, changes=plug(False))
+        self.run_to(1006)
         self.turn(("i2c", {"report": {"response": {"id": 1, "status": "queue_full"}}}), now=1007)
         self.run_to(10**6)
         self.assertEqual(self.seen, [("a", 610, "no_address", b""), ("refused by the link", 1007, "queue_full", b"")])
