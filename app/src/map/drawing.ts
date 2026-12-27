@@ -1,9 +1,9 @@
 import type { Finding } from '../shared/findings.gen'
 import type { Body, Link, Part, Port, SystemView } from '../shared/system-view.gen'
 import { around, overlap, type Point, type Rect } from './geometry'
-import { arrange, GAP, type Item } from './place'
+import { arrange, freeSpot, GAP, type Item } from './place'
 import { motionWords, nameOf } from './words'
-import { route, type End, type Wanted } from './route'
+import { direct, route, type End, type Wanted } from './route'
 
 /** What the person has opened. The rest of the drawing follows from the system view. */
 export interface Opened {
@@ -48,8 +48,14 @@ export interface Line {
   /** Which ends of the link this line draws: both for a cable, one for all others. */
   ends: number[]
   points: Point[]
+  /** The two boxes that it joins, by id, and the height of the port on each. */
+  between: readonly [Joint, Joint]
   side: string | null
   fits: boolean
+}
+export interface Joint {
+  box: string
+  port: number | null
 }
 export interface Drawing {
   boxes: Box[]
@@ -58,7 +64,12 @@ export interface Drawing {
 
 export const PART = { width: 212, head: 54, row: 24, foot: 30, more: 26 }
 const FRAME = { side: 24, top: 42, bottom: 24 }
-const isPower = (link: Link) => link.class === 'power'
+/** Places are whole numbers in steps of this, so that storing them moves nothing. */
+export const STEP = 10
+export const inSteps = (n: number) => Math.round(n / STEP) * STEP + 0 // + 0: never minus zero
+
+/** The classes whose links say little about the network. Which ones these are is a fact of the library. */
+export const quietClasses = (classes: readonly { id: string; line: string }[]): ReadonlySet<string> => new Set(classes.filter((c) => c.line === 'quiet').map((c) => c.id))
 
 export const partId = (path: string) => `part:${path}`
 export const linkId = (path: string) => `link:${path}`
@@ -74,7 +85,11 @@ export function linkHasNode(link: Link): boolean {
   return link.shape !== 'cable' || link.ends.length !== 2
 }
 
-export function draw(view: SystemView, findings: readonly Finding[], opened: Opened): Drawing {
+/** What is drawn of a system view. */
+export type Drawn = Pick<SystemView, 'parts' | 'links' | 'bodies' | 'layout'>
+
+export function draw(view: Drawn, findings: readonly Finding[], opened: Opened, quiet: ReadonlySet<string> = new Set()): Drawing {
+  const isQuiet = (link: Link) => link.class !== null && quiet.has(link.class)
   const parts = view.parts.filter((p) => hiddenBy(p.path, opened) === null)
   const links = view.links.filter((l) => hiddenBy(l.path, opened) === null)
   const bodies = view.bodies.filter((b) => hiddenBy(b.path, opened) === null)
@@ -107,6 +122,7 @@ export function draw(view: SystemView, findings: readonly Finding[], opened: Ope
   // ---- places
   const placed = new Map<string, Rect>()
   const frames: (AssemblyFrame | BodyFrame)[] = []
+  const onBody = new Map<string, string>() // a bus with all its ports on one body belongs to that area
   const chosen = new Map([...view.layout.parts.map((p) => [partId(p.path), p] as const), ...view.layout.links.map((p) => [linkId(p.path), p] as const)])
 
   /** Places everything directly inside one assembly (null: the project) and returns its frame, from 0,0. */
@@ -121,8 +137,7 @@ export function draw(view: SystemView, findings: readonly Finding[], opened: Ope
       sizes.set(partId(p.path), { id: partId(p.path), w: size.w, h: size.h })
     }
     const at = scope === null ? chosen : new Map<string, Point>()
-    // An opened assembly is much bigger than the box that the person placed, so it gets a new place.
-    const isPinned = (id: string) => at.has(id) && (id.startsWith('link:') || partBoxes.has(id.slice(5)))
+    const isPinned = (id: string) => placed.has(id)
     const names = new Set(own.map((p) => p.path))
     const itemOf = (part: string) => [part, ...assembliesAround(part)].find((x) => names.has(x))
 
@@ -141,7 +156,7 @@ export function draw(view: SystemView, findings: readonly Finding[], opened: Ope
     for (const l of ownLinks) {
       const box = linkBoxes.get(l.path)
       if (!box) continue
-      const item: Item = { id: box.id, w: box.w, h: isPower(l) && l.shape === 'bus' ? 34 : box.h, rail: isPower(l) && l.shape === 'bus' && !isPinned(box.id) }
+      const item: Item = { id: box.id, w: box.w, h: isQuiet(l) && l.shape === 'bus' ? 34 : box.h, rail: isQuiet(l) && l.shape === 'bus' }
       box.h = item.h
       sizes.set(box.id, item)
       const homes = new Set(ends(l).map((e) => homeOf.get(e)))
@@ -150,29 +165,47 @@ export function draw(view: SystemView, findings: readonly Finding[], opened: Ope
       if (group && home) {
         group.push(box.id)
         homeOf.set(box.id, home)
+        onBody.set(box.id, home)
       } else {
         outside.push(item)
         homeOf.set(box.id, box.id)
       }
     }
-    // Power lines do not decide who stands beside whom: nearly every part has one.
+    // Quiet lines, such as a supply, do not decide who stands beside whom: nearly every part has one.
     const joined = ownLinks.flatMap((l): [string, string][] => {
-      if (isPower(l)) return []
+      if (isQuiet(l)) return []
       const e = ends(l)
       return linkBoxes.has(l.path) ? e.map((x) => [linkId(l.path), x]) : e[0] && e[1] ? [[e[0], e[1]]] : []
     })
     const top: Item[] = [...outside]
     const local = new Map<string, Rect>() // places inside a body, before the body has its own place
     const pinned: Rect[] = []
-    const pin = (id: string) => {
-      const p = at.get(id)
-      const s = sizes.get(id)
-      if (!p || !s) return
-      const r = { x: p.x, y: p.y, w: s.w, h: s.h }
+    const pin = (id: string, r: Rect) => {
       placed.set(id, r)
       pinned.push(r)
     }
-    for (const id of sizes.keys()) if (isPinned(id)) pin(id)
+    const chosenPlaces = [...sizes].flatMap(([id, s]) => {
+      const p = at.get(id)
+      return p ? [{ id, r: { x: p.x, y: p.y, w: s.w, h: s.h } }] : []
+    })
+    const isOpen = (id: string) => id.startsWith('part:') && !partBoxes.has(id.slice(5))
+    for (const { id, r } of chosenPlaces) if (!isOpen(id)) pin(id, r)
+    // An opened assembly is much bigger than the box that the person placed. If something is in its way, it gets a new place.
+    for (const { id, r } of chosenPlaces) if (isOpen(id) && !pinned.some((q) => overlap(q, r, STEP))) pin(id, r)
+    // A rail is as wide as what stands above it, also at a place that a person chose.
+    const isRail = (id: string) => sizes.get(id)?.rail === true
+    const stretch = (id: string, r: Rect): Rect => {
+      const home = groups.get(homeOf.get(id) ?? '') ?? [...sizes.keys()]
+      const right = Math.max(...home.filter((x) => !isRail(x)).flatMap((x) => { const q = placed.get(x); return q ? [q.x + q.w] : [] }))
+      const wide = { ...r, w: Math.max(r.w, right - r.x) }
+      return pinned.some((q) => q !== r && overlap(q, wide)) ? r : wide
+    }
+    for (const { id, r } of chosenPlaces) {
+      if (!isRail(id)) continue
+      const wide = stretch(id, r)
+      placed.set(id, wide)
+      pinned[pinned.indexOf(r)] = wide
+    }
 
     const late: { group: string; items: Item[] }[] = []
     for (const [group, ids] of groups) {
@@ -197,6 +230,19 @@ export function draw(view: SystemView, findings: readonly Finding[], opened: Ope
       for (const [id, r] of places) placed.set(id, { ...r, x: r.x + block.x, y: r.y + block.y })
       pinned.push(block)
     }
+    // A free thing with a neighbour that has a place stands near it.
+    if (pinned.length) {
+      const below = () => { const all = around(pinned); return { x: all.x, y: all.y + all.h + GAP.row + STEP } }
+      for (const i of top) {
+        if (isPinned(i.id) || groups.has(i.id)) continue
+        const mates = joined.flatMap(([a, b]) => placed.get(a === i.id ? b : b === i.id ? a : '') ?? [])
+        if (i.rail) pin(i.id, stretch(i.id, { ...below(), w: i.w, h: i.h }))
+        else if (mates.length) {
+          const all = around(mates)
+          pin(i.id, freeSpot(i, { x: all.x + all.w / 2, y: all.y + all.h / 2 }, pinned))
+        }
+      }
+    }
     const rest = arrange(
       top.filter((i) => !isPinned(i.id)),
       joined.map(([a, b]) => [homeOf.get(a) ?? a, homeOf.get(b) ?? b] as const),
@@ -211,6 +257,10 @@ export function draw(view: SystemView, findings: readonly Finding[], opened: Ope
         const r = local.get(id)
         if (r) placed.set(id, { ...r, x: r.x + home.x, y: r.y + home.y })
       }
+    }
+    if (scope === null) for (const id of [...sizes.keys(), ...groups.keys()]) {
+      const r = placed.get(id)
+      if (r && !at.has(id)) placed.set(id, { ...r, x: inSteps(r.x), y: inSteps(r.y) })
     }
     const all = around([...sizes.keys(), ...groups.keys()].flatMap((id) => placed.get(id) ?? []))
     const edge = scope === null ? { side: 0, top: 0, bottom: 0 } : FRAME
@@ -242,8 +292,8 @@ export function draw(view: SystemView, findings: readonly Finding[], opened: Ope
   const wholes = [...solid.map((b) => ({ id: b.id, r: b })), ...frames.map((f) => ({ id: f.id, r: f }))]
   for (const body of bodies) {
     const own = placed.get(bodyId(body.path))
-    const mine = new Set(parts.filter((p) => p.body === body.path).map((p) => partId(p.path)))
-    if (own) {
+    const mine = new Set([...parts.filter((p) => p.body === body.path).map((p) => partId(p.path)), ...[...onBody].flatMap(([link, home]) => (home === bodyId(body.path) ? [link] : []))])
+    if (own && mine.size === 0) {
       frames.push({ kind: 'body', id: bodyId(body.path), body, open: false, ...own })
       continue
     }
@@ -257,8 +307,9 @@ export function draw(view: SystemView, findings: readonly Finding[], opened: Ope
   // ---- lines
   const wanted: Wanted[] = []
   const lines = new Map<string, Omit<Line, 'points'>>()
+  type Spot = End & { box: PartBox | LinkBox }
   for (const link of links) {
-    const ends = link.ends.map((e): End | null => {
+    const ends = link.ends.map((e): Spot | null => {
       const box = shownBy(e.part)
       const spot = box && at.get(box.id)
       if (!box || !spot) return null
@@ -266,10 +317,10 @@ export function draw(view: SystemView, findings: readonly Finding[], opened: Ope
       return { box: spot, port: row < 0 ? null : spot.y + PART.head + (row + 0.5) * PART.row }
     })
     const node = at.get(linkId(link.path))
-    const add = (id: string, numbers: number[], from: End | null | undefined, to: End | null | undefined) => {
+    const add = (id: string, numbers: number[], from: Spot | null | undefined, to: Spot | null | undefined) => {
       if (!from || !to) return
       const them = numbers.flatMap((n) => link.ends[n] ?? [])
-      lines.set(id, { id, link, ends: numbers, side: them.length === 1 ? (them[0]?.side ?? null) : null, fits: them.every((e) => e.fits) })
+      lines.set(id, { id, link, ends: numbers, between: [{ box: from.box.id, port: from.port }, { box: to.box.id, port: to.port }], side: them.length === 1 ? (them[0]?.side ?? null) : null, fits: them.every((e) => e.fits) })
       wanted.push({ id, link: link.path, from, to })
     }
     // From the bus to the port, so that the dashes of two lines that lie on each other fall together.
@@ -287,4 +338,22 @@ export function draw(view: SystemView, findings: readonly Finding[], opened: Ope
     boxes: [...frames.sort((a, b) => b.w * b.h - a.w * a.h), ...solid],
     lines: [...lines.values()].map((l) => ({ ...l, points: paths.get(l.id) ?? [] })),
   }
+}
+
+/** The lines of a box while it is on its way. They follow at once, without a search for a way around the others. */
+export function carried(drawing: Drawing, id: string, to: Point): Map<string, Point[]> {
+  const at = new Map(drawing.boxes.map((b) => [b.id, b]))
+  const from = at.get(id)
+  const end = (j: Joint): End | null => {
+    const box = at.get(j.box)
+    if (!box || !from) return null
+    return j.box === id ? { box: { ...to, w: box.w, h: box.h }, port: j.port === null ? null : j.port + to.y - from.y } : { box, port: j.port }
+  }
+  return new Map(
+    drawing.lines.flatMap((l) => {
+      if (!l.between.some((j) => j.box === id)) return []
+      const [a, b] = [end(l.between[0]), end(l.between[1])]
+      return a && b ? [[l.id, direct(a, b)] as const] : []
+    }),
+  )
 }

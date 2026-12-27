@@ -1,4 +1,4 @@
-import { around, type Point, type Rect, type Size } from './geometry'
+import { around, overlap, type Point, type Rect, type Size } from './geometry'
 
 /**
  * A simple layout of our own. Things that are joined stand in columns around the busiest one:
@@ -46,6 +46,26 @@ export function arrange(items: readonly Item[], joined: readonly (readonly [stri
     w = Math.max(w, r.w)
   }
   return { places, size: { w, h } }
+}
+
+/** The free spot nearest to a wish (the middle of the thing), looked for in rings around it. */
+export function freeSpot(size: Size, wish: Point, taken: readonly Rect[], gap = GAP.row): Rect {
+  const step = 20
+  const first = { x: Math.round((wish.x - size.w / 2) / 10) * 10, y: Math.round((wish.y - size.h / 2) / 10) * 10 }
+  for (let ring = 0; ; ring++) {
+    let best: Rect | null = null
+    let least = Infinity
+    for (let i = -ring; i <= ring; i++) {
+      for (let j = -ring; j <= ring; j += Math.abs(i) === ring ? 1 : 2 * ring) {
+        const r = { x: first.x + i * step, y: first.y + j * step, w: size.w, h: size.h }
+        const far = Math.hypot(i, j)
+        if (far >= least || taken.some((t) => overlap(t, r, gap))) continue
+        least = far
+        best = r
+      }
+    }
+    if (best) return best
+  }
 }
 
 /** Groups of names that are joined with each other, directly or through others. */

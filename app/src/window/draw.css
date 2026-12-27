@@ -1,0 +1,106 @@
+/* What is needed to change a project on the map. The colours are those of style.css. */
+:root {
+  --quiet-line: #a85c08;
+  --fits: #1c7a3d;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --quiet-line: #e29a45;
+    --fits: #6fce8d;
+  }
+}
+
+/* ---- links that say little about the network */
+.hub.quiet-line { --wire: var(--quiet-line); flex-direction: row; align-items: center; justify-content: flex-start; gap: 10px; border-width: 7px 0 0; }
+.wire.quiet-line { stroke: var(--quiet-line); stroke-width: 1.4; }
+.wire.quiet-line.bad { stroke: var(--error); stroke-width: 3; }
+.wire.quiet-line.chosen { stroke-width: 4.5; }
+
+/* ---- the verdicts: a sign, and words when the mouse is there. The colour only helps */
+.sign { width: 14px; height: 14px; flex: none; --verdict: var(--soft); }
+.sign.fits { --verdict: var(--fits); }
+.sign.mistake { --verdict: var(--error); }
+.sign .solid { fill: var(--verdict); }
+.sign .cut { fill: none; stroke: var(--box); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.sign .hollow { fill: var(--box); stroke: var(--verdict); stroke-width: 1.5; }
+.sign .stroke { fill: none; stroke: var(--verdict); stroke-width: 1.5; }
+.part li.can-pull { cursor: crosshair; }
+.part li.pulled { background: var(--chosen); box-shadow: inset 3px 0 var(--focus); }
+.part li.verdict.fits { background: color-mix(in srgb, var(--fits) 14%, transparent); font-weight: 600; }
+.part li.verdict.mistake { background: color-mix(in srgb, var(--error) 12%, transparent); }
+.part li.verdict.no > :not(.sign) { opacity: 0.45; }
+.part .more .verdict { display: flex; align-items: center; gap: 6px; }
+.hub.verdict .sign { position: absolute; top: -8px; left: 6px; width: 17px; height: 17px; background: var(--box); border-radius: 50%; }
+.hub.verdict.fits { outline: 3px solid var(--fits); outline-offset: 2px; }
+.hub.verdict.mistake { outline: 3px dashed var(--error); outline-offset: 2px; }
+.hub.verdict.no { opacity: 0.5; }
+.react-flow__node:has(.unfolded) { z-index: 3000 !important; }
+.unfolded { position: absolute; top: calc(100% - 30px); left: 0; right: 0; max-height: 400px; overflow-y: auto; background: var(--box); border: 1px solid var(--soft); border-radius: 0 0 6px 6px; box-shadow: 0 6px 24px #0004; }
+.unfolded li { display: flex; align-items: center; gap: 6px; height: 24px; padding: 0 12px; }
+.unfolded li.verdict:hover { background: var(--hair); }
+.unfolded .rest { height: auto; padding: 5px 12px; font-size: 12px; color: var(--soft); }
+.far .unfolded li { font-size: 17px; }
+
+/* ---- a line on its way */
+.pulling { position: fixed; inset: 0; z-index: 20; pointer-events: none; }
+.pulling > svg { width: 100%; height: 100%; display: block; }
+.pull-line { fill: none; stroke: var(--focus); stroke-width: 2.5; stroke-dasharray: 8 5; }
+.pull-line.fits { stroke: var(--fits); stroke-dasharray: none; }
+.pull-line.mistake { stroke: var(--error); stroke-dasharray: none; }
+.pull-line.no { stroke: var(--soft); stroke-dasharray: 2 6; }
+.pull-end { fill: var(--box); stroke: var(--focus); stroke-width: 2.5; }
+.pull-end.fits { stroke: var(--fits); }
+.pull-end.mistake { stroke: var(--error); }
+.pull-end.no { stroke: var(--soft); }
+.pull-words { position: absolute; display: flex; gap: 8px; max-width: 330px; padding: 8px 12px; background: var(--box); border: 1px solid var(--soft); border-radius: 6px; box-shadow: 0 6px 24px #0003; overflow-wrap: anywhere; }
+.pull-words .sign { width: 17px; height: 17px; margin-top: 1px; }
+.pull-words p > * { display: block; }
+.pull-words p > span { color: var(--soft); }
+.grip { fill: var(--box); stroke: var(--cable); stroke-width: 2; opacity: 0; cursor: grab; pointer-events: all; }
+.react-flow__edge:hover .grip, .wire.chosen ~ .grip { opacity: 1; }
+.far .grip { r: 11px; }
+.react-flow__node.dragging { cursor: grabbing; }
+
+/* ---- what stands on the map */
+.said:empty { display: none; }
+.said { position: absolute; left: 0; bottom: 42px; width: max-content; max-width: 560px; display: flex; align-items: center; gap: 10px; padding: 10px 14px; background: var(--box); border: 1px solid var(--soft); border-radius: 6px; box-shadow: 0 6px 24px #0003; overflow-wrap: anywhere; user-select: text; }
+.tools > button:disabled { cursor: default; color: var(--soft); opacity: 0.6; }
+
+/* ---- "Connect to…" */
+.connect { width: 640px; max-width: calc(100vw - 40px); max-height: 80vh; margin: 8vh auto auto; padding: 0; color: var(--ink); background: var(--box); border: 1px solid var(--soft); border-radius: 8px; box-shadow: 0 10px 40px #0005; }
+.connect[open] { display: flex; flex-direction: column; }
+.connect::backdrop { background: #0003; }
+.connect header { display: flex; align-items: center; gap: 10px; padding: 14px 16px 10px; }
+.connect h2 { font-size: 15px; font-weight: 650; }
+.connect select { min-width: 0; flex: 1; font: inherit; padding: 4px 6px; }
+.connect input, .library input { font: inherit; padding: 6px 9px; color: var(--ink); background: var(--ground); border: 1px solid var(--edge); border-radius: 5px; }
+.connect input { margin: 0 16px 10px; }
+.connect p { padding: 0 16px 14px; color: var(--soft); }
+.connect ul { overflow-y: auto; border-top: 1px solid var(--hair); }
+.connect li { display: grid; grid-template-columns: 16px minmax(130px, auto) minmax(0, 1fr); align-items: start; gap: 10px; padding: 6px 16px; cursor: pointer; overflow-wrap: anywhere; border-left: 3px solid transparent; }
+.connect li .sign { margin-top: 2px; }
+.connect li > span { color: var(--soft); }
+.connect li.no { cursor: default; }
+.connect li.no strong { font-weight: 400; color: var(--soft); }
+.connect li[aria-selected='true'], .type[aria-selected='true'] { background: var(--chosen); border-left-color: var(--focus); }
+
+/* ---- the left side: the parts above the findings */
+.side { grid-column: 1; display: flex; flex-direction: column; min-height: 0; background: var(--panel); border-right: 1px solid var(--edge); }
+.app:has(.run-bar) .side { grid-row: 3 / 5; }
+.side .findings { flex: 1 1 50%; border-right: 0; }
+.library { flex: 1 1 50%; display: flex; flex-direction: column; min-height: 0; border-bottom: 1px solid var(--edge); }
+.library.folded { flex: none; }
+.library h2 { display: flex; align-items: baseline; gap: 10px; padding: 8px 16px 6px 8px; font-size: 13px; font-weight: 650; }
+.library h2 button { padding: 4px 8px; font-weight: 650; background: none; border: 0; border-radius: 5px; cursor: pointer; }
+.library h2 button:hover { background: var(--hair); }
+.library h2 small { font-weight: 400; }
+.library input { margin: 0 16px 8px; }
+.types { flex: 1; overflow-y: auto; }
+.types > p { padding: 0 16px; color: var(--soft); }
+.types h3 { position: sticky; top: 0; padding: 5px 16px; font-size: 12px; font-weight: 600; color: var(--soft); background: var(--panel); border-block: 1px solid var(--hair); }
+.type { padding: 6px 16px 7px 13px; border-left: 3px solid transparent; cursor: grab; }
+.type:hover { background: var(--hair); }
+.type > * { display: block; }
+.type strong { font-weight: 600; }
+.type > span { color: var(--soft); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.type .realism { display: flex; }

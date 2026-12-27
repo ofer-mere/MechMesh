@@ -1,10 +1,16 @@
 import { describe, expect, it } from 'vitest'
-import { assembliesAround, draw, hiddenBy, linkHasNode, type Drawing, type Opened } from '../../src/map/drawing'
+import { assembliesAround, carried, draw as drawWith, hiddenBy, linkHasNode, quietClasses, type Drawing, type Opened } from '../../src/map/drawing'
 import { overlap, type Point, type Rect } from '../../src/map/geometry'
+import { freeSpot } from '../../src/map/place'
+import { bodyAt, nameFor, toStore, withPuts } from '../../src/map/putting'
 import { onTheMap } from '../../src/map/things'
 import type { SystemView } from '../../src/shared/system-view.gen'
-import { bigProject, fixtures } from '../fixtures'
+import type { Library } from '../../src/shared/library.gen'
+import { bigProject, fixtures, read } from '../fixtures'
 
+const { ok: library } = read(__dirname, '../../prepared/library.json') as { ok: Library }
+const QUIET = quietClasses(library.classes)
+const draw = (view: SystemView, findings: Parameters<typeof drawWith>[1], opened: Opened) => drawWith(view, findings, opened, QUIET)
 const CLOSED: Opened = { assemblies: new Set(), ports: new Set() }
 const everything = (view: SystemView): Opened => ({
   assemblies: new Set(view.parts.filter((p) => p.kind === 'assembly').map((p) => p.path)),
@@ -124,5 +130,90 @@ describe('the places', () => {
     console.log(`drawing 300 parts and ${drawing.lines.length} lines took ${Math.round(performance.now() - start)} ms`)
     expect(drawing.boxes.filter((b) => b.kind === 'part')).toHaveLength(300)
     expect(crashes(drawing)).toEqual([])
+  })
+})
+
+describe('what a person puts somewhere', () => {
+  const spots = (d: Drawing) => new Map(d.boxes.filter((b) => b.kind !== 'body').map((b) => [b.id, { x: b.x, y: b.y }]))
+  it.each(states)('$name, $how: the first move moves no other box', ({ view, findings, opened }) => {
+    const bare = { ...view, layout: { parts: [], links: [] } }
+    const before = draw(bare, findings.findings, opened)
+    const [one] = before.boxes.filter((b) => b.kind === 'part' && b.part.inside === null)
+    if (one?.kind !== 'part') return // nothing to move: an unreadable project, or only opened assemblies
+    const free = Math.ceil(before.boxes.reduce((x, b) => Math.max(x, b.x + b.w), 0) / 10) * 10 + 100
+    const puts = toStore(before, bare.layout, { kind: 'part', path: one.part.path, x: free, y: one.y })
+    const after = draw({ ...bare, layout: withPuts(bare.layout, puts) }, findings.findings, opened)
+    expect(spots(after)).toEqual(new Map([...spots(before)].map(([id, p]) => [id, id === one.id ? { x: free, y: one.y } : p])))
+    // One line for each box: the boxes inside an assembly have no place of their own.
+    expect(puts.map((p) => p.path).sort()).toEqual([...view.parts.filter((p) => p.inside === null).map((p) => p.path), ...view.links.filter((l) => l.inside === null && linkHasNode(l)).map((l) => l.path)].sort())
+    for (const p of puts) expect([p.x % 10, p.y % 10].map(Math.abs)).toEqual([0, 0])
+    // From then on a move is one line.
+    expect(toStore(after, withPuts(bare.layout, puts), { kind: 'part', path: one.part.path, x: 0, y: 0 })).toEqual([{ kind: 'part', path: one.part.path, x: 0, y: 0 }])
+  })
+  it('a part without a place gets a free one near its neighbour', () => {
+    const f = fixtures.find((x) => x.name === 'ground-robot')
+    if (!f) throw new Error('no fixture')
+    const before = draw(f.view, f.findings.findings, CLOSED)
+    const cable = f.view.links.find((l) => !linkHasNode(l))
+    const [a, b] = cable?.ends ?? []
+    if (!a || !b) throw new Error('no cable')
+    const all = toStore(before, { parts: [], links: [] }, { kind: 'part', path: a.part, x: 0, y: 0 }).filter((p) => p.path !== a.part)
+    const view = { ...f.view, parts: f.view.parts.map((p) => (p.path === a.part ? { ...p, body: null } : p)), layout: withPuts({ parts: [], links: [] }, all) }
+    const after = draw(view, f.findings.findings, CLOSED)
+    expect(crashes(after)).toEqual([])
+    const at = (part: string) => after.boxes.find((x) => x.id === `part:${part}`)
+    const [p, q] = [at(a.part), at(b.part)]
+    if (!p || !q) throw new Error('not drawn')
+    expect(Math.hypot(p.x - q.x, p.y - q.y)).toBeLessThan(900)
+  })
+  it('the lines of a box that is on its way end at it, and no other line changes', () => {
+    const f = fixtures.find((x) => x.name === 'ground-robot')
+    if (!f) throw new Error('no fixture')
+    const d = draw(f.view, f.findings.findings, CLOSED)
+    const box = d.boxes.find((b) => b.kind === 'part' && d.lines.some((l) => l.between.some((j) => j.box === b.id)))
+    if (!box) throw new Error('no box')
+    const to = { x: box.x + 500, y: box.y - 300 }
+    const lines = carried(d, box.id, to)
+    expect(sorted(lines.keys())).toEqual(sorted(d.lines.filter((l) => l.between.some((j) => j.box === box.id)).map((l) => l.id)))
+    for (const points of lines.values()) expect([points[0], points.at(-1)].some((p) => p && (p.x === to.x || p.x === to.x + box.w) && p.y > to.y && p.y < to.y + box.h)).toBe(true)
+  })
+  it('a new part gets a free name, as the program would make it', () => {
+    const [f] = fixtures.filter((x) => x.name === 'ground-robot')
+    const [first] = f?.view.parts ?? []
+    if (!f || !first) throw new Error('no fixture')
+    const view = { links: [], parts: [{ ...first, path: 'gps_receiver' }, { ...first, path: 'wheel1', copy_of: { path: 'wheel', number: 1 } }] }
+    expect(nameFor('lib/gps-receiver', view, [])).toBe('gps_receiver2')
+    expect(nameFor('lib/gps-receiver', view, ['gps_receiver2'])).toBe('gps_receiver3')
+    expect(nameFor('lib/wheel', view, [])).toBe('wheel2')
+    expect(nameFor('lib/robotiq-2f85', { parts: [{ ...first, path: 'robotiq_2f85' }], links: [] }, [])).toBe('robotiq_2f85_2')
+    expect(nameFor('lib/3d-camera', view, [])).toBe('part_3d_camera')
+  })
+  it('a free spot is free, and the wish itself if nothing is there', () => {
+    const size = { w: 100, h: 50 }
+    expect(freeSpot(size, { x: 50, y: 25 }, [])).toEqual({ x: 0, y: 0, ...size })
+    const taken = [{ x: -200, y: -200, w: 500, h: 500 }]
+    const spot = freeSpot(size, { x: 50, y: 25 }, taken)
+    expect(overlap(spot, taken[0] ?? spot, 25)).toBe(false)
+  })
+  it('the body under a point', () => {
+    const f = fixtures.find((x) => x.name === 'ground-robot')
+    if (!f) throw new Error('no fixture')
+    const d = draw(f.view, f.findings.findings, CLOSED)
+    const area = d.boxes.find((b) => b.kind === 'body')
+    if (area?.kind !== 'body') throw new Error('no body')
+    expect(bodyAt(d, { x: area.x + 5, y: area.y + area.h - 5 })).toBe(area.body.path)
+    expect(bodyAt(d, { x: -5000, y: -5000 })).toBeNull()
+  })
+})
+
+describe('quiet links', () => {
+  it('are those whose class the library calls quiet, whatever its name is', () => {
+    const f = fixtures.find((x) => x.name === 'ground-robot')
+    const bus = f?.view.links.find((l) => l.class !== null && QUIET.has(l.class) && linkHasNode(l))
+    if (!f || !bus) throw new Error('no fixture')
+    const view = JSON.parse(JSON.stringify(f.view).replaceAll(`"class":"${String(bus.class)}"`, '"class":"x-new"')) as SystemView
+    const wide = (quiet: ReadonlySet<string>) => drawWith(view, [], CLOSED, quiet).boxes.find((b) => b.id === `link:${bus.path}`)?.w ?? 0
+    expect(wide(new Set(['x-new']))).toBeGreaterThan(400)
+    expect(wide(QUIET)).toBeLessThan(400)
   })
 })
