@@ -14,7 +14,7 @@ registers:
   style: chip
   byte_order: high-byte-first
   map:
-    one: { address: 0xFE, size: 2, access: read, from: files.table }
+    one: { address: 0xFE, size: 2, access: read-write, from: files.table }
 default_way: model
 ways:
   model: { kind: model, behaviour: chip, modelled: behaviour, checked: not-checked }

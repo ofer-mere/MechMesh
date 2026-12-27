@@ -23,6 +23,11 @@ fn limit() -> Target {
     Target::Setting { part: "solo".into(), key: "limit".into() }
 }
 
+/// Each copy of the counted part `bell` has a value of its own.
+fn bell_tone(n: u8) -> Target {
+    Target::Setting { part: format!("bell{n}"), key: "tone".into() }
+}
+
 fn tone(bell: &str) -> Verb {
     Verb::Set { on: Target::Setting { part: bell.into(), key: "tone".into() }, to: Value::try_from(4i64).unwrap() }
 }
@@ -113,6 +118,9 @@ fn the_present(p: &Prepared) {
     assert_eq!(of(&Target::Fault { part: "solo".into(), key: "silent".into() }), [false.into()]);
     assert_eq!(of(&link("delay")), [Value::try_from(1_000_000i64).unwrap()], "1 ms in ns");
     assert_eq!(of(&link("loss")), [dec("0")]);
+    for n in 1..=3 {
+        assert_eq!(of(&bell_tone(n)), [Value::try_from(1i64).unwrap()], "bell{n}");
+    }
     assert_eq!(p.present.off.iter().collect::<Vec<_>>(), ["solo"]);
 }
 
@@ -230,10 +238,11 @@ fn right() -> Prepared {
     let mut system = System::new("p", Seed::from(1), t(60));
     system.events = events;
     let whole = |n: i64| Whole::try_from(n).unwrap();
-    for n in 1..=3 {
+    // `tour` follows the same file as the first copy of `walk`
+    for (name, n) in [("tour", 1), ("walk1", 1), ("walk2", 2), ("walk3", 3)] {
         let at = |north: i64| Pose::new([whole(n * 1_000_000_000), whole(north), whole(0)], [whole(0); 3]);
-        let mut body = BodySpec::new(format!("walk{n}/frame"), at(0));
-        body.moves = Moves::Path { by: format!("walk{n}/legs"), points: vec![PathPoint::new(t(0), at(0)), PathPoint::new(t(10), at(5_000_000_000))] };
+        let mut body = BodySpec::new(format!("{name}/frame"), at(0));
+        body.moves = Moves::Path { by: format!("{name}/legs"), points: vec![PathPoint::new(t(0), at(0)), PathPoint::new(t(10), at(5_000_000_000))] };
         system.bodies.push(body);
     }
 
@@ -246,6 +255,9 @@ fn right() -> Prepared {
         (Target::Fault { part: "solo".into(), key: "silent".into() }, false.into()),
         (link("delay"), Value::try_from(1_000_000i64).unwrap()),
         (link("loss"), dec("0")),
+        (bell_tone(1), Value::try_from(1i64).unwrap()),
+        (bell_tone(2), Value::try_from(1i64).unwrap()),
+        (bell_tone(3), Value::try_from(1i64).unwrap()),
     ]);
     present.off.insert("solo".into());
 
@@ -271,7 +283,7 @@ fn what_is_written_by_hand_passes() {
 #[test]
 fn every_wrong_one_is_caught() {
     type Break = fn(&mut Prepared);
-    let cases: [(&str, Break, Rule); 17] = [
+    let cases: [(&str, Break, Rule); 18] = [
         ("the counted name stays", |p| drop(p.system.events.drain(4..6)), written_out),
         ("the order of the file", |p| p.system.events[3..10].rotate_left(3), written_out),
         ("a copy of its own names all copies", |p| p.system.events.push(p.system.events[10].clone()), written_out),
@@ -291,9 +303,10 @@ fn every_wrong_one_is_caught() {
         ("only the first one gets `for`", |p| p.system.events[4].lasts = None, words_and_ends),
         ("the words name them all", |p| drop(p.system.events[4].written.insert("power_off".into(), "bell".into())), words_and_ends),
         ("the words have a moment", |p| drop(p.system.events[0].written.insert("at".into(), "3s".into())), words_and_ends),
-        ("one path for all", |p| p.system.bodies[1].moves = p.system.bodies[0].moves.clone(), a_path_for_each_copy),
+        ("one path for all", |p| p.system.bodies[2].moves = p.system.bodies[1].moves.clone(), a_path_for_each_copy),
         ("the default in place of the project", |p| p.present.values[0].1 = dec("10"), the_present),
         ("only what the project sets", |p| drop(p.present.values.remove(1)), the_present),
+        ("one value for all copies", |p| drop(p.present.values.pop()), the_present),
         ("everybody has power", |p| p.present.off.clear(), the_present),
         (
             "the unit is not turned into the base unit",

@@ -216,7 +216,11 @@ fn the_sentences_about_the_length() {
 }
 
 /// `--break-links` alone: no scenario, no test and no length. The generated scenario has its own length, and its result for the link is a test, so there is
-/// something to judge. The cable passes: it carries a line each half second, and nothing while it is cut.
+/// something to judge. It needs `break_test: { slow: { set: delay, to: 10ms }, shows: delivered }` in `serial-cable`, as design 8.5 has it.
+///
+/// The cable passes. In the quiet pass the last byte of a line arrives at n · 0.5 s + 7.844711 ms and the first one of the next line 493.75 ms later:
+/// that is the longest gap, so a window is 1.48125 s. Slow from 2 s, normal from 3.48125 s, cut from 4.9625 s, repaired from 6.44375 s to 9.925 s. The
+/// last byte before the cut arrives at 4.507844711 s, and the lines of 5, 5.5 and 6 s are offered in the cut.
 #[test]
 #[ignore = "waits for W8a"]
 fn breaking_the_links_needs_no_length() {
