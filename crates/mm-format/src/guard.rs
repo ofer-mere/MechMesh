@@ -140,8 +140,8 @@ fn block_text(bytes: &[u8], out: &mut Vec<Mark>, owner: usize) {
     let mut column = bytes[mark..header].iter().take_while(|b| **b != b' ').any(u8::is_ascii_digit).then_some(owner + 1);
     let mut end = mark + bytes[mark..header].iter().take_while(|b| **b != b' ').count();
     out.resize(end, BlockText);
-    for at in end..header {
-        let comment = bytes[at] == b'#' || out.last() == Some(&Comment);
+    for b in &bytes[end..header] {
+        let comment = *b == b'#' || out.last() == Some(&Comment);
         out.push(if comment { Comment } else { Space });
     }
     let mut at = header;
