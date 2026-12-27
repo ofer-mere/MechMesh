@@ -1,9 +1,11 @@
 import { execFile, type ChildProcess, type ExecException } from 'node:child_process'
 import { stat } from 'node:fs/promises'
 import { basename, dirname, join, resolve } from 'node:path'
+import type { Files } from '../shared/files.gen'
 import type { Findings } from '../shared/findings.gen'
 import type { SystemSource } from '../shared/source'
 import type { SystemView } from '../shared/system-view.gen'
+import type { Values } from '../shared/values.gen'
 import * as fits from './answer-check.cjs'
 import { findCore, findProgram, type Where } from './find-program'
 import { onlyVariant } from './variant'
@@ -18,10 +20,18 @@ export interface Limits {
 /** The view of 300 parts is well under 1 MB, so this is room for a very large system. */
 export const LIMITS: Limits = { milliseconds: 60_000, bytes: 64 * 1024 * 1024 }
 
+/** What the program last said about the open project. `files` null: this program says nothing about them. */
+export interface OpenProject {
+  folder: string
+  values: Values | null
+  files: Files | null
+}
+
 /** Asks the `mechmesh` program about a project folder: `mechmesh view --core <library> <folder>`. */
 export class ProgramSource implements SystemSource {
   private findings: Findings | null = null
   private running = new AbortController()
+  private last: OpenProject | null = null
 
   constructor(
     private readonly where: Where,
@@ -35,7 +45,19 @@ export class ProgramSource implements SystemSource {
     await isProjectFolder(target)
     const answer = read(await this.run(target))
     this.findings = answer.findings
+    this.last = { folder: target, values: answer.values ?? null, files: answer.files ?? null }
     return answer.view
+  }
+
+  project(): OpenProject | null {
+    return this.last
+  }
+
+  /** An edit changed the open project: what `check` and `project` say must follow. */
+  update(change: { findings?: Findings; values?: Values; files: Files }) {
+    if (this.last === null) return
+    if (change.findings) this.findings = change.findings
+    this.last = { ...this.last, values: change.values ?? this.last.values, files: change.files }
   }
 
   check(variant?: string): Promise<Findings> {
@@ -107,7 +129,7 @@ function why(error: ExecException, said: string, { milliseconds, bytes }: Limits
 }
 
 /** Reads the answer and checks its form, before anything of it is used. */
-function read(bytes: Buffer): { view: SystemView; findings: Findings } {
+function read(bytes: Buffer): { view: SystemView; findings: Findings; values?: Values; files?: Files } {
   const bad = (what: string) => new Error(`The answer of the mechmesh program cannot be used: ${what}`)
   let data: unknown
   try {
@@ -115,19 +137,21 @@ function read(bytes: Buffer): { view: SystemView; findings: Findings } {
   } catch {
     throw bad('it is not JSON text in UTF-8.')
   }
-  // `values` and `files` may stand beside them. Nothing of them is looked at or used yet: their schemas do not exist.
+  // `values` and `files` may stand beside them: a program that can edit sends them.
   const known = ['view', 'findings', 'values', 'files']
   if (typeof data !== 'object' || data === null || !['view', 'findings'].every((k) => Object.hasOwn(data, k)) || !Object.keys(data).every((k) => known.includes(k))) {
     throw bad('it must hold a view and findings, may hold values and files, and nothing else.')
   }
-  const { view, findings } = data as { view: unknown; findings: unknown }
-  for (const [part, form, check] of [[view, 'system-view-1', fits.view], [findings, 'findings-1', fits.findings]] as const) {
-    const has = (part as { form?: unknown } | null)?.form
+  const { view, findings, values, files } = data as Record<string, unknown>
+  const parts = [[view, 'system-view-1', fits.view], [findings, 'findings-1', fits.findings], [values, 'values-1', fits.values], [files, 'files-1', fits.files]] as const
+  for (const [part, form, check] of parts) {
+    if (part === undefined) continue // only values and files can be missing: the two others were looked for above
+    const has = (part as Record<string, unknown> | null)?.['form']
     if (typeof has === 'string' && has !== form) throw bad(`it has the form “${has.slice(0, 40)}”, but this app reads “${form}”. The app and the program do not have the same version.`)
     if (!check(part)) {
       const first = check.errors?.[0]
       throw bad(`it does not have the form ${form} (at “${first?.instancePath.slice(0, 120) || '/'}”: ${first?.message ?? 'not as it should be'}).`)
     }
   }
-  return data as { view: SystemView; findings: Findings }
+  return data as unknown as { view: SystemView; findings: Findings; values?: Values; files?: Files }
 }

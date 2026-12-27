@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { assembliesAround, type Opened } from '../map/drawing'
 import { isOnMap, onTheMap, PROJECT, type Thing } from '../map/things'
+import type { PlacedResult, Result } from '../shared/edit.gen'
 import type { Findings } from '../shared/findings.gen'
 import type { StartPage } from '../shared/source'
 import type { SystemView } from '../shared/system-view.gen'
@@ -27,6 +28,8 @@ interface State {
   start: () => Promise<void>
   open: (folder: string) => Promise<void>
   checkAgain: () => Promise<void>
+  /** What an edit left: view and findings together, or only where the boxes are. */
+  take: (result: Result | PlacedResult) => void
   chooseFolder: () => Promise<void>
   drop: (file: File) => Promise<void>
   dismiss: () => void
@@ -118,6 +121,22 @@ export const useStore = create<State>()((set, get) => {
             throw new Error(`${sentence(e)} What you see is from the last check.`)
           }
         })
+    },
+
+    take(result) {
+      const { view: before, chosen } = get()
+      if (!('view' in result)) {
+        if (before) set({ view: { ...before, layout: result.layout } })
+        return
+      }
+      const { view } = result
+      set({
+        view,
+        findings: onTheMap(view, result.findings),
+        checkedAt: new Date(),
+        chosen: !view.readable ? PROJECT : chosen && isOnMap(view, chosen) ? chosen : null,
+        finding: null,
+      })
     },
 
     async chooseFolder() {

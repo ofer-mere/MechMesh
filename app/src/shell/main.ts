@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises'
 import { basename, dirname, extname, isAbsolute, join, resolve, sep } from 'node:path'
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, protocol, session, type MenuItemConstructorOptions, type WebContents } from 'electron'
 import type { Answer, MenuCommand, StartPage, SystemSource } from '../shared/source'
+import { joinEdits } from './edit-ipc'
 import { findProgram, type Where } from './find-program'
 import { FixtureSource } from './fixture-source'
 import { ProgramSource } from './program-source'
@@ -47,6 +48,7 @@ async function open(folder: string) {
   const isExample = prepared.has(folder)
   if (!isExample && !projects.has(folder)) throw new Error('This folder was not chosen by you, so it is not opened.')
   const source = isExample ? examples : program
+  if (!isExample) await edits.settled(folder) // never read between the two files of an edit
   const view = await source.open(folder)
   current = source
   await runs.opened(isExample ? null : folder)
@@ -54,12 +56,16 @@ async function open(folder: string) {
   return view
 }
 
-async function chooseFolder(sender: WebContents) {
+async function pickFolder(sender: WebContents, options: Electron.OpenDialogOptions) {
   const window = BrowserWindow.fromWebContents(sender)
   if (!window) return null
-  const chosen = await dialog.showOpenDialog(window, { title: 'Open a project folder', buttonLabel: 'Open', properties: ['openDirectory'] })
-  const folder = chosen.canceled ? undefined : chosen.filePaths[0]
-  if (folder === undefined) return null
+  const chosen = await dialog.showOpenDialog(window, options)
+  return (chosen.canceled ? undefined : chosen.filePaths[0]) ?? null
+}
+
+async function chooseFolder(sender: WebContents) {
+  const folder = await pickFolder(sender, { title: 'Open a project folder', buttonLabel: 'Open', properties: ['openDirectory'] })
+  if (folder === null) return null
   projects.add(folder)
   return folder
 }
@@ -120,6 +126,12 @@ answer('choose-folder', chooseFolder)
 answer('dropped-folder', (_sender, path) => droppedFolder(text(path)))
 answer('start-folder', startFolder)
 const runs = joinRuns(answer, where, APP)
+const edits = joinEdits(
+  answer,
+  { program, examples, where, appFolder: APP, shows: () => (current === program ? 'project' : current === examples ? 'example' : 'nothing') },
+  (sender) => pickFolder(sender, { title: 'New project: choose an empty folder', buttonLabel: 'Create', properties: ['openDirectory', 'createDirectory', 'promptToCreate'] }),
+  (folder) => projects.add(folder),
+)
 
 function menu() {
   const tell = (command: MenuCommand) => () => {

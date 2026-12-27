@@ -81,14 +81,14 @@ describe('ProgramSource', () => {
     await expect(s.check()).rejects.toThrow('Open a project first.')
   })
 
-  it.each(['with-values', 'with-files', 'with-values-files'])('accepts an answer of the kind %s', async (mode) => {
+  it.each(['ok', 'old'])('accepts an answer of the kind %s, with and without values and files', async (mode) => {
     const s = source()
     expect(await s.open(project(mode, mode))).toEqual(fixture('team').view)
     expect(await s.check()).toEqual(fixture('team').findings)
   })
 
   it('still refuses another member beside values and files', async () => {
-    await expect(source().open(project('values-files-extra', 'values-files-extra'))).rejects.toThrow('and nothing else')
+    await expect(source().open(project('values-files-extra', 'with-values-files-extra'))).rejects.toThrow('and nothing else')
   })
 
   it('a bad answer leaves the last good one', async () => {

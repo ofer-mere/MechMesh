@@ -35,6 +35,11 @@ export class FixtureSource implements SystemSource {
     return onlyVariant(await this.findings(this.current), variant)
   }
 
+  /** The parts list for the prepared examples: one for all of them, made by the program. Not checked here. */
+  async library(): Promise<Buffer> {
+    return readFile(join(this.root, '../prepared/library.json'))
+  }
+
   private view(folder: string) {
     return this.read<SystemView>(folder, 'view.json', 'system-view-1')
   }
