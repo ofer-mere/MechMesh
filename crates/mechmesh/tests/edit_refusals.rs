@@ -236,8 +236,11 @@ fn two_things_with_one_name() {
     let folder = folder_with("one-name", "03-on-a-body.yaml");
     edit(&folder, "add-part lib/battery --name robot");
     let output = run(&folder, &["edit", ".", "rename", "robot", "rover"]);
-    assert_eq!(output.status.code(), Some(2));
+    assert_eq!(output.status.code(), Some(1));
     assert!(said(&output).contains("Write part:robot or body:robot"), "{}", said(&output));
+    let output = run(&folder, &["edit", ".", "rename", "robot", "rover", "--json"]);
+    let answer: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!((output.status.code(), &answer["error"]["code"]), (Some(1), &json!("two-things")));
     edit(&folder, "rename body:robot rover");
     let text = fs::read_to_string(folder.join("project.yaml")).unwrap();
     assert!(text.contains("  rover: { motion: fixed }") && text.contains("  robot: { type: lib/battery }") && text.contains("body: rover }"), "{text}");
@@ -278,8 +281,58 @@ fn a_lock_that_was_left() {
     assert!(!lock.exists());
     edit(&folder, "add-body");
     // Somebody took the name of the new layout.
-    fs::write(folder.join("project.layout.yaml.mechmesh-new"), "mine").unwrap();
+    fs::write(folder.join("project.layout.yaml.mechmesh-next"), "mine").unwrap();
     refused(&folder, &ops(json!([{ "place": { "places": [{ "on": part("gps"), "at": [1, 2] }] } }])), "busy", "");
+}
+
+/// Somebody removes the lock again and again while a program renames a part. A rename changes both files, and at any
+/// moment `--break-lock` finds something to finish or to clean up. The two files always say the same.
+#[test]
+fn the_lock_is_broken_while_a_program_edits() {
+    let folder = folder_with("broken-at-work", "05-connected.yaml");
+    fs::write(folder.join("project.layout.yaml"), "format: 1\nkind: layout\ncomponents:\n  gps0: { at: [1, 2] }\n").unwrap();
+    edit(&folder, "rename gps gps0");
+    let is_over = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let breaker = std::thread::spawn({
+        let (folder, is_over) = (folder.clone(), is_over.clone());
+        move || {
+            let mut finished = 0;
+            for n in 0.. {
+                if is_over.load(std::sync::atomic::Ordering::Relaxed) {
+                    break;
+                }
+                // A pause of another length each time, so that it happens at every moment of an edit.
+                std::thread::sleep(std::time::Duration::from_millis(n * 37 % 1009));
+                let output = run(&folder, &["edit", ".", "--break-lock"]);
+                assert_eq!(output.status.code(), Some(0), "{}", said(&output));
+                finished += usize::from(said(&output).contains("as after the edit"));
+            }
+            finished
+        }
+    });
+    let name_in = |file: &str| {
+        let text = fs::read_to_string(folder.join(file)).unwrap();
+        text.lines().find_map(|line| line.strip_prefix("  gps")?.split_once(':')?.0.parse::<usize>().ok()).unwrap()
+    };
+    let mut done = 0;
+    for _ in 0..80 {
+        let now = name_in("project.yaml");
+        assert_eq!(now, name_in("project.layout.yaml"));
+        let output = run(&folder, &["edit", ".", "rename", &format!("gps{now}"), &format!("gps{}", now + 1)]);
+        match output.status.code() {
+            Some(0) => done += 1,
+            // The lock went away under the edit, and nothing was written.
+            Some(1) => assert!(said(&output).contains("Another MechMesh") || said(&output).contains("was changed"), "{}", said(&output)),
+            // It went after the last look at it, and so the first step was taken back.
+            Some(2) => assert!(said(&output).contains("cannot be replaced"), "{}", said(&output)),
+            _ => panic!("{}", said(&output)),
+        }
+        assert_eq!(name_in("project.yaml") > now, output.status.code() == Some(0), "{}", said(&output));
+    }
+    is_over.store(true, std::sync::atomic::Ordering::Relaxed);
+    println!("{done} of 80 edits were done, {} of them were finished by --break-lock", breaker.join().unwrap());
+    assert!(done > 0);
+    assert_eq!(all(&folder).len(), 2);
 }
 
 /// Two programs that edit one project at the same time: every edit is in the file or was refused.
@@ -320,7 +373,7 @@ mod on_unix {
     #[test]
     fn nothing_is_written_through_a_link() {
         let outside = work("links-outside");
-        for name in ["project.yaml", "project.layout.yaml", "project.yaml.mechmesh-new", "project.layout.yaml.mechmesh-new"] {
+        for name in ["project.yaml", "project.layout.yaml", "project.yaml.mechmesh-new", "project.yaml.mechmesh-next", "project.layout.yaml.mechmesh-next"] {
             let folder = folder_with("links", "05-connected.yaml");
             let marker = outside.join("marker");
             let text = if name == "project.layout.yaml" { "format: 1\nkind: layout\ncomponents:\n  gps: { at: [1, 2] }\n".to_string() } else { walk_file("05-connected.yaml") };
@@ -328,19 +381,73 @@ mod on_unix {
             let _ = fs::remove_file(folder.join(name));
             symlink(&marker, folder.join(name)).unwrap();
             let both = ops(json!([{ "add-body": { "name": "x" } }, { "place": { "places": [{ "on": part("gps"), "at": [5, 5] }] } }]));
-            let code = if name.ends_with("new") { "busy" } else { "not-a-normal-file" };
-            refused(&folder, &both, code, if name.ends_with("new") { "" } else { "is a symbolic link. Only a normal file is changed" });
+            let code = if name.contains(".mechmesh-") { "busy" } else { "not-a-normal-file" };
+            refused(
+                &folder,
+                &both,
+                code,
+                if name.contains(".mechmesh-") {
+                    "is a symbolic link, and MechMesh makes a file with this name while it edits. No MechMesh made this one. Remove it by hand"
+                } else {
+                    "is a symbolic link. Only a normal file is changed. Put a normal file in its place, or take it away, by hand"
+                },
+            );
             // A link that leads nowhere is no free name either.
             fs::remove_file(&marker).unwrap();
             refused(&folder, &both, code, "");
             assert!(!marker.exists());
-            if name.ends_with("new") {
+            if name.contains(".mechmesh-") {
                 // Nor is it removed as a lock.
                 fs::write(&marker, &text).unwrap();
                 let output = run(&folder, &["edit", ".", "--break-lock"]);
                 assert_eq!(output.status.code(), Some(1), "{}", said(&output));
+                assert!(said(&output).contains("Remove it by hand"), "{}", said(&output));
+                // The two answers do not send the person in a circle.
+                assert!(!said(&run(&folder, &["edit", ".", "add-body"])).contains("--break-lock"));
                 assert_eq!(fs::read_to_string(&marker).unwrap(), text);
             }
+        }
+    }
+
+    #[test]
+    fn a_folder_with_the_name_of_the_lock() {
+        let folder = folder_with("lock-folder", "05-connected.yaml");
+        fs::create_dir(folder.join("project.yaml.mechmesh-new")).unwrap();
+        refused(&folder, &ops(json!([{ "add-body": {} }])), "busy", "project.yaml.mechmesh-new is a folder, and");
+        for words in [&["edit", ".", "add-body"][..], &["edit", ".", "--break-lock"]] {
+            let output = run(&folder, words);
+            assert_eq!(output.status.code(), Some(1));
+            assert!(said(&output).trim_end().ends_with("Remove it by hand"), "{}", said(&output));
+        }
+        assert!(folder.join("project.yaml.mechmesh-new").is_dir());
+    }
+
+    /// The folder may be behind a link: the person named it. The files in it may not.
+    #[test]
+    fn a_project_folder_behind_a_link() {
+        let top = work("folder-link");
+        let real = top.join("real");
+        fs::create_dir(&real).unwrap();
+        symlink("real", top.join("link")).unwrap();
+        let outside = top.join("outside");
+        fs::write(real.join("project.yaml"), walk_file("05-connected.yaml")).unwrap();
+        for (target, name) in [("link", "one"), ("link/project.yaml", "two")] {
+            let output = run(&top, &["edit", target, "add-body", "--name", name]);
+            assert_eq!(output.status.code(), Some(0), "{}", said(&output));
+        }
+        let text = fs::read_to_string(real.join("project.yaml")).unwrap();
+        assert!(text.contains("  one: { motion: fixed }") && text.contains("  two: { motion: fixed }"), "{text}");
+        assert!(top.join("link").symlink_metadata().unwrap().is_symlink());
+        let both = ops(json!([{ "add-body": { "name": "x" } }, { "place": { "places": [{ "on": part("gps"), "at": [5, 5] }] } }]));
+        for name in ["project.yaml", "project.layout.yaml", "project.yaml.mechmesh-new", "project.yaml.mechmesh-next", "project.layout.yaml.mechmesh-next"] {
+            let kept = fs::read(real.join(name)).ok();
+            let _ = fs::remove_file(real.join(name));
+            fs::write(&outside, &text).unwrap();
+            symlink(&outside, real.join(name)).unwrap();
+            refused(&top.join("link"), &both, if name.contains(".mechmesh-") { "busy" } else { "not-a-normal-file" }, "");
+            assert_eq!(fs::read_to_string(&outside).unwrap(), text);
+            fs::remove_file(real.join(name)).unwrap();
+            kept.into_iter().for_each(|bytes| fs::write(real.join(name), bytes).unwrap());
         }
     }
 
@@ -351,6 +458,27 @@ mod on_unix {
         fs::set_permissions(&file, fs::Permissions::from_mode(0o640)).unwrap();
         edit(&folder, "add-body");
         assert_eq!(fs::metadata(&file).unwrap().permissions().mode() & 0o777, 0o640);
+    }
+
+    #[test]
+    fn a_read_only_file() {
+        let folder = folder_with("read-only", "05-connected.yaml");
+        edit(&folder, "place gps 1 2");
+        let rights = |name: &str, mode: u32| fs::set_permissions(folder.join(name), fs::Permissions::from_mode(mode)).unwrap();
+        let body = ops(json!([{ "add-body": {} }]));
+        let place = ops(json!([{ "place": { "places": [{ "on": part("gps"), "at": [5, 5] }] } }]));
+        rights("project.yaml", 0o444);
+        refused(&folder, &body, "read-only", "project.yaml is read-only; MechMesh does not change it");
+        assert_eq!(run(&folder, &["edit", ".", "add-body", "--dry-run"]).status.code(), Some(1));
+        // Only the file that would change counts.
+        assert_eq!(request(&folder, ".", &place).0, Some(0));
+        rights("project.layout.yaml", 0o444);
+        let place = ops(json!([{ "place": { "places": [{ "on": part("gps"), "at": [6, 6] }] } }]));
+        refused(&folder, &place, "read-only", "project.layout.yaml is read-only");
+        rights("project.yaml", 0o644);
+        assert_eq!(request(&folder, ".", &body).0, Some(0));
+        // Taking the layout away would change it too.
+        refused(&folder, &ops(json!([{ "place": { "forget": true } }])), "read-only", "");
     }
 
     /// The administrator may write everywhere, so this says nothing for him.

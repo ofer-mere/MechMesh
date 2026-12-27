@@ -2,6 +2,7 @@
 //!
 //! A value of the wrong kind is no reason to refuse: it is written as text, and the checker says what is wrong with it.
 
+use crate::checker::Checker;
 use crate::offer::Field;
 use mm_format::load;
 use mm_types::{Map, Value};
@@ -36,6 +37,22 @@ pub(super) fn read(typed: &str, field: &Field) -> Value {
         "position" | "voltages" => list(typed),
         _ => scalar(typed),
     }
+}
+
+/// The sentence of the checker about a value that cannot stand in this field. Nothing if it has none.
+pub(super) fn what_is_wrong(checker: &Checker, value: &Value, field: &Field) -> Option<String> {
+    let kind = match field.kind.as_str() {
+        // The field knows only the unit. It says which quantity is meant, if no other one has it.
+        "quantity" => {
+            let has_it = |(_, facts): &(&String, &Value)| facts.get("base").map(Value::show) == field.unit;
+            let mut all = checker.quantities.as_map()?.iter().filter(has_it).map(|(name, _)| name.as_str());
+            all.next().filter(|_| all.next().is_none())?
+        }
+        "choice" if !field.choices.is_empty() => return Some(format!("'{}' is not one of {}", value.show(), field.choices.join(", "))),
+        kind @ ("whole" | "number" | "switch" | "position" | "voltages" | "address") => kind,
+        _ => return None,
+    };
+    checker.check_value(value, kind, None).err()
 }
 
 /// All that this text can be, for a key that has no field. The first one that the schema takes is meant.

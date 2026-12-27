@@ -111,7 +111,7 @@ impl Folders {
 }
 
 fn main() -> ExitCode {
-    match Cli::parse().command {
+    match Cli::parse_from(edit::first_operation(std::env::args_os().collect())).command {
         Command::Check { paths, folders } => {
             let mut checker = folders.checker();
             let mut report = Report::new();

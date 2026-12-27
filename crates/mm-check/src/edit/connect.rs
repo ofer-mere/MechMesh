@@ -1,7 +1,7 @@
 //! `connect`: a new link, or one more port on a link that is there. What fits is decided by the same functions as for
 //! `mechmesh fits`.
 
-use super::names::{Spot, check_name, entry, exists, new_name, no_such, spot, steps};
+use super::names::{Spot, check_name, entry, exists, new_name, no_such, no_such_type, spot, steps};
 use super::scene::Scene;
 use super::{Kind, Plan, Refusal, Stop, Thing};
 use crate::fit::Used;
@@ -67,6 +67,11 @@ pub(super) fn judge_new(question: &Question, path: &str, before: Option<&Value>,
     judge(faults(&question.check(path, link, uses)).filter(|finding| !known.contains(&finding.to_string())))
 }
 
+/// The note about a link that is made although something about it must be repaired.
+pub(super) fn note(verdict: Verdict, why: Option<String>) -> Option<String> {
+    why.filter(|_| verdict == Verdict::Mistake).map(|why| format!("{why}. `mechmesh check` reports it"))
+}
+
 /// All links of this type between these ports, still without a judgement. A service can take each port on several sides.
 fn candidates(type_: &str, d: &Value, ports: &[&str], sides: Option<&[String]>) -> Vec<Value> {
     let link = |ports: Value| Value::Map(Map::from_iter([(d.text("shape").to_string(), Value::from(type_)), ("ports".to_string(), ports)]));
@@ -128,11 +133,11 @@ impl Connect {
         if let Some(name) = &self.name {
             check_name(&scene.project.data, Kind::Link, name)?;
         }
-        let (link, parts) = scene.system(|model, _, project| -> Result<_, Refusal> {
+        let (link, parts, notes) = scene.system(|model, _, project| -> Result<_, Refusal> {
             let question = Question::new(model, project);
             let ports = things.iter().map(|on| asked(model, &question, on)).collect::<Result<Vec<_>, _>>()?;
             check_twice(&ports)?;
-            let type_ = self.type_for(&question, &ports)?;
+            let type_ = self.type_for(model, project, &question, &ports)?;
             let is_service = question.types.iter().any(|(name, d)| *name == type_ && d.text("shape") == "service");
             if self.sides.is_some() && !is_service {
                 return Err(does_not_fit(format!("{type_} is no service, so its ports have no sides")));
@@ -140,24 +145,25 @@ impl Connect {
             let Some((link, is)) = best(&question, &type_, &ports, self.sides.as_deref()) else {
                 return Err(does_not_fit(format!("{type_} has no such side")));
             };
-            if let (Verdict::No, Some(why)) = (is.verdict, &is.why) {
-                return Err(does_not_fit(question.sentence(why, &ports.iter().map(|port| &port.end).collect::<Vec<_>>())));
+            let why = is.why.as_ref().map(|why| question.sentence(why, &ports.iter().map(|port| &port.end).collect::<Vec<_>>()));
+            if is.verdict == Verdict::No {
+                return Err(does_not_fit(why.unwrap_or_default()));
             }
             let parts: Vec<String> = ports.iter().take(2).map(|port| split_port(&port.written).0.to_string()).collect();
-            Ok((link, parts))
+            Ok((link, parts, note(is.verdict, why)))
         })??;
         let name = new_name(&scene.project.data, Kind::Link, self.name.as_deref(), &parts.join("_"))?;
         let ends = things.iter().take(2).map(|on| split_port(&on.path).0).collect::<Vec<_>>().join(" and ");
         let project = vec![Change::Put { at: steps(&["links", &name]), value: link }];
-        Ok(Plan { title: format!("Connect {ends}"), names: vec![name], project, ..Plan::default() })
+        Ok(Plan { title: format!("Connect {ends}"), names: vec![name], notes: notes.into_iter().collect(), project, ..Plan::default() })
     }
 
     /// The type that was asked for, or the one that `fits` names first.
-    fn type_for(&self, question: &Question, ports: &[Asked]) -> Result<String, Refusal> {
+    fn type_for(&self, model: &Model, project: &Value, question: &Question, ports: &[Asked]) -> Result<String, Refusal> {
         let shape_of = |type_: &str| question.types.iter().find(|(name, _)| name == type_).map(|(_, d)| d.text("shape"));
         if let Some(type_) = &self.r#type {
             return match shape_of(type_) {
-                None => Err(no_such("type of link", type_)),
+                None => Err(no_such_type(model, project, "type of link", type_)),
                 Some("cable") if ports.len() > 2 => Err(does_not_fit("a cable joins two ports")),
                 Some(_) => Ok(type_.clone()),
             };
@@ -187,7 +193,7 @@ impl Connect {
         let port_list = scene.system(|model, _, project| -> Result<_, Refusal> {
             let question = Question::new(model, project);
             let port = asked(model, &question, port)?;
-            let written = &project.map("links")[link];
+            let written = project.map("links").get(link).ok_or_else(|| no_such("link", link))?;
             if written.has("cable") {
                 return Err(does_not_fit(format!("{link} is a cable, and a cable joins two ports. Both are taken")));
             }
@@ -205,16 +211,17 @@ impl Connect {
             let Some((new, is)) = judged.min_by_key(|(_, is)| is.verdict) else {
                 return Err(does_not_fit(format!("{link} has no side '{}'", self.side.as_deref().unwrap_or(""))));
             };
-            if let (Verdict::No, Some(why)) = (is.verdict, &is.why) {
-                return Err(does_not_fit(question.sentence(why, &[&port.end])));
+            let why = is.why.as_ref().map(|why| question.sentence(why, &[&port.end]));
+            if is.verdict == Verdict::No {
+                return Err(does_not_fit(why.unwrap_or_default()));
             }
             let side = new.map("ports").keys().find(|side| is_on(&new, side)).cloned();
-            Ok((side, port.written))
+            Ok((side, port.written, note(is.verdict, why)))
         })??;
-        let (side, port) = port_list;
+        let (side, port, notes) = port_list;
         let list = [at, steps(&["ports"]), side.iter().map(|side| Step::from(side.as_str())).collect()].concat();
         let project = vec![Change::Append { at: list, value: Value::from(port.as_str()) }];
-        Ok(Plan { title: format!("Connect {} to {link}", split_port(&port).0), project, ..Plan::default() })
+        Ok(Plan { title: format!("Connect {} to {link}", split_port(&port).0), notes: notes.into_iter().collect(), project, ..Plan::default() })
     }
 }
 
@@ -231,7 +238,7 @@ pub(super) fn find_end(scene: &mut Scene, link: &Thing, port: &Thing) -> Result<
     let at = link_entry(&scene.project.data, link)?;
     let mut ends: Vec<(Vec<Step>, String)> = Vec::new();
     let ports = [&at[..], &steps(&["ports"])].concat();
-    let facts = &scene.project.data.map("links")[&link.path];
+    let facts = scene.project.data.map("links").get(&link.path).ok_or_else(|| no_such("link", &link.path))?;
     let mut add = |above: &[Step], list: &Value| {
         for (n, port) in list.as_list().unwrap_or(&[]).iter().enumerate() {
             ends.push(([above, &[Step::from(n)]].concat(), port.as_str().unwrap_or("").to_string()));

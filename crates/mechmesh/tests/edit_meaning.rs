@@ -77,7 +77,7 @@ fn another_type_for_a_link() {
     work.is(set("link", "l", &["type"], "lib/serial-cable"), &cable);
     work.is(set("link", "l", &["type"], "lib/can-bus"), text);
     assert!(work.refuses(set("link", "l", &["type"], "lib/satellite-broadband"), "cannot-set").contains("service"));
-    work.refuses(set("link", "l", &["type"], "lib/linux-computer"), "cannot-set");
+    work.refuses(set("link", "l", &["type"], "lib/linux-computer"), "no-such-thing");
     work.refuses(json!({ "unset": { "on": thing("link", "l"), "key": ["type"] } }), "cannot-set");
     // A bus of this type has no loss. A serial cable has it, and for each direction.
     work.refuses(set("link", "l", &["loss"], "5%"), "cannot-set");

@@ -1,6 +1,7 @@
 //! `replug`: one end of a link moves to another port. The link keeps everything else.
 
-use super::connect::{asked, find_end, judge_new};
+use super::connect::{asked, find_end, judge_new, note};
+use super::names::no_such;
 use super::scene::{Scene, put, value_at};
 use super::uses::{Fix, InFile};
 use super::{Kind, Plan, Refusal, Stop, Thing};
@@ -23,32 +24,31 @@ impl Replug {
     pub(super) fn plan(&self, scene: &mut Scene) -> Result<Plan, Stop> {
         let link = self.link.path.as_str();
         let (at, old) = find_end(scene, &self.link, &self.from)?;
-        let new = scene.system(|model, _, project| -> Result<_, Refusal> {
+        let (new, note) = scene.system(|model, _, project| -> Result<_, Refusal> {
             let question = Question::new(model, project);
             let to = asked(model, &question, &self.to)?;
             if to.written == old {
-                return Ok(to.written);
+                return Ok((to.written, None));
             }
-            let written = &project.map("links")[link];
+            let written = project.map("links").get(link).ok_or_else(|| no_such("link", link))?;
             let mut other = project.clone();
             put(&mut other, &at, Value::from(to.written.as_str()));
-            let new = &other.map("links")[link];
+            let new = other.map("links").get(link).ok_or_else(|| no_such("link", link))?;
             if model.links.get(link).is_some_and(|link| link.ends.iter().any(|end| (end.part.as_str(), end.port.as_str()) == split_port(&to.end.inside))) {
                 return Err(Refusal::new("no-link-fits", format!("{} is already on {link}", to.written)));
             }
             // With more than two ends, a mistake between the others does not count.
             let has_others = !written.has("cable");
             let is = judge_new(&question, link, has_others.then_some(written), new, &question.uses_without(link));
-            match (is.verdict, &is.why) {
-                (Verdict::No, Some(why)) => {
-                    // The link itself is no reason for a port to be taken.
-                    let taken = question.uses.get(&split_port(&to.end.inside)).is_some_and(|on| *on != link);
-                    Err(Refusal::new("no-link-fits", if taken { question.sentence(why, &[&to.end]) } else { why.message.clone() }))
-                }
-                _ => Ok(to.written),
+            // The link itself is no reason for a port to be taken.
+            let taken = question.uses.get(&split_port(&to.end.inside)).is_some_and(|on| *on != link);
+            let why = is.why.as_ref().map(|why| if taken { question.sentence(why, &[&to.end]) } else { why.message.clone() });
+            if is.verdict == Verdict::No {
+                return Err(Refusal::new("no-link-fits", why.unwrap_or_default()));
             }
+            Ok((to.written, note(is.verdict, why)))
         })??;
-        let mut plan = Plan { title: format!("Plug {link} into {}", split_port(&new).0), ..Plan::default() };
+        let mut plan = Plan { title: format!("Plug {link} into {}", split_port(&new).0), notes: note.into_iter().collect(), ..Plan::default() };
         if new == old {
             return Ok(plan);
         }

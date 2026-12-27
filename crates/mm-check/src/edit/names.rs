@@ -31,9 +31,12 @@ pub(super) fn copy_of<'n>(project: &Value, name: &'n str) -> Option<(&'n str, i1
     })
 }
 
+/// The format allows no more. An operation before may have put a larger number there, and it is refused at the end.
+pub(super) const MOST_COPIES: i128 = 1000;
+
 /// The names of the copies of a counted part. Nothing for any other one.
 pub(super) fn copies(project: &Value, name: &str) -> Vec<String> {
-    let count = project.map("components").get(name).and_then(|part| part.get("count")?.as_int()).unwrap_or(0);
+    let count = project.map("components").get(name).and_then(|part| part.get("count")?.as_int()).unwrap_or(0).min(MOST_COPIES);
     (1..=count).map(|n| format!("{name}{n}")).collect()
 }
 
@@ -45,6 +48,32 @@ pub(super) fn boxes(project: &Value) -> Vec<String> {
 
 pub(super) fn no_such(kind: &str, name: &str) -> Refusal {
     Refusal::new("no-such-thing", format!("there is no {kind} '{name}'"))
+}
+
+/// What the libraries of the project say about this type: `lib/gps-receiver`.
+pub(super) fn definition<'m>(model: &'m Model, type_: &str) -> Option<&'m Value> {
+    let (alias, id) = type_.split_once('/')?;
+    model.libraries.get(alias)?.defs.get(id).map(|d| &**d)
+}
+
+/// `what` is `part type` or `type of link`.
+pub(super) fn no_such_type(model: &Model, project: &Value, what: &str, type_: &str) -> Refusal {
+    let alias = type_.split_once('/').map_or("", |(alias, _)| alias);
+    let more = match model.libraries.get(alias) {
+        None => format!("The project has the libraries {}", project.map("libraries").keys().cloned().collect::<Vec<_>>().join(", ")),
+        Some(library) => {
+            let folder = model.checker.show_folder(&library.folder);
+            let is = if library.defs.is_empty() { format!("No library was found in {folder}") } else { format!("The library was read from {folder}") };
+            if project.map("libraries").get(alias).and_then(Value::as_str) == Some("core") {
+                format!(
+                    "{is}. To use the core library from elsewhere, start mechmesh in the folder of the MechMesh repository, set MECHMESH_CORE to its folder 'library', or give that folder with --core"
+                )
+            } else {
+                is
+            }
+        }
+    };
+    Refusal::new("no-such-thing", format!("there is no {what} '{type_}'. {more}"))
 }
 
 /// Where this thing stands. A port has the place of its part.
@@ -119,12 +148,29 @@ pub(super) fn is_taken(project: &Value, kind: Kind, name: &str) -> bool {
     counted || project.map("links").contains_key(name) || RESERVED_TOP.contains(&name)
 }
 
+/// Can a copy of a part get this name? `old` are the names that the part and its copies have now.
+pub(super) fn copy_name_is_free(project: &Value, kind: Kind, name: &str, old: &[String]) -> Result<(), Refusal> {
+    if is_taken(project, kind, name) && !old.iter().any(|other| other == name) {
+        return Err(Refusal::new("name-taken", format!("the name '{name}' is in use, and one copy would get it")));
+    }
+    Ok(())
+}
+
+const MOST_LETTERS: usize = 200;
+
 /// Can a thing have this name?
 pub(super) fn check_name(project: &Value, kind: Kind, name: &str) -> Result<(), Refusal> {
+    // Nobody types such a name, and it makes every message unreadable.
+    if name.chars().count() > MOST_LETTERS {
+        return Err(Refusal::new("bad-name", format!("a name has at most {MOST_LETTERS} letters, and this one has {}", name.chars().count())));
+    }
     let mut letters = name.chars();
     let is_name = letters.next().is_some_and(|c| c.is_ascii_lowercase()) && letters.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_');
     if !is_name {
         return Err(Refusal::new("bad-name", format!("'{name}' is no name. Use lowercase letters, digits and underscores, and start with a letter")));
+    }
+    if name == Kind::Project.as_str() {
+        return Err(Refusal::new("bad-name", "'project' stands for the project itself. Take another name"));
     }
     if kind != Kind::Body && RESERVED_TOP.contains(&name) {
         return Err(Refusal::new("bad-name", format!("'{name}' has a meaning of its own in a project file. Take another name")));

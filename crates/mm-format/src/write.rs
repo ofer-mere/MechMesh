@@ -12,8 +12,17 @@ fn one(key: &str, value: Value) -> Value {
     Value::Map(Map::from_iter([(key.to_string(), value)]))
 }
 
+/// A mark that nobody sees, or that a parser may take for a line end or for the start of a file. Our reader takes some of
+/// them without quotes, but YAML allows them only as an escape, and other programs refuse the whole file.
+fn needs_an_escape(c: char) -> bool {
+    c.is_control() && c != '\t' || matches!(c, '\u{2028}' | '\u{2029}' | '\u{feff}')
+}
+
 /// Does this text without quotes stay the same text at such a place? The reader is asked, not a list of marks.
 fn plain_value_works(text: &str, in_brackets: bool) -> bool {
+    if text.contains(needs_an_escape) {
+        return false;
+    }
     let value = || Value::Text(text.to_string());
     if in_brackets {
         reads_as(&format!("{{ k: {text} }}\n"), one("k", value())) && reads_as(&format!("[{text}, {text}]\n"), Value::List(vec![value(), value()]))
@@ -54,7 +63,7 @@ fn in_the_same_quotes(text: &str, old: Style) -> Option<String> {
 pub(crate) fn key(name: &str, old: Style, in_brackets: bool) -> String {
     in_the_same_quotes(name, old).unwrap_or_else(|| {
         let line = if in_brackets { format!("{{ {name}: 1 }}\n") } else { format!("{name}: 1\n") };
-        if reads_as(&line, one(name, Value::Int(1))) { name.to_string() } else { double_quoted(name) }
+        if !name.contains(needs_an_escape) && reads_as(&line, one(name, Value::Int(1))) { name.to_string() } else { double_quoted(name) }
     })
 }
 
@@ -142,6 +151,21 @@ mod tests {
                 for (brackets, key) in [(false, key(text, old, false)), (true, key(text, old, true))] {
                     let whole = if brackets { format!("{{ {key}: x }}\n") } else { format!("{key}: x\n") };
                     assert!(reads_as(&whole, one(text, "x".into())), "{text:?} as key {key}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn marks_that_nobody_sees_are_written_as_an_escape() {
+        let controls = (0..=0x1f).chain([0x7f, 0x85, 0x2028, 0x2029, 0xfeff]).filter(|n| *n != 0x9).filter_map(char::from_u32);
+        for mark in controls {
+            for text in [format!("{mark}"), format!("{mark}ab"), format!("a{mark}b"), format!("ab{mark}")] {
+                for in_brackets in [false, true] {
+                    let line = entry(&text, &text.as_str().into(), in_brackets);
+                    assert!(!line.contains(mark), "{line:?}");
+                    let whole = if in_brackets { format!("{{ {line} }}\n") } else { format!("{line}\n") };
+                    assert!(reads_as(&whole, one(&text, text.as_str().into())), "{whole:?}");
                 }
             }
         }

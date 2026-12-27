@@ -17,6 +17,12 @@ fn about(view: &Json, things: &[&Json]) -> BTreeSet<String> {
     all.map(|item| format!("{} {} {}", item["level"], item["rule"], item["text"])).collect()
 }
 
+/// The answer tells what `fits` said about a mistake.
+fn says(answer: &Json, text: &Json) -> bool {
+    let wanted = format!("{}. `mechmesh check` reports it", text.as_str().unwrap());
+    answer["notes"].as_array().unwrap().iter().any(|note| *note == wanted.as_str())
+}
+
 /// `connect` does what `fits` offers and refuses what `fits` refuses, for a new link and for one more port.
 #[test]
 fn connect_and_fits() {
@@ -48,6 +54,9 @@ fn connect_and_fits() {
                     }
                     Err(error) if !may && !["no-link-fits", "inside-an-assembly"].contains(&error["code"].as_str().unwrap()) => {
                         wrong.push(format!("{}: {request}: {error}", project.name))
+                    }
+                    Ok(answer) if end["verdict"] == "mistake" && !says(answer, &end["text"]) => {
+                        wrong.push(format!("{}: {request}: a mistake, and the notes are {}", project.name, answer["notes"]))
                     }
                     Ok(answer) if end["on"]["kind"] == "port" => {
                         let name = answer["names"][0].as_str().unwrap();
