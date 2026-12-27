@@ -32,7 +32,8 @@ function engine(folder) {
 
   const send = (x) => process.stdout.write(JSON.stringify(x) + '\n')
   const tell = (event) => send({ event })
-  process.stdout.on('error', () => process.exit(0))
+  process.stdout.on('error', () => { if (mode !== 'deaf') process.exit(0) })
+  if (mode === 'deaf') setTimeout(() => process.exit(0), 60_000) // a test that fails must not leave it for ever
 
   // ---- the made-up system: event number i of the run
   const WORD = 'hello\n'

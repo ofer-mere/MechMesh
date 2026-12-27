@@ -23,7 +23,17 @@ function ground(name: string) {
   }
   return { data, project, env: { MECHMESH_BIN: ENGINE, MECHMESH_USER_DATA: data } }
 }
-const log = (folder: string) => (existsSync(resolve(folder, 'engine-calls.jsonl')) ? readFileSync(resolve(folder, 'engine-calls.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l) as Record<string, unknown>) : [])
+/** A line that the engine could not read stays in the list: it did reach the engine. */
+const parsed = (line: string): Record<string, unknown> => {
+  try {
+    const x: unknown = JSON.parse(line)
+    if (typeof x === 'object' && x !== null) return x as Record<string, unknown>
+  } catch {
+    // told below
+  }
+  return { raw: line }
+}
+const log = (folder: string) => (existsSync(resolve(folder, 'engine-calls.jsonl')) ? readFileSync(resolve(folder, 'engine-calls.jsonl'), 'utf8').trim().split('\n').map(parsed) : [])
 const pidOf = (folder: string) => log(folder).filter((l) => 'pid' in l).at(-1)?.['pid'] as number
 const calls = (folder: string) => log(folder).filter((l) => !('pid' in l)).map((l) => Object.keys((l['call'] ?? { 'no call': 0 }))[0] ?? '')
 const alive = (pid: number) => {
@@ -338,8 +348,11 @@ test('no engine is left behind: project closed, window closed, app ended hard', 
   // An engine that does not listen when its input is closed is stopped, also when the app closes.
   project('deaf')
   pid = await run(page)
+  const closed = Date.now()
   await app.evaluate(({ BrowserWindow }) => { BrowserWindow.getAllWindows()[0]?.close() }).catch(() => undefined)
   await expect.poll(() => alive(pid), { timeout: 8000 }).toBe(false)
+  // The app gave it its two seconds and then stopped it. (On Windows it would also die with an app that does not wait.)
+  expect(Date.now() - closed).toBeGreaterThan(1500)
   await app.close().catch(() => undefined)
 
   project('good')
