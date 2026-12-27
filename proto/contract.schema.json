@@ -219,7 +219,7 @@
         "queue_bytes": { "$ref": "#/$defs/Count", "description": "So many bytes can wait at this port. Missing: the usual value of the cable counts." },
         "mac": { "type": "string", "description": "The hardware address: 02:00:00:00:00:01" },
         "address": { "type": "string", "description": "The IP address, if the project gives one." },
-        "prefix": { "type": "integer", "minimum": 0, "maximum": 255 },
+        "prefix": { "type": "integer", "minimum": 0, "maximum": 32 },
         "gateway": { "type": "string" }
       }
     },

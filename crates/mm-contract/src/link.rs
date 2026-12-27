@@ -9,9 +9,11 @@ use std::fmt;
 /// **What the engine does.** This is complete: a link can rely on it, and a test link must be called like this.
 ///
 /// 1. Before the run it reads [`facts`](Link::facts) once. Then, still before the first instant, a part that has no power at the beginning
-///    is told with [`change(0, Power { on: false })`](Link::change).
+///    is told with [`change(0, Power { on: false })`](Link::change), once for each of its ports, parts and ports in the order of their
+///    names. This comes before the events of time 0, and [`drops(0)`](Link::drops) follows each of them as after every change.
 /// 2. In step 1 of an instant `t` a link gets one [`change`](Link::change) for each event of `t` that concerns it, in the order of the
-///    events. After each of them the engine asks [`drops`](Link::drops). Then it reads [`next`](Link::next) of every link. The link is
+///    events; one event that changes several ports of a link gives one for each, in the order of [`Does::for_links`](crate::Does::for_links).
+///    After each of them the engine asks [`drops`](Link::drops). Then it reads [`next`](Link::next) of every link. The link is
 ///    *due* if the answer is `t`, **or if it was changed at `t`.**
 /// 3. A link that is due gets [`deliver(t)`](Link::deliver), once. No other link does. This is also so when nothing arrives
 ///    and the link only wants to decide: then it adds nothing.
@@ -32,9 +34,9 @@ use std::fmt;
 ///
 /// After an instant anybody may read [`counters`](Link::counters) and [`outputs`](Link::outputs), any number of times.
 ///
-/// So each of `deliver`, `report` and `decide` is called at most once in an instant, with rising times, and never for a time that the
-/// link did not ask for or get an offer at. `next` may be read at any moment, and changes only through `offer`, `deliver` and
-/// `decide`. What it answers between `deliver(t)` and `decide(t)` means nothing. A new link may already want a moment, also 0.
+/// So each of `deliver`, `report` and `decide` is called at most once in an instant, with rising times, and only for a time that the link
+/// asked for, at which it was changed, or (`decide` alone) at which it got an offer. `next` may be read at any moment, and changes only
+/// through `change`, `offer`, `deliver` and `decide`. What it answers between `deliver(t)` and `decide(t)` means nothing. A new link may already want a moment, also 0.
 /// Moments after the end of the run never come. [`counters`](Link::counters) may be read between any two calls, also after an
 /// error.
 ///
@@ -47,7 +49,8 @@ use std::fmt;
 /// Luck comes only from [`Seed::for_link`](mm_types::Seed::for_link). A link knows nothing about parts.
 ///
 /// **A port without a link.** What a part sends on a port that is not connected never comes to a link. The engine counts
-/// and records it as lost at once: see [`NoLinkRecord`](crate::NoLinkRecord).
+/// and records it as lost at once: see [`NoLinkRecord`](crate::NoLinkRecord). A request ends there all the same: the side of the part ends it, see
+/// [`Response`](crate::Response) and [`Line::unanswered`](crate::Line::unanswered).
 ///
 /// **`decide` keeps this form when radio links come** (milestone 4). An air link will get a read-only view of where the
 /// bodies are when it is made, as one more argument of `make`. Where a position comes from is a seam of its own.
@@ -97,8 +100,17 @@ pub trait Link: Send {
     /// told too: `Up(false)` when one end goes away, `Up(true)` when all are back and the cable is whole. **At time 0 nobody is told:** a
     /// part begins with its own pull and with `Up`.
     ///
+    /// **`Plug { inside: false }` at a port that asks:** its request that waits or is on the bus counts as lost, and the link says nothing
+    /// about it, now or later. The side of the part ends it: see [`Response`](crate::Response). A request that such a port offers is sent and lost.
+    ///
     /// `Power { on: false }`: what waits in this port is dropped with [`Why::NoPower`], its pins are open, and a request to it ends as
-    /// `DeviceSilent`. What arrives there from now on is lost. The same state twice (a second `Cut`) is allowed and changes nothing.
+    /// `DeviceSilent`. What it has on the wire at this moment ends there: each kind of link says whether that is lost. What arrives there from now on is lost.
+    ///
+    /// `Power { on: true }` at `t`: **until the end of the instant `t` the port still counts as one without power.** What arrives there at `t` is
+    /// lost and counted as lost: a [`Delivery`] without items. From `t` + 1 ns on it takes what arrives. A sending of the part at `t`, in the
+    /// answer to its `start`, is taken as from every port with power.
+    ///
+    /// The same state twice (a second `Cut`, a plug that is inside already) is allowed, changes nothing, and nobody is told anything.
     ///
     /// **It never refuses what [`can_change`](Link::can_change) accepted.** A refusal here is a fault in MechMesh and ends the run.
     ///
@@ -112,7 +124,10 @@ pub trait Link: Send {
     ///
     /// **The answer depends only on the port, the key and the value,** never on the time and never on the state of the link. So it can be asked
     /// before the run for every event of the project, and during the run for an event that a person or a script asks for. The sentence of
-    /// a refusal goes to the user.
+    /// a refusal goes to the user. What to ask for one event says [`Does::for_links`](crate::Does::for_links).
+    ///
+    /// **With `over` only the goal is asked.** The value where it begins is one that the link has already, and a link that takes two numbers for
+    /// a key takes every number between them.
     fn can_change(&self, change: &LinkChange) -> Result<(), ChangeError> {
         let _ = change;
         Err(ChangeError::new("this kind of link cannot be changed during a run"))
@@ -144,6 +159,12 @@ pub trait Link: Send {
     /// Puts the values that this kind of link shows into `out`, as they are at `t`, which is the instant that was finished last or a later
     /// moment before [`next`](Link::next). For tests, the app and the report. The names are those of its definition. Never a name of a counter.
     /// It does not go into the recording.
+    ///
+    /// **A value of one port has the key `<full name of the port>.<name>`:** `left/drive.can.dropped`. A value of the whole link has its name
+    /// alone. No name of a definition has a dot, so the two cannot be mixed up.
+    ///
+    /// **`up`:** a link that can say whether it works gives a switch with this name. Whoever shows a link reads it there, and takes a link
+    /// without it as working.
     fn outputs(&self, t: Time, out: &mut BTreeMap<String, Value>) {
         let _ = (t, out);
     }

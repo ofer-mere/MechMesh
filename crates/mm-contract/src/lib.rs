@@ -53,7 +53,7 @@ mod test;
 mod value;
 
 pub use body::{BodySpec, Moves, PathPoint, Pose};
-pub use change::{Asked, AskedRecord, By, Change, ChangeError, Does, Event, EventSource, LinkChange, PartChange, Phase, PortChange, Sender, Target, Verb, overlap};
+pub use change::{Asked, AskedRecord, By, Change, ChangeError, Does, Event, EventSource, LinkChange, PartChange, Phase, PortChange, Present, Sender, Target, Verb, overlap};
 pub use host::{Host, Reply, ReplyKind};
 pub use item::{
     Bytes, Can, Data, Ethernet, Item, LONGEST_ETHERNET_FRAME, Level, Offer, OfferedCan, OfferedEthernet, OfferedRequest, OfferedResponse, Request, Response, Status, Timing, What,
@@ -70,7 +70,7 @@ pub use record::{
 pub use script::{FromScript, RefusedEvent, ScriptDone, ScriptEnd, ScriptError, ScriptLook, ScriptRefused, ScriptStart, ToScript, WrittenEvent};
 pub use system::{
     BadLine, BehaviourRef, BreakTest, BusRole, CanLine, Code, EthernetLine, I2cLine, LARGEST_START_OFFSET_NS, Line, LinkSpec, MessageSpec, Parity, PartSpec, PinRole, PortSpec,
-    Pull, Rises, SerialLine, SignalLine, Slow, StopsAt, System,
+    Pull, Rises, SerialLine, SignalLine, Slow, StopsAt, System, Unanswered,
 };
 pub use test::{Compare, How, Looked, Must, TestRecord, TestResult, TestSpec};
 pub use value::{BadNumber, BadWhole, Number, Value, Whole};

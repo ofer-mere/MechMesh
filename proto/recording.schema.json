@@ -65,7 +65,12 @@
           "description": "Missing: this type cannot be slowed.",
           "oneOf": [
             { "type": "object", "additionalProperties": false, "required": ["set"], "properties": { "set": { "$ref": "#/$defs/KeyTo" } } },
-            { "type": "object", "additionalProperties": false, "required": ["each_port"], "properties": { "each_port": { "$ref": "#/$defs/KeyTo" } } }
+            { "type": "object", "additionalProperties": false, "required": ["each_port"], "properties": { "each_port": {
+              "type": "object", "additionalProperties": false, "required": ["key", "to", "written", "ports"],
+              "properties": {
+                "key": { "type": "string" }, "to": { "$ref": "contract.schema.json#/$defs/Value" }, "written": { "$ref": "#/$defs/Written" },
+                "ports": { "type": "array", "items": { "$ref": "contract.schema.json#/$defs/PortName" }, "description": "Every port of this link that can have the value, sorted." }
+              } } } }
           ]
         },
         "shows": { "type": "string", "description": "The value of the link that shows life: delivered" },
@@ -73,9 +78,10 @@
       }
     },
     "KeyTo": {
-      "type": "object", "additionalProperties": false, "required": ["key", "to"],
-      "properties": { "key": { "type": "string" }, "to": { "$ref": "contract.schema.json#/$defs/Value" } }
+      "type": "object", "additionalProperties": false, "required": ["key", "to", "written"],
+      "properties": { "key": { "type": "string" }, "to": { "$ref": "contract.schema.json#/$defs/Value" }, "written": { "$ref": "#/$defs/Written" } }
     },
+    "Written": { "type": "string", "description": "The same value as the definition writes it, with its unit: 5%" },
     "PartName": { "type": "string", "description": "The full name of a part: robot3/gps" },
     "Sender": {
       "description": "Only what this sender sends. side: a name that the link knows, for a link without an own port for each sender.",
@@ -126,24 +132,30 @@
     },
     "By": { "enum": ["scenario", "script", "hand", "generated"], "description": "Who asked. generated: the scenario that MechMesh makes by itself for each link." },
     "AskedInFile": {
-      "type": "object", "additionalProperties": false, "required": ["by", "verb"],
+      "type": "object", "additionalProperties": false, "required": ["by", "verb", "written"],
       "description": "An event of the project file, known before the run.",
       "properties": {
         "at_ns": { "$ref": "contract.schema.json#/$defs/Ns" },
         "by": { "$ref": "#/$defs/By" },
         "verb": { "$ref": "#/$defs/Verb" },
+        "written": { "$ref": "#/$defs/Words" },
         "for_ns": { "$ref": "contract.schema.json#/$defs/Ns" },
         "over_ns": { "$ref": "contract.schema.json#/$defs/Ns" }
       }
     },
+    "Words": {
+      "type": "object", "minProperties": 1, "additionalProperties": { "type": "string" }, "properties": { "at": false },
+      "description": "The event as a person writes it in the project file, without at: {\"set\": \"can.disturbed\", \"to\": \"5%\", \"for\": \"10s\"}. With at in front it is a line for `events` of a scenario that does the same."
+    },
     "Asked": {
-      "type": "object", "additionalProperties": false, "required": ["time_ns", "by", "number", "verb"],
+      "type": "object", "additionalProperties": false, "required": ["time_ns", "by", "number", "verb", "written"],
       "description": "Step 1: an event begins, from the project file, a script or a hand alike.",
       "properties": {
         "time_ns": { "$ref": "contract.schema.json#/$defs/Ns" },
         "by": { "$ref": "#/$defs/By" },
         "number": { "$ref": "contract.schema.json#/$defs/Count", "description": "Counted as they come up, from 0. Its event lines have the same." },
         "verb": { "$ref": "#/$defs/Verb" },
+        "written": { "$ref": "#/$defs/Words" },
         "for_ns": { "$ref": "contract.schema.json#/$defs/Ns", "description": "It is undone after this time. Missing: it stays." },
         "over_ns": { "$ref": "contract.schema.json#/$defs/Ns", "description": "The value moves there in 100 steps in this time. Missing: at once." }
       }
@@ -197,7 +209,7 @@
       "description": "do: at its moment. step: one of the 100 steps of over. undo: at the end of for.",
       "oneOf": [
         { "enum": ["do", "undo"] },
-        { "type": "object", "additionalProperties": false, "required": ["step"], "properties": { "step": { "type": "integer", "minimum": 0, "maximum": 255 } } }
+        { "type": "object", "additionalProperties": false, "required": ["step"], "properties": { "step": { "type": "integer", "minimum": 1, "maximum": 100 } } }
       ]
     },
     "HappenedEvent": {

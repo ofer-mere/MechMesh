@@ -54,7 +54,8 @@ impl<S: Sink> Engine<S> {
 
     /// Moments at which there is an instant, also if nothing else happens then, so that somebody can look at the values. They change no
     /// recording, and nothing in the recording shows them. May be called more than once, also during the run; a moment that is over or lies
-    /// after the end does nothing.
+    /// after the end does nothing. **A look moment never enters [`Advance::until`](mm_contract::Advance::until):** a part cannot notice that
+    /// somebody looks.
     pub fn look_at(&mut self, moments: &[Time]) {
         self.run.look_at(moments);
     }
@@ -63,7 +64,10 @@ impl<S: Sink> Engine<S> {
     /// later than the last finished instant; before the first instant it can be 0. Or it is one sentence that says why not, and then nothing has
     /// happened and the run goes on.
     ///
-    /// It asks [`Link::can_change`] first, then [`EventSource::add`]. It refuses names of links, parts and ports that this system does not have. It
+    /// A moment after the end of the run is refused with "the run is over then". What a given `asked.at` means for a person and for a script
+    /// says [`EventSource::add`].
+    ///
+    /// It asks [`Link::can_change`] first, for each change that [`Does::for_links`](mm_contract::Does::for_links) gives, then [`EventSource::add`]. It refuses names of links, parts and ports that this system does not have. It
     /// never waits: [`next_time`](Engine::next_time) can be earlier after it.
     ///
     /// **This is the only method that can change a recording.** In a run that is paced by real time the caller gives `asked.at`: the simulated
@@ -171,7 +175,7 @@ impl<S: Sink> Engine<S> {
     ///
     /// - An expected crash that did not happen changes nothing. A refusal and a missing answer cannot be expected.
     /// - An earlier [`RunError::WrongState`] from [`Engine::step`] or [`Engine::flush`] is a mistake of the caller. It changes nothing here.
-    /// - `stop` goes to every part that got a `start` and has not crashed, refused or failed to answer. What comes back changes
+    /// - `stop` goes to every part that got a `start`, has power, and has not crashed, refused or failed to answer. What comes back changes
     ///   neither the recording nor the verdict.
     /// - The time in the last line is that of the last instant, also if an error ended the run in the middle of it. It is 0 if
     ///   the run never began.
@@ -285,7 +289,8 @@ impl Progress {
 pub struct Arrived {
     /// The position of the link in [`System::links`].
     pub link: usize,
-    /// As in [`Delivery::sent_at`](mm_contract::Delivery::sent_at). For bytes the first one of the piece.
+    /// As in [`Delivery::sent_at`](mm_contract::Delivery::sent_at). **For bytes the delay counts from the first bit of the piece on the wire,**
+    /// not from the moment at which the part sent it. For a frame it counts from the moment at which the port got it, so its waiting counts.
     pub sent_at: Time,
 }
 

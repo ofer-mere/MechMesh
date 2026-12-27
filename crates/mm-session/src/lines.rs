@@ -6,7 +6,8 @@
 //! **No `untagged` and no `flatten` for reading.** With the features of `serde_json` in this workspace they fail as soon as a number is not
 //! whole. Where the interface allows two forms, this file looks at the data itself.
 
-use crate::forms::{Actions, ReportFile};
+use crate::forms::ReportFile;
+use mm_check::actions::Actions;
 use mm_contract::{Counters, CrashKind, EndReason, EventRecord, LifeKind, RxRecord, TxRecord, Value, Verdict, WrittenEvent};
 use mm_types::{Count, LONGEST_RUN, Time};
 use serde::de::Error as _;
@@ -482,9 +483,10 @@ pub type Outputs = BTreeMap<String, BTreeMap<String, Value>>;
 #[serde(from = "WrittenLinkState", into = "WrittenLinkState")]
 pub struct LinkState {
     pub counters: Counters,
-    /// False while it is cut.
+    /// The link's output with the name `up` if it has one, else true. So a cut cable that cannot say it is `true` here.
     pub up: bool,
-    /// What the engine and the session measure at this link: `Engine::link_outputs`, the delays and the share that arrived.
+    /// What the engine and the session measure at this link: `Engine::link_outputs`, the delays and the share that arrived. A value of one port
+    /// has the key `<full name of the port>.<name>`.
     pub outputs: BTreeMap<String, Value>,
 }
 

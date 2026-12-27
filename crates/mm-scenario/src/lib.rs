@@ -19,4 +19,4 @@ mod schedule;
 
 pub use breaking::{Breaking, Generated, NotBroken, Quiet, Stretch, StretchKind, generate};
 pub use judge::{Judge, ScriptSaid, TestOutcome, Values};
-pub use schedule::{BadSchedule, Present, Schedule};
+pub use schedule::{BadSchedule, Schedule};

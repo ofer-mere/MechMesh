@@ -1,11 +1,13 @@
-//! The files and answers that hold one whole form each: `report-1`, `actions-1` and `tests-1`, as `proto/` describes them.
+//! The files and answers that hold one whole form each: `report-1` and `tests-1`, as `proto/` describes them.
 //!
 //! Each begins with its name and version in `form`, and a reader refuses any other. Nothing here computes anything.
+//!
+//! `actions-1` is a form of the checker, which makes it: [`mm_check::actions`].
 
 use crate::Speed;
 use crate::lines::given;
 pub use crate::lines::{Files, LifeEvent, LinkState, Reason, VerdictWord};
-use mm_contract::{AskedRecord, TestResult, Value, WrittenEvent};
+use mm_contract::{Asked, AskedRecord, TestResult, Value};
 use mm_types::{Count, Seed, Time};
 use serde::{Deserialize, Deserializer, Serialize, Serializer, de::Error};
 use std::collections::BTreeMap;
@@ -13,97 +15,6 @@ use std::collections::BTreeMap;
 /// `true` for what is left out.
 fn none<T>(it: &Option<T>) -> bool {
     it.is_none()
-}
-
-// ---- what a person can do to a running system ------------------------------------------------------------------------------------
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub enum ActionsForm {
-    #[default]
-    #[serde(rename = "actions-1")]
-    One,
-}
-
-/// What a person can do to each thing while a run goes on. The checker makes it from the definitions; a window has no list of its own.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Actions {
-    pub form: ActionsForm,
-    /// In the order of the system view. A thing to which nothing can be done is not here.
-    pub things: Vec<ThingActions>,
-}
-
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct ThingActions {
-    pub on: On,
-    /// At least one.
-    pub actions: Vec<Action>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct On {
-    pub kind: OnKind,
-    /// The full name: `robot1/gps`, `robot1/gps.uart`.
-    pub path: String,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum OnKind {
-    Part,
-    Port,
-    Link,
-}
-
-/// One thing to do. The call `act` gets [`event`](Action::event), with the text for `to` if there is a value, and with `for` if the person
-/// wants it.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(remote = "Self", deny_unknown_fields)]
-pub struct Action {
-    /// Verb and thing, ready to send: `cut` = `can`, or `set` = `can.delay`.
-    pub event: WrittenEvent,
-    /// The sentence for the button: "Cut the link".
-    pub label: String,
-    /// `for` and a time may be added.
-    pub can_last: bool,
-    /// Given exactly when the event is a `set`: what must be typed for `to`.
-    #[serde(default, deserialize_with = "given", skip_serializing_if = "none")]
-    pub value: Option<Field>,
-}
-
-impl<'de> Deserialize<'de> for Action {
-    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Action, D::Error> {
-        let action = Action::deserialize(d)?;
-        if action.event.contains_key("set") != action.value.is_some() {
-            return Err(D::Error::custom("`value` is given exactly when the event is a `set`"));
-        }
-        Ok(action)
-    }
-}
-impl Serialize for Action {
-    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
-        Action::serialize(self, s)
-    }
-}
-
-/// What can be typed. Every value is as a person writes it, with its unit.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Field {
-    /// The kind of quantity or value, in the words of the vocabulary: `time`, `share`, `switch`.
-    pub kind: String,
-    #[serde(default, deserialize_with = "given", skip_serializing_if = "none")]
-    pub least: Option<String>,
-    #[serde(default, deserialize_with = "given", skip_serializing_if = "none")]
-    pub most: Option<String>,
-    /// Only one of these.
-    #[serde(default, deserialize_with = "given", skip_serializing_if = "none")]
-    pub choices: Option<Vec<String>>,
-    /// The value at the beginning of the run.
-    #[serde(default, deserialize_with = "given", skip_serializing_if = "none")]
-    pub usual: Option<String>,
 }
 
 // ---- the report ------------------------------------------------------------------------------------------------------------------
@@ -153,6 +64,15 @@ pub struct ReportFile {
     pub events: Vec<AskedRecord>,
     /// The events by hand, each as one line for `events` of a scenario. Pasted into the project file they give the same run.
     pub by_hand: Vec<String>,
+    /// The events of the file whose moment lies after the end. They did nothing.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub too_late: Vec<Asked>,
+    /// Given exactly when MechMesh made this scenario itself, to break every link.
+    #[serde(default, deserialize_with = "given", skip_serializing_if = "none")]
+    pub generated: Option<GeneratedPart>,
+    /// The links that the generated scenario cannot break, each with a sentence that says why.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub not_broken: Vec<NotBrokenLink>,
     pub links: BTreeMap<String, LinkState>,
     pub lives: Vec<LifeEvent>,
     pub notes: Vec<String>,
@@ -175,6 +95,42 @@ impl Serialize for ReportFile {
     fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
         ReportFile::serialize(self, s)
     }
+}
+
+/// What the generated scenario did.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GeneratedPart {
+    /// By moment.
+    pub stretches: Vec<StretchLine>,
+}
+
+/// One link in one state for some time.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StretchLine {
+    pub link: String,
+    pub kind: StretchWord,
+    #[serde(rename = "from_ns")]
+    pub from: Time,
+    #[serde(rename = "to_ns")]
+    pub to: Time,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum StretchWord {
+    Slow,
+    Normal,
+    Cut,
+    Repaired,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NotBrokenLink {
+    pub link: String,
+    pub why: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -299,6 +255,7 @@ pub struct ScenarioResult {
 mod tests {
     use super::*;
     use crate::lines::{Answer, CallLine, EventLine};
+    use mm_check::actions::Actions;
     use serde::de::DeserializeOwned;
     use serde_json::Value as Json;
     use std::fmt::Debug;
@@ -337,7 +294,7 @@ mod tests {
     #[test]
     fn the_samples_of_milestone_3() {
         assert_eq!(check::<Actions>("actions/actions"), (2, 5));
-        assert_eq!(check::<ReportFile>("report/report"), (2, 5));
+        assert_eq!(check::<ReportFile>("report/report"), (3, 8));
         assert_eq!(check::<Tests>("tests/tests"), (1, 2));
         assert_eq!(check::<CallLine>("control/call"), (4, 2));
         assert_eq!(check::<Answer>("control/answer"), (6, 3));

@@ -179,6 +179,11 @@ pub struct Can {
     #[serde(rename = "starts_ns")]
     pub starts: Time,
     /// The end of the last bit of the frame, the pause after it not included.
+    ///
+    /// **A frame arrives one bit before its own `ends`:** a receiver takes it as valid at the last but one bit of its end. An example at
+    /// 500 kbit/s with a delay of 1 us, for a frame of 119 bits that starts at 1 ms: it arrives after 118 bits, at 1 ms + 118 * 2,000 + 1,000 =
+    /// 1,237,000 ns. In the arrival `ends` has the delay too, and is 1 ms + 119 * 2,000 + 1,000 = 1,239,000 ns. So `ends` can lie in the
+    /// future of the part that reads it.
     #[serde(rename = "ends_ns")]
     pub ends: Time,
 }
@@ -223,6 +228,9 @@ impl Ethernet {
 }
 
 /// What a pin puts on a wire, or sees there.
+///
+/// A level that is offered again unchanged is sent and delivered like any other. Of two levels that one port offers in one instant the first
+/// is sent and lost, and the second arrives.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[non_exhaustive]
@@ -283,9 +291,10 @@ impl Request {
 #[non_exhaustive]
 pub struct OfferedResponse {
     pub id: Count,
-    /// [`Status::Ok`] or [`Status::RefusedByte`]. The other words belong to the link.
+    /// [`Status::Ok`] or [`Status::RefusedByte`]. The other words belong to the link: a device that says one of them is at fault,
+    /// [`LinkError::AtFault`](crate::LinkError::AtFault).
     pub status: Status,
-    /// With `Ok` exactly as many bytes as the request reads. Another number is a fault of the device: [`LinkError::AtFault`](crate::LinkError::AtFault).
+    /// With `Ok` exactly as many bytes as the request reads, with `RefusedByte` none. Another number is a fault of the device too.
     pub data: Data,
     /// How long the device makes the asker wait. The exchange gets longer by exactly this.
     pub hold_ns: Count,
@@ -299,7 +308,12 @@ impl OfferedResponse {
 }
 
 /// The end of a request, as the asker gets it from a device. If the link ends the request, a [`What::Response`] comes instead. **Exactly one of
-/// the two comes for every request,** unless the asker loses its power or its plug.
+/// the two comes for every request** of a port that a link joins and whose plug is inside.
+///
+/// **For all others the side of the part ends the request itself,** as [`Status::NoAddress`] or [`Status::QueueFull`], at the times of
+/// [`Line::unanswered`](crate::Line::unanswered), with its own wake: on a port without a link; on one whose plug is out; and for a request
+/// that waited or was on the bus when the plug was pulled. The link says nothing about these. So for the author of a part a request always
+/// ends exactly once, and never in the instant in which it was asked. Only a part that loses its power hears nothing.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 #[non_exhaustive]

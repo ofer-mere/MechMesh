@@ -1,1 +1,1 @@
-{"asked": {"time_ns": 5000000000, "by": "scenario", "number": 0, "verb": {"unplug": {"port": "left/drive.can"}}}}
+{"asked": {"time_ns": 5000000000, "by": "scenario", "number": 0, "verb": {"unplug": {"port": "left/drive.can"}}, "written": {"unplug": "left/drive.can"}}}

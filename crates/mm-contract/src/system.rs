@@ -1,7 +1,7 @@
 use crate::{Asked, BodySpec, Payload, PortName, Value, strict};
 use mm_types::serial::BadBaud;
 use mm_types::serial::half_bits;
-use mm_types::{Baud, BitRate, Count, ExactDecimal, Seed, Time};
+use mm_types::{Baud, BitRate, Count, ExactDecimal, Seed, Time, span};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
@@ -24,8 +24,9 @@ pub struct System {
     /// The last moment, at most [`LONGEST_RUN`](mm_types::LONGEST_RUN). It is worked through completely (rule 10.5).
     #[serde(deserialize_with = "strict::end")]
     pub end: Time,
-    /// What the project file or the generated scenario asks for, with full names and always with a moment: by moment, then by name. The
-    /// engine does not read this list: its events come from an [`EventSource`](crate::EventSource) that was made from it. What a script or
+    /// What the project file or the generated scenario asks for, with full names and always with a moment. The order: by moment, then by the
+    /// full name of the thing that is changed (`can.disturbed`, `left.can.answer_delay`; for a cut the link, for power the part, for a plug the
+    /// port, for a note its text), then by the word of the verb. The engine does not read this list: its events come from an [`EventSource`](crate::EventSource) that was made from it. What a script or
     /// a person asks for during the run is not here, but in the `asked` records.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub events: Vec<Asked>,
@@ -195,6 +196,36 @@ pub enum Line {
     Signal(SignalLine),
 }
 
+/// How a request ends to which nobody answers, counted from the moment at which it was asked. From [`Line::unanswered`].
+///
+/// **Who uses it.** A link, for "no such device" and for a second request of one port. And the side of the part, for a port that no link joins
+/// or whose plug is out: then no link says anything, and the part ends the request itself, with its own wake. Both take the times from
+/// here, so a part cannot tell an unconnected port from a bus without devices.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct Unanswered {
+    /// [`Status::NoAddress`](crate::Status::NoAddress) comes this long after the request, or after the plug was pulled if the request waited
+    /// then or was on the bus. Never 0: a part that asks again at once would never leave the instant.
+    pub no_address: Time,
+    /// [`Status::QueueFull`](crate::Status::QueueFull) comes this long after a second request of one port while the first one has not ended.
+    pub queue_full: Time,
+}
+
+impl Line {
+    /// None: this kind of port cannot ask, or it is not the one that asks.
+    ///
+    /// I2C: 11 periods of the port's clock (start, eight bits, the missing answer, stop), and 1 us.
+    pub fn unanswered(&self) -> Option<Unanswered> {
+        match self {
+            Line::I2c(I2cLine { role: BusRole::Controller, clock: Some(clock), .. }) => {
+                let periods = span(11, *clock).and_then(Time::new);
+                Some(Unanswered { no_address: periods.unwrap_or(Time::MAX), queue_full: Time::new(1_000).unwrap_or(Time::MAX) })
+            }
+            _ => None,
+        }
+    }
+}
+
 /// The settings of a CAN port.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -220,13 +251,13 @@ pub struct EthernetLine {
     /// How many bytes of frames can wait in this socket. None: no limit.
     #[serde(default, deserialize_with = "strict::given", skip_serializing_if = "Option::is_none")]
     pub queue_bytes: Option<Count>,
-    /// Six pairs of the digits 0-9 and a-f with `:` between them: `02:1b:00:3c:4d:5e`.
+    /// Six pairs of the digits 0-9 and a-f with `:` between them: `02:1b:00:3c:4d:5e`. The checker judges it, this type does not.
     pub mac: String,
     /// An IP address as text, without the prefix: `192.168.0.7`.
     #[serde(default, deserialize_with = "strict::given", skip_serializing_if = "Option::is_none")]
     pub address: Option<String>,
     /// 0 to 32.
-    #[serde(default, deserialize_with = "strict::given", skip_serializing_if = "Option::is_none")]
+    #[serde(default, deserialize_with = "strict::prefix", skip_serializing_if = "Option::is_none")]
     pub prefix: Option<u8>,
     #[serde(default, deserialize_with = "strict::given", skip_serializing_if = "Option::is_none")]
     pub gateway: Option<String>,
@@ -491,10 +522,12 @@ impl BreakTest {
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 #[non_exhaustive]
 pub enum Slow {
-    /// A condition or a fault of the link.
-    Set { key: String, to: Value },
-    /// A port value, at every port of the link that can have it.
-    EachPort { key: String, to: Value },
+    /// A condition or a fault of the link. `written`: `to` as the definition writes it, `5%`. It becomes the word `to` in
+    /// [`Asked::written`](crate::Asked::written) of the generated event.
+    Set { key: String, to: Value, written: String },
+    /// A port value. `ports`: every port of this link that can have it, by the definitions, in the order of their names. Whoever makes the
+    /// [`System`] fills it, because nothing else in here says which ports they are. Empty: this link cannot be slowed.
+    EachPort { key: String, to: Value, written: String, ports: Vec<PortName> },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

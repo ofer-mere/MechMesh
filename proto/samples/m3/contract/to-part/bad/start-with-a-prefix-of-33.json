@@ -1,0 +1,14 @@
+{"start": {"contract": 1, "part": 3, "at_ns": 6000000000, "life": 1, "name": "left/drive", "behaviour": "speed-drive", "seed": "1", "settings": {}, "messages": {}, "start_offset_ns": 0, "until_ns": 7000000000, "echo": {},
+  "ports": {
+    "can": {"class": "can", "protocol": "x-speed-drive", "connected": true, "line": {"can": {"bitrate": 1000000, "longest_queue": 16}}},
+    "eth": {"class": "ethernet", "connected": true, "line": {"ethernet": {"rate": 100000000, "queue_bytes": 65536, "mac": "02:00:00:00:00:01", "address": "10.0.0.2", "prefix": 33, "gateway": "10.0.0.1"}}},
+    "eth2": {"class": "ethernet", "connected": false, "line": {"ethernet": {"rate": 1000000000, "mac": "02:00:00:00:00:02"}}},
+    "i2c": {"class": "i2c", "connected": true, "line": {"i2c": {"role": "controller", "clock": 400000, "answer_delay_ns": 0}}},
+    "i2c_in": {"class": "i2c", "connected": true, "line": {"i2c": {"role": "target", "address": 118, "answer_delay_ns": 20000}}},
+    "enable": {"class": "gpio", "connected": true, "line": {"signal": {"role": "input", "pull": "up", "stops_at": "low"}}},
+    "led": {"class": "gpio", "connected": false, "line": {"signal": {"role": "output"}}}},
+  "changes": [
+    {"part": {"setting": {"key": "largest_speed", "value": {"decimal": "12.5"}}}},
+    {"part": {"fault": {"key": "stuck", "value": {"switch": true}}}},
+    {"port": {"port": "can", "change": {"plug": {"inside": false}}}},
+    {"port": {"port": "i2c_in", "change": {"value": {"key": "answer_delay", "value": {"whole": 30000000}}}}}]}}
