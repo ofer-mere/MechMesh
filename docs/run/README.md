@@ -29,9 +29,11 @@ In the [desktop app](../app/README.md), open "first run" and press **Run**.
 
 The speed, a pause, a step and `--processes` change no recording.
 
-**The program ends with** 0 if the run passed, 1 if it failed or did not finish, and 2 if it could not start.
+**The program ends with** 0 if the run passed, 1 if it failed or did not finish, and 2 if it could not start. If the result cannot be printed, a note goes to the error output, and the exit code is still that of the run.
 
-A run **fails** if a part crashes and the project does not expect that. The other parts go on to the end, so you can see what they do without it. A part that does not answer within the limit of the project (30 seconds if it says nothing) ends the run.
+**A run that is not stored has failed.** If you asked for a recording with `--out`, and at the end the recording or the report does not lie there, the program says why and ends with 1. This happens if the folder was removed or moved during the run, or if the disk is full.
+
+A run **fails** if a part crashes and the project does not expect that. The other parts go on to the end, so you can see what they do without it. A part that does not answer within the limit of the project (30 seconds if it says nothing) ends the run. A part that puts out something that its definition does not list under `outputs:` counts as crashed.
 
 ## What a recording is
 
@@ -53,9 +55,19 @@ It holds simulated time only: nothing about your PC, no folder, no speed, no pau
 
 **`report.json`** is about this one run on this PC: the verdict, the findings of the checker, how realistic each part and link is, the full text of a crash, how fast it ran and on what system.
 
+### What a run leaves if it is ended by force
+
+If you end the program yourself, for example with Ctrl+C, the recording has no `end` line and there is no `report.json`.
+
+- With a part in a process of its own (every part in Python), or with a client of `mechmesh engine`, each record is handed to the system at once. So everything up to that moment is in the file.
+- If all parts are built in and run in one process, the last records can be missing, and the last line can be cut off. Such a run does not wait for anything outside itself.
+- Handed to the system is not the same as safe on the disk. After a power cut, the last records can be missing.
+
+On Linux the parts are ended, and the folder for their temporary files is removed.
+
 ## `mechmesh compare`
 
-`mechmesh compare FIRST SECOND` takes two recordings, or their folders. It names the first difference with its time and link. **It ends with** 0 if they are equal, 1 if they differ, and 2 if they cannot be compared, also because one of the runs did not finish.
+`mechmesh compare FIRST SECOND` takes two recordings, or their folders. It names the first difference with its time and link. **It ends with** 0 if they are equal, 1 if they differ, and 2 if they cannot be compared. A run that did not finish cannot be compared either: the first difference is still shown, but the exit code is 2.
 
 ## `mechmesh trust`
 
@@ -99,7 +111,9 @@ Good to know if you write such a program:
 - **The run never waits for you.** If you read slowly, or a link carries more than you asked for, records are left out and `skipped` says how many. The recording holds all of them.
 - `time_ns` is the last moment at which something happened. Between two events it stands still, and no `state` comes.
 - The last records of a link can come after the state `ended`.
-- When its input is closed, the engine stops the run, finishes the recording, and ends.
+- When its input is closed, the engine stops the run, finishes the recording, and ends. If a part hangs at that moment, the engine ends after about a second and a half, and the recording has no `end` line.
+- `out` must be a full path. A relative one is refused.
+- **It ends with** 0, however the runs ended, and with 2 if it could not open the project or the core library.
 
 ## What is proven
 
@@ -112,6 +126,8 @@ Measured on 27 December 2026.
 | Pauses, steps and changes of speed leave no trace in the recording | `engine_same.rs` on Linux; the window test of the app on Linux and Windows compares with a plain run |
 | Nothing of a project is started without a yes | `run_trust.rs`, `engine_trust.rs`; in the window on Linux |
 | A part that crashes, hangs, ends or sends nonsense gives a verdict and a message | `run_failing.rs` |
+| A recording that was removed or moved during the run, and a full disk, are told and fail the run | `run_stored.rs`, on Linux |
+| What was recorded is in the file if the program is ended by force while a part hangs | `run_stored.rs`, on Linux |
 | A client that does not read costs no memory and stops nothing, and what is left out is counted | `engine_live.rs` |
 
 **Equal is not the same as right.** That runs repeat says nothing about how real they are. The realism of each part and link is in the report; today none of them has been compared with a real device.
@@ -120,5 +136,5 @@ Not tried by anybody:
 
 - a long run, hours of simulated time or many parts;
 - how exactly a run keeps its speed when the PC is busy;
-- a disk that becomes full during a run;
+- a disk that is really full (the tests limit the size of files instead), and a power cut;
 - the automatic tests of the program on Windows. The app ran `examples/first-run` there with the real program. **Parts in Python run on Linux only**; on Windows the program says so and starts nothing.

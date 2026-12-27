@@ -348,3 +348,65 @@ fn what_is_not_simulated_is_told() {
     one(&[("project.yaml", gps, "box: { type: unknown, has_ports: { a: { type: uart, level: 3.3V, baud: 9600 } } }\n  gps: { type: mine/sensor")], "box has only ports");
     one(&[("project.yaml", gps, text!("{gps}, way: none"))], "gps is left out");
 }
+
+/// Every value that the format knows for a port that carries bytes either changes the run or is named in the notes. So a new word in the
+/// vocabulary fails here until somebody decides about it.
+#[test]
+fn no_value_of_a_serial_port_is_ignored_without_a_word() {
+    // What the cable uses, and the pause that sets the longest piece
+    let used = ["baud", "data_bits", "max_chunk", "message_pause", "parity", "protocol", "stop_bits"];
+    let vocabulary = Checker::new(Places { core: PathBuf::new(), root: PathBuf::new(), sources: None }).vocab;
+    let mut walked = 0;
+    for (kind, facts) in vocabulary.map("types").iter().filter(|(_, facts)| facts.text("class") == "bytes") {
+        let settings = facts.strings("settings");
+        if !settings.contains(&"baud") {
+            // No link of this version carries it, so such a port refuses the run
+            assert!(["other", "usb-serial"].contains(&kind.as_str()), "{kind}");
+            continue;
+        }
+        let level = if settings.contains(&"level") { "level: 3.3V, " } else { "" };
+        let part = |id: &str| {
+            text!(
+                "format: 1\nkind: component\nid: {id}\nname: X\nsummary: For a test\nplaceholder_values: true\nports: {{ uart: {{ type: {kind}, {level}baud: 9600, protocol: x-text-lines }} }}\ndefault_way: model\nways: {{ model: {{ kind: model, behaviour: serial-stream, modelled: traffic, checked: not-checked }} }}\n"
+            )
+        };
+        let run = |a: &str, b: &str| {
+            ready(&[
+                ("sensor.yaml", SENSOR, part("sensor")),
+                ("reader.yaml", READER, part("reader")),
+                ("cable.yaml", "joins: [uart]", text!("joins: [{kind}]")),
+                ("project.yaml", "mine/sensor", text!("mine/sensor, ports: {{ uart: {{ {a} }} }}")),
+                ("project.yaml", "mine/reader", text!("mine/reader, ports: {{ uart: {{ {b} }} }}")),
+            ])
+            .notes
+        };
+        // What only the definition says is no news
+        assert_eq!(run("baud: 9600", "baud: 9600"), [""; 0], "{kind}");
+        for key in settings.into_iter().filter(|key| !used.contains(key)) {
+            let (a, b) = match key {
+                "flow_control" => ("rts-cts", "rts-cts"),
+                "send_queue" | "receive_buffer" => ("16B", "16B"),
+                "timeout" | "answer_delay" | "answer_spread" => ("5ms", "5ms"),
+                "device" => ("/dev/ttyAMA0", "/dev/ttyAMA0"),
+                "address" => ("7", "8"),
+                "level" => ("5V", "5V"),
+                "accepts_level" => ("[0V, 6V]", "[0V, 6V]"),
+                "sends" => ("1kbit/s", "1kbit/s"),
+                "terminator" => ("true", "true"),
+                other => panic!("the format has a new value for {kind}: {other}. Does a run use it?"),
+            };
+            let notes = run(&format!("{key}: {a}"), &format!("{key}: {b}"));
+            assert!(notes.len() == 2 && notes.iter().all(|n| n.contains(&format!("uart: {key} (")) && n.contains("not simulated yet")), "{kind}, {key}: {notes:?}");
+            walked += 1;
+        }
+    }
+    assert!(walked > 30, "{walked}");
+}
+
+#[test]
+fn a_cable_that_is_said_to_be_whole() {
+    let cable = "ports: [gps.uart, reader.uart]";
+    let changes = |cut: &str| [("project.yaml", cable, text!("{cable}, cut: {cut}"))];
+    assert_eq!(ready(&changes("false")).notes, [""; 0]);
+    assert!(sentences(&changes("true"), &Wishes::default())[0].contains("cut"));
+}

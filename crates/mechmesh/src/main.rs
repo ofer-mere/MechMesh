@@ -49,6 +49,8 @@ enum Command {
     /// Exit code 0: they are equal. 1: they differ. 2: they cannot be compared, also because a run did not finish.
     Compare(compare::Args),
     /// Run a project for a program that watches and steers it, over the standard input and output. The form of the lines is described in proto/.
+    ///
+    /// Exit code 0: the input has ended, however the runs ended. 2: the project or the core library could not be opened.
     Engine(engine::Args),
     /// Say that you trust the code that a project starts, after a look at the list of it.
     ///

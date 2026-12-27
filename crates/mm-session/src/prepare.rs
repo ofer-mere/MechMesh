@@ -7,7 +7,7 @@ use crate::{CannotStart, Lists, Speed, Wishes, trusted};
 use mm_check::system::{Checked, Flat, Placed, declared};
 use mm_check::{Checker, Report};
 use mm_contract::{BehaviourRef, Code, LARGEST_START_OFFSET_NS, Line, Link, LinkSpec, MessageSpec, Parity, PartId, PartSpec, PortName, PortSpec, SerialLine, System, Value};
-use mm_host::{Launch, Limits, Starts};
+use mm_host::{Launch, Limits, Outputs, Starts};
 use mm_types::{Count, Decimal, ExactDecimal, LONGEST_RUN, Map, Seed, Time, Value as Written};
 use serde_json::{Value as Json, json};
 use std::collections::{BTreeMap, BTreeSet};
@@ -19,6 +19,10 @@ use std::time::Duration;
 const LONGEST_PIECE_NS: u64 = 1_000_000;
 /// The settings of a port that change nothing in a run yet. A part that uses one is named in the report.
 const NOT_SIMULATED: [&str; 4] = ["flow_control", "send_queue", "receive_buffer", "latency_timer"];
+/// The same, for ports that carry bytes: the part would have to keep these, and no part gets to know them.
+const NOT_SIMULATED_WITH_BYTES: [&str; 3] = ["timeout", "answer_delay", "answer_spread"];
+/// The checker uses these, and nearly every definition gives some. So only a value that the project itself writes is named.
+const NOT_SIMULATED_IF_THE_PROJECT_SAYS_IT: [&str; 6] = ["accepts_level", "address", "device", "level", "sends", "terminator"];
 
 /// A project that can be run once.
 pub struct Prepared {
@@ -33,6 +37,8 @@ pub struct Prepared {
     pub starts: Starts,
     pub(crate) links: Vec<Box<dyn Link>>,
     pub(crate) launches: BTreeMap<PartId, Launch>,
+    /// What each part that runs can put out, as its definition lists it.
+    pub(crate) outputs: Outputs,
     pub(crate) limits: Limits,
     /// The speed that the project asks for.
     pub(crate) pace: Option<Speed>,
@@ -58,7 +64,8 @@ impl Refusals {
 pub fn prepare(path: &Path, checker: &mut Checker, wishes: &Wishes, lists: &Lists) -> Result<Prepared, CannotStart> {
     let Checked { file, folder, report, system } = checker.system(path).map_err(CannotStart::NoProject)?;
     let Some(flat) = system else { return Err(CannotStart::Findings(Box::new(report))) };
-    let mut work = Work { checker, flat: &flat, no: Refusals(vec![]), notes: vec![], launches: BTreeMap::new(), fingerprints: BTreeMap::new(), pace: None };
+    let mut work =
+        Work { checker, flat: &flat, no: Refusals(vec![]), notes: vec![], launches: BTreeMap::new(), outputs: Outputs::new(), fingerprints: BTreeMap::new(), pace: None };
     let system = work.system(wishes);
     let links = work.links(&system, lists);
     for part in &system.parts {
@@ -70,11 +77,11 @@ pub fn prepare(path: &Path, checker: &mut Checker, wishes: &Wishes, lists: &List
     }
     let limits = work.limits();
     let (realism, folder) = (work.realism(), real(&folder));
-    let Work { no: Refusals(mut no), notes, launches, pace, .. } = work;
+    let Work { no: Refusals(mut no), notes, launches, outputs, pace, .. } = work;
     // Only when nothing else is wrong: it looks for an interpreter on this PC
     let starts = if no.is_empty() { Starts::new(&folder, launches.values().cloned()).map_err(|why| no.push(why)).ok() } else { None };
     match starts {
-        Some(starts) => Ok(Prepared { system, file, findings: report, notes, starts, links, launches, limits, realism, pace }),
+        Some(starts) => Ok(Prepared { system, file, findings: report, notes, starts, links, launches, outputs, limits, realism, pace }),
         None => Err(CannotStart::NotYet(no)),
     }
 }
@@ -90,6 +97,7 @@ struct Work<'w> {
     notes: Vec<String>,
     pace: Option<Speed>,
     launches: BTreeMap<PartId, Launch>,
+    outputs: Outputs,
     /// By the file that is started: many parts can share one behaviour.
     fingerprints: BTreeMap<PathBuf, Result<String, String>>,
 }
@@ -242,14 +250,19 @@ impl<'w> Work<'w> {
             });
             let mut port_spec = PortSpec::new(facts.text("type"), joined, line);
             port_spec.protocol = self.protocol(facts).map(str::to_string);
-            for key in NOT_SIMULATED.into_iter().filter(|_| joined && runs) {
-                if let Some(value) = facts.get(key).filter(|v| v.as_str() != Some("none")) {
+            let bytes = self.checker.vocab.map("types").get(facts.text("type")).is_some_and(|t| t.text("class") == "bytes");
+            let own = part.written.map("ports").get(port);
+            let also = NOT_SIMULATED_WITH_BYTES.into_iter().map(|key| (key, Some(facts)));
+            let also = also.chain(NOT_SIMULATED_IF_THE_PROJECT_SAYS_IT.into_iter().map(|key| (key, own))).filter(|_| bytes);
+            for (key, said) in NOT_SIMULATED.into_iter().map(|key| (key, Some(facts))).chain(also).filter(|_| joined && runs) {
+                if let Some(value) = said.and_then(|said| said.get(key)).filter(|v| v.as_str() != Some("none")) {
                     self.notes.push(format!("{name}.{port}: {key} ({}) is not simulated yet", value.show()));
                 }
             }
             spec.ports.insert(port.clone(), port_spec);
         }
         if runs {
+            self.outputs.insert(id, d.map("outputs").keys().cloned().collect());
             for (group, message) in d.map("messages") {
                 if let Some(message) = self.message(name, group, message, &is.settings, d) {
                     spec.messages.insert(group.clone(), message);

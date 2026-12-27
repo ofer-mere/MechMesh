@@ -69,6 +69,9 @@ fn what_cannot_be_done() {
     }
     assert_eq!(client.error(json!({ "watch_link": { "link": "cable", "limit": 5 } })), "not-started");
     assert_eq!(client.error(start("nine", json!(1), true, None)), "no-such-scenario");
+    // A client does not know in which folder the engine was started
+    let answer = client.call(start("ten_seconds", json!(1), true, Some(std::path::Path::new("runs/1"))));
+    assert!(answer["error"]["code"] == "cannot-run" && answer["error"]["text"].as_str().unwrap().contains("must be a full path"), "{answer}");
     let full = place.write("full/file", "").parent().unwrap().to_path_buf();
     assert_eq!(client.error(start("ten_seconds", json!(1), true, Some(&full))), "cannot-run");
     client.ok(start("ten_seconds", json!(1), true, None));
@@ -84,6 +87,28 @@ fn what_cannot_be_done() {
     let mut nowhere = Client::new(&place, &place.0.join("nowhere"));
     assert_eq!(nowhere.error(json!({ "hello": { "version": 0 } })), "cannot-run");
     assert_eq!(nowhere.ok(state())["project"], json!({ "nowhere": null }));
+}
+
+/// Who starts the engine by hand learns from its exit code that it had nothing to run.
+#[test]
+fn the_exit_code_says_whether_there_was_a_project() {
+    let place = Place::new("calls-exit");
+    let code = |project: &std::path::Path, core: &std::path::Path, hello: bool| {
+        let mut client = Client::with(&place, project, core);
+        if hello {
+            client.call(json!({ "hello": { "version": 0 } }));
+        }
+        client.close().0
+    };
+    let (nowhere, core) = (place.0.join("nowhere"), repository().join("library"));
+    // A project with an error in it was opened: the client was told what is wrong
+    let wrong = place.write("wrong/project.yaml", "format: 1\nkind: project\n").parent().unwrap().to_path_buf();
+    for hello in [false, true] {
+        assert_eq!(code(&first_run(), &core, hello), Some(0));
+        assert_eq!(code(&wrong, &core, hello), Some(0));
+        assert_eq!(code(&nowhere, &core, hello), Some(2));
+        assert_eq!(code(&first_run(), &nowhere, hello), Some(2));
+    }
 }
 
 #[test]

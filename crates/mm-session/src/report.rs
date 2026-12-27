@@ -3,9 +3,10 @@
 use crate::{Drive, How, Processes};
 use mm_contract::{LifeKind, System, Verdict};
 use mm_engine::{Order, RunError};
+use mm_record::Folder;
 use serde_json::{Value as Json, json};
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::time::Duration;
 
 /// The number of the form of a report.
@@ -15,8 +16,10 @@ const FILE_NAME: &str = "report.json";
 /// What came of a run.
 #[derive(Clone, Debug)]
 pub struct Report {
-    /// As the engine found it. None: the recording has no last line. Such a run never counts as passed.
+    /// As the engine found it. None: the recording has no last line, or it is [not stored](Report::not_stored). Such a run never counts as passed.
     pub verdict: Option<Verdict>,
+    /// The user asked for a recording and a report, and one of them does not lie where they asked for it: one sentence. Such a run has failed.
+    pub not_stored: Option<String>,
     /// The parts that are gone: name, what happened and when, and the full text.
     pub lives: Vec<(String, String, String)>,
     /// Why the run ended early, with the full text.
@@ -99,18 +102,32 @@ impl Report {
             },
             "real_time_ms": u64::try_from(took.as_millis()).unwrap_or(u64::MAX),
         });
-        Report { verdict, lives, error, notes, json }
+        Report { verdict, not_stored: None, lives, error, notes, json }
     }
 
-    /// Writes `report.json` into the folder of the recording. A report that cannot be written changes nothing about the run, so it is only noted.
-    pub(crate) fn store(&mut self, folder: &Path) {
+    /// Writes `report.json` into the folder of the recording, and looks whether both lie where the user asked for them.
+    pub(crate) fn store(&mut self, folder: &Folder) {
+        if let Err(why) = folder.has_the_recording() {
+            self.is_not_stored(why);
+        }
         let written = serde_json::to_vec_pretty(&self.json).map_err(|e| e.to_string()).and_then(|mut text| {
             text.push(b'\n');
-            std::fs::write(folder.join(FILE_NAME), text).map_err(|e| e.to_string())
+            folder.write_new(FILE_NAME, &text)
         });
-        if let Err(why) = written {
-            self.notes.push(format!("the report cannot be written into {}: {why}", folder.display()));
+        // Where the recording is gone, the report is too, and one sentence says it
+        if let Err(why) = written.map_err(|why| format!("the report could not be written: {why}")) {
+            if self.not_stored.is_none() {
+                self.is_not_stored(why);
+            }
         }
+    }
+
+    fn is_not_stored(&mut self, why: String) {
+        (self.json["verdict"], self.json["reason"]) = (json!("failed"), json!("cannot-record"));
+        if self.error.is_none() {
+            self.json["error"] = json!(why);
+        }
+        (self.verdict, self.not_stored) = (None, Some(why));
     }
 }
 

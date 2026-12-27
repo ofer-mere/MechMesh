@@ -7,7 +7,7 @@ use crate::{CannotStart, How, Lists, Prepared, Processes, Report, trusted};
 use mm_contract::{Code, Host, Link, PartId, Sink, SinkError, System};
 use mm_engine::{CannotRun, Engine, Life, Order, RunError, Summary, strict_window};
 use mm_host::{ChildHost, InProcess, Limits, Permit, Program, Router};
-use mm_record::FileSink;
+use mm_record::Folder;
 use serde_json::Value as Json;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -56,6 +56,8 @@ pub(crate) struct Begun {
     pub engine: Engine<Box<dyn Sink>>,
     pub speed: Speed,
     pub about: About,
+    /// The folder for temporary files that parts in processes of their own run in. It goes with the engine.
+    pub temporary: Option<PathBuf>,
 }
 
 /// Everything that the report says beside what happened.
@@ -69,6 +71,8 @@ pub(crate) struct About {
     how: How,
     hosting: Hosting,
     python: Option<(PathBuf, Result<String, String>)>,
+    /// Where the recording goes. None: nowhere.
+    folder: Option<Folder>,
     began: Instant,
 }
 
@@ -79,15 +83,20 @@ pub(crate) fn begin(prepared: Prepared, how: &How, lists: &Lists, live: Option<A
     // Before each run, and before anything is made on the disk
     let permits = trusted::permits(&prepared.starts)?;
     let python = trusted::python(&permits);
-    let (host, hosting) = host(&prepared, how, lists, &permits).map_err(pc)?;
+    let (host, hosting, temporary) = host(&prepared, how, lists, &permits).map_err(pc)?;
     let Prepared { system, file, findings, mut notes, links, limits, realism, pace, .. } = prepared;
     let speed = how.speed.or(pace).unwrap_or(Speed::Max);
     if let Some(pace) = pace.filter(|pace| *pace != speed) {
         notes.push(format!("the project asks for the speed {pace} (time.pace), and this run was started with the speed {speed}"));
     }
-    let mut sink: Box<dyn Sink> = match &how.out {
-        Some(folder) => Box::new(FileSink::create(folder).map_err(|e| CannotStart::Pc(e.to_string()))?),
-        None => Box::new(Nowhere),
+    let (folder, mut sink): (_, Box<dyn Sink>) = match &how.out {
+        Some(path) => {
+            let (folder, file) = Folder::create(path).map_err(|e| CannotStart::Pc(e.to_string()))?;
+            // A part in a process of its own can hang, and a client can go away. What was recorded is on the disk before anybody waits for them
+            let file = if temporary.is_some() || live.is_some() { file.write_through() } else { file };
+            (Some(folder), Box::new(file))
+        }
+        None => (None, Box::new(Nowhere)),
     };
     if let Some(live) = live {
         sink = Box::new(Seen { to: sink, live });
@@ -95,7 +104,7 @@ pub(crate) fn begin(prepared: Prepared, how: &How, lists: &Lists, live: Option<A
     let began = Instant::now();
     let engine = engine(&system, links, host, sink, how.order).map_err(|e| CannotStart::Pc(e.to_string()))?;
     let how = How { speed: Some(speed), ..how.clone() };
-    Ok(Begun { engine, speed, about: About { system, file, findings, notes, realism, limits, how, hosting, python, began } })
+    Ok(Begun { engine, speed, about: About { system, file, findings, notes, realism, limits, how, hosting, python, folder, began }, temporary })
 }
 
 impl About {
@@ -105,9 +114,9 @@ impl About {
         if let Some(RunError::NoAnswer { .. }) = driven.error {
             self.notes.push(format!("a part has {:?} of the PC's time for each answer. The project can change that with time.freeze_limit", self.limits.turn));
         }
-        let About { system, file, findings, notes, realism, how, hosting, python, .. } = self;
+        let About { system, file, findings, notes, realism, how, hosting, python, folder, .. } = self;
         let mut report = Report::new(&system, &file, &findings, &notes, realism, driven, &how, &hosting, python, took);
-        if let Some(folder) = &how.out {
+        if let Some(folder) = &folder {
             report.store(folder);
         }
         report
@@ -116,7 +125,7 @@ impl About {
 
 /// Runs a project once. The answer is the report. With [`How::out`] it also lies beside the recording in that folder.
 pub fn run(prepared: Prepared, how: &How, lists: &Lists) -> Result<Report, CannotStart> {
-    let Begun { engine, speed, about } = begin(prepared, how, lists, None)?;
+    let Begun { engine, speed, about, .. } = begin(prepared, how, lists, None)?;
     Ok(about.report(&alone(engine, speed)))
 }
 
@@ -128,8 +137,11 @@ fn engine<S: Sink>(system: &System, links: Vec<Box<dyn Link>>, host: Box<dyn Hos
 /// Where each part with a behaviour runs, in words for the report.
 type Hosting = BTreeMap<String, &'static str>;
 
+/// A host for all parts, where each part runs, and the folder of those in processes of their own, if there are any.
+type Hosted = (Box<dyn Host>, Hosting, Option<PathBuf>);
+
 /// Every part with a behaviour gets its host.
-fn host(prepared: &Prepared, how: &How, lists: &Lists, permits: &[Permit]) -> Result<(Box<dyn Host>, Hosting), String> {
+fn host(prepared: &Prepared, how: &How, lists: &Lists, permits: &[Permit]) -> Result<Hosted, String> {
     let (mut here, mut children, mut hosting) = (vec![], vec![], BTreeMap::new());
     for (part, id) in prepared.system.parts.iter().zip((0..).map(PartId)) {
         let Some(behaviour) = &part.behaviour else { continue };
@@ -150,20 +162,24 @@ fn host(prepared: &Prepared, how: &How, lists: &Lists, permits: &[Permit]) -> Re
         };
         hosting.insert(part.name.clone(), place);
     }
-    Ok((router(here, children, lists, prepared.limits)?, hosting))
+    let (router, temporary) = router(here, children, lists, prepared)?;
+    Ok((router, hosting, temporary))
 }
 
-fn router(here: Vec<(PartId, String)>, children: Vec<(PartId, Program)>, lists: &Lists, limits: Limits) -> Result<Box<dyn Host>, String> {
+fn router(here: Vec<(PartId, String)>, children: Vec<(PartId, Program)>, lists: &Lists, prepared: &Prepared) -> Result<(Box<dyn Host>, Option<PathBuf>), String> {
     let mut router = Router::new();
+    let mut folder = None;
     let ids = |of: &[(PartId, String)]| of.iter().map(|(id, _)| *id).collect::<Vec<_>>();
     if !here.is_empty() {
-        router.add(ids(&here), Box::new(InProcess::new(here, lists.part)));
+        router.add(ids(&here), Box::new(InProcess::new(here, lists.part).with_outputs(prepared.outputs.clone())));
     }
     if !children.is_empty() {
         let ids: Vec<PartId> = children.iter().map(|(id, _)| *id).collect();
-        router.add(ids, Box::new(ChildHost::new(children, limits, &temporary())?));
+        let host = ChildHost::new(children, prepared.limits, &temporary())?.with_outputs(prepared.outputs.clone());
+        folder = Some(host.folder().to_path_buf());
+        router.add(ids, Box::new(host));
     }
-    Ok(Box::new(router))
+    Ok((Box::new(router), folder))
 }
 
 /// Children run in an empty folder that is made for the run. It lies in the PC's folder for temporary files, and never in the project.
