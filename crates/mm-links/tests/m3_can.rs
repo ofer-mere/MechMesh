@@ -8,8 +8,8 @@
 //! | `A` 201 `01100e` | 63 | 145,000 | 146,000 | 152,000 |
 //! | `B` 100 `01..08` | 109 | 237,000 | 238,000 | 244,000 |
 
-#[path = "m3_kit.rs"]
-mod kit;
+mod m3_kit;
+use m3_kit as kit;
 
 use kit::*;
 use mm_contract::*;

@@ -10,8 +10,8 @@
 //! | read 14 | 1 + 9 = 10, 25,000 | 10 + 126 + 1 = 137, 342,500 |
 //! | nobody there | | 11, 27,500 |
 
-#[path = "m3_kit.rs"]
-mod kit;
+mod m3_kit;
+use m3_kit as kit;
 
 use kit::*;
 use mm_contract::*;

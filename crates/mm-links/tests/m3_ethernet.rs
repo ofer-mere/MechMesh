@@ -8,8 +8,8 @@
 //! | 1014 bytes (1000 of content) | 1,026 * 8 = 8,208 | 9,208 | 8,304 |
 //! | 60 bytes and less | 72 * 8 = 576 | 1,576 | 672 |
 
-#[path = "m3_kit.rs"]
-mod kit;
+mod m3_kit;
+use m3_kit as kit;
 
 use kit::*;
 use mm_contract::*;

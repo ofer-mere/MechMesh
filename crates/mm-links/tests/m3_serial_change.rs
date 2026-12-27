@@ -4,8 +4,8 @@
 //! 115,200 bit/s with 10 bits for a byte: byte k of a row that begins at 0 starts at floor(k * 86,805.55..). Pieces are 10 bytes long, so the first
 //! three end at 868,055, 1,736,111 and 2,604,166, and arrive 1,000 later. In the long rows byte k has the value k.
 
-#[path = "m3_kit.rs"]
-mod kit;
+mod m3_kit;
+use m3_kit as kit;
 
 use kit::*;
 use mm_contract::*;

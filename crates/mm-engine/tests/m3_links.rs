@@ -1,8 +1,8 @@
 //! Rules 4 and 12 of `docs/design/exact-rules.md` with their own numbers, on a link with given times: a question needs 0.2 ms until the device has
 //! understood it, and the answer 0.3 ms more. These rules need only what the engine can do already, so they run today.
 
-#[path = "m3_kit.rs"]
-mod kit;
+mod m3_kit;
+use m3_kit as kit;
 
 use kit::{Act, Body, Given, Net, Runs, Shared, Tape, at, count, port, t, take_if};
 use mm_contract::*;

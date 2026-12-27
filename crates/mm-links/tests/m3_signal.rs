@@ -3,8 +3,8 @@
 //!
 //! A level that a driver sends comes as an arrival (`1000 high`), one that the wire makes by itself as a report (`1000 says low`).
 
-#[path = "m3_kit.rs"]
-mod kit;
+mod m3_kit;
+use m3_kit as kit;
 
 use kit::*;
 use mm_contract::*;
