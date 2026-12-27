@@ -1,10 +1,10 @@
 # expect-not-checked: body-mass
-# Broken on purpose: nobody says how heavy the robot is, so the physics must invent it.
+# Broken on purpose: nobody says how heavy the robot is, so the simulator must invent it.
 format: 1
 kind: project
 name: broken
-libraries: { lib: ../../library }
+libraries: { stand-in: ./stand-in }
 world: { start: "2026-06-01T10:00:00Z", seed: 1 }
-bodies: { robot: { motion: { by: physics } } }
+bodies: { robot: { motion: { by: simulator } } }
 components:
-  physics: { type: lib/wheeled-physics }
+  simulator: { type: stand-in/outside-simulator }

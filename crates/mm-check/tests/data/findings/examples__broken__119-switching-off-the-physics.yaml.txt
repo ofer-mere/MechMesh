@@ -1,5 +1,0 @@
-placeholder[generic-parts] examples/broken/119-switching-off-the-physics.yaml: 1 parts are generic. All their values are invented: physics
-error[motion-source] examples/broken/119-switching-off-the-physics.yaml scenarios.one.events[1]: 'physics' is physics and no device, so it cannot be switched off. The world would stand still
-notice[cannot-run-yet] examples/broken/119-switching-off-the-physics.yaml: can be checked, but not run: the code of 1 parts does not exist yet (differential-drive)
-1 errors, 0 warnings, 0 not checked, 1 about invented values, 1 to know
-exit 1

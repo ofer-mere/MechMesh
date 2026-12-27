@@ -1,0 +1,12 @@
+# expect: motion-source
+# Broken on purpose: an outside simulator that moves the robot is no device. Without it the world would stand still, so an event cannot switch it off.
+format: 1
+kind: project
+name: broken
+libraries: { stand-in: ./stand-in }
+world: { start: "2026-06-01T10:00:00Z", seed: 1 }
+bodies: { robot: { motion: { by: simulator }, mass: 20kg } }
+components:
+  simulator: { type: stand-in/outside-simulator }
+scenarios:
+  one: { duration: 10s, events: [ { at: 5s, power_off: simulator } ] }

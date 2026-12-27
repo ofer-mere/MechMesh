@@ -1,0 +1,9 @@
+# A small library that only the broken examples use. Its parts stand in for programs that
+# MechMesh does not contain, so that the examples can show the rules for such programs.
+format: 1
+kind: library
+name: broken-examples/stand-in
+version: 0.1.0
+license: Apache-2.0
+adapters:
+  some-simulator: { planned: true }

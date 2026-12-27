@@ -1,0 +1,12 @@
+# expect: motion-source
+# Broken on purpose: a written path can move one body, not two.
+format: 1
+kind: project
+name: broken
+libraries: { lib: ../../library }
+world: { start: "2026-06-01T10:00:00Z", seed: 1 }
+bodies:
+  left: { motion: { by: path } }
+  right: { motion: { by: path } }
+components:
+  path: { type: lib/scripted-motion, body: left, run: { files: { path: ./paths/climb.csv } } }

@@ -1,13 +1,13 @@
 # expect: joined-bodies
-# Broken on purpose: an arm that rides on a rover has its own motion source, so it could never tilt the rover.
+# Broken on purpose: an arm that rides on a rover follows a written path of its own, so the two could drift apart.
 format: 1
 kind: project
 name: broken
 libraries: { lib: ../../library }
 world: { start: "2026-06-01T10:00:00Z", seed: 1 }
 bodies:
-  rover: { motion: { by: rover_physics } }
-  arm: { attached_to: rover, motion: { by: arm_physics } }
+  rover: { motion: { by: rover_path } }
+  arm: { attached_to: rover, motion: { by: arm_path } }
 components:
-  rover_physics: { type: lib/wheeled-physics, body: rover }
-  arm_physics: { type: lib/multibody-physics, body: arm }
+  rover_path: { type: lib/scripted-motion, body: rover, run: { files: { path: ./paths/rover.csv } } }
+  arm_path: { type: lib/scripted-motion, body: arm, run: { files: { path: ./paths/arm.csv } } }

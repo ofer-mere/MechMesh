@@ -64,8 +64,8 @@ The checker was first written as a prototype in Python ("the reference"). The co
 | Test | Checks |
 |---|---|
 | `crates/mm-format/tests/reference_reader.rs` | The strict reader against the reference, 8,149 texts; and the same texts again with a comment in Hebrew, Japanese and an emoji in front, which must change nothing |
-| `crates/mm-format/tests/reference_schema.rs` | The shape check against the reference, 995 files |
-| `crates/mm-check/tests/reference_findings.rs` | The whole checker against the expected findings of 232 targets from `library/` and `examples/`; each file of `examples/broken` fails with exactly the rule that its first line names; and every line that differs from what the prototype said has an entry in [changed-findings.md](changed-findings.md) |
+| `crates/mm-format/tests/reference_schema.rs` | The shape check against the reference, 995 files. They are copies from the day when the reference ran; three definitions that left the library since then are in it under made-up names |
+| `crates/mm-check/tests/reference_findings.rs` | The whole checker against the expected findings of 229 targets from `library/` and `examples/`; each file of `examples/broken` fails with exactly the rule that its first line names; and every line that differs from what the prototype said has an entry in [changed-findings.md](changed-findings.md) |
 | `crates/mm-check/tests/own_cases.rs` | The cases of the 24 rules, of the decisions of 27 December 2026 and of the points O1 to O17. A list of cases that wait for a repair exists (`known-red.txt`); it is empty |
 | `crates/mm-check/tests/work_limit.rs` | The limit on the work: it names the largest part, what was said before it is true, the same project needs the same steps, and no file of the checker looks at a clock |
 | `crates/mm-check/tests/work_worst_case.rs` | The search for the slowest input. In every run: small inputs of its 20 shapes are right files. When asked for: the 200 large ones |

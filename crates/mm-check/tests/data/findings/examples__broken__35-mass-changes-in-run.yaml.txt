@@ -1,6 +1,0 @@
-placeholder[generic-parts] examples/broken/35-mass-changes-in-run.yaml: 1 parts are generic. All their values are invented: physics
-not-checked[body-mass] examples/broken/35-mass-changes-in-run.yaml robot: has no 'mass' and no 'model', so physics must invent how heavy it is
-error[fixed-in-run] examples/broken/35-mass-changes-in-run.yaml scenarios.one.events[1]: 'physics.step_rate' cannot change during a run. Use a variant
-notice[cannot-run-yet] examples/broken/35-mass-changes-in-run.yaml: can be checked, but not run: the code of 1 parts does not exist yet (differential-drive)
-1 errors, 0 warnings, 1 not checked, 1 about invented values, 1 to know
-exit 1

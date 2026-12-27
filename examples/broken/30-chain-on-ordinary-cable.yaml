@@ -5,9 +5,8 @@ kind: project
 name: broken
 libraries: { lib: ../../library }
 world: { start: "2026-06-01T10:00:00Z", seed: 1 }
-bodies: { arm: { motion: { by: physics }, joints: [j1, j2] } }
+bodies: { arm: { motion: fixed, joints: [j1, j2] } }
 components:
-  physics: { type: lib/multibody-physics, body: arm }
   drive1: { type: lib/ethercat-drive, body: arm, joint: j1 }
   drive2: { type: lib/ethercat-drive, body: arm, joint: j2 }
 links:

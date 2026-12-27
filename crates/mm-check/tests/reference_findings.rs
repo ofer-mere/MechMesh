@@ -51,7 +51,7 @@ fn agrees_with_the_reference_checker() {
         }
     }
     assert!(wrong.is_empty(), "{} of {total} targets differ from the reference:\n{}", wrong.len(), wrong[..wrong.len().min(10)].join("\n"));
-    assert_eq!(total, 232);
+    assert_eq!(total, 229);
 }
 
 /// All expected files as one number (FNV-1a, 64 bits), so that a change of a single character shows.
@@ -72,17 +72,34 @@ fn the_list_of_changes_is_complete() {
         .map(|t| (t, std::fs::read_to_string(data.join(format!("{}.txt", t.replace('/', "__")))).unwrap().lines().map(str::to_string).collect()))
         .collect();
     let list = std::fs::read_to_string(repository().join("docs/checker/changed-findings.md")).unwrap();
-    // "nothing" in the place of a line means that the line is new, or gone.
+    // An old line "nothing" means that the line is new. A new line "nothing" says where the old one stood, or that the whole file is gone.
     let line_of = |text: &str| text.strip_prefix('`').and_then(|text| text.strip_suffix('`')).map(str::to_string);
     let (mut target, mut old, mut entries, mut from) = ("", None, 0, 0);
     for line in list.lines() {
         if let Some(name) = line.strip_prefix("### ") {
             (target, from) = (name, 0);
+            if !texts.iter().any(|(known, _)| *known == name) {
+                // A file that left. The targets of one folder stand in the order of their names.
+                let folder = |path: &str| path.rsplit_once('/').map(|(folder, _)| folder.to_string());
+                let at = texts.iter().position(|(other, _)| folder(other) == folder(name) && *other > name);
+                texts.insert(at.unwrap_or_else(|| panic!("there is no target {name}, and no place where it stood")), (name, Vec::new()));
+            }
         } else if let Some(text) = line.strip_prefix("- old: ") {
             old = line_of(text);
         } else if let Some(text) = line.strip_prefix("  - new: ") {
             entries += 1;
             let (_, lines) = texts.iter_mut().find(|(name, _)| *name == target).unwrap_or_else(|| panic!("there is no target {target}"));
+            if text == "nothing, the file is gone" {
+                lines.push(old.take().unwrap());
+                continue;
+            }
+            if let Some(next) = text.strip_prefix("nothing, it stood before ") {
+                let next = line_of(next).unwrap();
+                let at = from + lines[from..].iter().position(|line| *line == next).unwrap_or_else(|| panic!("{target} does not have the line {next}"));
+                lines.insert(at, old.take().unwrap());
+                from = at + 1;
+                continue;
+            }
             let new = line_of(text);
             let at = new.as_ref().map(|new| from + lines[from..].iter().position(|line| line == new).unwrap_or_else(|| panic!("{target} does not have the line {new}")));
             match (at, old.take()) {
@@ -94,7 +111,7 @@ fn the_list_of_changes_is_complete() {
                     lines.remove(at);
                     from = at;
                 }
-                _ => panic!("{target}: the old line is not there any more, and this test cannot put it back yet"),
+                _ => panic!("{target}: a line that is gone needs the words 'nothing, it stood before' and the next line"),
             }
         }
     }

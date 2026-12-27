@@ -1,0 +1,15 @@
+# expect: fixed-in-run
+# Broken on purpose: the step rate of an outside simulator cannot change during a run.
+format: 1
+kind: project
+name: broken
+libraries: { stand-in: ./stand-in }
+world: { start: "2026-06-01T10:00:00Z", seed: 1 }
+bodies: { robot: { motion: { by: simulator } } }
+components:
+  simulator: { type: stand-in/outside-simulator, body: robot }
+scenarios:
+  one:
+    duration: 60s
+    events:
+      - { at: 10s, set: simulator.step_rate, to: 2kHz }

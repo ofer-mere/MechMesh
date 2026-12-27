@@ -39,7 +39,7 @@
   {
    "level": "placeholder",
    "rule": "generic-parts",
-   "text": "14 parts are generic. All their values are invented: physics, controller, planner, joint1, joint2, joint3, joint4, joint5, joint6, wheel1, wheel2, force_sensor, wrist_camera, stop_button",
+   "text": "13 parts are generic. All their values are invented: controller, planner, joint1, joint2, joint3, joint4, joint5, joint6, wheel1, wheel2, force_sensor, wrist_camera, stop_button",
    "file": "examples/arm/project.yaml",
    "line": null,
    "variant": null,
@@ -104,7 +104,7 @@
   {
    "level": "notice",
    "rule": "cannot-run-yet",
-   "text": "can be checked, but not run: the code of 12 parts and 11 links does not exist yet (can-bus, contact, ethercat-servo, ethercat-wire, ethernet-wire, modbus-device, motor-drive, mujoco, rs485-bus, signal-wire, test-pattern-camera, usb-wire)",
+   "text": "can be checked, but not run: the code of 11 parts and 11 links does not exist yet (can-bus, contact, ethercat-servo, ethercat-wire, ethernet-wire, modbus-device, motor-drive, rs485-bus, signal-wire, test-pattern-camera, usb-wire)",
    "file": "examples/arm/project.yaml",
    "line": null,
    "variant": null,

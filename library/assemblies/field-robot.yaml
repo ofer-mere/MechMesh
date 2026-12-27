@@ -18,7 +18,7 @@ ports:
 bodies:
   base:
     at: $(start)
-    motion: free                       # the project names the physics, so that robots can push each other
+    motion: free                       # the project says what moves it, or writes fixed
     mass: 25kg
     size: [0.5m, 0.4m, 0.3m]
     joints:

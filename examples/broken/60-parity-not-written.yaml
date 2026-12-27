@@ -5,9 +5,8 @@ kind: project
 name: broken
 libraries: { lib: ../../library }
 world: { start: "2026-06-01T10:00:00Z", seed: 1 }
-bodies: { arm: { motion: { by: physics }, joints: [finger] } }
+bodies: { arm: { motion: fixed, joints: [finger] } }
 components:
-  physics: { type: lib/multibody-physics, body: arm }
   gripper: { type: lib/gripper-rs485, body: arm, joint: finger, ports: { bus: { parity: even } } }
   computer: { type: lib/linux-computer, run: { image: "debian:12" }, ports: { rs485: { baud: 115200 } } }
 links:

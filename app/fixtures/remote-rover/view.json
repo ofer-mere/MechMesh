@@ -8,45 +8,31 @@
  },
  "parts": [
   {
-   "path": "physics",
+   "path": "path",
    "label": null,
    "kind": "component",
-   "type": "lib/wheeled-physics",
-   "type_name": "Two-wheel drive physics",
-   "summary": "Moves robots from the torque of a left and a right wheel",
+   "type": "lib/scripted-motion",
+   "type_name": "Scripted motion",
+   "summary": "Moves one body along a path from a file, without physics",
    "inside": null,
    "body": null,
    "copy_of": null,
    "way": {
-    "name": "simple",
+    "name": "model",
     "kind": "model"
    },
    "realism": {
-    "lowest": "behaviour",
-    "highest": "behaviour",
+    "lowest": "placeholder",
+    "highest": "placeholder",
     "aspects": [],
     "checked": "not-checked",
     "not_modelled": [
-     "wheel slip",
-     "friction in the bearings",
-     "contact between bodies"
+     "forces",
+     "contact"
     ]
    },
    "invented": true,
-   "settings": [
-    {
-     "name": "step_rate",
-     "text": "1kHz",
-     "from": "type",
-     "invented": true
-    },
-    {
-     "name": "steps_per_exchange",
-     "text": "10",
-     "from": "type",
-     "invented": true
-    }
-   ],
+   "settings": [],
    "ports": []
   },
   {
@@ -2212,7 +2198,7 @@
    "path": "rover",
    "inside": null,
    "motion": "moved",
-   "moved_by": "physics",
+   "moved_by": "path",
    "attached_to": null
   },
   {

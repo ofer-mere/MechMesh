@@ -1,0 +1,17 @@
+# A stand-in for an outside simulator: a program that a user already has, that moves bodies by
+# its own physics, and that is joined to a project as a part. MechMesh itself simulates no motion.
+# This is no real program. The broken examples need it to show the rules for such a part.
+format: 1
+kind: component
+id: outside-simulator
+name: Outside simulator (stand-in)
+summary: Stands in for a program of the user that moves several bodies
+placeholder_values: true
+ports: {}
+settings:
+  step_rate: { type: frequency, default: 1kHz, min: 1Hz, fixed_in_run: true, help: The program's own steps per second }
+  steps_per_exchange: { type: whole, default: 10, min: 1, fixed_in_run: true, help: It exchanges data with MechMesh every so many steps }
+reads: [joint_torque]
+default_way: outside
+ways:
+  outside: { kind: stepped, adapter: some-simulator, moves: many-bodies, modelled: behaviour, checked: not-checked }

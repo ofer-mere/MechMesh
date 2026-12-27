@@ -1,0 +1,9 @@
+# expect: assembly-motion
+# Broken on purpose: each of these robots would bring its own outside simulator, so two of them could never push each other.
+format: 1
+kind: project
+name: broken
+libraries: { stand-in: ./stand-in }
+world: { start: "2026-06-01T10:00:00Z", seed: 1 }
+components:
+  robot: { type: stand-in/robot-with-its-own-simulator }

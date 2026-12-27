@@ -3,10 +3,10 @@
 format: 1
 kind: component
 id: 25-outside-simulator-without-steps
-name: Some physics
+name: Some outside simulator
 summary: No step settings
 placeholder_values: true
 ports: {}
-default_way: gazebo
+default_way: outside
 ways:
-  gazebo: { kind: stepped, adapter: gazebo, moves: one-body, modelled: behaviour, checked: not-checked }
+  outside: { kind: stepped, adapter: ardupilot-sitl, moves: one-body, modelled: behaviour, checked: not-checked }

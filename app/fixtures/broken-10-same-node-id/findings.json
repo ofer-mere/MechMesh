@@ -4,7 +4,7 @@
  "counts": {
   "error": 1,
   "warning": 0,
-  "not-checked": 2,
+  "not-checked": 1,
   "placeholder": 1,
   "notice": 2,
   "accepted": 0
@@ -13,7 +13,7 @@
   {
    "level": "placeholder",
    "rule": "generic-parts",
-   "text": "3 parts are generic. All their values are invented: physics, drive_left, drive_right",
+   "text": "2 parts are generic. All their values are invented: drive_left, drive_right",
    "file": "examples/broken/10-same-node-id.yaml",
    "line": null,
    "variant": null,
@@ -63,22 +63,9 @@
    }
   },
   {
-   "level": "not-checked",
-   "rule": "body-mass",
-   "text": "has no 'mass' and no 'model', so physics must invent how heavy it is",
-   "file": "examples/broken/10-same-node-id.yaml",
-   "line": null,
-   "variant": null,
-   "place": "robot",
-   "on": {
-    "kind": "body",
-    "path": "robot"
-   }
-  },
-  {
    "level": "notice",
    "rule": "cannot-run-yet",
-   "text": "can be checked, but not run: the code of 3 parts and 1 links does not exist yet (can-bus, differential-drive, motor-drive)",
+   "text": "can be checked, but not run: the code of 2 parts and 1 links does not exist yet (can-bus, motor-drive)",
    "file": "examples/broken/10-same-node-id.yaml",
    "line": null,
    "variant": null,
