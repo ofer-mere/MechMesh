@@ -402,8 +402,8 @@ fn python_parts_that_fail() {
         ("too-long", "part.send('uart', bytes(20 << 20))", "broke-contract", vec!["at most 16777216"]),
         ("wrong-port", "part.send('can', b'x')", "ValueError", vec!["no port 'can'", "uart"]),
         ("nan", "part.output('x', float('nan'))", "ValueError", vec!["must be finite"]),
-        // A process that the part leaves behind holds no pipe to the engine, so the end is seen at once
-        ("forks", "os.fork() or __import__('time').sleep(8) or os._exit(0); os._exit(4)", "ended", vec!["exit status: 4"]),
+        // A process that the part leaves behind holds no pipe to the engine, so its end is seen at once, not after the 40 s (the limit is 30)
+        ("forks", "os.fork() or __import__('time').sleep(40) or os._exit(0); os._exit(4)", "ended", vec!["exit status: 4"]),
     ] {
         let mut host = python(name, &in_turn(body));
         done(say(&mut host, start()));
