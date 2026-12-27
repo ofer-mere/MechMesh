@@ -10,12 +10,11 @@
 //! Each rule is a function that runs three times: on the product (not built yet), on a small right drive of this file, so that the rule can be
 //! kept, and on wrong drives, of which each must be caught.
 
-#[path = "m3_rig.rs"]
-mod rig;
+mod m3_rig;
 
+use m3_rig::*;
 use mm_contract::*;
 use mm_types::{BitRate, Count, ExactDecimal, Rhythm};
-use rig::*;
 
 // ---- what is fed in --------------------------------------------------------------------------------------------------------------------
 
