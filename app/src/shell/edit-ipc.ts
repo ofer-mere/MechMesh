@@ -12,7 +12,7 @@ import { Fault } from './answer-of'
 import { endIt, OverTime, start, tooLarge, type Ran, type Running } from './edit-run'
 import { findCore, findProgram, type Where } from './find-program'
 import type { FixtureSource } from './fixture-source'
-import { History, type Direction, type Step } from './history'
+import { History, type MOST, type Direction, type Step } from './history'
 import { LIMITS, type Limits, type OpenProject, type ProgramSource, type Read } from './program-source'
 
 export interface EditTools {
@@ -31,6 +31,8 @@ interface Shown {
   number: number
   /** Why this project can never be changed here, or null. */
   lookOnly: string | null
+  /** Did the program understand the project file at the last reading? */
+  readable: boolean
   /** Why it cannot be changed until it was read again, or null. */
   unread: string | null
 }
@@ -45,14 +47,17 @@ interface Writer {
 const MOST_TURNS = 100
 
 /** Operations of the page, or a step of the history. */
-type What = { ops: unknown[] } | Direction
+type What = { ops: unknown[]; answers?: number } | Direction
 
 const OTHER = 'Another project is open now, so this was not done.'
 const LOOK_ONLY = 'This is a prepared example. It can only be looked at.'
 const UNREAD = 'The project cannot be read any more, so it can only be looked at. What you see is from the last time. Press “Check again” when the reason is gone.'
+const UNREADABLE = 'The project file has a mistake that must be corrected in the text first. After that press “Check again”.'
 const COULD_NOT = 'The mechmesh program could not do its work.'
 const NOT_ALLOWED = 'This request is not allowed: it must hold a list of operations, and nothing else.'
-const CHANGED = 'The file was changed outside. Earlier steps can no longer be undone here.'
+const ASK_AGAIN = 'The project changed while this question was open. Ask again.'
+const NO_MORE = 'Earlier steps can no longer be undone here.'
+const CHANGED = `The file was changed outside. ${NO_MORE}`
 
 /** Everything about changing a project, without a window: joinEdits gives it its channels. */
 export class Edits {
@@ -60,6 +65,7 @@ export class Edits {
   private readonly limits: Limits
   /** The project and the files that the history fits. */
   private fitsTo = ''
+  private fitsFolder = ''
   /** The folders with a writing program whose work is not taken in yet, each with these programs. */
   private readonly writing = new Map<string, Set<Writer>>()
   /** What becomes of a change whose program is over its time limit, by the number of the project. */
@@ -67,13 +73,18 @@ export class Edits {
   /** Questions that write nothing: one of each kind at a time. */
   private readonly asked = new Map<string, Running>()
   private lockedSeen: string | null = null
+  /** The last question that a refusal became, and the project and files that it was about. */
+  /** Why the history was cleared or shortened, until an answer has taken it to the page. */
+  private forgotten: string | null = null
+  private saidLimit = false
+  private listed = { number: 0, about: '' }
   /** The last reading or writing of each folder, for which the next one waits, and how many there are. */
   private readonly turns = new Map<string, { last: Promise<unknown>; count: number }>()
   /** Changes that were asked for and are not finished, and the ones among them that are over their time limit. */
   private saves = 0
   private over = 0
   private readonly watchers = new Set<() => void>()
-  private shown: Shown = { what: 'nothing', folder: null, number: 0, lookOnly: null, unread: null }
+  private shown: Shown = { what: 'nothing', folder: null, number: 0, lookOnly: null, readable: true, unread: null }
 
   constructor(private readonly tools: EditTools) {
     this.history = tools.history ?? new History()
@@ -91,6 +102,7 @@ export class Edits {
       // These two belong together: nothing may come between the new project and its new number.
       this.tools.program.take(read)
       this.show('project', at, lookOnly)
+      this.shown.readable = read.view.readable
       return read.view
     })
   }
@@ -108,7 +120,7 @@ export class Edits {
   private show(what: Shown['what'], folder: string | null, lookOnly: string | null = null) {
     const { shown: now } = this
     const same = now.what === what && now.folder === folder
-    this.shown = { what, folder, lookOnly, unread: null, number: same ? now.number : now.number + 1 }
+    this.shown = { what, folder, lookOnly, readable: true, unread: null, number: same ? now.number : now.number + 1 }
     if (!same) this.lockedSeen = null
   }
 
@@ -184,18 +196,18 @@ export class Edits {
   state(): EditState {
     const { number } = this.shown
     const why = this.whyNot()
-    if (why !== null) return { project: number, editable: false, why, values: null, undo: null, redo: null }
+    if (why !== null) return { project: number, editable: false, why, forgotten: null, values: null, question: null, undo: null, redo: null }
     const project = this.project()
     this.sync(project)
-    return { project: number, editable: true, why: null, values: project.values, ...this.history.titles() }
+    return { project: number, editable: true, why: null, forgotten: this.takeForgotten(), values: project.values, question: this.listed.about === key(project) ? this.listed.number : null, ...this.history.titles() }
   }
 
-  /** `request` is what the page sent: `{ops}` and nothing else. It never names a folder, `made_for` or `take_back`. */
+  /** `request` is what the page sent: `{ops}` or `{ops, answers}`. It never names a folder, `made_for` or `take_back`. */
   apply(request: unknown, number: unknown): Promise<Outcome> {
-    const only = typeof request === 'object' && request !== null && Object.keys(request).join() === 'ops'
-    const ops = only ? (request as { ops: unknown }).ops : undefined
+    const only = typeof request === 'object' && request !== null && ['ops', 'ops,answers'].includes(Object.keys(request).join())
+    const { ops, answers } = (only ? request : {}) as { ops?: unknown; answers?: unknown }
     // The names of the operations are not looked at: the program checks them.
-    if (!Array.isArray(ops) || ops.length === 0) return Promise.reject(new Error(NOT_ALLOWED))
+    if (!Array.isArray(ops) || ops.length === 0 || (answers !== undefined && typeof answers !== 'number')) return Promise.reject(new Error(NOT_ALLOWED))
     let plain: unknown[]
     try {
       plain = JSON.parse(JSON.stringify(ops)) as unknown[]
@@ -203,7 +215,7 @@ export class Edits {
       return Promise.reject(new Error(NOT_ALLOWED)) // a circle, or a value that JSON does not have
     }
     if (broken(plain)) return Promise.reject(new Error('This text holds a character that is broken in half, so it cannot be saved. Type it again.'))
-    return this.change({ ops: plain }, number)
+    return this.change({ ops: plain, ...(answers === undefined ? {} : { answers }) }, number)
   }
 
   undo(number: unknown): Promise<Outcome> {
@@ -235,8 +247,11 @@ export class Edits {
     this.sync(project)
     // The step is taken here and not when the call came: what had its turn before this may have changed the history.
     const step = typeof what === 'string' ? this.history.peek(what) : null
-    if (step === undefined) throw new Error(`There is nothing to ${what as Direction}.`)
-    const request = { form: 'edit-1', made_for: project.files.files, ...(step === null ? (what as { ops: unknown[] }) : { take_back: step.patch }) }
+    if (step === undefined) return { kind: 'nothing', forgotten: this.takeForgotten(), ...this.titles() }
+    const { ops, answers } = typeof what === 'string' ? {} : what
+    // The files of the question are the ones of the project, or nothing is done: so `made_for` names what was shown.
+    if (answers !== undefined && (answers !== this.listed.number || this.listed.about !== key(project))) throw new Error(ASK_AGAIN)
+    const request = { form: 'edit-1', made_for: project.files.files, ...(step === null ? { ops } : { take_back: step.patch }) }
     const running = this.start(['edit'], [folder, '--request', '-'], { input: JSON.stringify(request), writes: true })
     const free = this.hold(folder, running.process)
     const end = (ran: Ran | null) => this.end(ran, folder, number, what, step).finally(free)
@@ -277,19 +292,25 @@ export class Edits {
     const { answer } = got
     if (!this.is(number)) return { ...STALE, made: 'ok' in answer }
     if ('error' in answer) {
-      if (answer.error.code !== 'changed-since') return { kind: 'refused', refusal: answer.error, reread: null, unread: null, ...this.titles() }
+      const { code } = answer.error
+      const asks = code === 'has-uses' || code === 'busy'
+      if (asks) this.listed = { number: this.listed.number + 1, about: key(this.project()) }
+      if (code !== 'changed-since') return { kind: 'refused', refusal: answer.error, reread: null, unread: null, ...(asks ? { question: this.listed.number } : {}), ...this.titles() }
       const { read, unread } = await this.readAgain(folder, number, true)
       return this.is(number) ? { kind: 'refused', refusal: answer.error, reread: read, unread, ...this.titles() } : STALE
     }
-    const { title, names, gone, patch, result } = answer.ok
-    const notes = [...answer.ok.notes]
+    const { title, names, gone, notes, patch, result } = answer.ok
     this.tools.program.update(result)
-    let kept = true
     if (step !== null) {
-      if (!this.history.moved(what as Direction, step, patch)) notes.push('Earlier steps can no longer be undone here.')
-    } else kept = this.history.push(title, patch)
+      if (!this.history.moved(what as Direction, step, patch)) this.forget(NO_MORE)
+    } else if (!this.history.push(title, patch)) this.forget(`This step is too large to keep, so it cannot be undone. ${NO_MORE}`)
+    const dropped = this.history.takeDropped()
+    if (dropped !== null && !this.saidLimit) {
+      this.saidLimit = true
+      this.forgotten = LIMIT[dropped](this.history.most)
+    }
     this.fitsTo = key(this.project())
-    return { kind: 'done', done: { title, names, notes, gone, result }, kept, ...this.titles() }
+    return { kind: 'done', done: { title, names, notes, gone, result }, forgotten: this.takeForgotten(), ...this.titles() }
   }
 
   /** What became of the change whose program was over its time limit, however long that takes. */
@@ -385,14 +406,30 @@ export class Edits {
     const { what, lookOnly, unread } = this.shown
     if (what === 'nothing') return 'No project is open.'
     if (what === 'example') return LOOK_ONLY
-    return lookOnly ?? unread ?? (this.tools.program.project()?.files ? null : 'This mechmesh program cannot change projects.')
+    return lookOnly ?? unread ?? (this.shown.readable ? null : UNREADABLE) ?? (this.tools.program.project()?.files ? null : 'This mechmesh program cannot change projects.')
   }
 
   /** The history fits one state of one project. After another one was read, it is gone. */
   private sync(project: OpenProject) {
     if (key(project) === this.fitsTo) return
-    this.history.clear()
+    const { undo, redo } = this.history.titles()
+    const gone = undo !== null || redo !== null || this.forgotten !== null
+    this.forget(gone && this.fitsFolder === project.folder ? CHANGED : null)
     this.fitsTo = key(project)
+    this.fitsFolder = project.folder
+  }
+
+  /** The only place that clears the history. `why` goes to the person with the next answer. null: there was none of this project. */
+  private forget(why: string | null) {
+    this.history.clear()
+    this.saidLimit = false
+    this.forgotten = why
+  }
+
+  private takeForgotten() {
+    const { forgotten } = this
+    this.forgotten = null
+    return forgotten
   }
 
   /**
@@ -411,10 +448,11 @@ export class Edits {
     }
     const changed = before === null || key(before) !== key(read)
     if (!this.is(number)) return { read: null, unread: null, changed }
-    this.shown = { ...this.shown, unread: null }
+    this.shown = { ...this.shown, readable: read.view.readable, unread: null }
     this.tools.program.take(read)
-    if (forget) this.history.clear()
+    if (forget) this.forget(CHANGED)
     this.sync(read)
+    this.forgotten = null // who asked for this reading says it in the same breath
     const { view, findings, values, files } = read
     return { read: files && { view, findings, values: values ?? { form: 'values-1', complete: false, things: [] }, files }, unread: null, changed }
   }
@@ -493,6 +531,11 @@ export class Edits {
 const STALE: Extract<Outcome, { kind: 'stale' }> = { kind: 'stale', made: false, undo: null, redo: null }
 
 const noMatter = () => undefined
+
+const LIMIT = {
+  steps: ({ steps }: typeof MOST) => `Undo keeps the last ${steps} changes. Older ones can no longer be undone.`,
+  size: ({ bytes }: typeof MOST) => `Undo and Redo keep at most ${bytes / 1024 / 1024} MB of changes. Some can no longer be taken back or done again.`,
+}
 
 /** Half of a character that needs two: no file can hold it. */
 const broken = (x: unknown): boolean => (typeof x === 'string' ? /\p{Surrogate}/u.test(x) : typeof x === 'object' && x !== null && Object.entries(x).some((e) => e.some(broken)))

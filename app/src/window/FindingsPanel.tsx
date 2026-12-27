@@ -2,10 +2,11 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { LEVELS, MEANING } from '../map/words'
 import { visible } from '../map/visible'
 import type { Finding, Findings } from '../shared/findings.gen'
+import { LAYOUT } from './LayoutTrouble'
 import { Mark } from './Mark'
 import { useStore } from './store'
 
-const placeWords = (f: Finding) => f.place || (f.line !== null ? `Line ${f.line}` : 'The whole project')
+const placeWords = (f: Finding) => f.place || (f.line !== null ? `Line ${f.line}${LAYOUT.test(f.file ?? '') ? ` of ${LAYOUT.exec(f.file ?? '')?.[1] ?? ''}` : ''}` : 'The whole project')
 
 export function FindingsPanel({ findings }: { findings: Findings }) {
   const { finding: shown, show } = useStore()

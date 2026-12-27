@@ -40,6 +40,7 @@ export function Pulling() {
   const { from, to, over, dropped } = pull
   const judged = over && verdicts?.get(keyOf(over))
   const hopeless = !over && verdicts !== null && [...verdicts.values()].every((v) => v.verdict === 'no')
+  const waits = dropped && !judged
   const words = judged ? VERDICTS[judged.verdict] : dropped ? 'Asking the checker…' : hopeless ? 'Nothing in this project can be joined to this port. Each place says why' : null
   const left = to.x > window.innerWidth - 360
   return (
@@ -51,8 +52,15 @@ export function Pulling() {
       {words !== null && (
         <div className={`pull-words ${judged?.verdict ?? ''}`} role="status" style={{ top: Math.min(to.y + 18, window.innerHeight - 110), ...(left ? { right: window.innerWidth - to.x + 14 } : { left: to.x + 18 }) }}>
           {judged && <Sign verdict={judged.verdict} />}
+          {waits && (
+            <svg className="sign waits" data-testid="waits" viewBox="0 0 16 16" aria-hidden="true">
+              <circle className="hollow" cx="8" cy="8" r="6.4" />
+              <path className="stroke" d="M8 4.2V8l2.6 1.8" />
+            </svg>
+          )}
           <p>
             <strong>{visible(words)}</strong>
+            {waits && <span>Escape or a click gives this line up</span>}
             {judged?.text != null && <span>{visible(judged.text)}</span>}
           </p>
         </div>

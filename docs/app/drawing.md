@@ -10,8 +10,8 @@ You can build a project in the window, from an empty folder to a small robot, wi
 2. **Parts.** Drag a computer, a GPS receiver and a battery from the list on the left to the map. Click a box and press **Rename** if you want a shorter name.
 3. **A body.** A part sits on a body, for example the frame of the robot. Choose a part, and at **body** take **New body…**. The other parts can then use the same one.
 4. **Where on Earth.** The checker says that the GPS receiver needs `world.origin`. The button beside that sentence leads to the place. Type latitude and longitude with their unit, for example `52deg` and `5deg`, and press Enter.
-5. **Lines.** Drag from a port of one box to a port of another one. While you drag, each port shows whether it fits, and why not. Ports that are not used are folded away: **Show … unused ports** opens them, and they also open while a line is held over the box.
-6. **A mistake.** Click a port of the GPS receiver and set `baud` to `9600`. The checker says that both ends of the cable must have the same speed. Click the finding: it leads to the cable, and **Joins** leads on to each port. Type the speed of the other end, and the finding goes away.
+5. **Lines.** Drag from a port of one box to a port of another one. While you drag, each port shows whether it fits, and why not. Ports that are not used are folded away: **Show … unused ports** opens them, and they also open while a line is held over the box. Join `uart` of the GPS receiver with `uart0` of the computer. The line is drawn, and the checker says at once that the two ends have different speeds, because the two parts have different usual values.
+6. **A mistake.** Both ends of the cable must have the same speed. Click the finding: it leads to the cable, and **Joins** leads on to each port. Click the port of the GPS receiver and set `baud` to `9600`: the finding stays, now with your number. Type the speed of the other end, and the finding goes away.
 
 Five findings stay. Two say that the values of generic parts and links are invented. Three cannot be solved in the window yet: the computer has no program, the satellites are not named, and the code of some parts does not exist, so the project can be checked but not run.
 
@@ -21,7 +21,7 @@ Click a part, a port, a link, a body, or the name of the project in the bar. The
 
 - **An empty input shows the usual value in pale letters.** Below each input stands where its value comes from.
 - **What you type is written when you leave the input or press Enter.** To take a value out of the project, empty the input or press **Back to …**.
-- **A wrong value is written too.** The checker then says what is wrong, and the sentence stands at the input. A half-finished project is normal.
+- **A wrong value is written too**, for example a voltage where a speed is needed. The checker then says what is wrong, and the sentence stands at the input. A half-finished project is normal. Only what the file format cannot hold at that place is refused, for example a word.
 - **Some values are sent together:** those that stand below one name such as `world.origin`. They are written when you leave the group or press Enter.
 - **If a change is refused**, your text stays in the input, marked **Not saved**, with the reason. Press Enter to try it again. Escape or **Back to what the file says** gives it up. It also stays when you close the card, until you open another project.
 - **Closing the window** waits until everything is written, also the value that you were still typing. If something was refused, the window stays open and says what.
@@ -31,7 +31,7 @@ Click a part, a port, a link, a body, or the name of the project in the bar. The
 
 - **Delete** removes the chosen thing. If something else uses it, the window first lists every line that would go too, with file and line.
 - **Rename** changes the name in every place that uses it.
-- **Undo** and **Redo** take back every change of this session, also places on the map. They work until you close the project or the files are changed outside the window. Then the window says so and starts a new history.
+- **Undo** and **Redo** take back the last 200 changes of this session, also places on the map. The window says it when the oldest one is dropped. They work until you close the project or the files are changed outside the window. Then the window says so and starts a new history. When there is no step left, they do nothing.
 
 ## With the keyboard
 
@@ -44,7 +44,7 @@ Click a part, a port, a link, a body, or the name of the project in the bar. The
 | F2 | Renames |
 | Delete | Removes |
 | Ctrl+Z, Ctrl+Shift+Z or Ctrl+Y | Undo, redo. In a text input they belong to the text |
-| Escape | Gives up what was typed, or closes the card |
+| Escape | Gives up what was typed, or a line that waits for the checker, or closes the card |
 
 **Not possible with the keyboard yet:** moving a box. The app finds a place for each new box by itself.
 

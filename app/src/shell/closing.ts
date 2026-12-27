@@ -16,8 +16,8 @@ export function joinClosing(answer: Answer, edits: Edits): (window: BrowserWindo
   const windows = new Map<number, Closing>()
   const questions = new Map<number, (count: PageCount) => void>()
   let last = 0
-  answer('edit-report', (sender) => {
-    windows.get(sender.id)?.look()
+  answer('edit-report', (sender, says) => {
+    windows.get(sender.id)?.tell(read(says))
   })
   answer('edit-closing-answer', (_sender, question, says) => {
     questions.get(question as number)?.(read(says))
@@ -33,16 +33,17 @@ export function joinClosing(answer: Answer, edits: Edits): (window: BrowserWindo
       page: (saving) =>
         new Promise((done) => {
           questions.set(++last, done)
+          // A page that broke down never answers. The question to the person comes after a while.
           if (!webContents.isDestroyed()) webContents.send('edit-closing', last, saving)
         }),
       show: (saving) => {
-        window.setTitle(saving === null ? title : `${title}: ${saving} ${saving === 1 ? 'change is' : 'changes are'} still being saved`)
+        window.setTitle(saving === null ? title : saving === 0 ? `${title}: closes when the window answers again` : `${title}: ${saving} ${saving === 1 ? 'change is' : 'changes are'} still being saved`)
       },
       ask: async (saving, signal) => {
         const { response } = await dialog.showMessageBox(window, {
           type: 'warning',
           title: 'MechMesh',
-          message: `${saving} ${saving === 1 ? 'change was' : 'changes were'} not saved. Close anyway?`,
+          message: saving === 0 ? 'The window does not answer, so something that you typed last may not be saved. Close anyway?' : `${saving} ${saving === 1 ? 'change was' : 'changes were'} not saved. Close anyway?`,
           detail: 'The change that is being written now is finished also when you close. The ones that wait behind it are lost.',
           buttons: ['Wait', 'Close anyway'],
           defaultId: 0,

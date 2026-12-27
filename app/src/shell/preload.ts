@@ -31,7 +31,7 @@ const bridge: Bridge = {
   },
   edit: {
     state: () => edit<'state'>('edit-state'),
-    apply: (ops, project) => edit<'apply'>('edit', { ops }, project),
+    apply: (ops, project, answers) => edit<'apply'>('edit', answers === undefined ? { ops } : { ops, answers }, project),
     undo: (project) => edit<'undo'>('undo', project),
     redo: (project) => edit<'redo'>('redo', project),
     late: (project) => edit<'late'>('edit-late', project),

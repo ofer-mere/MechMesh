@@ -21,7 +21,7 @@ import { bodyAt, nameFor, placeOperation, sizeOf, toStore, withPuts, type Put } 
 import { bodyId, carried, draw, hiddenBy, linkId, linkHasNode, partId, type AssemblyFrame, type BodyFrame, quietClasses, STEP, type Box, type Drawing, type Line, type LinkBox, type PartBox } from '../map/drawing'
 import type { Point } from '../map/geometry'
 import { freeSpot } from '../map/place'
-import type { Thing } from '../map/things'
+import { isLarge, type Thing } from '../map/things'
 import { ORDER, type Judged } from '../map/verdicts'
 import { kindOf, motionWords, nameOf, portHint, realismWords, SHAPE, worst, type Level } from '../map/words'
 import { visible } from '../map/visible'
@@ -643,7 +643,8 @@ function useLibraryAsked(): boolean {
 export function MapView(props: { view: SystemView; findings: readonly Finding[] }) {
   const ready = useLibraryAsked()
   const list = useDrawStore((s) => s.list)
-  if (!ready) return null
+  // The first drawing of a large project takes seconds, and the window stands still then. So it says so first.
+  if (!ready) return isLarge(props.view) ? <p className="drawing-large" role="status">Drawing {props.view.parts.length} parts. This takes some seconds…</p> : null
   return (
     <ReactFlowProvider>
       <Flow {...props} />

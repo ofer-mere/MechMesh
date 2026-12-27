@@ -7,6 +7,7 @@ import { answerOf } from '../../src/shell/answer-of'
 import { joinEdits } from '../../src/shell/edit-ipc'
 import type { Where } from '../../src/shell/find-program'
 import { FixtureSource } from '../../src/shell/fixture-source'
+import type { History } from '../../src/shell/history'
 import { LIMITS, ProgramSource } from '../../src/shell/program-source'
 
 export const APP = resolve(__dirname, '../..')
@@ -45,7 +46,7 @@ export const calls = (folder: string) =>
     .map((line) => JSON.parse(line) as Call)
 
 /** The shell's side of editing, with its channels as plain functions. */
-export function shell(options: { bin?: string; milliseconds?: number; bytes?: number; choose?: () => string | null } = {}) {
+export function shell(options: { bin?: string; milliseconds?: number; bytes?: number; choose?: () => string | null; history?: History } = {}) {
   const where: Where = { env: { ...process.env, MECHMESH_BIN: options.bin ?? STAND_IN, MECHMESH_CORE: '' }, beside: [] }
   const program = new ProgramSource(where, APP)
   const channels = new Map<string, (...args: unknown[]) => unknown>()
@@ -54,7 +55,7 @@ export function shell(options: { bin?: string; milliseconds?: number; bytes?: nu
     (channel, call) => {
       channels.set(channel, (...args) => call(null as never, ...args))
     },
-    { program, examples: new FixtureSource(join(APP, 'fixtures')), where, appFolder: APP, limits: { milliseconds: options.milliseconds ?? LIMITS.milliseconds, bytes: options.bytes ?? LIMITS.bytes } },
+    { program, examples: new FixtureSource(join(APP, 'fixtures')), where, appFolder: APP, history: options.history, limits: { milliseconds: options.milliseconds ?? LIMITS.milliseconds, bytes: options.bytes ?? LIMITS.bytes } },
     () => Promise.resolve(options.choose?.() ?? null),
     (folder) => added.push(folder),
   )
@@ -104,7 +105,7 @@ export function bridgeTo(s: Shell) {
   const to = <T>(channel: string, ...args: unknown[]) => ask<T>(channel, () => s.channels.get(channel)?.(...args))
   const edit: EditBridge = {
     state: () => to('edit-state'),
-    apply: (ops, project) => to('edit', { ops }, project),
+    apply: (ops, project, answers) => to('edit', answers === undefined ? { ops } : { ops, answers }, project),
     undo: (project) => to('undo', project),
     redo: (project) => to('redo', project),
     late: (project) => to('edit-late', project),

@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { useEditStore } from '../edit-store'
+import { LayoutTrouble, useLayoutTrouble } from '../LayoutTrouble'
 import { Question } from '../Question'
 import { onKey } from './panel-store'
 import { visible } from '../../map/visible'
@@ -23,11 +24,13 @@ export function Editing() {
 /** Why something was not done, and what a change does that is easy to miss. All of it is text of others: never HTML. */
 export function Messages() {
   const { message, notes, question, dismiss, dismissLost, lost, details, closing } = useEditStore()
+  const trouble = useLayoutTrouble()
   // The question says the message itself, so it waits until the question is answered. It is not taken away.
   const now = question === null && (message !== null || notes.length > 0)
-  if (!now && lost.length === 0 && closing === null) return null
+  if (!now && lost.length === 0 && closing === null && trouble === null) return null
   return (
     <div className="messages">
+      {trouble !== null && <LayoutTrouble finding={trouble} />}
       {closing !== null && (
         <div role="status">
           <p>{closing} {closing === 1 ? 'change is' : 'changes are'} still being saved. The window closes by itself.</p>

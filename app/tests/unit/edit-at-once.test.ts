@@ -50,7 +50,7 @@ describe.each([
     const before = files(folder)
     const [seen, undone] = await Promise.allSettled([edits.outside(), edits.undo()])
     expect(seen).toMatchObject({ value: { message: expect.stringContaining('changed outside') as string } })
-    expect(undone).toMatchObject({ reason: { message: 'There is nothing to undo.' } })
+    expect(undone).toMatchObject({ value: { kind: 'nothing' } })
     expect(files(folder)).toEqual(before)
   })
 
@@ -61,7 +61,7 @@ describe.each([
     byHand(folder)
     const before = files(folder)
     const [, undone] = await Promise.allSettled([open(folder), edits.undo()])
-    expect(undone).toMatchObject({ reason: { message: 'There is nothing to undo.' } })
+    expect(undone).toMatchObject({ value: { kind: 'nothing' } })
     expect(files(folder)).toEqual(before)
   })
 
