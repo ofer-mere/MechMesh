@@ -46,7 +46,6 @@
 .messages > div > :first-child { min-width: 0; }
 .messages > .refused { border-color: var(--error); }
 .messages .refused p:first-child { color: var(--error); }
-.messages:empty { display: none; }
 .messages .button { flex: none; }
 .messages details .as-written { max-height: 160px; overflow-y: auto; white-space: pre-wrap; color: var(--soft); }
 .start .messages { position: static; margin-top: 14px; max-width: 80ch; max-height: none; }

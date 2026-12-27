@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { visible } from '../map/visible'
+import type { Finding } from '../shared/findings.gen'
 import { Ask } from './Ask'
 import { useEditStore } from './edit-store'
 import { useStore } from './store'
@@ -7,13 +8,17 @@ import { useStore } from './store'
 /** The file beside the project that holds the places of the boxes. */
 export const LAYOUT = /[\\/](project\.layout\.yaml)$/
 
-/** A drawing that cannot be read stops every change of it, and the project itself may be fine. This is the way out. */
-export function LayoutTrouble() {
+/** What the checker said about a drawing that cannot be read. null: it can be read, or nothing can be changed here. */
+export function useLayoutTrouble(): Finding | null {
   const finding = useStore((s) => s.findings?.findings.find((f) => f.level === 'error' && LAYOUT.test(f.file ?? '')))
   const placed = useStore((s) => (s.view?.layout.parts.length ?? 0) + (s.view?.layout.links.length ?? 0) > 0)
   const editable = useEditStore((s) => s.editable)
+  return finding && !placed && editable ? finding : null
+}
+
+/** Such a drawing stops every change of it, and the project itself may be fine. This is the way out. */
+export function LayoutTrouble({ finding }: { finding: Finding }) {
   const [asks, setAsks] = useState(false)
-  if (!finding || placed || !editable) return null
   const file = LAYOUT.exec(finding.file ?? '')?.[1] ?? ''
   const forget = () => {
     setAsks(false)

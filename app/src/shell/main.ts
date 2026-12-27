@@ -100,9 +100,9 @@ async function serve(request: Request): Promise<Response> {
 }
 
 type Call<T> = (sender: WebContents, ...args: unknown[]) => Promise<T> | T
-const answer = <T>(channel: string, call: Call<T>) => { handle(channel, call, (a) => a) }
-/** For answers that hold a whole project. */
-const answerPacked = <T>(channel: string, call: Call<T>) => { handle(channel, call, pack) }
+/** The page unpacks these: they may hold a whole project. */
+const answer = <T>(channel: string, call: Call<T>) => { handle(channel, call, pack) }
+const answerPlain = <T>(channel: string, call: Call<T>) => { handle(channel, call, (a) => a) }
 function handle<T>(channel: string, call: Call<T>, wrap: (answer: Answer<T>) => Packed<T>) {
   ipcMain.handle(channel, async (event, ...args): Promise<Packed<T>> => {
     if (event.senderFrame?.url.split(/[?#]/)[0] !== PAGE) return { error: 'This page may not ask.' }
@@ -119,16 +119,16 @@ const text = (x: unknown) => {
   return x
 }
 answer('start-page', startPage)
-answerPacked('open', (_sender, folder) => open(text(folder)))
-answerPacked('check', (_sender, variant) => {
+answer('open', (_sender, folder) => open(text(folder)))
+answer('check', (_sender, variant) => {
   return edits.source().check(variant === undefined ? undefined : text(variant))
 })
 answer('choose-folder', chooseFolder)
 answer('dropped-folder', (_sender, path) => droppedFolder(text(path)))
 answer('start-folder', startFolder)
-const runs = joinRuns(answer, where, APP)
+const runs = joinRuns(answerPlain, where, APP)
 const edits = joinEdits(
-  answerPacked,
+  answer,
   { program, examples, where, appFolder: APP },
   (sender) => pickFolder(sender, { title: 'New project: choose an empty folder', buttonLabel: 'Create', properties: ['openDirectory', 'createDirectory', 'promptToCreate'] }),
   (folder) => projects.add(folder),
