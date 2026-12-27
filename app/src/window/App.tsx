@@ -5,6 +5,7 @@ import { Card } from './Card'
 import { FindingsPanel } from './FindingsPanel'
 import { MapView } from './MapView'
 import { Mark } from './Mark'
+import { PartsList } from './PartsList'
 import { BusyLinks } from './run/BusyLinks'
 import { FirstPage } from './run/FirstPage'
 import { RunBar } from './run/RunBar'
@@ -83,7 +84,7 @@ export function App() {
         )}
       </header>
       <RunBar key={`run ${folder}`} view={view} example={example} />
-      <FindingsPanel key={folder} findings={findings} />
+      <div className="side"><PartsList /><FindingsPanel key={folder} findings={findings} /></div>
       <main>
         {view.readable ? (
           <MapView key={folder} view={view} findings={findings.findings} />

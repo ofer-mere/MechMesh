@@ -52,6 +52,15 @@ function straight(w: Wanted): Point[] {
   return [centre(w.from), centre(w.to)]
 }
 
+/** A line without a search, for a box that is on its way: out at the side that faces the other box, and once over. */
+export function direct(from: End, to: End): Point[] {
+  const [a, b] = [centre(from), centre(to)]
+  const side = (e: End, other: Point) => (other.x >= centre(e).x ? e.box.x + e.box.w : e.box.x)
+  const [x1, x2] = [side(from, b), side(to, a)]
+  const middle = (x1 + x2) / 2
+  return simple([{ x: x1, y: a.y }, { x: middle, y: a.y }, { x: middle, y: b.y }, { x: x2, y: b.y }])
+}
+
 const same = (a: Rect, b: Rect) => a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h
 
 function search(boxes: readonly Rect[], w: Wanted, used: { h: readonly Track[]; v: readonly Track[] }, margin: number): Point[] | null {
