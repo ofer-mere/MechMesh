@@ -32,6 +32,7 @@ The lead of the project decided some points where a document and the program did
 - One mistake gives one finding: what only points at a part, a link or a library that could not be read gives none of its own, also not in variants, scenarios, tests, flows, `motion` and the local file. **[chosen for the repair of 27 December 2026]**
 - One thing that is missing gives one finding for each part that needs it, and the finding names all reasons: a part that receives satellites and reads its place has one `needs-origin`. **[decided 27 December 2026]**
 - Such a part gets no `world-value` that asks for the origin again. **[chosen for the repair of 27 December 2026]**
+- A number that people or programs read in different ways, such as `007`, `0o17`, `+5` or `1_000`, is `yaml` in every place; `0x10` is allowed, because addresses and registers are written so, but `world.seed` must be a plain whole number. **[chosen for the repair of 27 December 2026]**
 - A missing way (`no-route`) and a part that moves no body are still told, if nothing that could not be read can be the reason. **[chosen for the repair of 27 December 2026]**
 - "Needs a library of its own" below means: the mistake is in a definition or in `library.yaml`, so a project with the core library alone cannot show it. **[code only]**
 
@@ -96,7 +97,7 @@ The lead of the project decided some points where a document and the program did
 ## `library`
 
 - A project or a `library.yaml` names a library that cannot be used, or a library claims something that only the core library may claim. **[code only]**
-- A folder that does not exist or has no `library.yaml` is reported with that folder as the place; the message says which of the two it is and names the folder as a path that can be opened, and for the core library it adds the three ways to say where it is (`--core`, `MECHMESH_CORE`, a folder `library` in the current folder). **[decided 27 December 2026]**
+- A folder that does not exist or has no `library.yaml` is reported with that folder as the place; the message says which of the two it is and names the folder as a path that can be opened, and for the core library it adds the three ways to say where it is (`--core`, `MECHMESH_CORE`, a folder `library` in the current folder), in the same words as `mechmesh edit`. **[decided 27 December 2026]**
 - `libraries` may name any folder, also one outside the folder of the project such as `../my-library`. **[chosen for the repair of 27 December 2026]**
 - Libraries that use each other in a circle, or a library that uses itself, are reported with the folder as the place; a wrong `builtin` has the `library.yaml` as its place. **[code only]**
 - The short name `this` is reserved; the place is the file that uses it, and in a project nothing else is checked then. **[code only]**
@@ -338,6 +339,8 @@ The lead of the project decided some points where a document and the program did
 - A test that can never be true, because it asks for a value outside the limits of what it checks (a delay below 0 s, a share above 100 %), gives a `warning` with this rule at the test. **[chosen for the repair of 27 December 2026]**
 - If a value in `speeds` or `speed_range` cannot be read, only that is reported, and nothing is said about the `baud` that was compared with it. **[chosen for the repair of 27 December 2026]**
 - A setting that needs two voltages and gets one says that it must be a list of two voltages: write `a.p.accepts_level: [0V, 3.6V]` in a variant, and not `a.p.accepts_level: 3V`. **[chosen for the repair of 27 December 2026]**
+- A time is a whole number of nanoseconds, because simulated time has no smaller step: `0.5ns` is an error at a delay, a pause, a `start_offset` and every other time. **[chosen for the repair of 27 December 2026]**
+- A serial port has 1, 1.5 or 2 `stop_bits`, and no other number between them. **[chosen for the repair of 27 December 2026]**
 - No message says "a voltages": a test that compares `a.p.accepts_level` with `above: 3V`, or an event that changes it `over` a time, says "a list of voltages". **[chosen for the repair of 27 December 2026]**
 
 ## `cannot-run-yet`

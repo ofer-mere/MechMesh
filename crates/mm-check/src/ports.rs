@@ -214,6 +214,10 @@ impl Checker {
                 }
             }
         }
+        // The same words as the refusal of a run.
+        if key == "stop_bits" && checked.as_decimal().is_some_and(|bits| !(bits * Decimal::TWO).fract().is_zero()) {
+            return Err(format!("a serial port has 1, 1.5 or 2 stop bits, not {shown}"));
+        }
         if key == "address" && port.has("addresses") && !lists.addresses(port).contains(&Same::of(&checked)) {
             return Err(format!("{shown} is not one of the addresses of this port"));
         }

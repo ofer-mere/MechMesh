@@ -454,6 +454,7 @@ impl Checker {
     }
 
     /// One word for a list of parts. It comes from facts of the definition, never from its name.
+    /// `motion` is for the parts that say where a body is: a written path, or an outside program.
     fn group(&self, d: &Value, ports: &[PortOfType], joined: &HashSet<&str>) -> &'static str {
         let kind_of = |way: &str| d.map("ways").get(way).map_or("", |way| way.text("kind"));
         let payload = d.map("payload");
@@ -474,7 +475,7 @@ impl Checker {
         } else if runs_code {
             "computers"
         } else if moves.is_some_and(|moves| moves != "nothing") {
-            "physics"
+            "motion"
         } else if d.has("writes") {
             "actuators"
         } else if types.iter().any(is_radio) {

@@ -20,6 +20,9 @@ pub(crate) const PARTS: [&str; 3] = ["assemblies", "components", "links"];
 /// So many libraries may use each other in a row.
 const MAX_CHAIN: usize = 16;
 
+/// How a person says where the core library is. A run looks in fewer places, because a downloaded folder must not bring its own.
+pub(crate) const WHERE_IS_THE_CORE: &str = "The core library is the folder 'library' of the MechMesh repository. Name it with --core or with MECHMESH_CORE, or start mechmesh in the folder of the MechMesh repository. A run takes it only from --core, or from a folder 'library' beside the program";
+
 /// All definitions that one check reads can take so many bytes in memory, with every `based_on` written out.
 const MAX_DEFINITIONS: usize = 1024 * 1024 * 1024;
 
@@ -218,10 +221,7 @@ impl Checker {
         if folder != self.places.core {
             return message;
         }
-        // `mechmesh run` takes a core library from nowhere else: a downloaded folder must not bring its own.
-        format!(
-            "{message}. The core library should be there. Name its folder with --core or with MECHMESH_CORE, or have it as the folder 'library' in the current folder. For 'mechmesh run', only --core counts"
-        )
+        format!("{message}. {WHERE_IS_THE_CORE}")
     }
 
     /// Read a library folder: `library.yaml`, the libraries that it uses, and all definitions.

@@ -1,6 +1,7 @@
 //! From a thing to its place in the project file, and names that are free.
 
 use super::{Kind, Refusal, Thing};
+use crate::library::WHERE_IS_THE_CORE;
 use crate::model::{Model, RESERVED_TOP};
 use crate::wiring::split_port;
 use mm_format::Step;
@@ -64,13 +65,7 @@ pub(super) fn no_such_type(model: &Model, project: &Value, what: &str, type_: &s
         Some(library) => {
             let folder = model.checker.show_folder(&library.folder);
             let is = if library.defs.is_empty() { format!("No library was found in {folder}") } else { format!("The library was read from {folder}") };
-            if project.map("libraries").get(alias).and_then(Value::as_str) == Some("core") {
-                format!(
-                    "{is}. To use the core library from elsewhere, start mechmesh in the folder of the MechMesh repository, set MECHMESH_CORE to its folder 'library', or give that folder with --core"
-                )
-            } else {
-                is
-            }
+            if project.map("libraries").get(alias).and_then(Value::as_str) == Some("core") { format!("{is}. {WHERE_IS_THE_CORE}") } else { is }
         }
     };
     Refusal::new("no-such-thing", format!("there is no {what} '{type_}'. {more}"))
