@@ -269,7 +269,8 @@ impl CanLine {
 #[non_exhaustive]
 pub struct EthernetLine {
     pub rate: BitRate,
-    /// How many bytes of frames can wait in this socket. None: no limit.
+    /// How many bytes of frames can wait in this socket, the one on the wire included until its last bit has left. Exactly this many are
+    /// allowed. Counted is the frame as the part gave it. None: no limit.
     #[serde(default, deserialize_with = "strict::given", skip_serializing_if = "Option::is_none")]
     pub queue_bytes: Option<Count>,
     /// Six pairs of the digits 0-9 and a-f with `:` between them: `02:1b:00:3c:4d:5e`. The checker judges it, this type does not.

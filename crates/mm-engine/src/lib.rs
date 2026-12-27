@@ -22,7 +22,7 @@ mod order;
 mod run;
 
 use mm_contract::{
-    Asked, AskedRecord, ChangeError, Counters, EndReason, EventRecord, EventSource, Host, LifeRecord, Link, LinkError, PartId, PortName, Sink, SinkError, System, TestRecord,
+    Asked, AskedRecord, ChangeError, Counters, EndReason, EventRecord, EventSource, Host, LifeRecord, Link, LinkError, PartId, PortName, Present, Sink, SinkError, System, TestRecord,
     Value, Verdict,
 };
 use mm_types::{Count, Time};
@@ -47,9 +47,13 @@ impl<S: Sink> Engine<S> {
     /// itself, and [`act`](Engine::act) refuses.
     ///
     /// The caller has asked [`Link::can_change`] for every event of the project before it gave the links away: a refusal later, in the middle of
-    /// the run, is a fault in MechMesh and ends it.
-    pub fn set_events(&mut self, events: Box<dyn EventSource>) {
-        self.run.set_events(events);
+    /// the run, is a fault in MechMesh and ends it with [`LinkError::ChangeRefused`].
+    ///
+    /// `present`: the value that everything has at the beginning, the same that the source got. The engine needs it for
+    /// [`Start::changes`](mm_contract::Start::changes) of a later start. A target that is not in it always counts as changed, once an event has
+    /// set it.
+    pub fn set_events(&mut self, events: Box<dyn EventSource>, present: &Present) {
+        self.run.set_events(events, present);
     }
 
     /// Moments at which there is an instant, also if nothing else happens then, so that somebody can look at the values. They change no
@@ -180,7 +184,8 @@ impl<S: Sink> Engine<S> {
     /// - The time in the last line is that of the last instant, also if an error ended the run in the middle of it. It is 0 if
     ///   the run never began.
     /// - An entry whose time has not come when the run ends is not offered and not recorded. [`Summary::held`] says how many there were,
-    ///   and [`Summary::dropped`] how many were dropped because their part crashed.
+    ///   and [`Summary::dropped`] how many were dropped because their part crashed, broke the contract, lost its
+    ///   power or was started again.
     /// - If the last line cannot be written or flushed, the answer is [`NotFinished`] with [`RunError::Sink`].
     pub fn finish(self, how: Finish) -> Result<Finished<S>, NotFinished<S>> {
         self.run.finish(how)
@@ -358,7 +363,7 @@ pub struct Summary {
     /// How many entries of parts (items, outputs, texts and notes) were still held when the run ended, because their time had
     /// not come. They were not offered and not recorded, so the report must say it.
     pub held: Count,
-    /// How many held entries were dropped because their part crashed or broke the contract: see [`Done`](mm_contract::Done). They
+    /// How many held entries were dropped because their part crashed, broke the contract, lost its power or was started again: see [`Done`](mm_contract::Done). They
     /// come from earlier answers; the entries of an answer that breaks the contract were never held, and are not counted. The
     /// report must say this number too. A held value that a newer answer replaces is not counted: it was replaced, not lost.
     pub dropped: Count,
@@ -484,6 +489,8 @@ mod tests {
         assert_eq!((hang.end_reason(), hang.to_string()), (Some(EndReason::NoAnswer), "a gave no answer in time".to_string()));
         assert_eq!(RunError::Refused { part, reason: String::new() }.end_reason(), Some(EndReason::Refused));
         assert_eq!(RunError::Link { link: "w".into(), error: LinkError::NotLater }.end_reason(), Some(EndReason::LinkFailed));
+        let refused = LinkError::ChangeRefused(ChangeError::new("no"));
+        assert_eq!(RunError::Link { link: "w".into(), error: refused }.end_reason(), Some(EndReason::LinkFailed));
         for error in [RunError::Sink(SinkError::CannotWrite(String::new())), RunError::BadHost(String::new()), RunError::WrongState] {
             assert_eq!(error.end_reason(), None);
         }
@@ -560,7 +567,7 @@ mod tests {
         let _: fn(E, Finish) -> Result<Finished<S>, NotFinished<S>> = E::finish;
         type Ended = Result<Finished<S>, NotFinished<S>>;
         let _: fn(E, Finish, Vec<TestRecord>) -> Ended = E::finish_with;
-        let _: fn(&mut E, Box<dyn EventSource>) = E::set_events;
+        let _: fn(&mut E, Box<dyn EventSource>, &Present) = E::set_events;
         let _: fn(&mut E, &[Time]) = E::look_at;
         let _: fn(&mut E, Asked) -> Result<Time, ChangeError> = E::act;
         let _: fn(&E) -> BTreeMap<String, BTreeMap<String, Value>> = E::link_outputs;

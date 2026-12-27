@@ -16,7 +16,7 @@ use crate::order::Caller;
 use crate::{CannotRun, Finish, Finished, Life, NotFinished, Order, Progress, RunError, StepError, Summary, Window, WindowFn, check};
 use mm_contract::{
     Advance, Arrival, Asked, ChangeError, Counters, CrashKind, Delivery, EndReason, EndRecord, EventSource, Host, LifeKind, LifeRecord, Link, LinkError, Next, NoLinkRecord,
-    PartId, PartSpec, PortName, Record, Reply, ReplyKind, RunRecord, RxRecord, Sent, Sink, Start, Stop, StopReason, System, TestRecord, TiePlace, TieRecord, ToPart, TxRecord,
+    PartId, PartSpec, PortName, Present, Record, Reply, ReplyKind, RunRecord, RxRecord, Sent, Sink, Start, Stop, StopReason, System, TestRecord, TiePlace, TieRecord, ToPart, TxRecord,
     Value, Verdict,
 };
 use mm_types::{Count, Time};
@@ -439,7 +439,7 @@ impl<S: Sink> Run<S> {
     // ---- The end ---------------------------------------------------------------------------------------------------------
 
     // The bodies of these six come with the package of the engine
-    pub fn set_events(&mut self, _events: Box<dyn EventSource>) {
+    pub fn set_events(&mut self, _events: Box<dyn EventSource>, _present: &Present) {
         todo!("milestone 3, the package of the engine")
     }
 

@@ -352,7 +352,7 @@ pub enum Status {
     NoAddress,
     /// From the link: the device is there but says nothing, because it has crashed, has no power or was cut off.
     DeviceSilent,
-    /// From the device: it does not take a byte that was written.
+    /// From the device: it does not take a byte that was written, or it cannot give one that was asked for.
     RefusedByte,
     /// From the link: the wires are blocked or cut.
     BusStuck,
@@ -368,7 +368,8 @@ pub enum What {
     /// The plug notices that the link works, or does not work any more. Only from links with
     /// [`LinkFacts::ports_notice_cut`](crate::LinkFacts::ports_notice_cut). At time 0 it is up, and nobody says so.
     Up(bool),
-    /// The port did not take this many frames, because too many were waiting there. For a request it is [`Status::QueueFull`].
+    /// In this instant the port did not take this many frames, because too many were waiting there: one report for each port and instant, with
+    /// the sum. A refused request has no such report: each ends by itself with [`What::Response`] and [`Status::QueueFull`].
     QueueFull { count: Count },
     /// What the pin sees now, because the wire changed and not a driver: the pull after a cut, for example.
     Level(Level),

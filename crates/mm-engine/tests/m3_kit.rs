@@ -48,7 +48,7 @@ pub trait Runs {
 
 impl Runs for Engine<Tape> {
     fn set_events(&mut self, events: Box<dyn EventSource>) {
-        Engine::set_events(self, events);
+        Engine::set_events(self, events, &Present::new(vec![]));
     }
     fn look_at(&mut self, moments: &[Time]) {
         Engine::look_at(self, moments);
