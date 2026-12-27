@@ -25,7 +25,7 @@ examples/broken/17-power-overload.yaml
 examples/broken/18-definition-without-source.yaml
 examples/broken/19-joined-bodies.yaml
 examples/broken/20-idle-motion-source.yaml
-examples/broken/21-one-body-physics.yaml
+examples/broken/21-one-path-two-bodies.yaml
 examples/broken/22-motion-not-stated.yaml
 examples/broken/23-checked-without-evidence.yaml
 examples/broken/24-recording-is-not-a-realism-level.yaml
@@ -121,9 +121,9 @@ examples/broken/113-new-channel-in-a-variant.yaml
 examples/broken/114-frequency-in-a-variant.yaml
 examples/broken/115-two-pairs-in-one-air.yaml
 examples/broken/116-can-in-the-program-layer.yaml
-examples/broken/117-assembly-with-its-own-physics.yaml
+examples/broken/117-assembly-with-its-own-simulator.yaml
 examples/broken/118-nobody-moves-the-robot.yaml
-examples/broken/119-switching-off-the-physics.yaml
+examples/broken/119-switching-off-the-simulator.yaml
 examples/broken/120-derived-by-unit-wrong.yaml
 examples/broken/121-derived-by-range-wrong.yaml
 examples/broken/122-derived-by-list-wrong.yaml
