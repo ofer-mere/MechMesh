@@ -148,13 +148,16 @@ pub fn run(edit: Edit) -> ExitCode {
     match (operation, request, is_breaking) {
         (None, None, true) => broken(&target, json),
         (None, Some(file), false) => match read(&file) {
-            Ok(request) => show(checker.edit(&target, &request, dry_run, &mut wait), true, |_| String::new()),
+            Ok(request) => show(checker.edit(&target, &request, dry_run, &mut wait), true, false, |_| String::new()),
             Err(why) => fail(&why),
         },
-        (Some(operation), None, false) => match request_of(operation, &target, &mut checker) {
-            Ok(request) => show(checker.edit(&target, &request.to_string(), dry_run, &mut wait), json, |ok| done(ok, dry_run)),
-            Err(why) => fail(&why),
-        },
+        (Some(operation), None, false) => {
+            let removes = matches!(operation, Operation::Remove { .. });
+            match request_of(operation, &target, &mut checker) {
+                Ok(request) => show(checker.edit(&target, &request.to_string(), dry_run, &mut wait), json, removes, |ok| done(ok, dry_run)),
+                Err(why) => fail(&why),
+            }
+        }
         _ => fail("give one operation, or --request, or --break-lock"),
     }
 }
@@ -232,8 +235,9 @@ fn without_nothing(facts: &Json) -> Json {
     facts.as_object().into_iter().flatten().filter(|(_, value)| !value.is_null()).map(|(key, value)| (key.clone(), value.clone())).collect()
 }
 
-/// Print an answer of an edit or of `new`: as it is, or in words. `in_words` gets the inside of `ok`.
-pub fn show(answer: Result<(String, bool), String>, is_json: bool, in_words: impl Fn(&Json) -> String) -> ExitCode {
+/// Print an answer of an edit or of `new`: as it is, or in words. `removes`: the option --with-uses can help. `in_words`
+/// gets the inside of `ok`.
+pub fn show(answer: Result<(String, bool), String>, is_json: bool, removes: bool, in_words: impl Fn(&Json) -> String) -> ExitCode {
     let (answer, is_ok) = match answer {
         Ok(answer) => answer,
         Err(why) => return fail(&why),
@@ -247,9 +251,11 @@ pub fn show(answer: Result<(String, bool), String>, is_json: bool, in_words: imp
         return print_answer(&(in_words(ok) + &lines(&ok["notes"], |note| format!("\n  Note: {}", words(note)))), true);
     }
     let error = &answer["error"];
-    let uses = lines(&error["uses"], |one| format!("\n  {}:{}: {}{}", words(&one["file"]), one["line"], words(&one["text"]), if one["goes"] == true { "" } else { " (stays)" }));
+    let uses = lines(&error["uses"], |one| {
+        format!("\n  {}:{}: {}{}", words(&one["file"]), one["line"], words(&one["text"]), if !removes || one["goes"] == true { "" } else { " (stays)" })
+    });
     let hint = match error["code"].as_str() {
-        Some("has-uses") => "\nWith --with-uses these go too.",
+        Some("has-uses") if removes => "\nWith --with-uses these go too.",
         Some("busy") => "\nmechmesh edit <project> --break-lock removes it.",
         _ => "",
     };
@@ -275,6 +281,6 @@ fn broken(target: &Path, is_json: bool) -> ExitCode {
     match break_lock(&file) {
         Ok(gone) if gone.is_empty() => print_answer("There was no lock", true),
         Ok(gone) => print_answer(&format!("Removed {}", gone.join(", ")), true),
-        Err(stop) => show(answer_of(stop), is_json, |_| String::new()),
+        Err(stop) => show(answer_of(stop), is_json, false, |_| String::new()),
     }
 }

@@ -1,6 +1,6 @@
 //! `add-part` and `add-body`.
 
-use super::names::{check_name, new_name, no_such, steps};
+use super::names::{check_name, definition, new_name, no_such, no_such_type, steps};
 use super::scene::Scene;
 use super::{Kind, Plan, Refusal, Stop};
 use mm_format::edit::Change;
@@ -18,6 +18,21 @@ pub(super) struct AddPart {
     body: Option<String>,
 }
 
+/// Can a part have this type?
+pub(super) fn check_part_type(scene: &mut Scene, type_: &str) -> Result<(), Stop> {
+    if type_ == UNKNOWN {
+        let why = "a part of unknown type needs a list of its ports, 'has_ports'. Write it in a text editor";
+        return Err(Refusal::new("cannot-set", why).into());
+    }
+    let no = |why: &str| Err(Refusal::new("no-such-thing", format!("{type_} {why}")));
+    Ok(scene.system(|model, _, project| match definition(model, type_) {
+        None => Err(no_such_type(model, project, "part type", type_)),
+        Some(d) if d.text("kind") == "link" => no("is a type of link, not of a part"),
+        Some(d) if d.flag("base_only") => no("is only a base for other definitions. It cannot be placed"),
+        Some(_) => Ok(()),
+    })??)
+}
+
 impl AddPart {
     pub(super) fn plan(&self, scene: &mut Scene) -> Result<Plan, Stop> {
         if let Some(name) = &self.name {
@@ -26,18 +41,8 @@ impl AddPart {
         if let Some(body) = self.body.as_ref().filter(|body| !scene.project.data.map("bodies").contains_key(*body)) {
             return Err(no_such("body", body).into());
         }
-        if self.r#type == UNKNOWN {
-            let why = "a part of unknown type needs a list of its ports, 'has_ports'. Write it in a text editor";
-            return Err(Refusal::new("cannot-set", why).into());
-        }
-        let (alias, id) = self.r#type.split_once('/').unwrap_or(("", &self.r#type));
-        let no = |why: &str| Err(Refusal::new("no-such-thing", format!("{} {why}", self.r#type)));
-        scene.system(|model, _, _| match model.libraries.get(alias).and_then(|library| library.defs.get(id)) {
-            None => Err(no_such("part type", &self.r#type)),
-            Some(d) if d.text("kind") == "link" => no("is a type of link, not of a part"),
-            Some(d) if d.flag("base_only") => no("is only a base for other definitions. It cannot be placed"),
-            Some(_) => Ok(()),
-        })??;
+        check_part_type(scene, &self.r#type)?;
+        let id = self.r#type.split_once('/').map_or("", |(_, id)| id);
         let name = new_name(&scene.project.data, Kind::Part, self.name.as_deref(), id)?;
         let mut part = Map::new();
         part.insert("type".to_string(), Value::from(self.r#type.as_str()));

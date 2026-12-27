@@ -1,6 +1,6 @@
 //! `rename`: the thing, and every place that names it.
 
-use super::names::{check_name, copies, entry, is_taken, steps};
+use super::names::{check_name, copies, copy_name_is_free, entry, steps};
 use super::scene::Scene;
 use super::uses::{InFile, words};
 use super::{Kind, Plan, Refusal, Stop, Thing};
@@ -33,9 +33,7 @@ impl Rename {
         let old = words(project, *kind, path);
         let count = copies(project, path).len();
         let new: Vec<String> = std::iter::once(self.name.clone()).chain((1..=count).map(|n| format!("{}{n}", self.name))).collect();
-        if let Some(name) = new.iter().skip(1).find(|name| is_taken(project, *kind, name) && !old.contains(name)) {
-            return Err(Refusal::new("name-taken", format!("the name '{name}' is in use, and one copy would get it")).into());
-        }
+        new.iter().skip(1).try_for_each(|name| copy_name_is_free(project, *kind, name, &old))?;
         let new_name = |word: &str| old.iter().position(|name| name == word).map(|n| new[n].clone());
 
         let mut plan = Plan { title: title(path), ..Plan::default() };

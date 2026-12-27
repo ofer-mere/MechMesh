@@ -32,7 +32,7 @@ pub(super) fn copy_of<'n>(project: &Value, name: &'n str) -> Option<(&'n str, i1
 }
 
 /// The format allows no more. An operation before may have put a larger number there, and it is refused at the end.
-const MOST_COPIES: i128 = 1000;
+pub(super) const MOST_COPIES: i128 = 1000;
 
 /// The names of the copies of a counted part. Nothing for any other one.
 pub(super) fn copies(project: &Value, name: &str) -> Vec<String> {
@@ -48,6 +48,32 @@ pub(super) fn boxes(project: &Value) -> Vec<String> {
 
 pub(super) fn no_such(kind: &str, name: &str) -> Refusal {
     Refusal::new("no-such-thing", format!("there is no {kind} '{name}'"))
+}
+
+/// What the libraries of the project say about this type: `lib/gps-receiver`.
+pub(super) fn definition<'m>(model: &'m Model, type_: &str) -> Option<&'m Value> {
+    let (alias, id) = type_.split_once('/')?;
+    model.libraries.get(alias)?.defs.get(id).map(|d| &**d)
+}
+
+/// `what` is `part type` or `type of link`.
+pub(super) fn no_such_type(model: &Model, project: &Value, what: &str, type_: &str) -> Refusal {
+    let alias = type_.split_once('/').map_or("", |(alias, _)| alias);
+    let more = match model.libraries.get(alias) {
+        None => format!("The project has the libraries {}", project.map("libraries").keys().cloned().collect::<Vec<_>>().join(", ")),
+        Some(library) => {
+            let folder = model.checker.show_folder(&library.folder);
+            let is = if library.defs.is_empty() { format!("No library was found in {folder}") } else { format!("The library was read from {folder}") };
+            if project.map("libraries").get(alias).and_then(Value::as_str) == Some("core") {
+                format!(
+                    "{is}. To use the core library from elsewhere, start mechmesh in the folder of the MechMesh repository, set MECHMESH_CORE to its folder 'library', or give that folder with --core"
+                )
+            } else {
+                is
+            }
+        }
+    };
+    Refusal::new("no-such-thing", format!("there is no {what} '{type_}'. {more}"))
 }
 
 /// Where this thing stands. A port has the place of its part.
@@ -120,6 +146,14 @@ pub(super) fn is_taken(project: &Value, kind: Kind, name: &str) -> bool {
     }
     let counted = project.map("components").contains_key(name) || copy_of(project, name).is_some();
     counted || project.map("links").contains_key(name) || RESERVED_TOP.contains(&name)
+}
+
+/// Can a copy of a part get this name? `old` are the names that the part and its copies have now.
+pub(super) fn copy_name_is_free(project: &Value, kind: Kind, name: &str, old: &[String]) -> Result<(), Refusal> {
+    if is_taken(project, kind, name) && !old.iter().any(|other| other == name) {
+        return Err(Refusal::new("name-taken", format!("the name '{name}' is in use, and one copy would get it")));
+    }
+    Ok(())
 }
 
 /// Can a thing have this name?

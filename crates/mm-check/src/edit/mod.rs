@@ -18,6 +18,7 @@ mod scene;
 mod set;
 mod typed;
 mod uses;
+mod whole;
 mod write;
 
 pub use new::new_project;

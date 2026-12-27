@@ -3,7 +3,7 @@
 use super::names::{Spot, exists, spot, steps};
 use super::scene::{Scene, value_at};
 use super::typed::{read, readings};
-use super::{Kind, Line, Plan, Refusal, Stop, Thing};
+use super::{Kind, Line, Plan, Refusal, Stop, Thing, whole};
 use crate::model::Model;
 use crate::offer::Field;
 use crate::values_out::{self, path_of};
@@ -44,10 +44,17 @@ fn title(verb: &str, on: &Thing, key: &[String]) -> String {
     if on.kind == Kind::Project { format!("{verb} {last}") } else { format!("{verb} {last} of {}", on.path) }
 }
 
-/// A value of a port can also be named at its part: `["ports", "uart", "baud"]`.
-fn at_the_port(on: &Thing, key: &[String]) -> Result<(Thing, Vec<String>), Refusal> {
+/// The shortest way to name the same value. One of a part can also be named at the project, `["components", "gps", "label"]`,
+/// and one of a port at its part, `["ports", "uart", "baud"]`.
+fn shortest(on: &Thing, key: &[String]) -> Result<(Thing, Vec<String>), Refusal> {
     if key.is_empty() || key.iter().any(String::is_empty) {
         return Err(cannot("a key has at least one name, and no name is empty"));
+    }
+    if let ([group, name, rest @ ..], Kind::Project) = (key, on.kind) {
+        let kind = [("components", Kind::Part), ("links", Kind::Link), ("bodies", Kind::Body)].into_iter().find(|(word, _)| word == group);
+        if let Some((_, kind)) = kind.filter(|_| !rest.is_empty()) {
+            return shortest(&Thing { kind, path: name.clone() }, rest);
+        }
     }
     Ok(match key {
         [ports, port, rest @ ..] if on.kind == Kind::Part && ports == "ports" && !rest.is_empty() => {
@@ -162,13 +169,26 @@ fn with_type(model: &Model, on: &Thing) -> String {
     }
 }
 
+fn is_type(on: &Thing, key: &[String]) -> bool {
+    let [key] = key else { return false };
+    match on.kind {
+        Kind::Part => key == "type",
+        Kind::Link => key == "type" || crate::wiring::SHAPES.contains(&key.as_str()),
+        _ => false,
+    }
+}
+
+fn is_count(on: &Thing, key: &[String]) -> bool {
+    on.kind == Kind::Part && key == ["count"]
+}
+
 impl Set {
     pub(super) fn plan(&self, scene: &mut Scene) -> Result<Plan, Stop> {
-        let (on, key) = at_the_port(&self.on, &self.key)?;
+        let (on, key) = shortest(&self.on, &self.key)?;
         let at = places(&scene.project.data, &on, &key)?.swap_remove(0);
         let known = scene.system(|model, drawing, project| know(model, drawing, project, &on, &key))??;
-        if on.kind == Kind::Link && key == ["type"] {
-            return self.change_type(&on, scene);
+        if is_type(&on, &key) {
+            return whole::change_type(&on, &self.typed, scene);
         }
         let (value, mut notes) = match known {
             Known::Field(field, variants) => (read(&self.typed, &field), variants),
@@ -178,35 +198,14 @@ impl Set {
                 (value.ok_or_else(why)?, Vec::new())
             }
         };
+        if let (Value::Int(count), true) = (&value, is_count(&on, &key)) {
+            // A number below 1 is refused by the format.
+            if *count > 0 {
+                whole::check_count(scene, &on.path, *count)?;
+            }
+        }
         notes.extend(keep_their_own(&scene.project.data, &on, &key));
         Ok(Plan { title: title("Change", &on, &key), notes, project: vec![Change::Put { at, value }], ..Plan::default() })
-    }
-
-    /// The type of a link stands behind the word for its shape.
-    fn change_type(&self, on: &Thing, scene: &mut Scene) -> Result<Plan, Stop> {
-        let at = super::names::entry(&scene.project.data, on, "change")?;
-        let type_ = self.typed.trim();
-        let (alias, id) = type_.split_once('/').unwrap_or(("", type_));
-        let shape = scene.system(|model, _, _| {
-            let d = model.libraries.get(alias).and_then(|library| library.defs.get(id)).filter(|d| d.text("kind") == "link");
-            d.map(|d| d.text("shape").to_string())
-        })?;
-        let shape = shape.ok_or_else(|| cannot(format!("there is no type of link '{type_}'")))?;
-        let link = value_at(&scene.project.data, &at).unwrap_or(&Value::Bool(false));
-        let Some(old) = crate::wiring::SHAPES.into_iter().find(|shape| link.has(shape)) else { return Err(cannot(format!("{} has no type", on.path)).into()) };
-        if (old == "service") != (shape == "service") {
-            let why = format!("{} is a {old}, and {type_} is a {shape}. A service lists its ports by side, so remove the link and connect the ports again", on.path);
-            return Err(cannot(why).into());
-        }
-        if shape == "cable" && link.list("ports").len() != 2 {
-            return Err(cannot(format!("a cable joins two ports, and {} has {}", on.path, link.list("ports").len())).into());
-        }
-        let place = [at, steps(&[old])].concat();
-        let mut project = vec![Change::Put { at: place.clone(), value: Value::from(type_) }];
-        if old != shape {
-            project.push(Change::RenameKey { at: place, name: shape });
-        }
-        Ok(Plan { title: format!("Change type of {}", on.path), project, ..Plan::default() })
     }
 }
 
@@ -223,16 +222,21 @@ fn keep_their_own(project: &Value, on: &Thing, key: &[String]) -> Option<String>
 
 impl Unset {
     pub(super) fn plan(&self, scene: &mut Scene) -> Result<Plan, Stop> {
-        let (on, key) = at_the_port(&self.on, &self.key)?;
+        let (on, key) = shortest(&self.on, &self.key)?;
         let project = &scene.project.data;
         let there = places(project, &on, &key)?.into_iter().find(|at| value_at(project, at).is_some());
         let Some(at) = there else {
-            let why = if on.kind == Kind::Link && key == ["type"] { "It must have one" } else { "So there is nothing to take out" };
+            let why = if on.kind == Kind::Link && key == ["type"] { "It must have one. To take out the whole link, use remove" } else { "So there is nothing to take out" };
             return Err(cannot(format!("the project file has no '{}' for {}. {why}", key.join("."), called(&on))).into());
         };
+        if is_count(&on, &key) {
+            whole::check_count(scene, &on.path, 0)?;
+        }
         let all = scene.with_empty_parents(project, "project", vec![at.clone()]);
+        whole::check_unset(project, &at, &all)?;
         if all[..] == [at.clone()] && !scene.can_do_without(project, "project", &at) {
-            return Err(cannot(format!("'{}' of {} must be there", key.join("."), called(&on))).into());
+            let instead = whole::what_instead(&at).map(|how| format!(". {how}")).unwrap_or_default();
+            return Err(cannot(format!("'{}' of {} must be there{instead}", key.join("."), called(&on))).into());
         }
         let gone = all.iter().filter(|other| **other != at).map(|at| emptied(&scene.project, at)).collect();
         let project = all.into_iter().map(|at| Change::Remove { at }).collect();

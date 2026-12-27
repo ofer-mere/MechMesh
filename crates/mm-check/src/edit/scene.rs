@@ -7,7 +7,7 @@ use crate::checker::Checker;
 use crate::folders::NotRead;
 use crate::model::Model;
 use crate::offer::PROJECT;
-use crate::report::Report;
+use crate::report::{Finding, Report};
 use crate::view::Drawing;
 use mm_format::edit::{Change, Code, Splice, edit, fingerprint, take_back};
 use mm_format::{Lines, Step, load};
@@ -457,6 +457,13 @@ impl<'c> Scene<'c> {
         let mut drawing = model.drawing.take().unwrap_or_default();
         drawing.know_copies(&project);
         Ok(work(&model, &drawing, &whole))
+    }
+
+    /// What the checker says about the project with these data, in all its variants.
+    pub(super) fn findings(&mut self, project: &Value) -> Vec<Finding> {
+        let mut report = Report::new();
+        let _ = self.checker.check_project(&self.project.path, project, true, &mut report);
+        report.items().to_vec()
     }
 
     /// The project without what does not have the right shape yet: an operation before may have done one half of it.
