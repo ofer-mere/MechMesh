@@ -44,13 +44,13 @@ fn every_value_has_a_field() {
     let mut wrong = BTreeSet::new();
     for project in projects() {
         let view = answer("view", &project);
-        let library = answer("library", &project);
-        let library = &library["ok"];
-        let entries: HashMap<&str, &Json> = list(&library["parts"]).iter().chain(list(&library["links"])).map(|e| (e["type"].as_str().unwrap(), e)).collect();
         if view["values"]["complete"] == false {
             assert_eq!(view["view"]["parts"], serde_json::json!([]), "{project} has a drawing and no values");
             continue;
         }
+        let library = answer("library", &project);
+        let library = &library["ok"];
+        let entries: HashMap<&str, &Json> = list(&library["parts"]).iter().chain(list(&library["links"])).map(|e| (e["type"].as_str().unwrap(), e)).collect();
         for thing in list(&view["values"]["things"]) {
             let kind = thing["on"]["kind"].as_str().unwrap();
             let mut fields: Vec<&Json> = list(&library["fields"][kind]).iter().collect();

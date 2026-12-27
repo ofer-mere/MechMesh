@@ -525,7 +525,7 @@ variants:
         assert_eq!(at("body", "robot/base", &["mass"]), "1kg assembly!");
         assert_eq!(at("port", "robot.net", &["address"]), "10.0.0.1/24 assembly!");
         // The channel says the frequency, so nobody can set it.
-        assert_eq!(at("port", "radio.rf", &["frequency"]), "414MHz setting!");
+        assert_eq!(at("port", "radio.rf", &["frequency"]), "414000000Hz setting!");
         assert_eq!(at("port", "board.serial", &["baud"]), "9600 project");
         assert_eq!(at("part", "board", &["run", "files", "params"]), "./p project");
         assert_eq!(at("part", "board", &["settings", "memory"]), "8 type");
@@ -535,9 +535,9 @@ variants:
             let thing = things(&is).iter().find(|t| t["on"]["kind"] == "part" && t["on"]["path"] == path).unwrap();
             thing["values"].as_array().unwrap().iter().find(|v| v["key"] == key).unwrap()["variants"].to_string()
         };
-        assert_eq!(variants("one", serde_json::json!(speed)), r#"[{"text":"0.5","variant":"slow"}]"#);
-        assert_eq!(variants("drive2", serde_json::json!(speed)), r#"[{"text":"0.25","variant":"slow"}]"#);
-        assert_eq!(variants("robot/wheel1", serde_json::json!(["way"])), r#"[{"text":"none","variant":"slow"}]"#);
+        assert_eq!(variants("one", serde_json::json!(speed)), r#"[{"variant":"slow","text":"0.5"}]"#);
+        assert_eq!(variants("drive2", serde_json::json!(speed)), r#"[{"variant":"slow","text":"0.25"}]"#);
+        assert_eq!(variants("robot/wheel1", serde_json::json!(["way"])), r#"[{"variant":"slow","text":"none"}]"#);
         assert_eq!(variants("drive1", serde_json::json!(speed)), "[]");
     }
 
@@ -607,6 +607,7 @@ variants:
             _ if !field.choices.is_empty() => field.choices[0].clone(),
             "quantity" => format!("1{unit}"),
             "position" => return Value::List(vec![Value::from(format!("0{unit}").as_str()); 3]),
+            "voltages" => return Value::List(vec![Value::from("0V"), Value::from("5V")]),
             "switch" => "true".to_string(),
             "whole" | "number" => field.least.clone().unwrap_or("1".to_string()),
             _ => return Value::from("x"),
@@ -670,7 +671,7 @@ variants:
                         let is = match (line["text"].as_str(), field.kind.as_str()) {
                             (Some("fixed"), "mover") | (None, "mover") => Value::from("fixed"),
                             (Some(text), "mover") => Value::Map(Map::from_iter([("by".to_string(), Value::from(text))])),
-                            (Some(text), "position") => Value::List(text.split(", ").map(Value::from).collect()),
+                            (Some(text), "position" | "voltages") => Value::List(text.split(", ").map(Value::from).collect()),
                             (Some(text), "text" | "file" | "body") => Value::from(text),
                             (Some(text), _) if text.contains("$(") => Value::from(text),
                             (Some(text), _) => data(&format!("v: {text}")).get("v").cloned().unwrap(),

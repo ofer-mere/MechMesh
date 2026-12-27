@@ -45,7 +45,7 @@ fn made(sample: &Sample) -> String {
     let mut program = Command::new(env!("CARGO_BIN_EXE_mechmesh"));
     program.current_dir(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/m2")).env_remove("MECHMESH_CORE").env_remove("MECHMESH_SOURCES");
     let output = program.args(sample.arguments).output().unwrap();
-    assert_eq!(output.status.code(), Some(sample.code), "{:?}: {}", sample.arguments, String::from_utf8_lossy(&output.stderr));
+    assert_eq!(output.status.code(), Some(sample.code), "{:?}: {}{}", sample.arguments, String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr));
     let answer: Json = serde_json::from_slice(&output.stdout).unwrap();
     let shown = if sample.member.is_empty() { &answer } else { &answer[sample.member] };
     format!("{}\n", serde_json::to_string_pretty(shown).unwrap())
@@ -64,6 +64,15 @@ fn every_good_sample_is_what_the_program_writes() {
         }
     }
     assert!(old.is_empty(), "these samples are old. Run this test with MECHMESH_WRITE_SAMPLES=1, and read what changed: {old:?}");
+}
+
+/// The project of the samples is right, so that they show what a person usually sees.
+#[test]
+fn the_project_of_the_samples_has_no_mistake() {
+    let mut program = Command::new(env!("CARGO_BIN_EXE_mechmesh"));
+    program.current_dir(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/m2")).env_remove("MECHMESH_CORE").env_remove("MECHMESH_SOURCES");
+    let output = program.args(["check", "."]).output().unwrap();
+    assert_eq!(output.status.code(), Some(0), "{}", String::from_utf8_lossy(&output.stdout));
 }
 
 /// No good sample of these forms is written by hand.

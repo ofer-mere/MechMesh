@@ -2,6 +2,7 @@ format: 1
 kind: link
 id: air
 name: Air
+summary: Between the antennas of radios
 placeholder_values: true
 shape: air
 joins: [rf]

@@ -2,6 +2,7 @@ format: 1
 kind: assembly
 id: buoy
 name: Buoy
+summary: A radio that swims
 placeholder_values: true
 settings:
   number: { type: whole, min: 1, max: 9 }
