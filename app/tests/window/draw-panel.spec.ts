@@ -347,6 +347,7 @@ test.describe('with the real program', () => {
     await page.keyboard.press('Delete')
     await page.waitForTimeout(400)
     expect(text()).toContain('way: replay')
+    await expect(page.getByRole('dialog')).toHaveCount(0)
     await expect(page.locator('.card h2')).toHaveText('gps')
     await page.keyboard.press('Enter')
     await expect.poll(text).toContain('way: real')
