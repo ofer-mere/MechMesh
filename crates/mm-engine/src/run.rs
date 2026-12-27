@@ -495,7 +495,7 @@ impl<S: Sink> Run<S> {
 }
 
 fn id(number: usize) -> PartId {
-    PartId(u32::try_from(number).expect("`check::system` counts the parts"))
+    PartId(u32::try_from(number).expect("no system has 2^32 parts"))
 }
 
 fn count(n: u64) -> Count {

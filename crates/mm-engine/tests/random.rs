@@ -206,9 +206,12 @@ fn a_thousand_random_systems() {
         let [(first, oracle), others @ ..] = &runs;
         let recorded: Vec<&Record> = first.records.iter().filter(|r| matches!(r, Record::Tie(_))).collect();
         assert_eq!(recorded, oracle.ties.iter().collect::<Vec<_>>(), "seed {seed}");
-        for (part, expected) in &oracle.turns {
-            let turns: Vec<_> = first.turns(part).into_iter().filter(|(_, arrivals)| !arrivals.is_empty()).collect();
-            assert_eq!(&turns, expected, "seed {seed}, {part}");
+        for (run, oracle) in &runs {
+            // Every part that got any message, so that one that is handed too much is seen too
+            for part in run.heard.iter().map(|(name, _)| name).collect::<BTreeSet<_>>() {
+                let turns: Vec<_> = run.turns(part).into_iter().filter(|(_, arrivals)| !arrivals.is_empty()).collect();
+                assert_eq!(&turns, oracle.turns.get(part).unwrap_or(&vec![]), "seed {seed}, {part}");
+            }
         }
         let summary = &first.end.as_ref().unwrap().summary;
         for (other, _) in others {

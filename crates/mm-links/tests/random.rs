@@ -2,7 +2,7 @@
 //! not in queues. The cable is called by the six steps in the documentation of `Link`.
 
 use mm_contract::*;
-use mm_types::{Count, ExactDecimal, Seed, Share, Time};
+use mm_types::{Count, ExactDecimal, LONGEST_RUN, Seed, Share, Time};
 use std::collections::BTreeMap;
 
 /// Numbers that look random and are the same in every run of the test (SplitMix64).
@@ -221,6 +221,20 @@ fn a_thousand_random_cables() {
     }
     let seen = [at_the_end, while_leaving, gone, parts];
     assert!(seen.iter().all(|n| *n > 500), "{seen:?}");
+}
+
+/// No byte could arrive in any run. The longest run itself is still a delay.
+#[test]
+fn a_delay_longer_than_the_longest_run_is_refused() {
+    let make = |delay: u64| {
+        let mut spec = LinkSpec::new("cable", "core/serial-cable", "serial-wire", Count::new(delay).unwrap(), PORTS.map(port).to_vec());
+        spec.conditions.insert("delay".into(), Value::from(0));
+        let line = SerialLine::new(9600, 8, Parity::None, 2, Count::from(1_000_000)).unwrap();
+        let ends = PORTS.map(|name| (port(name), PortSpec::new("uart", true, Some(Line::Serial(line.clone())))));
+        mm_links::make(&spec, &ends, &Seed::from(1)).map(|_| ())
+    };
+    assert_eq!(make(LONGEST_RUN.ns()), Ok(()));
+    assert!(make(LONGEST_RUN.ns() + 1).unwrap_err().contains("longer than the longest run"));
 }
 
 /// Two ends with the limits 875 us and 1 ms, 115200 baud: 10 bytes and not 11, in both directions. The second write comes while
