@@ -213,13 +213,13 @@ fn request_of(operation: Operation, target: &Path, checker: &mut Checker) -> Res
             };
             json!({ "place": { "places": [{ "on": thing(&on.unwrap_or_default())?, "at": [number(x)?, number(y)?] }] } })
         }
-        Operation::TakeBack { answer } => {
-            let text = read(&answer)?;
-            let mut answer: Json = serde_json::from_str(&text).map_err(|e| format!("{} is no answer of an edit: {e}", answer.display()))?;
-            let patch = answer["ok"]["patch"].take();
-            if patch.is_null() {
-                return Err("this answer has no patch, so there is nothing to undo".to_string());
-            }
+        Operation::TakeBack { answer: file } => {
+            let text = read(&file)?;
+            let mut answer: Json = serde_json::from_str(&text).map_err(|e| format!("{} is no answer of an edit: {e}", file.display()))?;
+            let patch = answer.pointer_mut("/ok/patch").map(Json::take).filter(|patch| !patch.is_null());
+            let Some(patch) = patch else {
+                return Err(format!("{} is no answer of an edit: it has no patch, so there is nothing to undo", file.display()));
+            };
             return Ok(json!({ "form": "edit-1", "take_back": patch }));
         }
     };

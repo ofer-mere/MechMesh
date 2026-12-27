@@ -187,7 +187,7 @@ impl Connect {
         let port_list = scene.system(|model, _, project| -> Result<_, Refusal> {
             let question = Question::new(model, project);
             let port = asked(model, &question, port)?;
-            let written = &project.map("links")[link];
+            let written = project.map("links").get(link).ok_or_else(|| no_such("link", link))?;
             if written.has("cable") {
                 return Err(does_not_fit(format!("{link} is a cable, and a cable joins two ports. Both are taken")));
             }
@@ -231,7 +231,7 @@ pub(super) fn find_end(scene: &mut Scene, link: &Thing, port: &Thing) -> Result<
     let at = link_entry(&scene.project.data, link)?;
     let mut ends: Vec<(Vec<Step>, String)> = Vec::new();
     let ports = [&at[..], &steps(&["ports"])].concat();
-    let facts = &scene.project.data.map("links")[&link.path];
+    let facts = scene.project.data.map("links").get(&link.path).ok_or_else(|| no_such("link", &link.path))?;
     let mut add = |above: &[Step], list: &Value| {
         for (n, port) in list.as_list().unwrap_or(&[]).iter().enumerate() {
             ends.push(([above, &[Step::from(n)]].concat(), port.as_str().unwrap_or("").to_string()));

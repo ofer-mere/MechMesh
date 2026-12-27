@@ -1,6 +1,7 @@
 //! `replug`: one end of a link moves to another port. The link keeps everything else.
 
 use super::connect::{asked, find_end, judge_new};
+use super::names::no_such;
 use super::scene::{Scene, put, value_at};
 use super::uses::{Fix, InFile};
 use super::{Kind, Plan, Refusal, Stop, Thing};
@@ -29,10 +30,10 @@ impl Replug {
             if to.written == old {
                 return Ok(to.written);
             }
-            let written = &project.map("links")[link];
+            let written = project.map("links").get(link).ok_or_else(|| no_such("link", link))?;
             let mut other = project.clone();
             put(&mut other, &at, Value::from(to.written.as_str()));
-            let new = &other.map("links")[link];
+            let new = other.map("links").get(link).ok_or_else(|| no_such("link", link))?;
             if model.links.get(link).is_some_and(|link| link.ends.iter().any(|end| (end.part.as_str(), end.port.as_str()) == split_port(&to.end.inside))) {
                 return Err(Refusal::new("no-link-fits", format!("{} is already on {link}", to.written)));
             }

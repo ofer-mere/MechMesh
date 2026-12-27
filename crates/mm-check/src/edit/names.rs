@@ -31,9 +31,12 @@ pub(super) fn copy_of<'n>(project: &Value, name: &'n str) -> Option<(&'n str, i1
     })
 }
 
+/// The format allows no more. An operation before may have put a larger number there, and it is refused at the end.
+const MOST_COPIES: i128 = 1000;
+
 /// The names of the copies of a counted part. Nothing for any other one.
 pub(super) fn copies(project: &Value, name: &str) -> Vec<String> {
-    let count = project.map("components").get(name).and_then(|part| part.get("count")?.as_int()).unwrap_or(0);
+    let count = project.map("components").get(name).and_then(|part| part.get("count")?.as_int()).unwrap_or(0).min(MOST_COPIES);
     (1..=count).map(|n| format!("{name}{n}")).collect()
 }
 
