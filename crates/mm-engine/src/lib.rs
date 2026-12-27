@@ -9,31 +9,33 @@
 
 #![forbid(unsafe_code)]
 
+mod check;
+mod held;
+mod order;
+mod run;
+
 use mm_contract::{Counters, EndReason, Host, LifeRecord, Link, LinkError, PartId, PortName, Sink, SinkError, System, Value, Verdict};
 use mm_types::{Count, Time};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::fmt;
-use std::marker::PhantomData;
 
 /// One run of a system.
 ///
 /// `S` is the kind of recording. A test uses its own sink type and gets it back from [`Engine::finish`] to read it.
 pub struct Engine<S: Sink = Box<dyn Sink>> {
-    sink: PhantomData<S>,
+    run: run::Run<S>,
 }
 
 impl<S: Sink> Engine<S> {
     /// `links` stands in the order of [`System::links`]. A system that does not hold together is refused with
     /// [`CannotRun::BadSystem`].
     pub fn new(system: &System, links: Vec<Box<dyn Link>>, host: Box<dyn Host>, sink: S, window: WindowFn, order: Order) -> Result<Engine<S>, CannotRun> {
-        connections_agree(system)?;
-        let _ = (links, host, sink, window, order);
-        todo!("M1-W2")
+        Ok(Engine { run: run::Run::new(system, links, host, sink, window, order)? })
     }
 
     /// The moment of the next instant: time 0 first. None after the end, and after an error that ended the run.
     pub fn next_time(&self) -> Option<Time> {
-        todo!("M1-W2")
+        self.run.next_time()
     }
 
     /// Works through one instant completely.
@@ -65,20 +67,24 @@ impl<S: Sink> Engine<S> {
     /// moment. So one link that fails leaves no `tx` of that instant, also not of another link. What was sent into open ports
     /// in that instant is not recorded and not counted: the count in [`EndRecord::no_link`](mm_contract::EndRecord::no_link) is
     /// always the sum of the `no_link` records.
+    ///
+    /// **A link that delivers something at time 0** has a fault, because every arrival is later than its offer. This is
+    /// [`LinkError::NotLater`]. The delivery is neither recorded nor counted: such a link has the counters 0.
     pub fn step(&mut self) -> Result<Progress, Box<StepError>> {
-        todo!("M1-W2")
+        self.run.step()
     }
 
     /// The counters of every link as they are now, by its name. They are put together at each call: ask for them as often as
     /// somebody looks, not at every instant.
     pub fn counters(&self) -> BTreeMap<String, Counters> {
-        todo!("M1-W2")
+        self.run.counters()
     }
 
     /// Makes the recording safe up to here: at a pause, and after a step by hand. An error ends the run. [`Engine::step`] does it by
-    /// itself at the first instant at or after each full simulated second, after the records of that instant.
+    /// itself at the first instant at or after each full simulated second, after the records of that instant. After an error that
+    /// ended the run it answers [`RunError::WrongState`].
     pub fn flush(&mut self) -> Result<(), RunError> {
-        todo!("M1-W2")
+        self.run.flush()
     }
 
     /// Ends the run: sends `stop`, writes the last line, flushes the sink and gives it back.
@@ -108,15 +114,15 @@ impl<S: Sink> Engine<S> {
     ///   and [`Summary::dropped`] how many were dropped because their part crashed.
     /// - If the last line cannot be written or flushed, the answer is [`NotFinished`] with [`RunError::Sink`].
     pub fn finish(self, how: Finish) -> Result<Finished<S>, NotFinished<S>> {
-        let _ = how;
-        todo!("M1-W2")
+        self.run.finish(how)
     }
 
     /// The engine without its sorting by name. A control: a test that still passes with it proves nothing. It offers and writes in
     /// the order in which [`Order`] makes it call parts and visit links, also the `tx` of several links.
     #[doc(hidden)]
-    pub fn unsorted_for_tests(self) -> Self {
-        todo!("M1-W2")
+    pub fn unsorted_for_tests(mut self) -> Self {
+        self.run.stop_sorting();
+        self
     }
 }
 
@@ -149,25 +155,6 @@ pub fn strict_window(system: &System) -> WindowFn {
         let until = now.after(1).unwrap_or(Time::MAX);
         Window::new(until, usize::try_from(part.0).ok().and_then(|n| echo.get(n)).cloned().unwrap_or_default())
     })
-}
-
-/// [`LinkSpec::ends`](mm_contract::LinkSpec::ends) decides who is on a link. Refuses a system in which
-/// [`PortSpec::connected`](mm_contract::PortSpec::connected) says something else, or in which an end is no port.
-fn connections_agree(system: &System) -> Result<(), CannotRun> {
-    let ends: BTreeSet<&PortName> = system.links.iter().flat_map(|l| &l.ends).collect();
-    if let Some(end) = ends.iter().find(|end| system.port(end).is_none()) {
-        return Err(CannotRun::BadSystem(format!("a link ends at {end}, and there is no such port")));
-    }
-    for part in &system.parts {
-        for (name, port) in &part.ports {
-            let on_a_link = ends.iter().any(|end| end.part() == part.name && end.port() == name);
-            if port.connected != on_a_link {
-                let (says, but) = if port.connected { ("connected", "no link ends there") } else { ("not connected", "a link ends there") };
-                return Err(CannotRun::BadSystem(format!("the port {}.{name} is marked as {says}, but {but}", part.name)));
-            }
-        }
-    }
-    Ok(())
 }
 
 /// In which order the engine calls parts, and visits links in steps 2 and 4. It must not change any recording; tests run
@@ -299,8 +286,8 @@ pub enum CannotRun {
     /// Longer than [`mm_types::LONGEST_RUN`].
     TooLong,
     /// The caller gave a system that does not hold together: parts or links not in the order of their names, another number of
-    /// links, a name in [`System::expect_crash`] that is no part, or a port that is marked as connected and is on no link, or
-    /// the other way round. The text names the port.
+    /// links, a name in [`System::expect_crash`] that is no part, a port at which two links end, or a port that is marked as
+    /// connected and is on no link, or the other way round. The text names the port.
     BadSystem(String),
     /// The first line of the recording cannot be written.
     Sink(SinkError),
@@ -432,10 +419,10 @@ mod tests {
 
     #[test]
     fn the_ends_of_links_and_the_marks_of_ports_agree() {
-        assert_eq!(connections_agree(&joined(true, true)), Ok(()));
+        assert!(check::connections(&joined(true, true)).is_ok());
         let mut alone = joined(false, false);
         alone.links.clear();
-        assert_eq!(connections_agree(&alone), Ok(()));
+        assert!(check::connections(&alone).is_ok());
         // All three are found by `new`, before anything starts
         let mut no_link = joined(true, false);
         no_link.links.clear();
