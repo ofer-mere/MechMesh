@@ -1,0 +1,2 @@
+# Design 5: the body would have two movers.
+error+ | * | ~r |

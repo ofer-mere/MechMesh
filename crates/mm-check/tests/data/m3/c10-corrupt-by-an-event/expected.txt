@@ -1,0 +1,2 @@
+# C10: the same, asked for by an event.
+error | cannot-run-yet | * | "corrupt"

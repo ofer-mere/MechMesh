@@ -1,0 +1,2 @@
+# C4: two cords between the same two are a circle too.
+error | * | * |

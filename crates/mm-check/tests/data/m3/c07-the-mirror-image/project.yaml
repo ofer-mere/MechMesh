@@ -1,0 +1,10 @@
+format: 1
+kind: project
+name: p
+libraries: { lib: core }
+world: { start: "2026-06-01T10:00:00Z", seed: 1 }
+components:
+  m: { type: lib/axle, settings: { node: 1 }, ports: { halt: { pull: up, stops_at: high } } }
+  b: { type: lib/button }
+links:
+  w: { cable: lib/strand, ports: [b.out, m.halt] }

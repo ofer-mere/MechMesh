@@ -1,0 +1,2 @@
+# C5: it would never send.
+error | * | ~b |

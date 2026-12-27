@@ -1,0 +1,2 @@
+# C5: a frame without data has at least 47 bits with the pause behind it: 94 us at 500 kbit/s. The twin is longer than any stuffing can make it.
+error | * | ~b |

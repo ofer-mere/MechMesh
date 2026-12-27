@@ -1,0 +1,2 @@
+# C6: power is only checked, so the heater stays on when the cell goes off.
+notice | * | * | "c"

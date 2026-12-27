@@ -1,0 +1,15 @@
+format: 1
+kind: project
+name: p
+libraries: { lib: core }
+world: { start: "2026-06-01T10:00:00Z", seed: 1 }
+components:
+  m: { type: lib/axle, settings: { node: 1 } }
+  b: { type: lib/button }
+links:
+  w: { cable: lib/strand, ports: [b.out, m.halt] }
+scenarios:
+  s:
+    duration: 60s
+    events:
+      - { at: 5s, set: m.teeth, to: 13 }

@@ -1,0 +1,2 @@
+# Design 11, F5: inside an assembly only a part that moves one body may move a body. Two of these could never push each other.
+error+ | assembly-motion | * |

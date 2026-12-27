@@ -1,0 +1,13 @@
+format: 1
+kind: component
+id: crate
+name: crate
+summary: Made up for a test
+placeholder_values: true
+# What reaches one of its ports leaves by the others.
+ports:
+  e: { type: 1000base-t, count: 4 }
+one_network: [e]
+default_way: model
+ways:
+  model: { kind: model, behaviour: crate-of-frames, modelled: behaviour, checked: not-checked }

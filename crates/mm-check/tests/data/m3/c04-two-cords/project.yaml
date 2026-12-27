@@ -1,0 +1,12 @@
+format: 1
+kind: project
+name: p
+libraries: { lib: core }
+world: { start: "2026-06-01T10:00:00Z", seed: 1 }
+components:
+  box1: { type: lib/crate }
+  box2: { type: lib/crate }
+  box3: { type: lib/crate }
+links:
+  w1: { cable: lib/cord, ports: [box1.e1, box2.e1] }
+  w2: { cable: lib/cord, ports: [box1.e2, box2.e2] }

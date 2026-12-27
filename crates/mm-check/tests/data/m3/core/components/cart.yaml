@@ -1,0 +1,14 @@
+format: 1
+kind: component
+id: cart
+name: cart
+summary: Made up for a test
+placeholder_values: true
+# Moves one body along a written path.
+ports: {}
+payload:
+  files:
+    path: { needed_by: [model], help: "A CSV file with time in s, then east, north and up in m, then yaw, pitch and roll in deg" }
+default_way: model
+ways:
+  model: { kind: model, behaviour: path-from-file, modelled: behaviour, checked: not-checked, moves: one-body }

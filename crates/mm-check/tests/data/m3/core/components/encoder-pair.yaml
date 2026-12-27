@@ -1,0 +1,12 @@
+format: 1
+kind: component
+id: encoder-pair
+name: encoder-pair
+summary: Made up for a test
+placeholder_values: true
+ports:
+  out: { type: encoder, level: 3.3V, role: output }
+  in: { type: encoder, level: 3.3V, role: input }
+default_way: model
+ways:
+  model: { kind: model, behaviour: push, modelled: behaviour, checked: not-checked }

@@ -1,0 +1,2 @@
+# C10: changed bytes are not built.
+error | cannot-run-yet | * | "corrupt"

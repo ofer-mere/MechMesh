@@ -1,0 +1,2 @@
+# C5: an input drives nothing.
+error | * | ~b |

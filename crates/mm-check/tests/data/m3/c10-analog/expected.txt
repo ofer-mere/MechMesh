@@ -1,0 +1,2 @@
+# C10: a wire carries only levels so far. It may be said at the wire or at each of its two ports.
+error+ | cannot-run-yet | * | "analog"

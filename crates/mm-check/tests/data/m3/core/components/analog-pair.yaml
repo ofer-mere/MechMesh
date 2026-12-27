@@ -1,0 +1,12 @@
+format: 1
+kind: component
+id: analog-pair
+name: analog-pair
+summary: Made up for a test
+placeholder_values: true
+ports:
+  out: { type: analog, level: 3.3V, role: output }
+  in: { type: analog, level: 3.3V, role: input }
+default_way: model
+ways:
+  model: { kind: model, behaviour: push, modelled: behaviour, checked: not-checked }

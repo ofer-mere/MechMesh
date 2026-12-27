@@ -1,0 +1,11 @@
+format: 1
+kind: component
+id: bell
+name: bell
+summary: Made up for a test
+placeholder_values: true
+ports:
+  in: { type: dry-contact, role: input }
+default_way: model
+ways:
+  model: { kind: model, behaviour: push, modelled: behaviour, checked: not-checked }

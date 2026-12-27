@@ -1,0 +1,2 @@
+# C3: two contacts drive one wire.
+error | * | * |

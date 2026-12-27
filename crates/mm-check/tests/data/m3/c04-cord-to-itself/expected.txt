@@ -1,0 +1,2 @@
+# C4: a cord from one port to another one of the same part.
+error | * | * |

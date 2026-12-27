@@ -1,0 +1,13 @@
+format: 1
+kind: link
+id: strand
+name: strand
+summary: Made up for a test
+placeholder_values: true
+shape: cable
+joins: [signal, analog, rc-signal, encoder]
+smallest_delay: 1us
+ports_notice_cut: false
+default_way: model
+ways:
+  model: { kind: model, behaviour: strand, modelled: behaviour, checked: not-checked }

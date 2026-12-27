@@ -1,0 +1,2 @@
+# C5: one of `every` and `at`, not both.
+error | * | ~b |
