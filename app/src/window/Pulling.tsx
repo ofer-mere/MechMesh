@@ -38,7 +38,8 @@ export function Pulling() {
   if (!pull) return null
   const { from, to, over, dropped } = pull
   const judged = over && verdicts?.get(keyOf(over))
-  const words = judged ? VERDICTS[judged.verdict] : dropped ? 'Asking the checker…' : null
+  const hopeless = !over && verdicts !== null && [...verdicts.values()].every((v) => v.verdict === 'no')
+  const words = judged ? VERDICTS[judged.verdict] : dropped ? 'Asking the checker…' : hopeless ? 'Nothing in this project can be joined to this port. Each place says why' : null
   const left = to.x > window.innerWidth - 360
   return (
     <div className="pulling">

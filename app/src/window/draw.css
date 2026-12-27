@@ -58,6 +58,7 @@
 .pull-words p > span { color: var(--soft); }
 .grip { fill: var(--box); stroke: var(--cable); stroke-width: 2; opacity: 0; cursor: grab; pointer-events: all; }
 .react-flow__edge:hover .grip, .wire.chosen ~ .grip { opacity: 1; }
+.far .grip { r: 11px; }
 .react-flow__node.dragging { cursor: grabbing; }
 
 /* ---- what stands on the map */

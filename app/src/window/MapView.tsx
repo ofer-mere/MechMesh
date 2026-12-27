@@ -408,7 +408,7 @@ function Flow({ view, findings }: { view: SystemView; findings: readonly Finding
     if (!held) return still
     const lines = carried(drawing, held.id, held.at)
     return {
-      nodes: still.nodes.map((n) => (n.id === held.id ? { ...n, position: held.at } : n)),
+      nodes: still.nodes.map((n) => (n.id === held.id ? { ...n, position: held.at, zIndex: 2000 } : n)),
       edges: still.edges.map((e) => {
         const points = lines.get(e.id)
         return points && e.data ? { ...e, data: { ...e.data, line: { ...e.data.line, points } } } : e
