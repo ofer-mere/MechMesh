@@ -14,9 +14,9 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 NEWEST=2.35
 needs() { grep -a -o 'GLIBC_2\.[0-9.]*[0-9]' "$1" | sed 's/GLIBC_//' | sort -uV | tail -n 1; }
 electron=app/node_modules/electron/dist
-for file in "$program" $electron/electron; do
+for file in "$program" $electron/electron $electron/*.so*; do
   need=$(needs "$file")
-  [ -n "$need" ] || { echo "make-archive.sh: $file is no program for Linux" >&2; exit 1; }
+  [ -n "$need" ] || { echo "make-archive.sh: $file is not for Linux" >&2; exit 1; }
   echo "make-archive.sh: $(basename "$file") needs version $need of the C library" >&2
   if [ "$(printf '%s\n' "$need" $NEWEST | sort -V | tail -n 1)" != $NEWEST ]; then
     echo "make-archive.sh: that is newer than $NEWEST. Build on Ubuntu 22.04 or on something as old." >&2; exit 1
@@ -36,8 +36,11 @@ mkdir "$to/licences" && cp "$licences" "$to/licences/mechmesh-program.txt" && cp
 # The licence text of every package that the app uses when it runs.
 (cd app && npm ls --omit=dev --all --parseable) | tail -n +2 | sort -u | while read -r package; do
   text=$(find "$package" -maxdepth 1 -type f -iname 'licen[cs]e*' | head -n 1)
-  [ -n "$text" ] || { echo "make-archive.sh: $package has no licence text" >&2; exit 1; }
-  printf '\n==== %s\n' "${package##*/node_modules/}"; cat "$text"
+  printf '\n==== %s\n' "${package##*/node_modules/}"
+  if [ -n "$text" ]; then cat "$text"; else
+    # Some packages bring no text. Then we give what they say about it, and stop if they say nothing.
+    node -e 'const p = require(process.argv[1] + "/package.json"); if (!p.license) process.exit(1); console.log("This package brings no licence text. Its package.json says:", JSON.stringify({ license: p.license, author: p.author, repository: p.repository }))' "$package"
+  fi
 done > "$to/licences/app-packages.txt"
 
 cp -r $electron "$to/app"
