@@ -626,6 +626,19 @@ test.describe('with the real program', () => {
     await app.close()
   })
 
+  test('coming back to the window reads a file that was changed outside, and says so', async () => {
+    const { app, page, file, complaints } = await open('focus')
+    await part(page, 'gps').click()
+    await expect(input(page, 'rate')).toHaveValue('')
+    writeFileSync(file, SMALL.replace('body: box }', 'body: box, settings: { rate: 2Hz } }'))
+    await expect(input(page, 'rate')).toHaveValue('') // the app does not watch the file
+    await page.evaluate(() => window.dispatchEvent(new Event('focus'))) // a test cannot take the focus of the system
+    await expect(input(page, 'rate')).toHaveValue('2Hz')
+    await expect(page.locator('.messages .lost')).toHaveCount(1)
+    expect(complaints).toEqual([])
+    await app.close()
+  })
+
   test('a file that was changed outside between two edits is not written over', async () => {
     const { app, page, text, file, complaints } = await open('outside')
     await part(page, 'gps').click()

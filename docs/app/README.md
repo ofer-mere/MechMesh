@@ -10,7 +10,7 @@ You can begin with an empty folder and draw a small robot without opening a text
 
 Press **Open a project folder** on the first page, use **File, Open folder** (Ctrl+O), or drop the folder on the window. It is the folder that holds `project.yaml`.
 
-The app starts the `mechmesh` program, which checks the project, and draws the answer. When you have changed a file in your editor, come back to the window: if `project.yaml` or the file with the places is different, the app says so and reads the project again. For other files, for example your own part definitions, press **Check again** (F5). The last five folders are offered on the first page.
+The app starts the `mechmesh` program, which checks the project, and draws the answer. When you have changed a file in your editor, come back to the window: if `project.yaml` or the file with the places is different, the app says so and reads the project again. For other files, for example your own part definitions, press **Check again** (F5), which always reads everything again. The last five folders are offered on the first page.
 
 **Where the program is looked for**, in this order:
 
@@ -152,7 +152,7 @@ While 10,000 records a second arrived for 30 seconds, the longest time between t
 | Check | Result |
 |---|---|
 | Unit tests, all of the app | 412 pass, one is for Linux only |
-| Tests in the real window, all of the app, with the stand-ins and with the real program | 88 of 88 |
+| Tests in the real window, all of the app, with the stand-ins and with the real program | 88 of 88 in one run, and one more that was added after it. The test of the archive is skipped, because it needs an unpacked archive |
 
 [Drawing a project](drawing.md#what-is-proven) says what these tests do. The bytes of the project file are compared after each step, a value typed just before the window closes is in the file, and what was refused or lost is said and stays until you close the message.
 

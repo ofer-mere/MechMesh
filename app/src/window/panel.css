@@ -49,3 +49,4 @@
 .messages .button { flex: none; }
 .messages details .as-written { max-height: 160px; overflow-y: auto; white-space: pre-wrap; color: var(--soft); }
 .start .messages { position: static; margin-top: 14px; max-width: 80ch; max-height: none; }
+.ends .plug { margin-left: 10px; }
