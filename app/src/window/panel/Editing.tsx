@@ -21,12 +21,17 @@ export function Editing() {
 
 /** Why something was not done, and what a change does that is easy to miss. All of it is text of others: never HTML. */
 export function Messages() {
-  const { message, notes, question, dismiss, lost = [], details = null } = useNews()
+  const { message, notes, question, dismiss, lost = [], details = null, closing = null } = useNews()
   // The question says the message itself, so it waits until the question is answered. It is not taken away.
   const now = question === null && (message !== null || notes.length > 0)
-  if (!now && lost.length === 0) return null
+  if (!now && lost.length === 0 && closing === null) return null
   return (
     <div className="messages">
+      {closing !== null && (
+        <div role="status">
+          <p>{closing} {closing === 1 ? 'change is' : 'changes are'} still being saved. The window closes by itself.</p>
+        </div>
+      )}
       {lost.map((text, i) => (
         <div key={i} className="lost refused" role="alert">
           <p>{text}</p>
@@ -49,7 +54,7 @@ export function Messages() {
           </button>
         </div>
       )}
-      {!now && details !== null && question === null && <div><Details text={details} /></div>}
+      {message === null && details !== null && question === null && <div><Details text={details} /></div>}
     </div>
   )
 }

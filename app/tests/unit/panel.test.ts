@@ -190,7 +190,9 @@ describe('drawn', () => {
     store.setState(news as never)
     seen(0)
     expect((store.getState() as unknown as typeof news).lost).toEqual([EVIL])
-    put({ question: null, lost: undefined, details: undefined } as never)
+    put({ question: null, lost: undefined, details: undefined, closing: 2 } as never)
+    expect(draw(createElement(Messages))).toContain('2 changes are still being saved. The window closes by itself.')
+    put({ closing: undefined } as never)
     expect(draw(createElement(Messages))).toBe('') // a store without them
   })
   it('a removal names every use with its file and line; the lock has "No" as the usual button', () => {

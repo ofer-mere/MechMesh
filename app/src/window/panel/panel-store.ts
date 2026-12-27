@@ -32,12 +32,19 @@ useEditStore.subscribe((now, before) => {
 export interface News {
   lost?: readonly string[]
   details?: string | null
+  dismissLost?: (entry?: number) => void
+  /** How many changes the window still waits for before it closes. */
+  closing?: number | null
 }
 export const useNews = () => useEditStore() as ReturnType<typeof useEditStore.getState> & News
 
 /** Only a person takes news away, one by one. */
 export function seen(entry: number) {
-  const { lost = [] } = useEditStore.getState() as News
+  const { lost = [], dismissLost } = useEditStore.getState() as News
+  if (dismissLost) {
+    dismissLost(entry)
+    return
+  }
   const left: News = { lost: lost.filter((_, i) => i !== entry) }
   useEditStore.setState(left as Partial<ReturnType<typeof useEditStore.getState>>)
 }

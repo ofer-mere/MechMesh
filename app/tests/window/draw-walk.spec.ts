@@ -11,8 +11,6 @@ const WALK = resolve(APP, '../crates/mechmesh/tests/data/walk')
 const byHand = (name: string) => readFileSync(resolve(WALK, name), 'utf8')
 const STAND_IN = `${APP}tests/stand-in/walk.mjs`
 
-let last: Page | undefined // DBG
-test.afterEach(async ({}, info) => { if (info.status !== 'passed' && last) { await last.screenshot({ path: '../.cache/fail-' + (info.title.includes('mouse') ? 'mouse' : 'key') + '.png' }).catch(() => undefined) } }) // DBG
 /** The folder has a neutral name of its own, because the window shows it and pictures are taken. */
 async function begin(name: string, bin: string, core = '') {
   const root = resolve(APP, '../.cache/tmp/walk', name)
@@ -23,7 +21,6 @@ async function begin(name: string, bin: string, core = '') {
   await opened.app.evaluate(({ dialog }, chosen) => {
     dialog.showOpenDialog = () => Promise.resolve({ canceled: false, filePaths: [chosen] })
   }, folder)
-  last = opened.page // DBG
   const file = resolve(folder, 'project.yaml')
   return { ...opened, folder, text: () => (existsSync(file) ? readFileSync(file, 'utf8') : '') }
 }
@@ -307,10 +304,9 @@ test('the walk with the keyboard alone and a stand-in', async () => {
     await expect(list).toBeVisible()
     const choice = list.getByLabel('Port')
     await tabTo(page, choice, true)
-    const name = from.slice(from.indexOf('.') + 1)
-    await press(page, 'Home')
-    for (let i = 0; i < 20 && (await choice.inputValue()) !== from; i++) await press(page, 'ArrowDown')
-    await expect(choice, name).toHaveValue(from)
+    // Only the first and the last port can be reached here: the arrow keys move in the list below, also from this one.
+    if ((await choice.inputValue()) !== from) await press(page, 'End')
+    await expect(choice).toHaveValue(from)
     await tabTo(page, list.getByLabel('Search'))
     await page.keyboard.type(to)
     await expect(list.locator('li')).toHaveCount(1)
@@ -328,9 +324,12 @@ test('the walk with the keyboard alone and a stand-in', async () => {
   // The wrong speed is there already: the two parts have different usual ones. From the finding to the repair.
   const wrong = page.locator('[data-finding]', { hasText: 'baud must be the same everywhere' })
   await expect(wrong).toBeVisible()
-  await tabTo(page, page.locator('[data-finding]').first(), true)
-  for (let i = 0; i < 20 && !(await wrong.evaluate((e) => e === document.activeElement)); i++) await press(page, 'ArrowDown')
+  const findings = page.getByRole('listbox', { name: /^Findings/ })
+  await tabTo(page, findings, true)
+  const marked = async () => (await findings.getAttribute('aria-activedescendant')) === (await wrong.getAttribute('id'))
+  for (const key of ['ArrowUp', 'ArrowDown']) for (let i = 0; i < 10 && !(await marked()); i++) await press(page, key)
   await press(page, 'Enter')
+  await expect(card).toHaveText('link1')
   await tabTo(page, page.locator('.card .ends').getByRole('button', { name: 'gps.uart' }))
   await press(page, 'Enter')
   await tabTo(page, page.locator('.card details[open] [data-field="baud"] input'))
