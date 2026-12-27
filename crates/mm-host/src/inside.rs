@@ -29,7 +29,11 @@ impl Served {
     /// A panic is caught. The part is dropped then, and never called again.
     fn answer(&mut self, message: &ToPart) -> ReplyKind {
         match catch_unwind(AssertUnwindSafe(|| self.call(message))) {
-            Ok(answer) => checked(message, answer),
+            // The limit of a pipe holds here too. Otherwise the same part would work in one host and fail in the other
+            Ok(answer) => match wire::length(&answer) {
+                n if n > wire::LONGEST => broke(WireError::TooLong(n).to_string()),
+                _ => checked(message, answer),
+            },
             Err(panic) => {
                 let part = self.part.take();
                 let _ = catch_unwind(AssertUnwindSafe(|| drop(part)));
@@ -118,19 +122,34 @@ pub(crate) fn checked(message: &ToPart, answer: FromPart) -> ReplyKind {
 }
 
 fn outside_the_window(done: &Done, now: Time, until: Time) -> Option<String> {
+    if let Some(error) = done.error().filter(|e| e.at != now) {
+        return Some(format!("its error has the time {} ns, and an error always has the time of its turn, {} ns", error.at.ns(), now.ns()));
+    }
     if let Next::Wake(wake) = done.next {
         if wake <= now {
             return Some(format!("it wants to be woken at {} ns, and it is already {} ns", wake.ns(), now.ns()));
         }
     }
     let times = done.sent.iter().map(|x| x.at).chain(done.outputs.iter().map(|x| x.at));
-    let times = times.chain(done.text.iter().chain(&done.notes).map(|x| x.at)).chain(done.error().map(|x| x.at));
+    let times = times.chain(done.text.iter().chain(&done.notes).map(|x| x.at));
     let wrong = times.into_iter().find(|at| *at < now || *at >= until)?;
     Some(format!("something in the answer has the time {} ns. It is {} ns now, and {} ns may not be reached", wrong.ns(), now.ns(), until.ns()))
 }
 
 fn broke(why: String) -> ReplyKind {
     ReplyKind::Crashed { kind: CrashKind::BrokeContract, text: why }
+}
+
+/// The reply when the engine's own message is too long, for every kind of host. The part has done nothing wrong, so this is no crash:
+/// the contract's only other reply that ends the run is "no answer", and its text names the message and the limit.
+pub(crate) fn engine_said_too_much(message: &ToPart, length: usize) -> ReplyKind {
+    let name = match message {
+        ToPart::Start(_) => "start",
+        ToPart::Advance(_) => "advance",
+        ToPart::Stop(_) => "stop",
+    };
+    let text = format!("the engine's message `{name}` was not sent to this part. It is not a fault of the part: {}", WireError::TooLong(length));
+    ReplyKind::NoAnswer { text }
 }
 
 /// Runs built-in parts in this process, one after the other.
@@ -150,7 +169,12 @@ impl InProcess {
 
 impl Host for InProcess {
     fn exchange(&mut self, batch: Vec<ToPart>) -> Vec<Reply> {
-        batch.iter().filter_map(|m| Some(Reply::new(m.part(), self.parts.get_mut(&m.part())?.answer(m)))).collect()
+        let mut answer = |message: &ToPart| {
+            let part = self.parts.get_mut(&message.part())?;
+            let length = wire::length(message);
+            Some(Reply::new(message.part(), if length > wire::LONGEST { engine_said_too_much(message, length) } else { part.answer(message) }))
+        };
+        batch.iter().filter_map(&mut answer).collect()
     }
 }
 

@@ -1,6 +1,7 @@
 //! Parts in processes of their own.
 
-use crate::inside::{PARENT, checked};
+use crate::group::Guard;
+use crate::inside::{PARENT, checked, engine_said_too_much};
 use crate::trust::Permit;
 use crate::wire::{self, WireError};
 use mm_contract::{CrashKind, FromPart, Host, PartId, Refuse, Reply, ReplyKind, ToPart};
@@ -56,14 +57,9 @@ impl Program {
 
     /// A file of a library, started by its launch line. The file, its folder and the interpreter come from the permit alone.
     ///
-    /// `helper` is the full path of the folder with `run_part.py`: the folder `python/` that came with this program. **The caller must
-    /// take it from beside the program or from a choice of the user,** never from a project, the current folder or a library.
-    pub fn python(permit: Permit, helper: &Path) -> Result<Program, String> {
-        let file = helper.join(RUN_PART);
-        if !helper.is_absolute() || !file.is_file() {
-            return Err(format!("the Python helper of MechMesh is missing: there is no {}", file.display()));
-        }
-        Ok(Program(Kind::Python { permit, helper: helper.into() }))
+    /// The program that runs the file is `run_part.py` in the folder `python/` that came with this program. Nobody can name another one.
+    pub fn python(permit: Permit) -> Result<Program, String> {
+        Ok(Program(Kind::Python { permit, helper: helper()? }))
     }
 
     /// A list of words, never a line for a shell.
@@ -85,6 +81,20 @@ impl Program {
 }
 
 const RUN_PART: &str = "run_part.py";
+
+/// The folder with [`RUN_PART`]: `python/` beside this program's own file. A program built for development also takes the one of its
+/// repository. Never the current folder, never a variable of the environment, never a folder of a project.
+fn helper() -> Result<PathBuf, String> {
+    let program = std::env::current_exe().and_then(|p| p.canonicalize()).map_err(|e| format!("MechMesh does not find its own program: {e}"))?;
+    let beside = program.parent().unwrap_or(Path::new("/")).join("python");
+    let repository = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../python");
+    let mut places = vec![beside.clone()];
+    if cfg!(debug_assertions) {
+        places.push(repository);
+    }
+    let found = places.iter().find(|folder| folder.join(RUN_PART).is_file()).and_then(|folder| folder.canonicalize().ok());
+    found.ok_or_else(|| format!("the Python helper of MechMesh is missing: there is no {}", beside.join(RUN_PART).display()))
+}
 
 /// The complete environment of a child:
 ///
@@ -116,6 +126,7 @@ fn environment() -> Vec<(&'static str, OsString)> {
 
 /// The version of Python behind a permit, `3.12.3`, for the report. It starts the interpreter, and nothing of the project.
 pub fn python_version(permit: &Permit) -> Result<String, String> {
+    permit.still_true()?;
     let failed = |why: String| format!("{} does not tell its version: {why}", permit.interpreter().display());
     let mut command = Command::new(permit.interpreter());
     // -I and -S: nothing of the current folder, the environment or installed packages is loaded
@@ -237,10 +248,9 @@ impl Running {
         }
     }
 
-    /// Ends the process, at the latest at this moment, and collects it. Gives its status and the end of its standard error.
-    fn end(mut self, by: Instant) -> (Option<ExitStatus>, String) {
-        self.to = None;
-        let status = end_by(&mut self.child, by);
+    /// Collects the process, which has ended or was ended. Gives its status and the end of its standard error.
+    fn collect(mut self) -> (Option<ExitStatus>, String) {
+        let status = self.child.wait().ok();
         let _ = self.errors_end.recv_timeout(Duration::from_millis(500));
         let kept = self.errors.lock().unwrap_or_else(PoisonError::into_inner);
         (status, String::from_utf8_lossy(&kept).into_owned())
@@ -331,14 +341,16 @@ impl Drop for RunFolder {
 /// - A child starts with its part's `start`, from a list of words, in an empty folder made for this run, with the environment of the table
 ///   at `environment` in this file, and on Unix in a process group of its own, so that Ctrl-C reaches the engine and not the parts.
 /// - **All children start from one thread that lives as long as this host.** Linux's parent-death signal follows the thread.
-/// - A part that crashed, broke the contract, refused or gave no answer is ended at once. Dropping the host ends all others.
-/// - A process that a part starts itself is **not** ended by this host.
+/// - A part that crashed, broke the contract, refused, was stopped or gave no answer is ended at once. Dropping the host ends all others.
+/// - **With a part ends everything that it has started,** unless that has left the part's process group on purpose. See `group.rs`.
 ///
-/// If the engine's process is killed, nobody is left to end the children. They do it themselves: the Python helper by the parent-death
-/// signal, and [`serve`](crate::serve) by watching its parent. The folder of the run stays behind then.
+/// If the engine's process is killed, a second small program notices it and ends the groups of all parts. The parts themselves
+/// notice it too: the Python helper by the parent-death signal, and [`serve`](crate::serve) by watching its parent.
+/// The folder of the run stays behind then.
 pub struct ChildHost {
-    // The order of these fields matters: `drop` ends the children, then the thread that started them ends, then the folder goes
+    // The order of these fields matters: `drop` ends the children, then the guard and the thread that started them end, then the folder goes
     running: BTreeMap<PartId, Running>,
+    guard: Guard,
     starter: Starter,
     programs: BTreeMap<PartId, Program>,
     limits: Limits,
@@ -349,7 +361,8 @@ impl ChildHost {
     /// `above` is a folder that exists, for example that for temporary files. The folder of the run is made in it.
     pub fn new(programs: impl IntoIterator<Item = (PartId, Program)>, limits: Limits, above: &Path) -> Result<ChildHost, String> {
         let starter = Starter::new().map_err(|e| format!("no thread can be started: {e}"))?;
-        Ok(ChildHost { running: BTreeMap::new(), starter, programs: programs.into_iter().collect(), limits, folder: RunFolder::new(above)? })
+        let guard = Guard::new().map_err(|e| format!("the program that ends parts cannot be started: {e}"))?;
+        Ok(ChildHost { running: BTreeMap::new(), guard, starter, programs: programs.into_iter().collect(), limits, folder: RunFolder::new(above)? })
     }
 
     /// Each part has one program, and it is used up by its `start`.
@@ -361,7 +374,9 @@ impl ChildHost {
         command.env_clear().envs(environment()).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
         #[cfg(unix)]
         std::os::unix::process::CommandExt::process_group(&mut command, 0);
-        let running = self.starter.start(command).and_then(Running::new).map_err(failed)?;
+        let child = self.starter.start(command).map_err(failed)?;
+        self.guard.watch(&child);
+        let running = Running::new(child).map_err(failed)?;
         self.running.insert(part, running);
         Ok(())
     }
@@ -375,8 +390,8 @@ impl ChildHost {
             ToPart::Stop(_) => self.limits.stop,
         };
         let bytes = wire::encode(message).map_err(|e| {
-            let why = format!("what the engine has to say to this part is too much: {e}");
-            if matches!(message, ToPart::Start(_)) { ReplyKind::Refuse(Refuse::new(part, why)) } else { self.crashed(part, CrashKind::BrokeContract, why) }
+            self.end(part, Duration::ZERO);
+            if let WireError::TooLong(length) = e { engine_said_too_much(message, length) } else { ReplyKind::NoAnswer { text: e.to_string() } }
         })?;
         if matches!(message, ToPart::Start(_)) {
             self.start(part).map_err(|why| ReplyKind::Refuse(Refuse::new(part, why)))?;
@@ -414,7 +429,7 @@ impl ChildHost {
         match checked(message, answer) {
             ReplyKind::Crashed { kind, text } => self.crashed(part, kind, text),
             reply @ ReplyKind::Stopped => {
-                running.to = None; // it ends by itself now, or when the host is dropped
+                running.to = None; // it ends by itself now. `exchange` collects all that have stopped together
                 reply
             }
             reply => {
@@ -444,7 +459,20 @@ impl ChildHost {
     }
 
     fn end(&mut self, part: PartId, wait: Duration) -> (Option<ExitStatus>, String) {
-        self.running.remove(&part).map(|r| r.end(Instant::now() + wait)).unwrap_or_default()
+        self.end_all(&[part], wait).pop().unwrap_or_default()
+    }
+
+    /// Ends these parts together, so that many take the time of one. The only place that waits for the end of a part.
+    fn end_all(&mut self, parts: &[PartId], wait: Duration) -> Vec<(Option<ExitStatus>, String)> {
+        let mut ending: Vec<Running> = parts.iter().filter_map(|part| self.running.remove(part)).collect();
+        for running in &mut ending {
+            running.to = None;
+        }
+        if !ending.is_empty() {
+            let mut leaders: Vec<&mut Child> = ending.iter_mut().map(|r| &mut r.child).collect();
+            self.guard.end(&mut leaders, Instant::now() + wait);
+        }
+        ending.into_iter().map(Running::collect).collect()
     }
 }
 
@@ -456,19 +484,16 @@ impl Host for ChildHost {
     fn exchange(&mut self, batch: Vec<ToPart>) -> Vec<Reply> {
         let sent: Vec<_> = batch.into_iter().map(|m| (self.send(&m), m)).collect();
         let reply = |(sent, message): (Result<Instant, Box<ReplyKind>>, ToPart)| Reply::new(message.part(), sent.map_or_else(|gone| *gone, |by| self.receive(&message, by)));
-        sent.into_iter().map(reply).collect()
+        let replies: Vec<Reply> = sent.into_iter().map(reply).collect();
+        let stopped: Vec<PartId> = replies.iter().filter(|r| r.what == ReplyKind::Stopped).map(|r| r.part).collect();
+        self.end_all(&stopped, TO_END);
+        replies
     }
 }
 
 impl Drop for ChildHost {
     fn drop(&mut self) {
-        // First all are told, so that they end at the same time
-        for running in self.running.values_mut() {
-            running.to = None;
-        }
-        let by = Instant::now() + TO_END;
-        for running in std::mem::take(&mut self.running).into_values() {
-            running.end(by);
-        }
+        let all: Vec<PartId> = self.running.keys().copied().collect();
+        self.end_all(&all, TO_END);
     }
 }

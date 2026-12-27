@@ -20,6 +20,7 @@ use std::fmt;
 use std::fs::{self, File};
 use std::io::{ErrorKind, Read, Write};
 use std::path::{Component, Path, PathBuf};
+use std::sync::Arc;
 
 /// The line `launch: python3 behaviours/x.py` of a library, checked. Nothing is started by it: that needs a [`Permit`].
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -188,15 +189,20 @@ fn is_program(path: &Path) -> bool {
 
 /// The right to start one launch line with one interpreter. [`Store::permits`] is the only place that makes one.
 ///
+/// It does not last by itself: at each start the mark is read again, so a permit that somebody has kept is worth nothing after
+/// [`Store::take_back`].
+///
 /// ```compile_fail
-/// # fn no(launch: mm_host::Launch) -> mm_host::Permit {
-/// mm_host::Permit { launch, interpreter: "/bin/sh".into() } // the fields are private
+/// # fn no(launch: mm_host::Launch, old: mm_host::Permit) -> mm_host::Permit {
+/// mm_host::Permit { launch, ..old } // the fields are private, and that is the only thing wrong here
 /// # }
 /// ```
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Permit {
     launch: Launch,
     interpreter: PathBuf,
+    /// The store and the list that this came from.
+    given: Arc<(Store, Starts)>,
 }
 
 impl Permit {
@@ -209,13 +215,33 @@ impl Permit {
         &self.interpreter
     }
 
-    /// Whether the line still leads to the same file. A link can have been changed since the permit was given.
+    /// Every start asks this first. The line must still lead to the same file, the user's mark must still be there, and the folder of the
+    /// code must hold only what a fingerprint can cover: no links, and at most 16 MiB.
     pub(crate) fn still_true(&self) -> Result<(), String> {
-        match Launch::new(&self.launch.folder, &self.launch.line) {
-            Ok(now) if now == self.launch => Ok(()),
-            Ok(_) => Err(format!("the launch line {:?} leads to another file than before", self.launch.line)),
-            Err(why) => Err(why),
+        if Launch::new(&self.launch.folder, &self.launch.line)? != self.launch {
+            return Err(format!("the launch line {:?} leads to another file than before", self.launch.line));
         }
+        let (store, starts) = &*self.given;
+        if store.trust(starts)? != Trust::Given {
+            return Err("the trust mark of this project was taken back or has changed".into());
+        }
+        self.launch.fingerprint().map(|_| ())
+    }
+}
+
+/// What a yes means. Everybody who asks the user shows this text, word for word, below the list of what would start.
+pub const TRUSTING_MEANS: &str = "Trusting this folder lets MechMesh start its programs now and after you change them. It does not ask again when a file changes.";
+
+/// The user has seen the list and [`TRUSTING_MEANS`], and has said yes. [`Store::give`] wants it.
+///
+/// **Only two places may make one:** the question of `mechmesh trust`, and the call `trust` of the control interface, which the app sends after
+/// its own question. A project file, a recording, a page or a default must never lead to it. A test in this file looks for every other use.
+#[derive(Debug)]
+pub struct UserSaidYes(());
+
+impl UserSaidYes {
+    pub fn to_the_question() -> UserSaidYes {
+        UserSaidYes(())
     }
 }
 
@@ -293,8 +319,8 @@ impl Store {
     /// Writes down that the user said yes to this list. `ask` is [`Starts::ask`] of the list that the user was shown. If the list
     /// has changed since, nothing is trusted.
     ///
-    /// **Only a direct act of the user may lead here,** never a key of a project file and never a page of the app.
-    pub fn give(&self, starts: &Starts, ask: &str) -> Result<(), String> {
+    /// **Only a direct act of the user may lead here:** see [`UserSaidYes`].
+    pub fn give(&self, starts: &Starts, ask: &str, _: UserSaidYes) -> Result<(), String> {
         if starts.ask() != ask {
             return Err("what this project would start has changed since you were asked. Look at the list again".into());
         }
@@ -322,7 +348,10 @@ impl Store {
     pub fn permits(&self, starts: &Starts) -> Result<Vec<Permit>, NoPermit> {
         match (self.trust(starts).map_err(NoPermit::BadStore)?, &starts.interpreter) {
             (Trust::NotNeeded, _) => Ok(vec![]),
-            (Trust::Given, Some(python)) => Ok(starts.launches.iter().map(|launch| Permit { launch: launch.clone(), interpreter: python.clone() }).collect()),
+            (Trust::Given, Some(python)) => {
+                let given = Arc::new((self.clone(), starts.clone()));
+                Ok(starts.launches.iter().map(|launch| Permit { launch: launch.clone(), interpreter: python.clone(), given: given.clone() }).collect())
+            }
             _ => Err(NoPermit::NotTrusted),
         }
     }
@@ -343,14 +372,23 @@ impl Store {
         Ok(())
     }
 
+    /// A file with another version than ours. For reading it counts as empty, but it must not be written over.
+    fn is_newer(&self) -> bool {
+        self.bytes().and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok()?.get("trust")?.as_u64()).is_some_and(|version| version > 1)
+    }
+
     /// What is written down. Everything that cannot be read as marks means that there are none.
     fn read(&self) -> Marks {
+        let marks = self.bytes().and_then(|bytes| serde_json::from_slice::<Marks>(&bytes).ok());
+        marks.filter(|m| m.trust == 1).unwrap_or(Marks { trust: 1, projects: BTreeMap::new() })
+    }
+
+    fn bytes(&self) -> Option<Vec<u8>> {
         let path = self.folder.join(FILE);
         let mut bytes = vec![];
         let normal = fs::metadata(&path).is_ok_and(|about| about.is_file()); // to open a pipe could wait for ever
         let read = normal && File::open(&path).and_then(|f| f.take(MOST_BYTES + 1).read_to_end(&mut bytes)).is_ok_and(|n| n as u64 <= MOST_BYTES);
-        let marks = if read { serde_json::from_slice::<Marks>(&bytes).ok() } else { None };
-        marks.filter(|m| m.trust == 1).unwrap_or(Marks { trust: 1, projects: BTreeMap::new() })
+        read.then_some(bytes)
     }
 
     /// Writes a new file beside the old one and then puts it in its place, so nobody ever reads half a file.
@@ -361,11 +399,18 @@ impl Store {
         #[cfg(unix)]
         std::os::unix::fs::DirBuilderExt::mode(&mut make, 0o700);
         make.create(&self.folder).map_err(failed)?;
+        if self.is_newer() {
+            return Err(format!("the trust marks in {} were written by a newer MechMesh, and writing would lose them", self.folder.display()));
+        }
         let mut json = serde_json::to_vec_pretty(marks).map_err(|e| e.to_string())?;
         json.push(b'\n');
         let new = self.folder.join(format!("{FILE}.{}.new", std::process::id()));
         let _ = fs::remove_file(&new); // left by an earlier program with the same number
-        let written = File::create_new(&new).and_then(|mut f| f.write_all(&json).and_then(|()| f.sync_all())).and_then(|()| fs::rename(&new, self.folder.join(FILE)));
+        let mut open = File::options();
+        open.write(true).create_new(true);
+        #[cfg(unix)]
+        std::os::unix::fs::OpenOptionsExt::mode(&mut open, 0o600);
+        let written = open.open(&new).and_then(|mut f| f.write_all(&json).and_then(|()| f.sync_all())).and_then(|()| fs::rename(&new, self.folder.join(FILE)));
         written.map_err(|e| {
             let _ = fs::remove_file(&new);
             failed(e)
@@ -432,6 +477,30 @@ mod tests {
         Store { folder: top.join("config/deep") }
     }
 
+    /// `UserSaidYes` is only as good as the few places that make one.
+    #[test]
+    fn nobody_else_says_yes_for_the_user() {
+        let crates = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        let word = ["UserSaidYes", "::to_the_question"].concat();
+        let mut open: Vec<PathBuf> = fs::read_dir(crates).unwrap().map(|e| e.unwrap().path().join("src")).filter(|p| p.is_dir()).collect();
+        let mut found = vec![];
+        while let Some(folder) = open.pop() {
+            for entry in fs::read_dir(folder).unwrap() {
+                let path = entry.unwrap().path();
+                if path.is_dir() {
+                    open.push(path);
+                } else if fs::read_to_string(&path).is_ok_and(|text| text.contains(&word)) {
+                    found.push(path.canonicalize().unwrap());
+                }
+            }
+        }
+        // This file (its tests) always, so the search does find things. The other two are the two questions
+        assert!(found.iter().any(|p| p.ends_with("mm-host/src/trust.rs")));
+        let may = ["mm-host/src/trust.rs", "mechmesh/src/trust.rs", "mm-session/src/control.rs"];
+        found.retain(|p| !may.iter().any(|m| p.ends_with(m)));
+        assert_eq!(found, Vec::<PathBuf>::new());
+    }
+
     #[test]
     fn launch_lines() {
         let top = setting("launch");
@@ -481,6 +550,10 @@ mod tests {
         let bin = top.join("bin");
         assert_eq!(find_python(None, path(&[empty, here, Path::new("bin"), &top, &bin])), Ok(bin.join("python3")));
         assert!(find_python(None, path(&[empty, here, &top])).unwrap_err().contains("no python3"));
+        // A relative folder in which there really is one, seen from here
+        let relative = Path::new(&"../".repeat(40)).join(bin.strip_prefix("/").unwrap());
+        assert!(is_program(&relative.join("python3")));
+        assert!(find_python(None, path(&[&relative])).unwrap_err().contains("no python3"));
         assert!(find_python(None, None).is_err());
         // A link stays as it is: a virtual environment is found by it
         symlink(bin.join("python3"), top.join("python3")).unwrap();
@@ -521,10 +594,10 @@ mod tests {
         let one = starts(&top, &[("project/lib", "parts/a.py")]);
         assert_eq!((store.trust(&one), store.permits(&one)), (Ok(Trust::Needed), Err(NoPermit::NotTrusted)));
         // What was shown is not what would be trusted now
-        assert!(store.give(&starts(&top, &[("shared", "c.py")]), &one.ask()).unwrap_err().contains("has changed"));
+        assert!(store.give(&starts(&top, &[("shared", "c.py")]), &one.ask(), UserSaidYes::to_the_question()).unwrap_err().contains("has changed"));
         assert!(!store.folder.exists());
 
-        store.give(&one, &one.ask()).unwrap();
+        store.give(&one, &one.ask(), UserSaidYes::to_the_question()).unwrap();
         assert_eq!(store.trust(&one), Ok(Trust::Given));
         let permits = store.permits(&one).unwrap();
         assert_eq!((permits.len(), permits[0].launch(), permits[0].interpreter()), (1, &one.launches[0], top.join("bin/python3").as_path()));
@@ -552,7 +625,7 @@ mod tests {
         assert_eq!((store.trust(&nothing), store.permits(&nothing)), (Ok(Trust::NotNeeded), Ok(vec![])));
 
         // Two projects side by side, then one mark is taken back
-        store.give(&other, &other.ask()).unwrap();
+        store.give(&other, &other.ask(), UserSaidYes::to_the_question()).unwrap();
         assert_eq!(store.take_back(&top.join("project")), Ok(true));
         assert_eq!(store.take_back(&top.join("project")), Ok(false));
         assert_eq!((store.trust(&one), store.trust(&other)), (Ok(Trust::Needed), Ok(Trust::Given)));
@@ -569,7 +642,7 @@ mod tests {
         symlink(top.join("project/lib"), top.join("project/linked")).unwrap();
         let through = starts(&top, &[("project/linked", "parts/a.py")]);
         assert_eq!(through.launches[0].folder(), top.join("project/lib"), "the real folder is shown and marked");
-        store.give(&through, &through.ask()).unwrap();
+        store.give(&through, &through.ask(), UserSaidYes::to_the_question()).unwrap();
         let permit = store.permits(&through).unwrap().remove(0);
         assert_eq!(permit.still_true(), Ok(()));
         // The link leads to another library now: another list
@@ -579,6 +652,15 @@ mod tests {
         fs::remove_file(top.join("project/linked")).unwrap();
         symlink(top.join("other"), top.join("project/linked")).unwrap();
         assert_eq!(store.trust(&starts(&top, &[("project/linked", "parts/a.py")])), Ok(Trust::Needed));
+        // Taken back after the permit was given
+        store.take_back(&top.join("project")).unwrap();
+        assert!(permit.still_true().unwrap_err().contains("taken back"));
+        store.give(&through, &through.ask(), UserSaidYes::to_the_question()).unwrap();
+        assert_eq!(permit.still_true(), Ok(()));
+        // A link beside the code
+        symlink(top.join("secret.py"), top.join("project/lib/parts/link.py")).unwrap();
+        assert!(permit.still_true().unwrap_err().contains("is a link"));
+        fs::remove_file(top.join("project/lib/parts/link.py")).unwrap();
         // A file that became a link after the permit was given
         fs::remove_file(top.join("project/lib/parts/a.py")).unwrap();
         symlink("b.py", top.join("project/lib/parts/a.py")).unwrap();
@@ -590,7 +672,7 @@ mod tests {
     fn a_damaged_store_trusts_nothing() {
         let top = setting("damaged");
         let (store, one) = (store(&top), starts(&top, &[("project/lib", "parts/a.py")]));
-        store.give(&one, &one.ask()).unwrap();
+        store.give(&one, &one.ask(), UserSaidYes::to_the_question()).unwrap();
         let file = store.folder.join(FILE);
         let good = fs::read_to_string(&file).unwrap();
         let bad = [
@@ -608,13 +690,19 @@ mod tests {
             assert_eq!(store.permits(&one), Err(NoPermit::NotTrusted), "{:?}", &text[..text.len().min(200)]);
         }
         // It can be repaired by asking again
-        store.give(&one, &one.ask()).unwrap();
+        // One of a newer program is not: it stays as it is
+        let newer = good.replace("\"trust\": 1", "\"trust\": 2, \"new\": 5");
+        fs::write(&file, &newer).unwrap();
+        assert!(store.give(&one, &one.ask(), UserSaidYes::to_the_question()).unwrap_err().contains("newer"));
+        assert_eq!(fs::read_to_string(&file).unwrap(), newer);
+        fs::write(&file, "").unwrap();
+        store.give(&one, &one.ask(), UserSaidYes::to_the_question()).unwrap();
         assert_eq!(fs::read_to_string(&file).unwrap(), good);
         // Something that is no file
         fs::remove_file(&file).unwrap();
         fs::create_dir(&file).unwrap();
         assert_eq!(store.trust(&one), Ok(Trust::Needed));
-        assert!(store.give(&one, &one.ask()).is_err());
+        assert!(store.give(&one, &one.ask(), UserSaidYes::to_the_question()).is_err());
         fs::remove_dir_all(top).unwrap();
     }
 
@@ -635,7 +723,7 @@ mod tests {
         for bad in ["project", "project/.config/mechmesh", "project/new/folder", "shared", "shared/deep", "config-link/mechmesh", "nowhere", "nowhere/deep", "file-link"] {
             let store = Store { folder: top.join(bad) };
             assert!(matches!(store.permits(&one), Err(NoPermit::BadStore(_))), "{bad}: {:?}", store.permits(&one));
-            assert!(store.give(&one, &one.ask()).is_err(), "{bad}");
+            assert!(store.give(&one, &one.ask(), UserSaidYes::to_the_question()).is_err(), "{bad}");
         }
         // The control: the same file in a folder of the user is good
         fs::create_dir(top.join("mine")).unwrap();

@@ -54,12 +54,14 @@ All times are whole nanoseconds of simulated time. `mechmesh.US`, `mechmesh.MS` 
 
 ## Good to know
 
+- **Only `print` and `part.note` reach the recording.** What goes to standard error (`logging`, `warnings`) is kept only for the report of a crash.
+- A set of texts has the same order in every run. A set of your own objects has not: sort it before you use it. The part's folder, `id()` and `os.getpid()` differ from run to run too.
 - **Bytes arrive in pieces of any size.** The end of a piece is not the end of a message. Collect them until your message is complete.
 - At one moment, arrivals come first, then timers in the order in which they were made.
 - An exception ends the run, and the report shows where it was. Catch what you can handle.
 - The part runs in an empty folder of its own, not in the folder of its code. For a file beside the code, use `os.path.dirname(__file__)`.
 - Only a few environment variables reach the part, and `PYTHONPATH` is not one of them. Packages that are installed for `python3` can be imported.
-- Do not start other programs or threads that outlive a function. Nothing ends them for you, and their speed would be in your results.
+- Do not start other programs or threads that outlive a function: their speed would be in your results. When the part ends, MechMesh ends every program that it has started, too. One that leaves its process group on purpose (`start_new_session=True`, `setsid`) is not caught in this version.
 - A float is written with all its digits. `nan` and `inf` are refused, and so are whole numbers beyond 2^53.
 
 ## Before it runs

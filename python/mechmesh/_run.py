@@ -80,7 +80,8 @@ def _error(part, now, kind, text):
 
 def _kind(error):
     """The name of an exception for the recording: the class's own name, with `_` for every other character, cut at 64."""
-    return re.sub("[^A-Za-z0-9_]", "_", error.__name__)[:64] or "_"
+    name = re.sub("[^A-Za-z0-9_]", "_", error.__name__)[:64] or "_"
+    return name + "_" if name in ("panic", "ended") else name  # these two are words of the engine
 
 
 def _story(error, printed):
@@ -119,7 +120,8 @@ def _end_with_the_engine():
     if libc.prctl(pr_set_pdeathsig, *(ctypes.c_ulong(x) for x in (signal.SIGKILL, 0, 0, 0))) != 0:
         sys.exit(f"Linux does not end this part with the engine: {os.strerror(ctypes.get_errno())}")
     if os.getppid() != int(engine):
-        os._exit(1)  # the engine ended before the line above, and nobody will send the signal
+        # The engine ended before the line above, or `python3` is a script that starts the real one and stays in between
+        sys.exit("this part was not started by MechMesh itself. Is your python3 a script around Python? Name the real one with MECHMESH_PYTHON")
 
 
 def _take_the_connection():

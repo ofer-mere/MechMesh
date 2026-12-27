@@ -120,6 +120,7 @@ class Part:
         """Sets an output that the definition lists under `outputs:`. It is recorded when it differs from the last time."""
         if not isinstance(name, str):
             raise TypeError(f"the name of an output is a text, not {type(name).__name__}")
+        _wire.to_value(name)  # a name that cannot be written is found here, in the author's line
         self._outputs[name] = _wire.to_value(value)
 
     def note(self, text):
