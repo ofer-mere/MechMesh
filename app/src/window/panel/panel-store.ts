@@ -21,6 +21,11 @@ useStore.subscribe((now, before) => {
   if (before.view?.readable === false && now.view?.readable) useEditStore.getState().dismiss()
 })
 
+// A rename that was refused must not be followed later. The store takes the answer before the queue is empty.
+useEditStore.subscribe((now, before) => {
+  if (before.running && !now.running) useStore.setState({ follow: null })
+})
+
 /** What the title of the card names: a port belongs to its part, and one copy can stand for all of them. */
 export function subject(view: SystemView, chosen: Thing, allOf: string | null): Thing {
   if (chosen.kind !== 'part' && chosen.kind !== 'port') return chosen
@@ -61,7 +66,7 @@ export function startRenaming() {
 
 /** The keys of a text input belong to that input: Ctrl+Z there takes back letters, not a change of the project. */
 const typesInto = (target: EventTarget | null) =>
-  target instanceof HTMLTextAreaElement || (target instanceof HTMLElement && target.isContentEditable) || (target instanceof HTMLInputElement && !['button', 'checkbox', 'radio', 'range', 'submit'].includes(target.type))
+  target instanceof HTMLTextAreaElement || (target instanceof HTMLElement && target.isContentEditable) || (target instanceof HTMLInputElement && ['text', 'search', 'number'].includes(target.type))
 
 /** Also while an edit is on its way: its title is not there yet, but the next step may already be to take it back. */
 function undoOrRedo(which: 'undo' | 'redo') {
@@ -69,15 +74,21 @@ function undoOrRedo(which: 'undo' | 'redo') {
   if (s.question === null && ((which === 'undo' ? s.undoTitle : s.redoTitle) !== null || s.running)) s[which]()
 }
 
+/** Delete and F2 are about the thing on the map. With an input, a list or a button in hand the person means that one. */
+const onControl = (target: EventTarget | null) => target instanceof HTMLInputElement || target instanceof HTMLSelectElement
+
 export function onKey(e: KeyboardEvent) {
   if (e.defaultPrevented || typesInto(e.target) || useEditStore.getState().question !== null) return
   const letter = (e.ctrlKey || e.metaKey) && !e.altKey ? e.key.toLowerCase() : ''
   if (letter === 'z' && !e.shiftKey) undoOrRedo('undo')
   else if (letter === 'z' || letter === 'y') undoOrRedo('redo')
-  else if (e.key === 'F2') startRenaming()
+  else if (e.key === 'F2') {
+    if (onControl(e.target)) return
+    startRenaming()
+  }
   else if (e.key === 'Delete' && !e.ctrlKey && !e.shiftKey && !e.altKey) {
     // With a port chosen it would not be clear what goes.
-    if (useStore.getState().chosen?.kind === 'port') return
+    if (onControl(e.target) || e.target instanceof HTMLButtonElement || useStore.getState().chosen?.kind === 'port') return
     remove()
   } else return
   e.preventDefault()

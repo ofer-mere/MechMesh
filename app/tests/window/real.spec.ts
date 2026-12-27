@@ -43,7 +43,7 @@ async function seen(page: Page) {
       const words = (selector: string) =>
         [...e.querySelectorAll(selector)].map((x) => {
           const copy = x.cloneNode(true) as Element
-          copy.querySelectorAll('button').forEach((b) => { b.remove() })
+          if (x.closest('.mine')) copy.querySelectorAll('button').forEach((b) => { b.remove() })
           return copy.textContent
         })
       const values: Record<string, string> = {}
@@ -54,7 +54,8 @@ async function seen(page: Page) {
           input instanceof HTMLInputElement ? input.value || input.placeholder : input instanceof HTMLSelectElement ? input.value || (input.selectedOptions[0]?.textContent ?? '').replace(/^usual: |^not set$/, '') : x.querySelector('output, dd > span')?.textContent
         values[name] = (shown ?? '').replace(/^\[(.*)\]$/, '$1')
       }
-      return { words: words('h2, .kind, .mine > div'), values }
+      // "sits on" is an input in a real project, so it is among the values there.
+      return { words: words('h2, .kind, .mine > div, .realism, .ends li, :scope > dl > div').filter((w) => !w.startsWith('sits on')), values }
     })
     cards.push(card.words.join(' | '))
     values.push(card.values)
