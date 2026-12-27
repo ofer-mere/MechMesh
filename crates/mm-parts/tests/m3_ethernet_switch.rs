@@ -3,7 +3,7 @@
 //! **The names:** ports as they come in `Start::ports`; settings `forget_after` (a time) and `table_size` (a whole number); output `dropped` (a whole
 //! number). The values here are invented for the tests. Those of the design, 300 s and 1024, stand in the definition.
 //!
-//! **A reading (progress file of M3-W3, "For the lead"):** it forwards only to ports with a link. A frame to a free socket would be an entry `no_link`
+//! It forwards only to ports with a link (ruling P5 in `M3-open-readings.md`). A frame to a free socket would be an entry `no_link`
 //! in the recording for each frame.
 
 mod m3_rig;
@@ -89,7 +89,8 @@ fn several_in_one_instant(make: Make) {
     assert_eq!(sent, [("p2", one.clone()), ("p3", one), ("p1", two), ("p2", three)]);
 }
 
-/// Forgotten after 300 s without a frame **from** it. A frame to it does not count, a frame from it does. (At exactly 300 s: not said, not tested.)
+/// Forgotten after 300 s without a frame **from** it. A frame to it does not count, a frame from it does. An entry counts while its
+/// last frame came **less than** `forget_after` ago (ruling N-5): heard at 1 s, it is gone at exactly 301 s.
 fn forgetting(make: Make) {
     let s = switch(&["p1", "p2", "p3"]);
     let first = frame(S, "p1", ALL, A);
@@ -99,6 +100,8 @@ fn forgetting(make: Make) {
     let log = play(make(), &s, &[first.clone(), frame(200 * S, "p1", ALL, A), frame(499 * S, "p2", A, B), frame(501 * S, "p2", A, B)], 600 * S);
     assert_eq!(went_to(&log, 499 * S, A, B), ["p1"]);
     assert_eq!(went_to(&log, 501 * S, A, B), ["p1", "p3"]);
+    let log = play(make(), &s, &[first.clone(), frame(200 * S, "p2", A, B), frame(301 * S, "p2", A, B)], 400 * S);
+    assert_eq!(went_to(&log, 301 * S, A, B), ["p1", "p3"]);
     let mut s = s;
     s.settings.insert("forget_after".into(), whole(2 * S as i64));
     let log = play(make(), &s, &[first, frame(4 * S, "p2", A, B)], 10 * S);
@@ -129,7 +132,7 @@ fn dropped(make: Make) {
     assert_eq!(log.sent, []);
 }
 
-/// The reading at the top of this file.
+/// See the top of this file.
 fn a_free_socket_gets_nothing(make: Make) {
     let mut s = switch(&["p1", "p2", "p3"]);
     s.ports.get_mut("p2").unwrap().connected = false;
@@ -198,6 +201,7 @@ enum Wrong {
     NeverForgets,
     AnswersKeepAlive,
     AgeFromTheFirstFrame,
+    ForgetsOneMomentLater,
     ThrowsOutTheOldest,
     FullTableIsFrozen,
     CountsReports,
@@ -217,7 +221,7 @@ struct Model {
 impl Model {
     fn learn(&mut self, now: u64, port: &str, from: [u8; 6]) {
         let (keep, wrong) = (self.keep, self.wrong);
-        self.table.retain(|_, (_, heard)| wrong == Wrong::NeverForgets || now - *heard < keep);
+        self.table.retain(|_, (_, heard)| wrong == Wrong::NeverForgets || now - *heard < keep + u64::from(wrong == Wrong::ForgetsOneMomentLater));
         let known = self.table.get(&from).cloned();
         if known.is_none() && self.table.len() >= self.size {
             if wrong != Wrong::ThrowsOutTheOldest {
@@ -257,7 +261,7 @@ impl Part for Model {
                     let to: [u8; 6] = e.frame.data[..6].try_into().unwrap();
                     let from: [u8; 6] = e.frame.data[6..12].try_into().unwrap();
                     let (keep, wrong) = (self.keep, self.wrong);
-                    self.table.retain(|_, (_, heard)| wrong == Wrong::NeverForgets || now.ns() - *heard < keep);
+                    self.table.retain(|_, (_, heard)| wrong == Wrong::NeverForgets || now.ns() - *heard < keep + u64::from(wrong == Wrong::ForgetsOneMomentLater));
                     let place = if wrong == Wrong::Hub { None } else { self.table.get(&to).map(|(p, _)| p.clone()) };
                     if wrong == Wrong::AnswersKeepAlive {
                         if let Some((_, heard)) = self.table.get_mut(&to) {
@@ -301,7 +305,7 @@ fn a_right_switch_passes_and_every_wrong_one_is_caught() {
     for rule in RULES {
         rule(&model(Wrong::Nothing));
     }
-    let cases: [(Wrong, Rule); 13] = [
+    let cases: [(Wrong, Rule); 14] = [
         (Wrong::Hub, learning),
         (Wrong::SendsBack, learning),
         (Wrong::LearnsOnlyWhatItForwards, learning),
@@ -311,6 +315,7 @@ fn a_right_switch_passes_and_every_wrong_one_is_caught() {
         (Wrong::NeverForgets, forgetting),
         (Wrong::AnswersKeepAlive, forgetting),
         (Wrong::AgeFromTheFirstFrame, forgetting),
+        (Wrong::ForgetsOneMomentLater, forgetting),
         (Wrong::ThrowsOutTheOldest, a_full_table),
         (Wrong::FullTableIsFrozen, a_full_table),
         (Wrong::CountsReports, dropped),

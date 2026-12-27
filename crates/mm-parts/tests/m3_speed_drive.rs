@@ -922,7 +922,7 @@ impl Model {
             wakes.push(Some((taken + self.timeout + more).max(self.next_point)));
         }
         if self.speed != self.target() && self.wrong != Wrong::ForgetsToWakeForTheRamp {
-            let points = (self.target() - self.speed).unsigned_abs().div_ceil(self.step.unsigned_abs());
+            let points = (self.target() - self.speed).unsigned_abs().div_ceil(self.step.unsigned_abs().max(1));
             wakes.push(Some(self.next_point + (points - 1) * MS));
         }
         if let Some(wake) = wakes.into_iter().flatten().min() {

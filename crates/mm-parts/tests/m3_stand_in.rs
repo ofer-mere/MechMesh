@@ -4,9 +4,9 @@
 //! **The names,** all given by the contract or the design: ports as they come in `Start::ports`; outputs `<port>.sent`, `<port>.received`,
 //! `<port>.errors` (whole numbers) and `<port>.level` (the text `high`, `low` or `open`) for a pin. No settings, no faults.
 //!
-//! **Readings (progress file of M3-W3, "For the lead"):** `sent` and `received` count as the counters of a link do, bytes for a serial port and
+//! Rulings P6 and P7 in `M3-open-readings.md`: `sent` and `received` count as the counters of a link do, bytes for a serial port and
 //! items for the others; an answer to a request counts 1 as received; what a link says by itself does not. The level of a pin that drives is the
-//! one that it put on its wire last.
+//! one that it put on its wire last, `open` before the first; that of a pin that reads is what it sees, first its pull, `open` without one.
 
 mod m3_rig;
 
@@ -165,6 +165,15 @@ fn levels(make: Make) {
     assert_eq!(log.changes("gpio1.level"), [(0, "open".into()), (S, "high".into())]);
     assert!(PORTS.iter().all(|p| p.starts_with("gpio") || log.value(&format!("{p}.level"), 3 * S).is_none()));
     log.is("gpio2.received", 3 * S, whole(1));
+    // The other two beginnings of a pin that reads
+    for (pull, first) in [(Some(Pull::Down), "low"), (None, "open")] {
+        let mut s = computer(&[]);
+        let mut line = SignalLine::new(PinRole::Input);
+        line.pull = pull;
+        s.ports.insert("gpio2".into(), PortSpec::new("gpio", true, Some(Line::Signal(line))));
+        let log = play(make(), &s, &[level(S, "gpio2", Level::High)], 2 * S);
+        assert_eq!(log.changes("gpio2.level"), [(0, first.into()), (S, "high".into())]);
+    }
 }
 
 fn response(at: u64, log_id: u32, status: Status) -> (u64, In) {
@@ -328,6 +337,7 @@ enum Wrong {
     CountsReportsAsOne,
     CountsFromTheFirstArrival,
     IgnoresReportedLevels,
+    AnInputBeginsLow,
     OneNumberForAll,
     OnlyResponsesAreErrors,
     NeverEndsARequest,
@@ -523,6 +533,7 @@ impl Part for Model {
                 let level = match line.pull {
                     Some(Pull::Up) => Level::High,
                     Some(_) => Level::Low,
+                    None if self.wrong == Wrong::AnInputBeginsLow && line.role == PinRole::Input => Level::Low,
                     None => Level::Open,
                 };
                 self.levels.insert(name.clone(), level);
@@ -576,7 +587,7 @@ fn a_right_stand_in_passes_and_every_wrong_one_is_caught() {
     for rule in RULES {
         rule(&model(Wrong::Nothing));
     }
-    let cases: [(Wrong, Rule); 18] = [
+    let cases: [(Wrong, Rule); 19] = [
         (Wrong::UntilIncluded, until_and_from),
         (Wrong::FirstAfterOnePeriod, until_and_from),
         (Wrong::RefusesAnEmptyEntry, the_end_of_an_entry),
@@ -588,6 +599,7 @@ fn a_right_stand_in_passes_and_every_wrong_one_is_caught() {
         (Wrong::CountsReportsAsOne, what_arrives),
         (Wrong::CountsFromTheFirstArrival, what_arrives),
         (Wrong::IgnoresReportedLevels, levels),
+        (Wrong::AnInputBeginsLow, levels),
         (Wrong::OneNumberForAll, ends_of_requests),
         (Wrong::OnlyResponsesAreErrors, ends_of_requests),
         (Wrong::NeverEndsARequest, a_port_without_a_link),
