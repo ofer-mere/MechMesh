@@ -4,7 +4,7 @@
 // thrown away, because what a person did next may rest on the action that failed. What was thrown away is said in
 // `lost`, and only the person takes a message out of there.
 import { create } from 'zustand'
-import type { EditBridge, EditState, Fits, Library, Operation, Outcome } from '../shared/editing'
+import type { EditBridge, EditState, Fits, Library, Operation, Outcome, Unread } from '../shared/editing'
 import type { Answer } from '../shared/source'
 import type { Refusal } from '../shared/edit.gen'
 import { useStore } from './store'
@@ -154,7 +154,7 @@ export const useEditStore = create<EditStore>()((set, get) => {
   }
 
   function lose(text: string, details: string | null = null) {
-    set({ lost: withLost(get().lost, text), ...(details === null ? {} : { details }) })
+    set({ lost: withLost(get().lost, text), ...(details ? { details } : {}) })
   }
 
   /** The last action failed: nothing that waits is done. */
@@ -176,9 +176,15 @@ export const useEditStore = create<EditStore>()((set, get) => {
     const meant = number // the project that the person sees now, whatever is open when this has its turn
     return async () => {
       const at = project
-      const outcome = await ok(send(meant))
+      let outcome = await ok(send(meant))
+      if (outcome.kind === 'working') {
+        // The program is over its time limit. What waits here goes on waiting, and its answer is taken when it comes.
+        if (at === project) set({ message: outcome.message, details: null })
+        outcome = await ok(bridge().late(meant))
+      }
+      if (outcome.kind === 'working') return // the shell never gives this twice
       if (outcome.kind === 'stale' || at !== project) {
-        const made = outcome.kind === 'stale' ? outcome.made : outcome.kind === 'done'
+        const made = outcome.kind === 'stale' ? outcome.made : outcome.kind === 'unknown' ? null : outcome.kind === 'done'
         const what =
           made === true
             ? 'The last change of the project that was open before was still being made. It is made now, and cannot be undone here.'
@@ -196,15 +202,31 @@ export const useEditStore = create<EditStore>()((set, get) => {
         set({ ...titles, notes, message: null, details: null })
         return
       }
-      const { refusal, reread } = outcome
+      const { reread, unread } = outcome
       if (reread) take(reread)
       set(titles)
-      if (reread) {
+      if (outcome.kind === 'unknown') {
+        if (outcome.changed) {
+          set({ message: null })
+          lose(`${outcome.message}${notDone(empty())}`, outcome.details)
+        } else stop(outcome.message, outcome.details)
+        if (unread) cannotRead(unread)
+        return
+      }
+      const { refusal } = outcome
+      if (reread || unread) {
         set({ message: null, details: null })
         lose(`The file was changed outside. Earlier steps can no longer be undone here, and this change was not made.${notDone(empty())}`)
+        if (unread) cannotRead(unread)
       } else stop(refusal.text)
       if (refusal.code === 'has-uses' || refusal.code === 'busy') set({ question: { kind: refusal.code, refusal, ops } })
     }
+  }
+
+  /** From now on the project can only be looked at, until the shell could read it again. */
+  function cannotRead({ message, details }: Unread) {
+    set({ editable: false, why: message, undoTitle: null, redoTitle: null })
+    lose(message, details)
   }
 
   const checkOutside: Job = {
@@ -213,10 +235,14 @@ export const useEditStore = create<EditStore>()((set, get) => {
       const at = project
       const outside = await ok(bridge().outside(number))
       if (at !== project || outside === null) return
+      if (outside.result === null) {
+        cannotRead(outside)
+        return
+      }
       take(outside.result)
       set({ undoTitle: outside.undo, redoTitle: outside.redo })
       lose(outside.message)
-      if (get().library === null) void get().refresh() // it could not be read before, and now it can
+      if (!get().editable || get().library === null) void get().refresh() // it could not be read before, and now it can
     },
   }
 

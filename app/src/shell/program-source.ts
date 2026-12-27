@@ -36,7 +36,8 @@ export interface Read extends OpenProject {
 /** Asks the `mechmesh` program about a project folder: `mechmesh view --core <library> <folder>`. */
 export class ProgramSource implements SystemSource {
   private findings: Findings | null = null
-  private running = new AbortController()
+  /** The programs that run. A new view that the page asked for ends the old one, but never one that an edit needs. */
+  private readonly running = new Map<string, AbortController>()
   private last: OpenProject | null = null
 
   constructor(
@@ -52,11 +53,14 @@ export class ProgramSource implements SystemSource {
     return answer.view
   }
 
-  /** Asks about a folder. What is open does not change: only `take` does that. */
-  async read(folder: string): Promise<Read> {
+  /**
+   * Asks about a folder. What is open does not change: only `take` does that. `why`: the page wants to see it, or an
+   * edit needs to know what became of it.
+   */
+  async read(folder: string, why: 'open' | 'again' = 'open'): Promise<Read> {
     const target = resolve(folder) // a full path, so it can never be read as an option
     await isProjectFolder(target)
-    const { view, findings, values, files } = read(await this.run(target))
+    const { view, findings, values, files } = read(await this.run(target, why === 'open' ? why : `${why} ${target}`))
     return { folder: target, view, findings, values: values ?? null, files: files ?? null }
   }
 
@@ -82,18 +86,19 @@ export class ProgramSource implements SystemSource {
     return Promise.resolve(onlyVariant(this.findings, variant))
   }
 
-  /** Ends a program that still runs. */
+  /** Ends every program that still runs. */
   stop() {
-    this.running.abort()
+    for (const one of this.running.values()) one.abort()
   }
 
-  private run(folder: string): Promise<Buffer> {
+  private run(folder: string, path: string): Promise<Buffer> {
     const found = findProgram(this.where)
     if ('problem' in found) throw new Error(found.problem)
     const { program } = found
     const core = findCore(this.where, program, this.appFolder)
-    this.stop()
-    this.running = new AbortController()
+    this.running.get(path)?.abort()
+    const running = new AbortController()
+    this.running.set(path, running)
     const { milliseconds, bytes } = this.limits
     return new Promise((done, fail) => {
       // No shell: the folder is one argument, whatever signs its name holds.
@@ -111,9 +116,10 @@ export class ProgramSource implements SystemSource {
             maxBuffer: bytes,
             killSignal: 'SIGKILL',
             windowsHide: true,
-            signal: this.running.signal,
+            signal: running.signal,
           },
           (error, stdout, stderr) => {
+            if (this.running.get(path) === running) this.running.delete(path)
             if (error) fail(new Error(why(error, stderr.toString('utf8'), this.limits)))
             else done(stdout)
           },

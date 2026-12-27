@@ -121,14 +121,14 @@ describe('editing in the shell', () => {
   it.each([
     ['garbage', 'not JSON text'],
     ['wrong-form', 'does not have the form'],
-  ])('says so when the answer to an edit is %s', async (mode, words) => {
+  ])('says that nothing was made when the answer to an edit is %s and the files are as before', async (mode, words) => {
     const { edits } = await opened(mode, { edit: mode })
-    await expect(edits.apply({ ops: [op] })).rejects.toThrow(words)
+    expect(await edits.apply({ ops: [op] })).toMatchObject({ kind: 'unknown', changed: false, message: expect.stringMatching(`^The change was not made. .*${words}`) as string })
   })
 
   it('never ends a running edit after the time limit, and starts no other one', async () => {
     const { edits, folder, program } = await opened('slow', { edit: 'slow', delay: 1500 }, { milliseconds: 100 })
-    await expect(edits.apply({ ops: [op] })).rejects.toThrow('did not answer within')
+    expect(await edits.apply({ ops: [op] })).toMatchObject({ kind: 'working', message: expect.stringContaining('did not answer within') as string })
     program.stop() // ends a view, never an edit
     await expect(edits.apply({ ops: [op] })).rejects.toThrow('still working on the last change')
     expect(await edits.outside()).toBeNull()
@@ -137,10 +137,12 @@ describe('editing in the shell', () => {
     expect(existsSync(join(folder, 'stand-in-ended'))).toBe(true)
   })
 
+  // Its answer is taken when it comes: see edit-fate.test.ts.
   it('a program that never answers stays, and blocks only its own project', async () => {
     const { edits, folder, open } = await opened('never', { edit: 'never' }, { milliseconds: 500 })
-    await expect(edits.apply({ ops: [op] })).rejects.toThrow('It is left to finish')
+    const over = await edits.apply({ ops: [op] })
     const [call] = requests(folder)
+    expect(over).toMatchObject({ kind: 'working', message: expect.stringContaining(`end the process ${call?.pid ?? 0} in the list`) as string })
     expect(() => process.kill(call?.pid ?? 0, 0)).not.toThrow()
     await open(g.project('beside-never'))
     expect(await edits.apply({ ops: [op] })).toMatchObject({ kind: 'done' })
@@ -165,7 +167,7 @@ describe('editing in the shell', () => {
 
   it('refuses to read or unlock while a program is over its time, and does not wait for it', async () => {
     const { edits, folder } = await opened('late', { edit: 'slow', delay: 3000 }, { milliseconds: 200 })
-    await expect(edits.apply({ ops: [op] })).rejects.toThrow('did not answer')
+    expect(await edits.apply({ ops: [op] })).toMatchObject({ kind: 'working' })
     await expect(edits.reading(folder, () => Promise.resolve(1))).rejects.toThrow('Try again when it has ended')
     await edits.settled(folder)
     expect(await edits.reading(folder, () => Promise.resolve(1))).toBe(1)
@@ -238,7 +240,7 @@ describe('editing in the shell', () => {
       ),
     ]
     try {
-      for (const mode of ['ok', 'refused', 'has-uses', 'changed-since', 'busy', 'garbage', 'wrong-form', 'slow']) {
+      for (const mode of ['ok', 'refused', 'has-uses', 'changed-since', 'busy', 'garbage', 'wrong-form', 'slow', 'wrote-garbage', 'wrote-crash', 'wrote-new-member', 'ok-exit1']) {
         const folder = g.project(`log-${mode}`, { edit: mode, mark: MARK, delay: 300 }, `# ${MARK}\nformat: 1\n`)
         const s = shell({ milliseconds: 100_000 })
         await s.open(folder)

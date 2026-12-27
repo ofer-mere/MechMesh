@@ -26,6 +26,12 @@ export interface EditState extends Titles {
   values: Values | null
 }
 
+/** The project could not be read again. It can only be looked at until it can. */
+export interface Unread {
+  message: string
+  details?: string
+}
+
 /** What became of one edit, undo or redo. */
 export type Outcome = Titles &
   (
@@ -36,7 +42,14 @@ export type Outcome = Titles &
         kept: boolean
       }
     /** Nothing was written. `reread`: the files were changed outside; this is the project as it is now. */
-    | { kind: 'refused'; refusal: Refusal; reread: Result | null }
+    | { kind: 'refused'; refusal: Refusal; reread: Result | null; unread?: Unread | null }
+    /**
+     * The answer of the program cannot be used, so nobody knows from it what was done. `changed`: the files are not
+     * the ones from before, so the change may have been made. `reread` is the project as it is now.
+     */
+    | { kind: 'unknown'; message: string; details?: string; changed: boolean; reread: Result | null; unread: Unread | null }
+    /** The program is over its time limit and still works. `late` gives what becomes of it. */
+    | { kind: 'working'; message: string }
     /**
      * Another project is open now, so there is nothing to show. `made`: was the change made all the same, in the
      * project for which it was meant? null: nobody knows. It cannot be undone here.
@@ -46,8 +59,10 @@ export type Outcome = Titles &
 
 /** The files were changed by somebody else. The history is gone. */
 export interface Outside extends Titles {
-  result: Result
+  /** null: the project cannot be read any more, and `message` says so. */
+  result: Result | null
   message: string
+  details?: string
 }
 
 export type Created = { folder: string; notes: string[] } | { refused: string }
@@ -60,6 +75,8 @@ export interface EditBridge {
   apply(ops: Operation[], project: number | null): Promise<Answer<Outcome>>
   undo(project: number | null): Promise<Answer<Outcome>>
   redo(project: number | null): Promise<Answer<Outcome>>
+  /** After `working`: waits for the end of the program, however long it takes. */
+  late(project: number | null): Promise<Answer<Outcome>>
   /** null: the files are as the app last saw them (or an edit runs; ask again when it has ended). */
   outside(project: number | null): Promise<Answer<Outside | null>>
   /** Only after an edit of the open project was refused with `busy`. The answer is a sentence. */

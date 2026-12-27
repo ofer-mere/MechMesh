@@ -2,17 +2,18 @@ import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import type { WebContents } from 'electron'
-import type { Answer as EditAnswer, NewAnswer, Result } from '../shared/edit.gen'
-import type { Created, EditState, Fits, Library, Outcome, Outside } from '../shared/editing'
+import type { Result } from '../shared/edit.gen'
+import type { Created, EditState, Fits, Library, Outcome, Outside, Unread } from '../shared/editing'
 import type { Files } from '../shared/files.gen'
 import type { SystemSource } from '../shared/source'
 import type { SystemView } from '../shared/system-view.gen'
 import * as checks from './answer-check.cjs'
-import { start, type Ran } from './edit-run'
+import { Fault } from './answer-of'
+import { endIt, OverTime, start, tooLarge, type Ran, type Running } from './edit-run'
 import { findCore, findProgram, type Where } from './find-program'
 import type { FixtureSource } from './fixture-source'
-import { History, type Direction } from './history'
-import { LIMITS, type Limits, type OpenProject, type ProgramSource } from './program-source'
+import { History, type Direction, type Step } from './history'
+import { LIMITS, type Limits, type OpenProject, type ProgramSource, type Read } from './program-source'
 
 export interface EditTools {
   program: ProgramSource
@@ -28,13 +29,29 @@ interface Shown {
   what: 'nothing' | 'example' | 'project'
   folder: string | null
   number: number
+  /** Why this project can never be changed here, or null. */
+  lookOnly: string | null
+  /** Why it cannot be changed until it was read again, or null. */
+  unread: string | null
 }
+
+/** A program that writes into a folder. */
+interface Writer {
+  process: number | undefined
+  done: Promise<void>
+}
+
+/** At most so many calls wait for one folder. The page has a limit of its own, but the shell does not trust it. */
+const MOST_TURNS = 100
 
 /** Operations of the page, or a step of the history. */
 type What = { ops: unknown[] } | Direction
 
 const OTHER = 'Another project is open now, so this was not done.'
 const LOOK_ONLY = 'This is a prepared example. It can only be looked at.'
+const UNREAD = 'The project cannot be read any more, so it can only be looked at. What you see is from the last time. Press “Check again” when the reason is gone.'
+const COULD_NOT = 'The mechmesh program could not do its work.'
+const NOT_ALLOWED = 'This request is not allowed: it must hold a list of operations, and nothing else.'
 const CHANGED = 'The file was changed outside. Earlier steps can no longer be undone here.'
 
 /** Everything about changing a project, without a window: joinEdits gives it its channels. */
@@ -43,27 +60,33 @@ export class Edits {
   private readonly limits: Limits
   /** The project and the files that the history fits. */
   private fitsTo = ''
-  /** The folders with a writing program that has not ended yet. */
-  private readonly writing = new Map<string, Promise<void>>()
+  /** The folders with a writing program whose work is not taken in yet, each with these programs. */
+  private readonly writing = new Map<string, Set<Writer>>()
+  /** What becomes of a change whose program is over its time limit, by the number of the project. */
+  private readonly lates = new Map<unknown, Promise<Outcome>>()
+  /** Questions that write nothing: one of each kind at a time. */
+  private readonly asked = new Map<string, Running>()
   private lockedSeen: string | null = null
-  /** The last reading or writing of each folder. The next one waits for it. */
-  private readonly turns = new Map<string, Promise<unknown>>()
-
-  private shown: Shown = { what: 'nothing', folder: null, number: 0 }
+  /** The last reading or writing of each folder, for which the next one waits, and how many there are. */
+  private readonly turns = new Map<string, { last: Promise<unknown>; count: number }>()
+  private shown: Shown = { what: 'nothing', folder: null, number: 0, lookOnly: null, unread: null }
 
   constructor(private readonly tools: EditTools) {
     this.history = tools.history ?? new History()
     this.limits = tools.limits ?? LIMITS
   }
 
-  /** Reads a project, in turn with its edits, and makes it the open one. The same one again is read again. */
-  open(folder: string): Promise<SystemView> {
+  /**
+   * Reads a project, in turn with its edits, and makes it the open one. The same one again is read again.
+   * `lookOnly`: a sentence that says why it cannot be changed.
+   */
+  open(folder: string, lookOnly: string | null = null): Promise<SystemView> {
     const at = resolve(folder)
     return this.reading(at, async () => {
       const read = await this.tools.program.read(at)
       // These two belong together: nothing may come between the new project and its new number.
       this.tools.program.take(read)
-      this.show('project', at)
+      this.show('project', at, lookOnly)
       return read.view
     })
   }
@@ -78,10 +101,11 @@ export class Edits {
     this.show('nothing', null)
   }
 
-  private show(what: Shown['what'], folder: string | null) {
+  private show(what: Shown['what'], folder: string | null, lookOnly: string | null = null) {
     const { shown: now } = this
-    if (now.what === what && now.folder === folder) return
-    this.shown = { what, folder, number: now.number + 1 }
+    const same = now.what === what && now.folder === folder
+    this.shown = { what, folder, lookOnly, unread: null, number: same ? now.number : now.number + 1 }
+    if (!same) this.lockedSeen = null
   }
 
   /** Where `check` finds its answers. */
@@ -97,24 +121,28 @@ export class Edits {
 
   /** Waits until no program writes into this folder. */
   async settled(folder: string) {
-    await this.writing.get(resolve(folder))
+    await Promise.all([...(this.writing.get(resolve(folder)) ?? [])].map((w) => w.done))
   }
 
   /**
    * Reading and changing one project happen one after another, so that no view is made between the two files of an
    * edit, and no older view comes after a newer one. A program that outlived its time limit is not waited for: then
-   * the call is refused.
+   * the call is refused, also a reading one, because it could see one file from before the change and one from after it.
    */
   reading<T>(folder: string, work: () => Promise<T>): Promise<T> {
     const at = resolve(folder)
-    const next = (this.turns.get(at) ?? Promise.resolve()).then(() => {
-      if (this.writing.has(at)) throw new Error('The mechmesh program is still working on the last change of this project. Try again when it has ended.')
+    const turn = this.turns.get(at) ?? { last: Promise.resolve(), count: 0 }
+    if (turn.count > MOST_TURNS) return Promise.reject(new Error(`This was not done, because ${MOST_TURNS} other things are waiting already for this project.`))
+    const next = turn.last.then(() => {
+      const [writer] = this.writing.get(at) ?? []
+      if (writer) throw new Error(`The mechmesh program is still working on the last change of this project. Try again when it has ended. ${endIt(writer.process)}`)
       return work()
     })
-    this.turns.set(
-      at,
-      next.catch(() => undefined),
-    )
+    turn.count++
+    turn.last = next.then(noMatter, noMatter).then(() => {
+      if (--turn.count === 0) this.turns.delete(at)
+    })
+    this.turns.set(at, turn)
     return next
   }
 
@@ -132,8 +160,15 @@ export class Edits {
     const only = typeof request === 'object' && request !== null && Object.keys(request).join() === 'ops'
     const ops = only ? (request as { ops: unknown }).ops : undefined
     // The names of the operations are not looked at: the program checks them.
-    if (!Array.isArray(ops) || ops.length === 0) return Promise.reject(new Error('This request is not allowed: it must hold a list of operations, and nothing else.'))
-    return this.change({ ops: ops as unknown[] }, number)
+    if (!Array.isArray(ops) || ops.length === 0) return Promise.reject(new Error(NOT_ALLOWED))
+    let plain: unknown[]
+    try {
+      plain = JSON.parse(JSON.stringify(ops)) as unknown[]
+    } catch {
+      return Promise.reject(new Error(NOT_ALLOWED)) // a circle, or a value that JSON does not have
+    }
+    if (broken(plain)) return Promise.reject(new Error('This text holds a character that is broken in half, so it cannot be saved. Type it again.'))
+    return this.change({ ops: plain }, number)
   }
 
   undo(number: unknown): Promise<Outcome> {
@@ -157,19 +192,53 @@ export class Edits {
 
   private async changeNow(folder: string, what: What, number: unknown): Promise<Outcome> {
     if (!this.is(number)) return STALE // it waited for its turn, and another project was opened meanwhile
+    this.lates.delete(number)
     const project = this.project()
     this.sync(project)
     // The step is taken here and not when the call came: what had its turn before this may have changed the history.
     const step = typeof what === 'string' ? this.history.peek(what) : null
     if (step === undefined) throw new Error(`There is nothing to ${what as Direction}.`)
     const request = { form: 'edit-1', made_for: project.files.files, ...(step === null ? (what as { ops: unknown[] }) : { take_back: step.patch }) }
-    const ran = await this.run(['edit'], [folder, '--request', '-'], { input: JSON.stringify(request), writes: true })
-    const answer = this.answer(ran, checks.edit_Answer) as EditAnswer
+    const running = this.start(['edit'], [folder, '--request', '-'], { input: JSON.stringify(request), writes: true })
+    const free = this.hold(folder, running.process)
+    const end = (ran: Ran | null) => this.end(ran, folder, number, what, step).finally(free)
+    let ran: Ran
+    try {
+      ran = await running.answer
+    } catch (e) {
+      if (e instanceof OverTime) {
+        // Nobody waits any more, but the answer is still taken when it comes. The folder stays held until then.
+        const late = running.ended.then(end)
+        late.catch(noMatter)
+        this.lates.set(number, late)
+        return { kind: 'working', message: e.message, ...this.history.titles() }
+      }
+      free() // it was never started, so nothing was written
+      throw e
+    }
+    return end(ran)
+  }
+
+  /** A program that changes the project has ended: what did it do? */
+  private async end(ran: Ran | null, folder: string, number: unknown, what: What, step: Step | null): Promise<Outcome> {
+    const got = this.usable(ran, checks.edit_Answer)
+    // Only the last answer counts: a lock that was there earlier may be another one now.
+    this.lockedSeen = 'answer' in got && 'error' in got.answer && got.answer.error.code === 'busy' ? folder : null
+    if (!('answer' in got)) {
+      if (!this.is(number)) return { ...STALE, made: null }
+      const { read, unread, changed } = await this.readAgain(folder, number, false)
+      if (!this.is(number)) return { ...STALE, made: null }
+      const message = changed
+        ? `The change may have been made, but the program’s answer could not be read. It cannot be undone here, and neither can earlier steps. ${got.why}`
+        : `The change was not made. ${got.why}`
+      return { kind: 'unknown', message, ...(got.details ? { details: got.details } : {}), changed, reread: read, unread, ...this.titles() }
+    }
+    const { answer } = got
     if (!this.is(number)) return { ...STALE, made: 'ok' in answer }
     if ('error' in answer) {
-      if (answer.error.code === 'busy') this.lockedSeen = folder
-      const reread = answer.error.code === 'changed-since' ? await this.reread(folder, number) : null
-      return { kind: 'refused', refusal: answer.error, reread, ...this.history.titles() }
+      if (answer.error.code !== 'changed-since') return { kind: 'refused', refusal: answer.error, reread: null, unread: null, ...this.titles() }
+      const { read, unread } = await this.readAgain(folder, number, true)
+      return this.is(number) ? { kind: 'refused', refusal: answer.error, reread: read, unread, ...this.titles() } : STALE
     }
     const { title, names, gone, patch, result } = answer.ok
     const notes = [...answer.ok.notes]
@@ -179,46 +248,58 @@ export class Edits {
       if (!this.history.moved(what as Direction, step, patch)) notes.push('Earlier steps can no longer be undone here.')
     } else kept = this.history.push(title, patch)
     this.fitsTo = key(this.project())
-    return { kind: 'done', done: { title, names, notes, gone, result }, kept, ...this.history.titles() }
+    return { kind: 'done', done: { title, names, notes, gone, result }, kept, ...this.titles() }
+  }
+
+  /** What became of the change whose program was over its time limit, however long that takes. */
+  late(number: unknown): Promise<Outcome> {
+    return this.lates.get(number) ?? Promise.reject(new Error('No change is waited for.'))
+  }
+
+  /** While what is open can only be looked at, nothing can be undone. */
+  private titles() {
+    return this.whyNot() === null ? this.history.titles() : { undo: null, redo: null }
   }
 
   /** Looks whether somebody else changed the files. null: nobody did, or a program of ours is writing them now. */
   async outside(number: unknown): Promise<Outside | null> {
     const { what, folder } = this.shown
     if (!this.is(number) || what !== 'project' || folder === null || this.writing.has(folder)) return null
-    return this.reading(folder, () => this.outsideNow(number))
+    return this.reading(folder, () => this.outsideNow(folder, number))
   }
 
-  private async outsideNow(number: unknown): Promise<Outside | null> {
+  private async outsideNow(folder: string, number: unknown): Promise<Outside | null> {
     const project = this.tools.program.project()
     if (!this.is(number) || !project?.files) return null
-    const now = await Promise.all(Object.entries(project.files.files).map(async ([name, was]) => (await fingerprint(join(project.folder, name))) === was))
-    if (now.every(Boolean) || this.tools.program.project() !== project) return null
-    const result = await this.reread(project.folder, number)
-    return result && { result, message: CHANGED, ...this.history.titles() }
+    const before = this.shown.unread
+    if (before === null) {
+      const now = await Promise.all(Object.entries(project.files.files).map(async ([name, was]) => (await fingerprint(join(folder, name))) === was))
+      if (now.every(Boolean) || !this.is(number)) return null
+    }
+    const { read, unread, changed } = await this.readAgain(folder, number, before === null)
+    if (!this.is(number) || (unread !== null && before !== null)) return null // it was said already
+    if (unread !== null) return { result: null, ...unread, ...this.titles() }
+    if (read === null) return null
+    return { result: read, message: changed ? CHANGED : 'The project can be read again.', ...this.titles() }
   }
 
   async breakLock(number: unknown): Promise<string> {
     if (!this.is(number)) throw new Error(OTHER)
     const { folder } = this.project()
-    if (this.lockedSeen !== folder) throw new Error('A lock can only be removed after a change was refused because of it.')
-    const ran = await this.reading(folder, () => {
+    return this.reading(folder, async () => {
       if (!this.is(number)) throw new Error(OTHER)
-      return this.run(['edit'], [folder, '--break-lock'], { writes: true })
+      if (this.lockedSeen !== folder) throw new Error('A lock can only be removed after a change was refused because of it.')
+      const ran = await this.write(folder, ['edit'], [folder, '--break-lock'])
+      if (ran.code !== 0) throw new Fault(COULD_NOT, ran.stderr)
+      this.lockedSeen = null
+      return ran.stdout.toString('utf8').trim().slice(0, 600)
     })
-    if (ran.code !== 0) throw new Error(said(ran))
-    this.lockedSeen = null
-    return ran.stdout.toString('utf8').trim().slice(0, 600)
   }
 
   async library(number: unknown): Promise<Library> {
     if (!this.is(number)) throw new Error(OTHER)
-    let ran: Ran
-    if (this.shown.what === 'example') ran = { code: 0, stdout: await this.tools.examples.library(), stderr: '' }
-    else ran = await this.run(['library'], [this.folder()])
-    const answer = this.answer(ran, checks.library) as { ok: Library } | { error: { text: string } }
-    if ('error' in answer) throw new Error(answer.error.text)
-    return answer.ok
+    const ran = this.shown.what === 'example' ? { code: 0, stdout: await this.tools.examples.library(), stderr: '', tooLarge: false } : await this.ask('library', [this.folder()])
+    return this.answer(ran, checks.library)
   }
 
   async fits(port: unknown, without: unknown, number: unknown): Promise<Fits> {
@@ -229,27 +310,18 @@ export class Edits {
       return x
     }
     const words = [word(port), ...(without === undefined ? [] : ['--without', word(without)])]
-    const ran = await this.run(['fits'], [this.folder(), ...words])
-    const answer = this.answer(ran, checks.fits) as { ok: Fits } | { error: { text: string } }
-    if ('error' in answer) throw new Error(answer.error.text)
-    return answer.ok
+    return this.answer(await this.ask('fits', [this.folder(), ...words]), checks.fits)
   }
 
   /** `mechmesh new` in a folder that the person chose in the system's dialog. */
-  async create(folder: string): Promise<Created> {
+  create(folder: string): Promise<Created> {
     const target = resolve(folder)
-    const ran = await this.run(['new', '--json'], [target], { writes: true, core: false })
-    const answer = this.answer(ran, checks.edit_NewAnswer) as NewAnswer
-    if ('error' in answer) return { refused: answer.error.text }
-    return { folder: target, notes: answer.ok.notes }
-  }
-
-  /** Why what is open can only be looked at. null: it can be changed. */
-  private whyNot(): string | null {
-    const { what } = this.shown
-    if (what === 'nothing') return 'No project is open.'
-    if (what === 'example') return LOOK_ONLY
-    return this.tools.program.project()?.files ? null : 'This mechmesh program cannot change projects.'
+    return this.reading(target, async () => {
+      const ran = await this.write(target, ['new', '--json'], [target], false)
+      const got = this.usable(ran, checks.edit_NewAnswer)
+      if (!('answer' in got)) throw new Fault(`${got.why} The project may have been made in the folder “${target}”.`, got.details)
+      return 'error' in got.answer ? { refused: got.answer.error.text } : { folder: target, notes: got.answer.ok.notes }
+    })
   }
 
   /** The folder of the open project, also when it can only be looked at. */
@@ -267,6 +339,14 @@ export class Edits {
     return project as OpenProject & { files: Files }
   }
 
+  /** Why what is open can only be looked at. null: it can be changed. */
+  private whyNot(): string | null {
+    const { what, lookOnly, unread } = this.shown
+    if (what === 'nothing') return 'No project is open.'
+    if (what === 'example') return LOOK_ONLY
+    return lookOnly ?? unread ?? (this.tools.program.project()?.files ? null : 'This mechmesh program cannot change projects.')
+  }
+
   /** The history fits one state of one project. After another one was read, it is gone. */
   private sync(project: OpenProject) {
     if (key(project) === this.fitsTo) return
@@ -274,53 +354,107 @@ export class Edits {
     this.fitsTo = key(project)
   }
 
-  /** null: another project was opened meanwhile, or this one has no files to watch any more. */
-  private async reread(folder: string, number: unknown): Promise<Result | null> {
-    const read = await this.tools.program.read(folder)
-    if (!this.is(number)) return null
+  /**
+   * Reads the open project again, inside a turn. The history goes if the files are not the ones it fits, or if
+   * `forget` says so. When the project cannot be read, it can only be looked at from now on, until it can.
+   */
+  private async readAgain(folder: string, number: unknown, forget: boolean): Promise<{ read: Result | null; unread: Unread | null; changed: boolean }> {
+    const before = this.tools.program.project()
+    let read: Read
+    try {
+      read = await this.tools.program.read(folder, 'again')
+    } catch (e) {
+      if (!this.is(number)) return { read: null, unread: null, changed: true }
+      this.shown = { ...this.shown, unread: UNREAD }
+      return { read: null, unread: { message: UNREAD, details: e instanceof Error ? e.message.slice(0, 600) : '' }, changed: true }
+    }
+    const changed = before === null || key(before) !== key(read)
+    if (!this.is(number)) return { read: null, unread: null, changed }
+    this.shown = { ...this.shown, unread: null }
     this.tools.program.take(read)
-    this.history.clear()
-    this.fitsTo = key(read)
+    if (forget) this.history.clear()
+    this.sync(read)
     const { view, findings, values, files } = read
-    return files && { view, findings, values: values ?? { form: 'values-1', complete: false, things: [] }, files }
+    return { read: files && { view, findings, values: values ?? { form: 'values-1', complete: false, things: [] }, files }, unread: null, changed }
   }
 
-  private async run(command: string[], rest: string[], options: { input?: string; writes?: boolean; core?: boolean } = {}): Promise<Ran> {
+  private start(command: string[], rest: string[], options: { input?: string; writes: boolean; core?: boolean }): Running {
     const { where, appFolder } = this.tools
     const found = findProgram(where)
     if ('problem' in found) throw new Error(found.problem)
     const core = options.core === false ? null : findCore(where, found.program, appFolder)
     const args = [...command, ...(core === null ? [] : ['--core', core]), ...rest]
-    const writes = options.writes ?? false
-    const running = start({ program: found.program, args, env: where.env, input: options.input, ...this.limits, writes })
-    if (writes) {
-      // The folder stays locked until the program is gone, also when we have stopped waiting for its answer.
-      const folder = rest[0] ?? ''
-      this.writing.set(
-        folder,
-        running.ended.then(() => void this.writing.delete(folder)),
-      )
+    return start({ program: found.program, args, env: where.env, input: options.input, ...this.limits, writes: options.writes })
+  }
+
+  /** Marks a folder as being written. The function that comes back ends that. */
+  private hold(folder: string, process: number | undefined): () => void {
+    let done: () => void = () => undefined
+    const writer: Writer = { process, done: new Promise((d) => (done = d)) }
+    const all = this.writing.get(folder) ?? new Set()
+    this.writing.set(folder, all.add(writer))
+    return () => {
+      all.delete(writer)
+      if (all.size === 0) this.writing.delete(folder)
+      done()
     }
+  }
+
+  /** A program that writes and gives no patch. The folder stays held until it is gone, also after the time limit. */
+  private write(folder: string, command: string[], rest: string[], core = true): Promise<Ran> {
+    const running = this.start(command, rest, { writes: true, core })
+    void running.ended.then(this.hold(folder, running.process))
     return running.answer
   }
 
-  /** Reads an answer and checks its form. Nothing of the answer goes into a message: it holds the text of the user. */
-  private answer(ran: Ran, check: checks.Check): unknown {
-    if (ran.code !== 0 && ran.code !== 1) throw new Error(said(ran))
+  /** A question that writes nothing. A new one ends the old one of the same kind, whose answer nobody needs. */
+  private async ask(command: string, rest: string[]): Promise<Ran> {
+    this.asked.get(command)?.stop()
+    const running = this.start([command], rest, { writes: false })
+    this.asked.set(command, running)
+    try {
+      return await running.answer
+    } finally {
+      if (this.asked.get(command) === running) this.asked.delete(command)
+    }
+  }
+
+  /** Reads the answer to a question. */
+  private answer<T>(ran: Ran, check: checks.Check<{ ok: T } | { error: { text: string } }>): T {
+    const got = this.usable(ran, check)
+    if (!('answer' in got)) throw new Fault(got.why, got.details)
+    if ('error' in got.answer) throw new Error(got.answer.error.text)
+    return got.answer.ok
+  }
+
+  /**
+   * Reads an answer and checks its form. It must also fit the way in which the program ended: 0 with `ok`, 1 with
+   * `error`. Nothing of the answer goes into a sentence: it holds the text of the user.
+   */
+  private usable<T extends object>(ran: Ran | null, check: checks.Check<T>): { answer: T } | { why: string; details?: string } {
+    if (ran === null) return { why: 'The mechmesh program ended without an answer.' }
+    const { code, stderr: details } = ran
+    if (ran.tooLarge) return { why: tooLarge(this.limits.bytes), details }
+    const stopped = { why: details ? COULD_NOT : 'The mechmesh program stopped unexpectedly and said nothing.', details }
+    if (code !== 0 && code !== 1) return stopped
     let data: unknown
     try {
       data = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(ran.stdout))
     } catch {
-      throw new Error(ran.code === 0 ? 'The answer of the mechmesh program cannot be used: it is not JSON text in UTF-8.' : said(ran))
+      return code === 0 ? { why: 'The answer of the mechmesh program cannot be used: it is not JSON text in UTF-8.', details } : stopped
     }
-    if (!check(data)) throw new Error('The answer of the mechmesh program cannot be used: it does not have the form that this app reads.')
-    return data
+    if (!check(data)) return { why: 'The answer of the mechmesh program cannot be used: it does not have the form that this app reads.', details }
+    if ('ok' in data !== (code === 0)) return { why: 'The answer of the mechmesh program cannot be used: it does not fit the way in which the program ended.', details }
+    return { answer: data }
   }
 }
 
 const STALE: Extract<Outcome, { kind: 'stale' }> = { kind: 'stale', made: false, undo: null, redo: null }
 
-const said = (ran: Ran) => (ran.stderr ? `The mechmesh program could not do its work. It said: ${ran.stderr}` : 'The mechmesh program stopped unexpectedly and said nothing.')
+const noMatter = () => undefined
+
+/** Half of a character that needs two: no file can hold it. */
+const broken = (x: unknown): boolean => (typeof x === 'string' ? /\p{Surrogate}/u.test(x) : typeof x === 'object' && x !== null && Object.entries(x).some((e) => e.some(broken)))
 
 const key = (project: OpenProject) => JSON.stringify([project.folder, project.files?.files])
 
@@ -342,6 +476,7 @@ export function joinEdits(answer: Channel, tools: EditTools, chooseFolder: (send
   answer('edit', (_sender, request, project) => edits.apply(request, project))
   answer('undo', (_sender, project) => edits.undo(project))
   answer('redo', (_sender, project) => edits.redo(project))
+  answer('edit-late', (_sender, project) => edits.late(project))
   answer('edit-outside', (_sender, project) => edits.outside(project))
   answer('break-lock', (_sender, project) => edits.breakLock(project))
   answer('library', (_sender, project) => edits.library(project))

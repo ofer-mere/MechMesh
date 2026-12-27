@@ -34,6 +34,7 @@ const bridge: Bridge = {
     apply: (ops, project) => edit<'apply'>('edit', { ops }, project),
     undo: (project) => edit<'undo'>('undo', project),
     redo: (project) => edit<'redo'>('redo', project),
+    late: (project) => edit<'late'>('edit-late', project),
     outside: (project) => edit<'outside'>('edit-outside', project),
     breakLock: (project) => edit<'breakLock'>('break-lock', project),
     library: (project) => edit<'library'>('library', project),
