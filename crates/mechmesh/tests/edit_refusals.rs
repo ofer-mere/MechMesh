@@ -199,6 +199,8 @@ fn the_exit_codes() {
         &["edit", ".", "remove", "ship:gps"],
         &["edit", ".", "--request", "project.yaml"],
         &["new"],
+        &["edit", ".", "set", "gps", "label", "--jsn"],
+        &["edit", ".", "set", "gps", "label", "--json"],
     ] {
         is(wrong, 2);
     }

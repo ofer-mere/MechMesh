@@ -250,3 +250,96 @@ pub(super) fn new_project(folder: &Path, text: &str) -> Result<(), Stop> {
     }
     made.replace(&path).map_err(|e| failed(&path, "cannot be made", &e))
 }
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+    use crate::testing::folder;
+
+    fn code(result: Result<(), Stop>) -> &'static str {
+        match result {
+            Ok(()) => "done",
+            Err(Stop::Refused(refusal)) => refusal.code,
+            Err(Stop::Failed(_)) => "failed",
+        }
+    }
+
+    /// `between` happens after the new files are written and before they take the place of the old ones.
+    fn try_it(name: &str, between: &dyn Fn(&Path)) -> (&'static str, PathBuf) {
+        let folder = folder(name);
+        let (project, layout) = (folder.join("project.yaml"), folder.join("project.layout.yaml"));
+        fs::write(&project, "old").unwrap();
+        let lock = Lock::take(&project, &mut || {}).ok().unwrap();
+        let project = Change { path: &project, old: Some(b"old"), new: Some(b"new") };
+        let layout = Change { path: &layout, old: None, new: Some(b"places") };
+        (code(lock.write(&project, &layout, &|| between(&folder))), folder)
+    }
+
+    fn text(folder: &Path, name: &str) -> String {
+        fs::read_to_string(folder.join(name)).unwrap_or_else(|_| "-".to_string())
+    }
+
+    #[test]
+    fn both_files_or_none() {
+        let (code, folder) = try_it("write-both", &|_| {});
+        assert_eq!((code, text(&folder, "project.yaml").as_str(), text(&folder, "project.layout.yaml").as_str()), ("done", "new", "places"));
+        assert_eq!(fs::read_dir(&folder).unwrap().count(), 2);
+    }
+
+    #[test]
+    fn a_file_that_changes_in_the_last_moment_is_kept() {
+        let (code, folder) = try_it("write-changed", &|folder| fs::write(folder.join("project.yaml"), "mine").unwrap());
+        assert_eq!((code, text(&folder, "project.yaml").as_str()), ("changed-since", "mine"));
+        let (code, folder) = try_it("write-changed-layout", &|folder| fs::write(folder.join("project.layout.yaml"), "mine").unwrap());
+        assert_eq!((code, text(&folder, "project.layout.yaml").as_str()), ("changed-since", "mine"));
+        assert_eq!(fs::read_dir(&folder).unwrap().count(), 2);
+    }
+
+    /// A person removed the lock and a second program made it again, even with the same text.
+    #[test]
+    fn a_lock_of_another_program_is_left_alone() {
+        for other in ["", "new"] {
+            let (code, folder) = try_it("write-lock", &|folder| {
+                let lock = folder.join("project.yaml.mechmesh-new");
+                fs::remove_file(&lock).unwrap();
+                fs::write(&lock, other).unwrap();
+            });
+            assert_eq!((code, text(&folder, "project.yaml").as_str()), ("busy", "old"));
+            assert_eq!(text(&folder, "project.yaml.mechmesh-new"), other);
+            assert!(!folder.join("project.layout.yaml").exists());
+        }
+        let (code, folder) = try_it("write-no-lock", &|folder| fs::remove_file(folder.join("project.yaml.mechmesh-new")).unwrap());
+        assert_eq!((code, text(&folder, "project.yaml").as_str()), ("busy", "old"));
+    }
+
+    #[test]
+    fn the_layout_is_put_back() {
+        let folder = folder("write-back");
+        let layout = folder.join("project.layout.yaml");
+        fs::write(&layout, "new places").unwrap();
+        put_back(&Change { path: &layout, old: Some(b"places"), new: Some(b"new places") }).unwrap();
+        assert_eq!(text(&folder, "project.layout.yaml"), "places");
+        put_back(&Change { path: &layout, old: None, new: Some(b"places") }).unwrap();
+        assert!(!layout.exists());
+    }
+
+    #[test]
+    fn the_lock_is_tried_again() {
+        let folder = folder("write-wait");
+        let project = folder.join("project.yaml");
+        fs::write(new_name(&project), "").unwrap();
+        let mut waits = 0;
+        assert!(Lock::take(&project, &mut || waits += 1).is_err());
+        assert_eq!(waits, TRIES);
+        let mut waits = 0;
+        let lock = Lock::take(&project, &mut || {
+            waits += 1;
+            if waits == 3 {
+                fs::remove_file(new_name(&project)).unwrap();
+            }
+        });
+        assert!(lock.is_ok() && waits == 3);
+        drop(lock);
+        assert!(!new_name(&project).exists());
+    }
+}

@@ -39,11 +39,15 @@ big="$work/parts-300/project.yaml"
 
 is_slow=0
 
+# Runs before each start and is not counted: an edit must find the file as it was, or it has nothing to write.
+prepare() { :; }
+
 # measure <what> <limit in ms> <arguments of the program>
 measure() {
   local what=$1 limit=$2 times=() sorted before after code i middle largest word
   shift 2
   for ((i = 0; i < starts; i++)); do
+    prepare
     before=$EPOCHREALTIME
     "$program" "$@" > "$work/answer.json" 2> "$work/errors.txt"
     code=$?
@@ -70,4 +74,10 @@ echo "$("$program" --version), $starts starts each"
 measure "fits, ground robot" 250 fits examples/ground-robot computer.uart1
 measure "fits, 300 parts" 600 fits "$work/parts-300" switch1.p5
 measure "view with values, ground robot" 250 view examples/ground-robot
+# The edits work on copies. They are measured as the app sends them, with an answer in JSON.
+mkdir -p "$work/ground-robot" "$work/edit-300"
+prepare() { cp examples/ground-robot/project.yaml "$work/ground-robot/project.yaml"; rm -f "$work/ground-robot/project.layout.yaml"; cp "$big" "$work/edit-300/project.yaml"; }
+measure "edit, one set, ground robot" 350 edit "$work/ground-robot" --json set gps.uart baud 9600
+measure "edit, one set, 300 parts" 900 edit "$work/edit-300" --json set lidar7_2 label Left
+measure "edit, one place, ground robot" 100 edit "$work/ground-robot" --json place gps 360 120
 exit $is_slow

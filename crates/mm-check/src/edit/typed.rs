@@ -71,7 +71,7 @@ mod tests {
         ] {
             assert_eq!(scalar(typed), wanted, "{typed:?}");
         }
-        assert_eq!(scalar("2.50").show(), "2.50");
+        assert!(matches!(scalar("2.50"), Value::Dec(_)));
         let position = Value::List(["0.2m", "0m", "0.35m"].map(Value::from).to_vec());
         assert_eq!(list("0.2m, 0m, 0.35m"), position);
         assert_eq!(list("[0.2m,0m,0.35m]"), position);

@@ -153,9 +153,12 @@ pub fn undo(answer: &Json) -> Json {
     serde_json::json!({ "form": "edit-1", "take_back": answer["patch"] })
 }
 
+/// Lines with their numbers from 1.
+pub type Numbered = Vec<(usize, String)>;
+
 /// The lines that are only in the old text and those that are only in the new one, each with its number from 1.
 /// Its own comparison, not the splices of the program.
-pub fn compare(old: &str, new: &str) -> (Vec<(usize, String)>, Vec<(usize, String)>) {
+pub fn compare(old: &str, new: &str) -> (Numbered, Numbered) {
     let (a, b): (Vec<&str>, Vec<&str>) = (old.split_inclusive('\n').collect(), new.split_inclusive('\n').collect());
     let start = a.iter().zip(&b).take_while(|(x, y)| x == y).count();
     let end = a[start..].iter().rev().zip(b[start..].iter().rev()).take_while(|(x, y)| x == y).count();

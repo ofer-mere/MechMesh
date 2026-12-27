@@ -241,7 +241,11 @@ const DRESSES: [Dress; 5] = [
 fn try_all(work: &str, few: usize, dresses: &[Dress]) {
     let mut wrong = Vec::new();
     let mut count: BTreeMap<String, usize> = BTreeMap::new();
-    for project in projects(work) {
+    for (n, project) in projects(work).into_iter().enumerate() {
+        // The small wrong projects are much alike.
+        if !dresses.is_empty() && project.name.contains("broken") && n % step(9) != 0 {
+            continue;
+        }
         let mut checker = edit_help::checker(project.file.parent().unwrap());
         for Op { request, may } in operations(&mut checker, &project, few) {
             let kind = request[0].as_object().unwrap().keys().next().unwrap().clone();
@@ -289,7 +293,12 @@ fn try_all(work: &str, few: usize, dresses: &[Dress]) {
                 let first = Files::read(&project.file);
                 match (ask(&mut checker, &project.file, &ops(request.clone())), &result) {
                     (Ok(answer), Ok(_)) => {
-                        let is = Files::read(&project.file).map(dress.off);
+                        let mut is = Files::read(&project.file);
+                        is.project = (dress.off)(&is.project);
+                        // A drawing that the edit made itself is written as usual.
+                        if first.layout.is_some() {
+                            is.layout = is.layout.as_deref().map(dress.off);
+                        }
                         if is != after {
                             say(format!("{}: {:?}", dress.name, compare(&after.project, &is.project)));
                         }

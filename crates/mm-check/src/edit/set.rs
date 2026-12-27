@@ -165,12 +165,11 @@ fn with_type(model: &Model, on: &Thing) -> String {
 impl Set {
     pub(super) fn plan(&self, scene: &mut Scene) -> Result<Plan, Stop> {
         let (on, key) = at_the_port(&self.on, &self.key)?;
+        let at = places(&scene.project.data, &on, &key)?.swap_remove(0);
+        let known = scene.system(|model, drawing, project| know(model, drawing, project, &on, &key))??;
         if on.kind == Kind::Link && key == ["type"] {
             return self.change_type(&on, scene);
         }
-        let places = places(&scene.project.data, &on, &key)?;
-        let at = places[0].clone();
-        let known = scene.system(|model, drawing, project| know(model, drawing, project, &on, &key))??;
         let (value, mut notes) = match known {
             Known::Field(field, variants) => (read(&self.typed, &field), variants),
             Known::NoField => {

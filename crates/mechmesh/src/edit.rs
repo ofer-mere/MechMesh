@@ -122,7 +122,27 @@ fn wait() {
 }
 
 pub fn run(edit: Edit) -> ExitCode {
-    let Edit { target, operation, request, break_lock: is_breaking, dry_run, json, folders } = edit;
+    let Edit { target, mut operation, request, break_lock: is_breaking, mut dry_run, mut json, folders } = edit;
+    if let Some(Operation::Set { words, .. }) = &mut operation {
+        // A value may begin with a minus, so clap leaves the options behind it among the words.
+        words.retain(|word| match word.as_str() {
+            "--json" => {
+                json = true;
+                false
+            }
+            "--dry-run" => {
+                dry_run = true;
+                false
+            }
+            _ => true,
+        });
+        if let Some(word) = words.iter().find(|word| word.starts_with("--")) {
+            return fail(&format!("set has no option {word}"));
+        }
+        if words.len() < 2 {
+            return fail("set needs a key and a value");
+        }
+    }
     let mut checker = folders.checker();
     let target = target_file(&target);
     match (operation, request, is_breaking) {
