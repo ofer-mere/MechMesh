@@ -37,15 +37,22 @@ export class History {
     return (direction === 'undo' ? this.done : this.undone).at(-1)
   }
 
-  /** The top step was taken back; `patch` takes that back again. */
-  moved(direction: Direction, patch: Patch) {
+  /**
+   * `step` was taken back; `patch` takes that back again. false: it is not the top step, so the history does not fit
+   * the files any more, and is gone.
+   */
+  moved(direction: Direction, step: Step, patch: Patch): boolean {
     const [from, to] = direction === 'undo' ? [this.done, this.undone] : [this.undone, this.done]
-    const step = from.pop()
-    if (step === undefined) return
+    if (from.at(-1) !== step) {
+      this.clear()
+      return false
+    }
+    from.pop()
     const back = stepOf(step.title, patch)
     if (back.bytes > this.most.bytes) to.length = 0
     else to.push(back)
     this.trim()
+    return true
   }
 
   clear() {

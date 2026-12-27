@@ -3,57 +3,20 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterAll, beforeEach, describe, expect, it } from 'vitest'
 import { onTheMap } from '../../src/map/things'
-import type { EditBridge, Operation } from '../../src/shared/editing'
-import type { Answer, Bridge } from '../../src/shared/source'
+import type { Operation } from '../../src/shared/editing'
 import { MOST_WAITING, useEditStore } from '../../src/window/edit-store'
 import { useStore } from '../../src/window/store'
 import { fixtures } from '../fixtures'
-import { calls, ground, shell } from './edit-setup'
+import { bridgeTo, calls, ground, shell } from './edit-setup'
 
 const g = ground('edit-store-test')
 afterAll(g.remove)
 
-/** What the page asked for, in the order of start and end. */
-let seen: string[] = []
-/** Holds back the answer of one channel, to let a later one come first. */
-let hold = new Map<string, Promise<void>>()
+let { seen, hold } = { seen: [] as string[], hold: new Map<string, Promise<void>>() }
 let chosen: string | null = null
-
 function page(options: Parameters<typeof shell>[0] = {}) {
-  const s = shell({ choose: () => chosen, ...options })
-  const ask = async <T>(channel: string, call: () => unknown): Promise<Answer<T>> => {
-    seen.push(`${channel}>`)
-    const held = hold.get(channel)
-    hold.delete(channel)
-    try {
-      const value = (await call()) as T
-      await held
-      return { ok: value }
-    } catch (e) {
-      return { error: (e as Error).message }
-    } finally {
-      seen.push(`<${channel}`)
-    }
-  }
-  const to = <T>(channel: string, ...args: unknown[]) => ask<T>(channel, () => s.channels.get(channel)?.(...args))
-  const edit: EditBridge = {
-    state: () => to('edit-state'),
-    apply: (ops) => to('edit', { ops }),
-    undo: () => to('undo'),
-    redo: () => to('redo'),
-    outside: () => to('edit-outside'),
-    breakLock: () => to('break-lock'),
-    library: () => to('library'),
-    fits: (port, without) => to('fits', port, without),
-    newProject: () => to('new-project'),
-  }
-  const bridge = {
-    edit,
-    open: (folder: string) => ask('open', () => s.open(folder)),
-    check: () => ask('check', () => s.program.check()),
-    startPage: () => ask('start-page', () => ({ examples: [], runnable: [], recent: [], noProgram: null })),
-  } as unknown as Bridge
-  Object.assign(globalThis, { window: { mechmesh: bridge } })
+  const s = bridgeTo(shell({ choose: () => chosen, ...options }))
+  ;({ seen, hold } = s)
   return s
 }
 
@@ -67,7 +30,7 @@ async function opened(name: string, how: Record<string, unknown> = {}, options: 
   const folder = g.project(name, how)
   await main().open(folder)
   await expect.poll(() => store().library).not.toBeNull()
-  seen = []
+  seen.length = 0
   return { ...s, folder }
 }
 const fixture = (name: string) => fixtures.find((f) => f.name === name) as (typeof fixtures)[number]
@@ -79,7 +42,7 @@ const sent = (folder: string) =>
 
 beforeEach(() => {
   main().close()
-  hold = new Map()
+  store().dismissLost()
   chosen = null
 })
 
@@ -160,7 +123,8 @@ describe('the store for editing', () => {
     for (let i = 0; i < 10; i++) store().apply([set(`n${i}`)])
     await idle()
     expect(sent(folder)).toHaveLength(4)
-    expect(store().message).toBe('the stand-in refuses this 6 further actions were not done.')
+    expect(store().message).toBe('the stand-in refuses this')
+    expect(store().lost).toEqual(['6 further actions were not done, because of this: the stand-in refuses this'])
     expect(readFileSync(join(folder, 'project.yaml'), 'utf8').match(/^# edit /gm)).toHaveLength(3)
   })
 
@@ -168,10 +132,13 @@ describe('the store for editing', () => {
     const { folder } = await opened('full', { edit: 'slow', delay: 3000 })
     for (let i = 0; i <= MOST_WAITING + 1; i++) store().apply([set(`n${i}`)])
     expect(store().waiting).toBe(MOST_WAITING)
-    expect(store().message).toContain('100 actions are waiting')
+    expect(store().lost).toEqual(['This was not done, because 100 actions are waiting already.'])
+    await expect.poll(() => sent(folder).length, { timeout: 10_000 }).toBe(1)
     main().close() // what waits belongs to this project
     await idle()
     expect(sent(folder)).toHaveLength(1)
+    expect(store().lost.at(-1)).toBe('The project was closed. 100 further actions were not done.')
+    await expect.poll(() => store().lost.at(-1), { timeout: 10_000 }).toContain('cannot be undone here')
   })
 
   it('asks about the uses, and about a lock', async () => {
@@ -211,7 +178,7 @@ describe('the store for editing', () => {
     writeFileSync(join(folder, 'project.yaml'), 'format: 1\n# by hand\n')
     store().focus()
     await idle()
-    expect(store()).toMatchObject({ undoTitle: null, redoTitle: null, message: expect.stringContaining('changed outside') as string })
+    expect(store()).toMatchObject({ undoTitle: null, redoTitle: null, lost: ['The file was changed outside. Earlier steps can no longer be undone here.'] })
     expect(store().values?.things[0]?.values[0]?.text).toBe('0')
   })
 
@@ -238,7 +205,7 @@ describe('the store for editing', () => {
     store().apply([set('a')])
     store().apply([set('b')])
     await main().open(g.project('second'))
-    expect(store().message).toBe('Another project was opened. 1 further action was not done.')
+    expect(store().lost[0]).toBe('Another project was opened. 1 further action was not done.')
     await idle()
     expect(sent(folder)).toHaveLength(1)
     expect(store()).toMatchObject({ undoTitle: null, editable: true })

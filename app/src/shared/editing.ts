@@ -15,10 +15,21 @@ export interface Titles {
 }
 
 export interface EditState extends Titles {
+  /**
+   * The number of this opening of the project. The page sends it back with everything it asks, so that nothing that a
+   * person does on one project is done on another one. It is a counter: the page can name no folder with it.
+   */
+  project: number
   /** false: the project can only be looked at, and `why` says why. */
   editable: boolean
   why: string | null
   values: Values | null
+}
+
+/** The project could not be read again. It can only be looked at until it can. */
+export interface Unread {
+  message: string
+  details?: string
 }
 
 /** What became of one edit, undo or redo. */
@@ -31,33 +42,65 @@ export type Outcome = Titles &
         kept: boolean
       }
     /** Nothing was written. `reread`: the files were changed outside; this is the project as it is now. */
-    | { kind: 'refused'; refusal: Refusal; reread: Result | null }
-    /** Another project was opened while the program worked. There is nothing to show. */
-    | { kind: 'stale' }
+    | { kind: 'refused'; refusal: Refusal; reread: Result | null; unread?: Unread | null }
+    /**
+     * The answer of the program cannot be used, so nobody knows from it what was done. `changed`: the files are not
+     * the ones from before, so the change may have been made. `reread` is the project as it is now.
+     */
+    | { kind: 'unknown'; message: string; details?: string; changed: boolean; reread: Result | null; unread: Unread | null }
+    /** The program is over its time limit and still works. `late` gives what becomes of it. */
+    | { kind: 'working'; message: string }
+    /**
+     * Another project is open now, so there is nothing to show. `made`: was the change made all the same, in the
+     * project for which it was meant? null: nobody knows. It cannot be undone here.
+     */
+    | { kind: 'stale'; made: boolean | null }
   )
 
 /** The files were changed by somebody else. The history is gone. */
 export interface Outside extends Titles {
-  result: Result
+  /** null: the project cannot be read any more, and `message` says so. */
+  result: Result | null
   message: string
+  details?: string
+}
+
+/** What the page tells the shell, so that closing the window drops nothing in silence. */
+export interface PageCount {
+  /** Actions of the person that wait or are on their way. */
+  unfinished: number
+  /** How often, since the page was loaded, an action was not made. */
+  notMade: number
 }
 
 export type Created = { folder: string; notes: string[] } | { refused: string }
 
+/** `project` is the number of `EditState`. With another number than that of the open project nothing is done. */
 export interface EditBridge {
   /** The values and the two titles of the open project. */
   state(): Promise<Answer<EditState>>
   /** One or more operations: all are done, or none. */
-  apply(ops: Operation[]): Promise<Answer<Outcome>>
-  undo(): Promise<Answer<Outcome>>
-  redo(): Promise<Answer<Outcome>>
+  apply(ops: Operation[], project: number | null): Promise<Answer<Outcome>>
+  undo(project: number | null): Promise<Answer<Outcome>>
+  redo(project: number | null): Promise<Answer<Outcome>>
+  /** After `working`: waits for the end of the program, however long it takes. */
+  late(project: number | null): Promise<Answer<Outcome>>
   /** null: the files are as the app last saw them (or an edit runs; ask again when it has ended). */
-  outside(): Promise<Answer<Outside | null>>
+  outside(project: number | null): Promise<Answer<Outside | null>>
   /** Only after an edit of the open project was refused with `busy`. The answer is a sentence. */
-  breakLock(): Promise<Answer<string>>
-  library(): Promise<Answer<Library>>
+  breakLock(project: number | null): Promise<Answer<string>>
+  library(project: number | null): Promise<Answer<Library>>
   /** Where a link from this port may end. `without`: a link that is left out, to plug its end elsewhere. */
-  fits(port: string, without?: string): Promise<Answer<Fits>>
+  fits(port: string, without: string | undefined, project: number | null): Promise<Answer<Fits>>
   /** Shows the folder dialog of the system and makes a project there. null: the person closed the dialog. */
   newProject(): Promise<Answer<Created | null>>
+  /** The person closed the project: the shell has no open project then. */
+  closed(): Promise<Answer<void>>
+  /** Called whenever one of the two counts changes. */
+  report(count: PageCount): Promise<Answer<void>>
+  /**
+   * The person wants to close the window, and it waits for `saving` changes. null: it stays open after all, because a
+   * change was not made. The listener answers with the counts of the page at that moment.
+   */
+  onClosing(listener: (saving: number | null) => PageCount): () => void
 }

@@ -19,6 +19,9 @@
 // huge (a very large answer), fail (exit code 2 and a sentence).
 // The modes of edit: ok, slow (answers after a while), never (no answer), refused, has-uses (a removal without
 // with_uses is refused), changed-since, busy, garbage, wrong-form. `refuseAt` refuses the n-th request.
+// Modes of edit that write the files and then lose the answer: wrote-garbage, wrote-crash (ends with 101 and a sentence
+// on the error output), wrote-huge, wrote-new-member (a member that this app does not know). ok-exit1 says ok, ends with
+// 1 and has written nothing. `mark` is a word that the broken answers hold.
 import { createHash } from 'node:crypto'
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
@@ -103,6 +106,9 @@ function view(folder, how) {
   print(all)
 }
 
+/** Does the patch fit the files as they are now? As the real program, the stand-in looks before it writes anything. */
+const fitsNow = (folder, patch) => patch.files.every(({ file, after }) => mark(bytes(join(folder, file))) === after)
+
 /** Takes the splices of a patch back, and gives the patch that does them again. */
 function takeBack(folder, patch) {
   const files = patch.files.map(({ file, before, after, splices }) => {
@@ -130,9 +136,10 @@ function edit(folder, how, request, number) {
     if (mode === 'refused') return refuse('cannot-set', `the stand-in refuses this ${how.mark ?? ''}`.trim())
     if (mode === 'changed-since') return refuse('changed-since', 'the files have changed')
     if (mode === 'busy') return refuse('busy', 'Another MechMesh may be editing this project', { lock: LOCK })
-    if (mode === 'garbage') return void process.stdout.write('this is no answer\n')
-    if (mode === 'wrong-form') return print({ ok: { form: 'edit-answer-2' } })
+    if (mode === 'garbage') return void process.stdout.write(`this is no answer ${how.mark ?? ''}\n`)
+    if (mode === 'wrong-form') return print({ ok: { form: 'edit-answer-2', ...(how.mark ? { mark: how.mark } : {}) } })
     if (request.made_for && JSON.stringify(request.made_for) !== JSON.stringify(fingerprints(folder))) return refuse('changed-since', 'the files have changed')
+    if (request.take_back && !fitsNow(folder, request.take_back)) return refuse('changed-since', 'the files have changed since this step')
     const ops = request.ops ?? []
     const uses = [{ file: YAML, line: 1, text: 'a cable ends there', goes: true }]
     if (mode === 'has-uses' && ops.some((o) => o.remove && !o.remove.with_uses)) return refuse('has-uses', 'it is used in 1 place', { uses })
@@ -141,7 +148,20 @@ function edit(folder, how, request, number) {
     const patch = request.take_back ? takeBack(folder, request.take_back) : placed ? append(folder, LAYOUT, '# placed\n') : append(folder, YAML, `# edit ${title}\n`)
     const whole = result(folder, how)
     const after = placed && !request.take_back ? { layout: whole.view.layout, files: whole.files } : whole
-    print({ ok: { form: 'edit-answer-1', title, names: [], notes: [], gone: [], patch, result: after } })
+    const ok = { form: 'edit-answer-1', title, names: [], notes: [], gone: [], patch, result: after }
+    if (mode === 'wrote-garbage') return void process.stdout.write(`this is no answer ${how.mark ?? ''}\n`)
+    if (mode === 'wrote-crash') {
+      process.stderr.write(`thread 'main' panicked at src/edit.rs:1:1: ${how.mark ?? ''} is not a char boundary\n`)
+      process.exitCode = 101
+      return
+    }
+    if (mode === 'wrote-huge') return void process.stdout.write('x'.repeat(3_000_000))
+    if (mode === 'wrote-new-member') return print({ ok: { ...ok, a_member_of_a_newer_program: how.mark ?? 1 } })
+    if (mode === 'ok-exit1') {
+      takeBack(folder, patch)
+      return print({ ok }, 1)
+    }
+    print({ ok })
   }
   const end = () => {
     finish()

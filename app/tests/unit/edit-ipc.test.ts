@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { afterAll, describe, expect, it, vi } from 'vitest'
+import { lookOnly } from '../../src/shell/run-folders'
 import { APP, calls, ground, shell } from './edit-setup'
 
 const g = ground('edit-ipc-test')
@@ -77,7 +78,7 @@ describe('editing in the shell', () => {
 
   it('a prepared example and a program without files can only be looked at', async () => {
     const s = shell()
-    s.state.shows = 'example'
+    await s.edits.all.openExample(join(APP, 'fixtures/team'))
     expect(s.edits.state()).toMatchObject({ editable: false, why: 'This is a prepared example. It can only be looked at.' })
     await expect(s.edits.apply({ ops: [op] })).rejects.toThrow('only be looked at')
     const library = await s.edits.library()
@@ -121,14 +122,14 @@ describe('editing in the shell', () => {
   it.each([
     ['garbage', 'not JSON text'],
     ['wrong-form', 'does not have the form'],
-  ])('says so when the answer to an edit is %s', async (mode, words) => {
+  ])('says that nothing was made when the answer to an edit is %s and the files are as before', async (mode, words) => {
     const { edits } = await opened(mode, { edit: mode })
-    await expect(edits.apply({ ops: [op] })).rejects.toThrow(words)
+    expect(await edits.apply({ ops: [op] })).toMatchObject({ kind: 'unknown', changed: false, message: expect.stringMatching(`^The change was not made. .*${words}`) as string })
   })
 
   it('never ends a running edit after the time limit, and starts no other one', async () => {
     const { edits, folder, program } = await opened('slow', { edit: 'slow', delay: 1500 }, { milliseconds: 100 })
-    await expect(edits.apply({ ops: [op] })).rejects.toThrow('did not answer within')
+    expect(await edits.apply({ ops: [op] })).toMatchObject({ kind: 'working', message: expect.stringContaining('did not answer within') as string })
     program.stop() // ends a view, never an edit
     await expect(edits.apply({ ops: [op] })).rejects.toThrow('still working on the last change')
     expect(await edits.outside()).toBeNull()
@@ -137,10 +138,12 @@ describe('editing in the shell', () => {
     expect(existsSync(join(folder, 'stand-in-ended'))).toBe(true)
   })
 
+  // Its answer is taken when it comes: see edit-fate.test.ts.
   it('a program that never answers stays, and blocks only its own project', async () => {
-    const { edits, folder, open } = await opened('never', { edit: 'never' }, { milliseconds: 500 })
-    await expect(edits.apply({ ops: [op] })).rejects.toThrow('It is left to finish')
+    const { edits, folder, open } = await opened('never', { edit: 'never' }, { milliseconds: 5000 })
+    const over = await edits.apply({ ops: [op] })
     const [call] = requests(folder)
+    expect(over).toMatchObject({ kind: 'working', message: expect.stringContaining(`end the process ${call?.pid ?? 0} in the list`) as string })
     expect(() => process.kill(call?.pid ?? 0, 0)).not.toThrow()
     await open(g.project('beside-never'))
     expect(await edits.apply({ ops: [op] })).toMatchObject({ kind: 'done' })
@@ -165,7 +168,7 @@ describe('editing in the shell', () => {
 
   it('refuses to read or unlock while a program is over its time, and does not wait for it', async () => {
     const { edits, folder } = await opened('late', { edit: 'slow', delay: 3000 }, { milliseconds: 200 })
-    await expect(edits.apply({ ops: [op] })).rejects.toThrow('did not answer')
+    expect(await edits.apply({ ops: [op] })).toMatchObject({ kind: 'working' })
     await expect(edits.reading(folder, () => Promise.resolve(1))).rejects.toThrow('Try again when it has ended')
     await edits.settled(folder)
     expect(await edits.reading(folder, () => Promise.resolve(1))).toBe(1)
@@ -238,7 +241,7 @@ describe('editing in the shell', () => {
       ),
     ]
     try {
-      for (const mode of ['ok', 'refused', 'has-uses', 'changed-since', 'busy', 'garbage', 'wrong-form', 'slow']) {
+      for (const mode of ['ok', 'refused', 'has-uses', 'changed-since', 'busy', 'garbage', 'wrong-form', 'slow', 'wrote-garbage', 'wrote-crash', 'wrote-new-member', 'ok-exit1']) {
         const folder = g.project(`log-${mode}`, { edit: mode, mark: MARK, delay: 300 }, `# ${MARK}\nformat: 1\n`)
         const s = shell({ milliseconds: 100_000 })
         await s.open(folder)
@@ -277,5 +280,35 @@ describe.skipIf(REAL === undefined)('editing with the real program', () => {
     expect(await s.edits.outside()).toMatchObject({ message: expect.stringContaining('changed outside') as string, undo: null, redo: null })
     expect(yaml(folder)).toBe(outside)
     expect(await s.edits.apply({ ops: [{ remove: { things: [{ kind: 'part', path: 'nothing' }] } }] })).toMatchObject({ kind: 'refused', refusal: { code: 'no-such-thing' } })
+  })
+})
+
+describe('examples that come with MechMesh', () => {
+  const where = { env: { MECHMESH_BIN: join(APP, 'tests/stand-in/mechmesh.mjs') }, beside: [] }
+  const REPO = resolve(APP, '..')
+  it.each([
+    [join(REPO, 'examples/first-run'), true],
+    [join(REPO, 'examples/broken/anything'), true],
+    [join(APP, 'tests/stand-in/examples/first-run'), true],
+    [join(REPO, 'examples/../examples/arm'), true],
+    [join(APP, 'samples/remote-rover'), false],
+    [join(REPO, 'examples-of-mine/first-run'), false],
+    [g.root, false],
+  ])('%s: look-only %s', (folder, only) => {
+    expect(lookOnly(where, APP, folder) !== null).toBe(only)
+    if (process.platform === 'win32') expect(lookOnly(where, APP, folder.toUpperCase()) !== null).toBe(only && !folder.includes('anything'))
+  })
+
+  it('a project that can only be looked at has its parts list, and takes no change', async () => {
+    const folder = g.project('example')
+    const s = shell()
+    await s.edits.all.open(folder, 'Because it is an example.')
+    expect(s.edits.state()).toMatchObject({ editable: false, why: 'Because it is an example.', values: null })
+    await expect(s.edits.apply({ ops: [op] })).rejects.toThrow('Because it is an example.')
+    await expect(s.edits.undo()).rejects.toThrow('Because it is an example.')
+    expect((await s.edits.library()).form).toBe('library-1')
+    writeFileSync(join(folder, 'project.yaml'), 'format: 1\n# by hand\n')
+    expect(await s.edits.outside()).toMatchObject({ result: {}, undo: null })
+    expect(s.edits.state().editable).toBe(false) // also after it was read again
   })
 })

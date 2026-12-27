@@ -27,10 +27,17 @@ export interface OpenProject {
   files: Files | null
 }
 
+/** One answer about a folder. */
+export interface Read extends OpenProject {
+  view: SystemView
+  findings: Findings
+}
+
 /** Asks the `mechmesh` program about a project folder: `mechmesh view --core <library> <folder>`. */
 export class ProgramSource implements SystemSource {
   private findings: Findings | null = null
-  private running = new AbortController()
+  /** The programs that run. A new view that the page asked for ends the old one, but never one that an edit needs. */
+  private readonly running = new Map<string, AbortController>()
   private last: OpenProject | null = null
 
   constructor(
@@ -41,12 +48,35 @@ export class ProgramSource implements SystemSource {
   ) {}
 
   async open(folder: string): Promise<SystemView> {
-    const target = resolve(folder) // a full path, so it can never be read as an option
-    await isProjectFolder(target)
-    const answer = read(await this.run(target))
-    this.findings = answer.findings
-    this.last = { folder: target, values: answer.values ?? null, files: answer.files ?? null }
+    const answer = await this.read(folder)
+    this.take(answer)
     return answer.view
+  }
+
+  /**
+   * Asks about a folder. What is open does not change: only `take` does that. `why`: the page wants to see it, or an
+   * edit needs to know what became of it.
+   */
+  async read(folder: string, why: 'open' | 'again' = 'open'): Promise<Read> {
+    const target = resolve(folder) // a full path, so it can never be read as an option
+    // Before the first wait, so that of two readings always the newer one stays.
+    const path = why === 'open' ? why : `${why} ${target}`
+    this.running.get(path)?.abort()
+    const running = new AbortController()
+    this.running.set(path, running)
+    try {
+      await isProjectFolder(target)
+      const { view, findings, values, files } = read(await this.run(target, running.signal))
+      return { folder: target, view, findings, values: values ?? null, files: files ?? null }
+    } finally {
+      if (this.running.get(path) === running) this.running.delete(path)
+    }
+  }
+
+  /** Makes this the open project. */
+  take({ folder, findings, values, files }: Read) {
+    this.findings = findings
+    this.last = { folder, values, files }
   }
 
   project(): OpenProject | null {
@@ -65,18 +95,16 @@ export class ProgramSource implements SystemSource {
     return Promise.resolve(onlyVariant(this.findings, variant))
   }
 
-  /** Ends a program that still runs. */
+  /** Ends every program that still runs. */
   stop() {
-    this.running.abort()
+    for (const one of this.running.values()) one.abort()
   }
 
-  private run(folder: string): Promise<Buffer> {
+  private run(folder: string, signal: AbortSignal): Promise<Buffer> {
     const found = findProgram(this.where)
     if ('problem' in found) throw new Error(found.problem)
     const { program } = found
     const core = findCore(this.where, program, this.appFolder)
-    this.stop()
-    this.running = new AbortController()
     const { milliseconds, bytes } = this.limits
     return new Promise((done, fail) => {
       // No shell: the folder is one argument, whatever signs its name holds.
@@ -94,7 +122,7 @@ export class ProgramSource implements SystemSource {
             maxBuffer: bytes,
             killSignal: 'SIGKILL',
             windowsHide: true,
-            signal: this.running.signal,
+            signal,
           },
           (error, stdout, stderr) => {
             if (error) fail(new Error(why(error, stderr.toString('utf8'), this.limits)))

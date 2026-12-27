@@ -31,13 +31,25 @@ const bridge: Bridge = {
   },
   edit: {
     state: () => edit<'state'>('edit-state'),
-    apply: (ops) => edit<'apply'>('edit', { ops }),
-    undo: () => edit<'undo'>('undo'),
-    redo: () => edit<'redo'>('redo'),
-    outside: () => edit<'outside'>('edit-outside'),
-    breakLock: () => edit<'breakLock'>('break-lock'),
-    library: () => edit<'library'>('library'),
-    fits: (port, without) => edit<'fits'>('fits', port, without),
+    apply: (ops, project) => edit<'apply'>('edit', { ops }, project),
+    undo: (project) => edit<'undo'>('undo', project),
+    redo: (project) => edit<'redo'>('redo', project),
+    late: (project) => edit<'late'>('edit-late', project),
+    outside: (project) => edit<'outside'>('edit-outside', project),
+    breakLock: (project) => edit<'breakLock'>('break-lock', project),
+    library: (project) => edit<'library'>('library', project),
+    fits: (port, without, project) => edit<'fits'>('fits', port, without, project),
+    closed: () => edit<'closed'>('project-closed'),
+    report: (count) => edit<'report'>('edit-report', count),
+    onClosing: (listener) => {
+      const call = (_event: IpcRendererEvent, question: number, saving: number | null) => {
+        void ipcRenderer.invoke('edit-closing-answer', question, listener(saving))
+      }
+      ipcRenderer.on('edit-closing', call)
+      return () => {
+        ipcRenderer.off('edit-closing', call)
+      }
+    },
     newProject: () => edit<'newProject'>('new-project'),
   },
   onMenu: (listener) => {

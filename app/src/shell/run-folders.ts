@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
-import { existsSync } from 'node:fs'
+import { existsSync, realpathSync } from 'node:fs'
 import { mkdir, readdir, readFile, rm } from 'node:fs/promises'
-import { basename, dirname, join, resolve } from 'node:path'
+import { basename, dirname, join, resolve, sep } from 'node:path'
 import type { RecentFolder } from '../shared/source'
 import { findProgram, type Where } from './find-program'
 
@@ -34,14 +34,36 @@ export async function projectChanged(folder: string, ranWith: Readonly<Record<st
   return false
 }
 
+/** Where the examples that come with MechMesh are: beside the program, and in the repository that the app runs from. */
+function exampleFolders(where: Where, appFolder: string): string[] {
+  const found = findProgram(where)
+  const beside = 'problem' in found ? [] : [join(dirname(found.program.args[0] ?? found.program.file), 'examples')]
+  return [...beside, resolve(appFolder, '../examples')]
+}
+
+const EXAMPLE = 'This is an example that comes with MechMesh. It can be run but not changed. To change something, make a new project, or open a copy of its folder.'
+
+/** Why this project can only be looked at, or null. However it was opened: nobody shall change an example by accident. */
+export function lookOnly(where: Where, appFolder: string, folder: string): string | null {
+  // The real path, so that a link or another way of writing the same folder makes no difference.
+  const real = (path: string) => {
+    try {
+      return realpathSync.native(path)
+    } catch {
+      return resolve(path)
+    }
+  }
+  const at = real(folder)
+  return exampleFolders(where, appFolder).some((f) => at.startsWith(real(f) + sep)) ? EXAMPLE : null
+}
+
 /** Example projects that can really run: beside the program, else those of the repository that the app runs from. */
 const RUNNABLE = ['first-run']
 export function runnableExamples(where: Where, appFolder: string): RecentFolder[] {
-  const found = findProgram(where)
-  if ('problem' in found) return []
-  const beside = dirname(found.program.args[0] ?? found.program.file)
+  if ('problem' in findProgram(where)) return []
+  const folders = exampleFolders(where, appFolder)
   return RUNNABLE.flatMap((name) => {
-    const folder = [join(beside, 'examples', name), resolve(appFolder, '../examples', name)].find((f) => existsSync(join(f, 'project.yaml')))
+    const folder = folders.map((f) => join(f, name)).find((f) => existsSync(join(f, 'project.yaml')))
     return folder === undefined ? [] : [{ folder, name }]
   })
 }
