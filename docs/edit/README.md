@@ -44,7 +44,7 @@ mechmesh check my-robot
 - **Write in a style that it does not know.** Then it names the line and says what to do by hand.
 - **Look inside comments and scripts.** A name in them stays. The answer says so when there may be one.
 - **Change `project.local.yaml`.** It belongs to one PC.
-- **Write through a symbolic link.**
+- **Write through a symbolic link.** This is about the files: `project.yaml`, `project.layout.yaml` and the lock. The project folder itself may be a link, because you named it.
 - **Look at variants when it judges a link.** `connect`, `replug` and `mechmesh fits` judge the project as it is written, without its variants. A link that they accept can still bring a finding in a variant; `mechmesh check` reports it. Known and open.
 
 ## Two programs at once

@@ -15,7 +15,7 @@ fn is_good(folder: &Path, name: &str) {
     let checked = run(folder, &["check", "."]);
     assert_eq!(checked.status.code(), Some(0), "{name}: {}", said(&checked));
     let view: Json = serde_json::from_slice(&run(folder, &["view", "."]).stdout).unwrap();
-    assert_eq!(view["view"]["project"]["name"], name, "{view}");
+    assert_eq!(view["view"]["project"]["name"], name);
     let before = fs::read_to_string(folder.join("project.yaml")).unwrap();
     edit(folder, "add-part lib/gps-receiver --name gps");
     let after = fs::read_to_string(folder.join("project.yaml")).unwrap();
@@ -34,5 +34,45 @@ fn a_name_that_yaml_reads_as_something_else() {
         let output = run(&top, &["new", &other, "--name", name]);
         assert_eq!(output.status.code(), Some(0), "{name}: {}", said(&output));
         is_good(&top.join(&other), name);
+    }
+}
+
+/// People keep project folders behind links. The project has the name that was typed, not that of the folder behind it.
+#[cfg(unix)]
+#[test]
+fn a_folder_behind_a_link() {
+    use std::os::unix::fs::symlink;
+    let top = work("new-link");
+    fs::create_dir(top.join("real")).unwrap();
+    symlink("real", top.join("my-link")).unwrap();
+    let output = run(&top, &["new", "my-link"]);
+    assert_eq!(output.status.code(), Some(0), "{}", said(&output));
+    is_good(&top.join("my-link"), "my-link");
+    assert!(top.join("real/project.yaml").is_file() && top.join("my-link").symlink_metadata().unwrap().is_symlink());
+    // A file of the project is never written through a link, also there: this one leads nowhere.
+    let other = top.join("other");
+    fs::create_dir(&other).unwrap();
+    symlink("../elsewhere", other.join("project.yaml")).unwrap();
+    symlink("other", top.join("other-link")).unwrap();
+    assert_eq!(run(&top, &["new", "other-link"]).status.code(), Some(1));
+    // A link that leads nowhere is no folder.
+    symlink("nowhere", top.join("dangling")).unwrap();
+    assert_eq!(run(&top, &["new", "dangling"]).status.code(), Some(1));
+    assert!(!top.join("elsewhere").exists() && !top.join("nowhere").exists());
+}
+
+#[test]
+fn the_name_of_the_folder_where_one_stands() {
+    let top = work("new-here");
+    for (at, typed) in [("one", "."), ("two", "../two"), ("three/below", "..")] {
+        fs::create_dir_all(top.join(at)).unwrap();
+        let output = run(&top.join(at), &["new", typed]);
+        if typed == ".." {
+            // There is a folder in it, so it is refused; the name is not looked at.
+            assert_eq!(output.status.code(), Some(1), "{}", said(&output));
+        } else {
+            assert_eq!(output.status.code(), Some(0), "{}", said(&output));
+            is_good(&top.join(at), at);
+        }
     }
 }

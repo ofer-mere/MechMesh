@@ -344,6 +344,35 @@ mod on_unix {
         }
     }
 
+    /// The folder may be behind a link: the person named it. The files in it may not.
+    #[test]
+    fn a_project_folder_behind_a_link() {
+        let top = work("folder-link");
+        let real = top.join("real");
+        fs::create_dir(&real).unwrap();
+        symlink("real", top.join("link")).unwrap();
+        let outside = top.join("outside");
+        fs::write(real.join("project.yaml"), walk_file("05-connected.yaml")).unwrap();
+        for (target, name) in [("link", "one"), ("link/project.yaml", "two")] {
+            let output = run(&top, &["edit", target, "add-body", "--name", name]);
+            assert_eq!(output.status.code(), Some(0), "{}", said(&output));
+        }
+        let text = fs::read_to_string(real.join("project.yaml")).unwrap();
+        assert!(text.contains("  one: { motion: fixed }") && text.contains("  two: { motion: fixed }"), "{text}");
+        assert!(top.join("link").symlink_metadata().unwrap().is_symlink());
+        let both = ops(json!([{ "add-body": { "name": "x" } }, { "place": { "places": [{ "on": part("gps"), "at": [5, 5] }] } }]));
+        for name in ["project.yaml", "project.layout.yaml", "project.yaml.mechmesh-new", "project.layout.yaml.mechmesh-new"] {
+            let kept = fs::read(real.join(name)).ok();
+            let _ = fs::remove_file(real.join(name));
+            fs::write(&outside, &text).unwrap();
+            symlink(&outside, real.join(name)).unwrap();
+            refused(&top.join("link"), &both, if name.ends_with("new") { "busy" } else { "not-a-normal-file" }, "");
+            assert_eq!(fs::read_to_string(&outside).unwrap(), text);
+            fs::remove_file(real.join(name)).unwrap();
+            kept.into_iter().for_each(|bytes| fs::write(real.join(name), bytes).unwrap());
+        }
+    }
+
     #[test]
     fn the_rights_of_the_file_stay() {
         let folder = folder_with("rights", "05-connected.yaml");

@@ -30,10 +30,9 @@ fn name_of(asked: Option<&str>, folder: &str) -> Result<(String, Option<String>)
 }
 
 fn make(folder: &Path, name: Option<&str>) -> Result<Answer, Stop> {
-    // `.` has a name too.
+    // `.` has a name too. A folder behind a symbolic link has the name that was typed.
     let full = std::path::absolute(folder).map_err(|e| Stop::Failed(format!("{}: {e}", folder.display())))?;
-    let full = crate::resolve(&full);
-    let of_folder = full.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
+    let of_folder = full.file_name().or(crate::resolve(&full).file_name()).map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
     let (name, note) = name_of(name, &of_folder)?;
     let text = text(&name)?;
     write::new_project(folder, &text)?;
