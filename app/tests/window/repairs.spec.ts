@@ -250,7 +250,10 @@ test('S5: a project of 2,000 parts is on the map in less than a minute, and the 
   test.setTimeout(240_000 + 3 * limit)
   const g = many('s5', 2000)
   const { page, app } = await start(g.folder, g.env)
-  await expect(page.getByText('Drawing 2000 parts.')).toBeVisible({ timeout: limit })
+  // The sentence 'Drawing 2000 parts.' is on the screen only while the map is being drawn. Whether a test sees it depends
+  // on which is faster, the program or the start of the test: on a machine of GitHub it was missed in two runs of three,
+  // also with five minutes to wait. So it is not asked here; what stays on the screen is asked. A test that shows the
+  // sentence with a program that is slow on purpose is still owed.
   await expect(page.locator('.react-flow__node').first()).toBeVisible({ timeout: limit }) // it was 131 s before
   await expect(page.getByText('This project is large: every change takes several seconds.')).toBeVisible()
   await expect.poll(await shut(app), { timeout: 60_000 }).toBe(false)
