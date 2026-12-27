@@ -1,6 +1,7 @@
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { afterAll, describe, expect, it, vi } from 'vitest'
+import { History } from '../../src/shell/history'
 import { lookOnly } from '../../src/shell/run-folders'
 import { APP, calls, ground, shell } from './edit-setup'
 
@@ -22,7 +23,7 @@ describe('editing in the shell', () => {
     const { edits, folder, program } = await opened('undo', { then: 'ground-robot' })
     const before = yaml(folder)
     const done = await edits.apply({ ops: [op] })
-    expect(done).toMatchObject({ kind: 'done', kept: true, undo: 'Do set', redo: null, done: { title: 'Do set' } })
+    expect(done).toMatchObject({ kind: 'done', forgotten: null, undo: 'Do set', redo: null, done: { title: 'Do set' } })
     expect(done).not.toHaveProperty('done.patch') // a patch is a right to write bytes: the page never gets it
     const after = yaml(folder)
     expect(after).not.toBe(before)
@@ -33,7 +34,7 @@ describe('editing in the shell', () => {
     expect(yaml(folder)).toBe(before)
     expect(await edits.redo()).toMatchObject({ kind: 'done', undo: 'Do set', redo: null })
     expect(yaml(folder)).toBe(after)
-    await expect(edits.redo()).rejects.toThrow('There is nothing to redo.')
+    expect(await edits.redo()).toMatchObject({ kind: 'nothing' })
   })
 
   it('a new edit empties what was undone', async () => {
@@ -99,6 +100,42 @@ describe('editing in the shell', () => {
   it('gives the uses of a thing that is in use', async () => {
     const { edits } = await opened('uses', { edit: 'has-uses' })
     expect(await edits.apply({ ops: [{ remove: { things: [] } }] })).toMatchObject({ kind: 'refused', refusal: { code: 'has-uses', uses: [{ goes: true }] } })
+  })
+
+  it('says once that the oldest step was dropped, at the moment at which it goes', async () => {
+    const { edits } = await opened('limit', {}, { history: new History({ steps: 2, bytes: 1e6 }) })
+    const said = []
+    for (let i = 0; i < 4; i++) said.push(((await edits.apply({ ops: [op] })) as { forgotten: unknown }).forgotten)
+    expect(said).toEqual([null, null, 'Undo keeps the last 2 changes. Older ones can no longer be undone.', null])
+  })
+
+  it('says it when a step is too large to keep', async () => {
+    const { edits } = await opened('large-step', {}, { history: new History({ steps: 200, bytes: 100 }) })
+    expect(await edits.apply({ ops: [op] })).toMatchObject({ undo: null, forgotten: 'This step is too large to keep, so it cannot be undone. Earlier steps can no longer be undone here.' })
+  })
+
+  it('has one place that clears the history, so that nothing clears it without a word', () => {
+    const files = readdirSync(join(APP, 'src/shell')).filter((f) => f.endsWith('.ts'))
+    const places = files.flatMap((f) => readFileSync(join(APP, 'src/shell', f), 'utf8').split('\n').filter((l) => /history\??\.clear\(|this\.clear\(|this\.done = \[\]|this\.done\.length = 0/.test(l)).map((l) => `${f}: ${l.trim()}`))
+    expect(places).toEqual(['edit-ipc.ts: this.history.clear()', 'history.ts: this.done = []'])
+  })
+
+  it('the answer to a question is done only to the project that the question was about', async () => {
+    const { edits, folder, open } = await opened('answer', { edit: 'has-uses' })
+    const ask = async () => ((await edits.apply({ ops: [{ remove: { things: [] } }] })) as { question: number }).question
+    const answers = await ask()
+    const yes = { ops: [{ remove: { things: [], with_uses: true } }] }
+    await expect(edits.apply({ ...yes, answers: answers + 1 })).rejects.toThrow('Ask again.')
+    appendFileSync(join(folder, 'project.yaml'), '# from outside\n')
+    await open(folder)
+    expect(edits.state().question).toBeNull()
+    const before = yaml(folder)
+    await expect(edits.apply({ ...yes, answers })).rejects.toThrow('The project changed while this question was open. Ask again.')
+    expect(yaml(folder)).toBe(before)
+    const next = await ask()
+    await open(folder) // the same files
+    expect(edits.state().question).toBe(next)
+    expect(await edits.apply({ ...yes, answers: next })).toMatchObject({ kind: 'done' })
   })
 
   it('reads the project again and forgets the history after changed-since', async () => {

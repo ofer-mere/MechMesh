@@ -129,6 +129,27 @@ export const useDrawStore = create<DrawStore>()((set, get) => {
   }
 })
 
+// A line that was let go waits for its verdict. Until then Escape or a press elsewhere gives it up, and no link is made.
+{
+  const press = () => { useDrawStore.getState().cancel() }
+  const key = (k: KeyboardEvent) => {
+    if (k.key !== 'Escape') return
+    k.stopPropagation() // it closes no card
+    press()
+  }
+  useDrawStore.subscribe(({ pull }, before) => {
+    const waits = pull?.dropped === true
+    if (waits === (before.pull?.dropped === true)) return
+    if (waits) {
+      window.addEventListener('keydown', key, true)
+      window.addEventListener('pointerdown', press, true)
+    } else {
+      window.removeEventListener('keydown', key, true)
+      window.removeEventListener('pointerdown', press, true)
+    }
+  })
+}
+
 /** What lies under the mouse: a port, a bus, an air or a service. */
 function under({ x, y }: Point): Pick<Pull, 'over' | 'part'> {
   const at = document.elementFromPoint(x, y)
@@ -157,8 +178,7 @@ function noClick() {
  * then it may be a click. `start` is the place that stays: the port, or the other end of the cable.
  */
 export function pullFrom(e: React.PointerEvent, start: Element, port: string, plug: Plug | null = null) {
-  // A line that was let go still waits for its answer: it is not thrown away for a new one.
-  if (e.button !== 0 || !useEditStore.getState().editable || useDrawStore.getState().pull?.dropped) return
+  if (e.button !== 0 || !useEditStore.getState().editable) return
   const first = { x: e.clientX, y: e.clientY }
   const store = useDrawStore.getState()
   const from = (to: Point): Point => {

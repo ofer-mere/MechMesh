@@ -151,10 +151,24 @@ While 10,000 records a second arrived for 30 seconds, the longest time between t
 
 | Check | Result |
 |---|---|
-| Unit tests, all of the app | 412 pass, one is for Linux only |
-| Tests in the real window, all of the app, with the stand-ins and with the real program | 88 of 88 in one run, and one more that was added after it. The test of the archive is skipped, because it needs an unpacked archive |
+| Unit tests, all of the app | 424 pass, five times in a row; one is for Linux only |
+| Tests in the real window, all of the app, with the stand-ins and with the real program | 105 of 105 in one run. The test of the archive is skipped, because it needs an unpacked archive |
 
 [Drawing a project](drawing.md#what-is-proven) says what these tests do. The bytes of the project file are compared after each step, a value typed just before the window closes is in the file, and what was refused or lost is said and stays until you close the message.
+
+**What an independent reader found.** `tests/window/repairs.spec.ts` repeats each finding with the real program: a question acts only on what it showed, closing a project of 600 parts loses nothing, every way in which the undo history ends is said, and a line that waits for the checker can be given up.
+
+**Large projects.** Measured on 27 December 2026 on one PC (Windows 10, 6 cores of 2017) while other work ran, with computers of 21 ports, every two joined by a cable. "Standstill" is the longest time in which the window answers nothing.
+
+| Parts | Start to map | One change | of it the program alone | Standstill in a change |
+|---|---|---|---|---|
+| 100 | 1.5 s | 0.6 s | 0.6 s | under 0.15 s |
+| 300 | 1.9 s | 1.5 to 2.0 s | 1.1 s | 0.3 s |
+| 600 | 2.4 s | 3.2 to 3.8 s | 2.2 s | 0.5 s |
+| 1,000 | 3.9 s | 5.2 to 6.2 s | 4 to 5 s | 1.0 s |
+| 2,000 | 6 to 8 s | 12 to 13.4 s | 9 to 10 s | 1.7 s |
+
+Before 27 December the map of 2,000 parts took more than two minutes: 122 s of that was the copy of the answer (64 MB) from the shell to the page, which now goes as one text. Arranging the boxes and finding the ways of the lines takes 0.4 s. From about 7,000 ports on, the bar says that every change takes several seconds.
 
 Not proven:
 
@@ -164,12 +178,17 @@ Not proven:
 - **The folder dialog of the system.** The tests answer for it. The drop is made with a command to the window, not with a mouse from a file manager.
 - **A real Linux desktop.** The Linux run used a virtual screen in a container, without the process sandbox of Chromium, because the container does not allow it. The archive was tried in the same container only.
 - **Screen readers.** Names and roles are set, but nobody has listened to it.
-- **Very large projects.** 300 parts were tried, not more.
+- **More than 2,000 parts.** The answer of the program may be 64 MB at most, and 2,000 computers need 96 % of that. A larger project could not be opened; this was calculated, not tried.
+- **Large projects with other parts**, with places that a person chose, or on Linux. Only the project above was measured.
 
 Known and open:
 
 - **Remembered projects stay editable.** The last five projects can be opened from the first page, and then changed, without a new act of the person outside the page. This is accepted, not solved: a page that went wrong could change one of these five projects, within what the `mechmesh` program accepts. Against that stand the strict rules of the window (see **Safety**), and that the page shows everything from files as text.
 - **Names of parts can be seen for a moment by other users of the same computer.** The question "what fits this port?" gives the names as words of a command (`mechmesh fits`), and systems show the words of running commands to other users. Values that you type do not go this way.
-- **Two apps at once on one project.** The program refuses to write over a change that it has not seen, and a lock keeps two writers apart. Two windows of the app working on one project at the same time were not tested.
+- **Two apps at once on one project.** The program refuses to write over a change that it has not seen, and a lock keeps two writers apart. An independent reader tried two apps on one project of 600 parts: the second one was refused, and after "Remove the lock" the change of the first one was refused with its text kept. No test repeats that.
 - **Changing projects on Linux.** All tests of this part ran on Windows only.
+- **Large projects are slow.** The program answers every change with the whole project: 64 MB for 2,000 parts. The full repair has two pieces. The program would send only what changed. The map would draw only the boxes in sight; for that, the search for a line's place (`data-port` in the page), the keyboard's way through the boxes, "Show everything" and the tests that count boxes must work without a box that is not drawn.
+- **Boxes placed very far away.** With places such as 900,000,000 the map looks empty, also after **Show everything**, because the map cannot be made that small. **Arrange again** brings the boxes back; the window does not say so.
+- **The window does not say what it cannot do yet.** A bus has no grips, a box does not move with the arrow keys, and a computer without a program has inputs but no word that programs are written in the text file. Only [Drawing a project](drawing.md#what-the-window-cannot-change-yet) says it.
+- **A drawing that cannot be read.** The window offers to throw it away, but the `mechmesh` program refuses that for a file that it cannot read. Until it can, correct or delete `project.layout.yaml` yourself.
 - **What cannot be done on the map yet:** dragging the end of a bus, a radio channel or a service to another port. Remove the port from the link in the text file, or delete the link and draw it again. Only the ends of a cable can be plugged elsewhere.

@@ -21,3 +21,11 @@ export function onTheMap(view: SystemView, findings: Findings): Findings {
   const things = thingsOf(view)
   return { ...findings, findings: findings.findings.map((f) => (things.has(`${f.on.kind}:${f.on.path}`) ? f : { ...f, on: PROJECT })) }
 }
+
+/**
+ * From about this many ports on, one change takes more than 2 s, because the program answers every change with the whole
+ * project. Measured on 27 December 2026 on one PC (6 cores of 2017) with parts of 21 ports: 1.5 to 2.0 s with 300
+ * parts, 3.2 to 3.8 s with 600.
+ */
+const LARGE = 7000
+export const isLarge = (view: SystemView) => view.parts.reduce((sum, p) => sum + p.ports.length, 0) > LARGE

@@ -3,7 +3,7 @@
 import type { Done, Operation, Refusal, Result, PlacedResult } from './edit.gen'
 import type { Fits } from './fits.gen'
 import type { Library } from './library.gen'
-import type { Answer } from './source'
+import type { Packed } from './source'
 import type { Values } from './values.gen'
 
 export type { Operation, Refusal, Result, PlacedResult, Fits, Library, Values }
@@ -24,6 +24,10 @@ export interface EditState extends Titles {
   editable: boolean
   why: string | null
   values: Values | null
+  /** Why steps can no longer be undone, if it was not said yet: the page says it once. */
+  forgotten: string | null
+  /** The number of the last question whose list is still true. null: none, or the project was changed since. */
+  question: number | null
 }
 
 /** The project could not be read again. It can only be looked at until it can. */
@@ -38,11 +42,20 @@ export type Outcome = Titles &
     | {
         kind: 'done'
         done: Pick<Done, 'title' | 'names' | 'notes' | 'gone' | 'result'>
-        /** false: this step is too large to keep, so it cannot be undone, and neither can the earlier ones. */
-        kept: boolean
+        /** Why steps can no longer be undone or redone since this one. null: they still can. */
+        forgotten: string | null
       }
+    /** There was no step to undo or redo, so nothing was done, and that is no mistake of the person. */
+    | { kind: 'nothing'; forgotten: string | null }
     /** Nothing was written. `reread`: the files were changed outside; this is the project as it is now. */
-    | { kind: 'refused'; refusal: Refusal; reread: Result | null; unread?: Unread | null }
+    | {
+        kind: 'refused'
+        refusal: Refusal
+        reread: Result | null
+        unread?: Unread | null
+        /** With `has-uses` and `busy`: the number of the question to the person. The answer is sent with it. */
+        question?: number
+      }
     /**
      * The answer of the program cannot be used, so nobody knows from it what was done. `changed`: the files are not
      * the ones from before, so the change may have been made. `reread` is the project as it is now.
@@ -78,26 +91,29 @@ export type Created = { folder: string; notes: string[] } | { refused: string }
 /** `project` is the number of `EditState`. With another number than that of the open project nothing is done. */
 export interface EditBridge {
   /** The values and the two titles of the open project. */
-  state(): Promise<Answer<EditState>>
-  /** One or more operations: all are done, or none. */
-  apply(ops: Operation[], project: number | null): Promise<Answer<Outcome>>
-  undo(project: number | null): Promise<Answer<Outcome>>
-  redo(project: number | null): Promise<Answer<Outcome>>
+  state(): Promise<Packed<EditState>>
+  /**
+   * One or more operations: all are done, or none. `answers`: this is what the person answered to the question with
+   * this number. It is done only if the project is still the one that the question was about.
+   */
+  apply(ops: Operation[], project: number | null, answers?: number): Promise<Packed<Outcome>>
+  undo(project: number | null): Promise<Packed<Outcome>>
+  redo(project: number | null): Promise<Packed<Outcome>>
   /** After `working`: waits for the end of the program, however long it takes. */
-  late(project: number | null): Promise<Answer<Outcome>>
+  late(project: number | null): Promise<Packed<Outcome>>
   /** null: the files are as the app last saw them (or an edit runs; ask again when it has ended). */
-  outside(project: number | null): Promise<Answer<Outside | null>>
+  outside(project: number | null): Promise<Packed<Outside | null>>
   /** Only after an edit of the open project was refused with `busy`. The answer is a sentence. */
-  breakLock(project: number | null): Promise<Answer<string>>
-  library(project: number | null): Promise<Answer<Library>>
+  breakLock(project: number | null): Promise<Packed<string>>
+  library(project: number | null): Promise<Packed<Library>>
   /** Where a link from this port may end. `without`: a link that is left out, to plug its end elsewhere. */
-  fits(port: string, without: string | undefined, project: number | null): Promise<Answer<Fits>>
+  fits(port: string, without: string | undefined, project: number | null): Promise<Packed<Fits>>
   /** Shows the folder dialog of the system and makes a project there. null: the person closed the dialog. */
-  newProject(): Promise<Answer<Created | null>>
+  newProject(): Promise<Packed<Created | null>>
   /** The person closed the project: the shell has no open project then. */
-  closed(): Promise<Answer<void>>
+  closed(): Promise<Packed<void>>
   /** Called whenever one of the two counts changes. */
-  report(count: PageCount): Promise<Answer<void>>
+  report(count: PageCount): Promise<Packed<void>>
   /**
    * The person wants to close the window, and it waits for `saving` changes. null: it stays open after all, because a
    * change was not made. The listener answers with the counts of the page at that moment.

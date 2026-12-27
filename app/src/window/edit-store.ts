@@ -5,15 +5,24 @@
 // `lost`, and only the person takes a message out of there.
 import { create } from 'zustand'
 import type { EditBridge, EditState, Fits, Library, Operation, Outcome, PageCount, Unread } from '../shared/editing'
-import type { Answer } from '../shared/source'
+import { unpack, type Packed } from '../shared/source'
 import type { Refusal } from '../shared/edit.gen'
 import { useStore } from './store'
 
 export const MOST_WAITING = 100
 export const MOST_LOST = 20
 
-/** What the person must be asked. `ops` is what was refused, so that it can be sent again. */
-export type Question = { kind: 'has-uses'; refusal: Refusal; ops: Operation[] } | { kind: 'busy'; refusal: Refusal; ops: Operation[] }
+/**
+ * What the person must be asked. `ops` is what was refused, so that it can be sent again with `asked`, the number of
+ * the question: then it is done only to the project that the question was about.
+ */
+export interface Question {
+  kind: 'has-uses' | 'busy'
+  refusal: Refusal
+  ops: Operation[]
+  asked: number
+}
+const ASK_AGAIN = 'The project changed while this question was open. Ask again.'
 
 export interface Drag {
   port: string
@@ -43,7 +52,8 @@ interface EditStore {
   notes: string[]
   question: Question | null
   drag: Drag | null
-  apply: (ops: Operation[]) => void
+  /** `answers`: the number of the question that this answers. */
+  apply: (ops: Operation[], answers?: number) => void
   undo: () => void
   redo: () => void
   /** The window got the focus: were the files changed outside? Asked when nothing else is on its way. */
@@ -61,8 +71,8 @@ interface EditStore {
   refresh: () => Promise<void>
 }
 
-async function ok<T>(answer: Promise<Answer<T>>): Promise<T> {
-  const a = await answer
+async function ok<T>(answer: Promise<Packed<T>>): Promise<T> {
+  const a = unpack(await answer)
   if ('error' in a) throw Object.assign(new Error(a.error), { details: a.details ?? null })
   return a.ok
 }
@@ -177,6 +187,13 @@ export const useEditStore = create<EditStore>()((set, get) => {
     set({ lost: withLost(get().lost, text), ...(details ? { details } : {}) })
   }
 
+  /** What the question listed may not be true any more, so it is not asked any more. */
+  function askAgain() {
+    if (get().question === null) return
+    set({ question: null })
+    lose(ASK_AGAIN)
+  }
+
   /** The last action failed: nothing that waits is done. */
   function stop(words: string, details: string | null = null) {
     const dropped = empty()
@@ -193,7 +210,7 @@ export const useEditStore = create<EditStore>()((set, get) => {
     if ('values' in result) set({ values: result.values })
   }
 
-  function change(send: (number: number | null) => Promise<Answer<Outcome>>, ops: Operation[]) {
+  function change(send: (number: number | null) => Promise<Packed<Outcome>>, ops: Operation[]) {
     const meant = number // the project that the person sees now, whatever is open when this has its turn
     return async () => {
       const at = project
@@ -217,11 +234,15 @@ export const useEditStore = create<EditStore>()((set, get) => {
         return
       }
       const titles = { undoTitle: outcome.undo, redoTitle: outcome.redo }
+      if (outcome.kind === 'nothing') {
+        set(titles)
+        if (outcome.forgotten !== null) lose(outcome.forgotten, null, false)
+        return
+      }
       if (outcome.kind === 'done') {
         take(outcome.done.result)
-        const notes = [...outcome.done.notes]
-        if (!outcome.kept) notes.push('This step is too large to keep, so it cannot be undone.')
-        set({ ...titles, notes, message: null, details: null })
+        set({ ...titles, notes: outcome.done.notes, message: null, details: null })
+        if (outcome.forgotten !== null) lose(outcome.forgotten, null, false)
         return
       }
       const { reread, unread } = outcome
@@ -241,7 +262,7 @@ export const useEditStore = create<EditStore>()((set, get) => {
         lose(`The file was changed outside. Earlier steps can no longer be undone here, and this change was not made.${notDone(empty())}`)
         if (unread) cannotRead(unread)
       } else stop(refusal.text)
-      if (refusal.code === 'has-uses' || refusal.code === 'busy') set({ question: { kind: refusal.code, refusal, ops } })
+      if (refusal.code === 'has-uses' || refusal.code === 'busy') set({ question: { kind: refusal.code, refusal, ops, asked: outcome.question ?? 0 } })
     }
   }
 
@@ -257,6 +278,7 @@ export const useEditStore = create<EditStore>()((set, get) => {
       const at = project
       const outside = await ok(bridge().outside(number))
       if (at !== project || outside === null) return
+      askAgain()
       if (outside.result === null) {
         cannotRead(outside)
         return
@@ -268,7 +290,7 @@ export const useEditStore = create<EditStore>()((set, get) => {
     },
   }
 
-  if (typeof window !== 'undefined')
+  if (typeof window !== 'undefined') {
     maybe().onClosing?.((saving) => {
       // What stands in an input and was not left yet is sent too: at the first question, and before the window would close.
       if (saving !== null && (get().closing === null || count.unfinished === 0) && typeof document !== 'undefined' && document.activeElement instanceof HTMLElement) document.activeElement.blur()
@@ -278,6 +300,9 @@ export const useEditStore = create<EditStore>()((set, get) => {
       } else set({ closing: Math.max(saving, count.unfinished) || null })
       return { ...count }
     })
+    // From now on the shell waits for the answer of this page before it closes the window.
+    void maybe().report?.({ ...count })
+  }
 
   // Another project, or the same one read again: what was known about it may be wrong now.
   useStore.subscribe((now, before) => {
@@ -317,8 +342,8 @@ export const useEditStore = create<EditStore>()((set, get) => {
     question: null,
     drag: null,
 
-    apply(ops) {
-      add(change((n) => bridge().apply(ops, n), ops))
+    apply(ops, answers) {
+      add(change((n) => bridge().apply(ops, n, answers), ops))
     },
     undo() {
       add(change((n) => bridge().undo(n), []))
@@ -400,10 +425,13 @@ export const useEditStore = create<EditStore>()((set, get) => {
       }
       try {
         const state = await ok(bridge().state())
+        if (at === project && state.forgotten !== null) lose(state.forgotten, null, false) // the shell says it only once
         if (old() || leaving()) return // while another project is opened, this may be the state of that one
         const { editable, why, values, undo, redo } = state
         number = state.project
         set({ editable, why, values, undoTitle: undo, redoTitle: redo })
+        const { question } = get()
+        if (question !== null && question.asked !== state.question) askAgain()
         // Without a project that can be read there is no parts list, and the map says already why.
         if (useStore.getState().view?.readable === false) return
         // The parts list belongs to the project: each one names its libraries differently.

@@ -16,11 +16,11 @@ const idle = async () => {
 }
 const set = (typed: string): Operation => ({ set: { on: { kind: 'project', path: '' }, key: ['name'], typed } })
 const CHANGED = 'The file was changed outside. Earlier steps can no longer be undone here.'
-async function opened(name: string, how: Record<string, unknown> = {}) {
+async function opened(name: string, how: Record<string, unknown> = {}, editable = true) {
   const s = bridgeTo(shell())
   const folder = g.project(name, how)
   await main().open(folder)
-  await expect.poll(() => store().editable).toBe(true)
+  await expect.poll(() => [store().editable, store().why !== null]).toEqual([editable, !editable])
   return { ...s, folder }
 }
 beforeEach(() => {
@@ -64,7 +64,7 @@ describe('what was not made', () => {
     store().focus()
     store().undo()
     await idle()
-    expect(store()).toMatchObject({ message: 'There is nothing to undo.', lost: [CHANGED] })
+    expect(store()).toMatchObject({ message: null, lost: [CHANGED] })
   })
 
   it('a change that was refused because the file was changed outside is said there too', async () => {
@@ -92,7 +92,7 @@ describe('what was not made', () => {
 
 describe('reading the open project again', () => {
   it('asks for no parts list when the project cannot be read, and for one when it can be read again', async () => {
-    const { folder } = await opened('unreadable', { fixture: 'broken-01-duplicate-key', library: 'refused' })
+    const { folder } = await opened('unreadable', { fixture: 'broken-01-duplicate-key', library: 'refused' }, false)
     expect(main().view?.readable).toBe(false)
     await expect.poll(() => store().running).toBe(false)
     expect(calls(folder).map((c) => c.argv[0])).not.toContain('library')

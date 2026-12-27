@@ -1,5 +1,5 @@
 // The store of the page, with the shell's channels and the stand-in behind it, and no window.
-import { readFileSync, writeFileSync } from 'node:fs'
+import { appendFileSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterAll, beforeEach, describe, expect, it } from 'vitest'
 import { onTheMap } from '../../src/map/things'
@@ -155,6 +155,58 @@ describe('the store for editing', () => {
     await idle()
     expect(store()).toMatchObject({ question: null, message: 'The lock is removed' })
     expect(calls(folder).at(-1)?.argv).toContain('--break-lock')
+  })
+
+  it('"Check again" says that the history is gone when the files were changed, and says nothing when they were not', async () => {
+    const { folder } = await opened('again')
+    store().apply([set('a')])
+    await idle()
+    await main().checkAgain()
+    await idle()
+    await expect.poll(() => store().undoTitle).toBe('Do set')
+    expect(store().lost).toEqual([])
+    appendFileSync(join(folder, 'project.yaml'), '# from outside\n')
+    await main().checkAgain()
+    await expect.poll(() => store().undoTitle).toBeNull()
+    expect(store().lost).toEqual(['The file was changed outside. Earlier steps can no longer be undone here.'])
+  })
+
+  it('more undos than there are steps do nothing, and what was pressed after them is done', async () => {
+    const { folder } = await opened('too-often')
+    store().apply([set('a')])
+    for (let i = 0; i < 5; i++) store().undo()
+    for (let i = 0; i < 3; i++) store().redo()
+    store().apply([set('b')])
+    await idle()
+    expect(store()).toMatchObject({ message: null, lost: [], undoTitle: 'Do set', redoTitle: null })
+    expect(readFileSync(join(folder, 'project.yaml'), 'utf8').match(/^# edit /gm)).toHaveLength(2)
+  })
+
+  it('a question is gone when the project was read again and is not the same, and stays when it is', async () => {
+    const { folder } = await opened('asked', { edit: 'has-uses' })
+    const remove: Operation[] = [{ remove: { things: [{ kind: 'part', path: 'gps' }] } }]
+    const ask = async () => {
+      store().apply(remove)
+      await idle()
+      expect(store().question).not.toBeNull()
+    }
+    const outside = () => { appendFileSync(join(folder, 'project.yaml'), '# from outside\n') }
+    const AGAIN = 'The project changed while this question was open. Ask again.'
+    await ask()
+    await main().checkAgain()
+    await idle()
+    expect(store().question).not.toBeNull() // nothing changed
+    outside()
+    await main().checkAgain()
+    await expect.poll(() => store().question).toBeNull()
+    expect(store().lost).toContain(AGAIN)
+    store().dismissLost()
+    await ask()
+    outside()
+    store().focus()
+    await idle()
+    expect(store().question).toBeNull()
+    expect(store().lost).toContain(AGAIN)
   })
 
   it('the focus while an edit runs does not take our own change for one from outside', async () => {
