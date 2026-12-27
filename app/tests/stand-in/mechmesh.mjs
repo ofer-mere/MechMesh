@@ -122,7 +122,7 @@ function append(folder, file, line) {
 function edit(folder, how, request, number) {
   const mode = how.refuseAt === number ? 'refused' : (how.edit ?? 'ok')
   const finish = () => {
-    if (mode === 'refused') return refuse('cannot-set', 'the stand-in refuses this')
+    if (mode === 'refused') return refuse('cannot-set', `the stand-in refuses this ${how.mark ?? ''}`.trim())
     if (mode === 'changed-since') return refuse('changed-since', 'the files have changed')
     if (mode === 'busy') return refuse('busy', 'Another MechMesh may be editing this project', { lock: LOCK })
     if (mode === 'garbage') return void process.stdout.write('this is no answer\n')
@@ -132,7 +132,7 @@ function edit(folder, how, request, number) {
     const uses = [{ file: YAML, line: 1, text: 'a cable ends there', goes: true }]
     if (mode === 'has-uses' && ops.some((o) => o.remove && !o.remove.with_uses)) return refuse('has-uses', 'it is used in 1 place', { uses })
     const placed = ops.length > 0 && ops.every((o) => o.place)
-    const title = request.take_back ? 'Undo' : `Do ${Object.keys(ops[0] ?? {})[0] ?? 'nothing'}`
+    const title = request.take_back ? 'Undo' : `Do ${Object.keys(ops[0] ?? {})[0] ?? 'nothing'}${how.mark ? ` ${how.mark}` : ''}`
     const patch = request.take_back ? takeBack(folder, request.take_back) : placed ? append(folder, LAYOUT, '# placed\n') : append(folder, YAML, `# edit ${title}\n`)
     const whole = result(folder, how)
     const after = placed && !request.take_back ? { layout: whole.view.layout, files: whole.files } : whole
