@@ -25,7 +25,7 @@ protocol.registerSchemesAsPrivileged([{ scheme: SCHEME, privileges: { standard: 
 
 const APP = resolve(__dirname, '../../..')
 const examples = new FixtureSource(join(APP, 'fixtures'))
-const where: Where = { env: process.env, beside: app.isPackaged ? [dirname(process.execPath), process.resourcesPath] : [APP] }
+const where: Where = { env: process.env, beside: app.isPackaged ? [dirname(process.execPath), resolve(dirname(process.execPath), '..'), process.resourcesPath] : [APP] }
 const program = new ProgramSource(where, APP)
 let current: SystemSource | null = null
 
