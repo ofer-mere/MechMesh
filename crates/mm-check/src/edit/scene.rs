@@ -79,7 +79,7 @@ impl Open {
     }
 
     /// The line that this one was before the whole request.
-    fn first_line(&self, line: usize) -> usize {
+    pub(super) fn first_line(&self, line: usize) -> usize {
         let Some(text) = self.text.as_deref().filter(|_| !self.splices.is_empty()) else { return line };
         let mut at = line_starts(text).nth(line.saturating_sub(1)).unwrap_or(text.len());
         for splice in self.splices.iter().rev() {

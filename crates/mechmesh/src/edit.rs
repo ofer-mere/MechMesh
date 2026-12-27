@@ -23,7 +23,7 @@ pub struct Edit {
     /// Do what a request in this file asks for. - reads it from the standard input. The form is described in proto/. The answer is always JSON.
     #[arg(long, value_name = "FILE")]
     request: Option<PathBuf>,
-    /// Remove the lock that a program has left behind when it was stopped in the middle of an edit.
+    /// After a program was stopped in the middle of an edit: bring the files into one state, and remove its lock.
     #[arg(long)]
     break_lock: bool,
     /// Do everything but write.

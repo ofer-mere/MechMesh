@@ -2,7 +2,7 @@
 
 use super::names::{Spot, exists, spot, steps};
 use super::scene::{Scene, value_at};
-use super::typed::{read, readings};
+use super::typed::{read, readings, what_is_wrong};
 use super::{Kind, Line, Plan, Refusal, Stop, Thing, whole};
 use crate::model::Model;
 use crate::offer::Field;
@@ -186,12 +186,30 @@ impl Set {
     pub(super) fn plan(&self, scene: &mut Scene) -> Result<Plan, Stop> {
         let (on, key) = shortest(&self.on, &self.key)?;
         let at = places(&scene.project.data, &on, &key)?.swap_remove(0);
-        let known = scene.system(|model, drawing, project| know(model, drawing, project, &on, &key))??;
+        let is_there = value_at(&scene.project.data, &at).is_some();
+        let known = scene.system(|model, drawing, project| {
+            let known = know(model, drawing, project, &on, &key);
+            // A path under `set` of an assembly says `gps.accuracy` for a setting, so `unset` finds it by that name. So does this.
+            if known.is_err() && is_there && on.path.contains('/') && key[0] != "settings" {
+                let setting = [&["settings".to_string()], &key[..]].concat();
+                return know(model, drawing, project, &on, &setting).or(known);
+            }
+            known
+        })??;
         if is_type(&on, &key) {
             return whole::change_type(&on, &self.typed, scene);
         }
         let (value, mut notes) = match known {
-            Known::Field(field, variants) => (read(&self.typed, &field), variants),
+            Known::Field(field, variants) => {
+                let value = read(&self.typed, &field);
+                if !scene.is_allowed(&at, &value) {
+                    // The checker has a sentence about the field, and the format only one about its own rules.
+                    if let Some(why) = what_is_wrong(scene.checker, &value, &field) {
+                        return Err(cannot(format!("'{}' of {}: {why}", key.join("."), called(&on))).into());
+                    }
+                }
+                (value, variants)
+            }
             Known::NoField => {
                 let value = readings(&self.typed).into_iter().find(|value| scene.is_allowed(&at, value));
                 let why = || cannot(format!("'{}' of {} cannot be '{}': the project file has no such value there", key.join("."), called(&on), self.typed));

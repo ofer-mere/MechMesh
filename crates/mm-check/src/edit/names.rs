@@ -156,12 +156,21 @@ pub(super) fn copy_name_is_free(project: &Value, kind: Kind, name: &str, old: &[
     Ok(())
 }
 
+const MOST_LETTERS: usize = 200;
+
 /// Can a thing have this name?
 pub(super) fn check_name(project: &Value, kind: Kind, name: &str) -> Result<(), Refusal> {
+    // Nobody types such a name, and it makes every message unreadable.
+    if name.chars().count() > MOST_LETTERS {
+        return Err(Refusal::new("bad-name", format!("a name has at most {MOST_LETTERS} letters, and this one has {}", name.chars().count())));
+    }
     let mut letters = name.chars();
     let is_name = letters.next().is_some_and(|c| c.is_ascii_lowercase()) && letters.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_');
     if !is_name {
         return Err(Refusal::new("bad-name", format!("'{name}' is no name. Use lowercase letters, digits and underscores, and start with a letter")));
+    }
+    if name == Kind::Project.as_str() {
+        return Err(Refusal::new("bad-name", "'project' stands for the project itself. Take another name"));
     }
     if kind != Kind::Body && RESERVED_TOP.contains(&name) {
         return Err(Refusal::new("bad-name", format!("'{name}' has a meaning of its own in a project file. Take another name")));

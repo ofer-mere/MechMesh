@@ -250,3 +250,38 @@ fn a_file_that_changed_after_the_stop() {
         }
     }
 }
+
+/// `new` that fails leaves nothing, and one that was stopped leaves a file that the next one explains.
+#[test]
+fn a_new_project_that_fails_or_is_stopped() {
+    if shim().is_none() {
+        return;
+    }
+    let top = work("stopped-new");
+    let mut stops = 0;
+    for n in 1.. {
+        let output = disturbed(&top, &["new", "a/b"], ("FAIL_AT", n));
+        if output.status.code() == Some(0) {
+            break;
+        }
+        assert_eq!(output.status.code(), Some(2), "{}", said(&output));
+        // The one call that cannot be undone is the last one: taking the left file away.
+        assert!(!top.join("a").exists() || top.join("a/b/project.yaml.mechmesh-next").exists(), "FAIL_AT={n}: {}", said(&output));
+        let _ = fs::remove_dir_all(top.join("a"));
+    }
+    for n in 1.. {
+        let _ = fs::remove_dir_all(top.join("a"));
+        if disturbed(&top, &["new", "a/b"], ("STOP_AT", n)).status.signal().is_none() {
+            break;
+        }
+        stops += 1;
+        let output = run(&top, &["new", "a/b"]);
+        if top.join("a/b/project.yaml.mechmesh-next").exists() {
+            assert_eq!(output.status.code(), Some(1), "{}", said(&output));
+            assert!(said(&output).contains("holds project.yaml.mechmesh-next, which a MechMesh that was stopped has left"), "{}", said(&output));
+        } else {
+            assert_eq!(output.status.code(), Some(0), "{}", said(&output));
+        }
+    }
+    assert!(stops > 2);
+}

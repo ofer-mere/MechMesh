@@ -85,9 +85,7 @@ fn and_stands_between_two_operations() {
         assert!(said(&output).contains("--and stands between two operations"), "{line}: {}", said(&output));
         assert_eq!(text(&folder), before, "{line}");
     }
-    for (line, why) in
-        [("take-back a.json --and add-body", "take-back stands alone"), ("add-body --and nothing", "nothing"), ("add-body --and set gps label", "values required")]
-    {
+    for (line, why) in [("take-back a.json --and add-body", "take-back stands alone"), ("add-body --and nothing", "nothing"), ("add-body --and set gps label", "values required")] {
         let output = run(&folder, &words(line));
         assert_eq!(output.status.code(), Some(2), "{line}: {}", said(&output));
         assert!(said(&output).contains(why), "{line}: {}", said(&output));

@@ -303,6 +303,10 @@ impl Checker {
     /// things have the name. `made`: what operations before make in the same request, so that it is not in the file yet.
     pub fn thing_called(&mut self, project: &Path, name: &str, made: &[Thing]) -> Result<Thing, Stop> {
         let thing = |kind: Kind, path: &str| Ok(Thing { kind, path: path.to_string() });
+        // The word stands for the project, also in a file that has a part with this name.
+        if name == Kind::Project.as_str() {
+            return thing(Kind::Project, "");
+        }
         if let Some((kind, path)) = name.split_once(':') {
             let all = [Kind::Project, Kind::Part, Kind::Port, Kind::Link, Kind::Body];
             let kind = all.into_iter().find(|one| one.as_str() == kind).ok_or_else(|| Stop::Failed(format!("'{kind}' is no kind of thing. Use part, port, link or body")))?;
@@ -323,7 +327,6 @@ impl Checker {
         };
         let kinds: Vec<Kind> = [Kind::Part, Kind::Link, Kind::Body].into_iter().filter(|kind| is(*kind)).collect();
         match kinds[..] {
-            [] if name == Kind::Project.as_str() => thing(Kind::Project, ""),
             [] => thing(Kind::Part, name),
             [kind] => thing(kind, name),
             [one, other, ..] => {

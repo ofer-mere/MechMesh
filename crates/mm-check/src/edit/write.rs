@@ -442,16 +442,33 @@ fn finish(facts: &[Facts; 2], files: [&Path; 2], texts: &[PathBuf; 2], there: &[
     Ok(true)
 }
 
-/// The first file of a new project. The folder is made, or it must be empty.
+/// The first file of a new project. The folder is made, or it must be empty; a folder of Git does not count.
+/// If it fails, the folders that were made for it go away again.
 pub(super) fn new_project(folder: &Path, text: &str) -> Result<(), Stop> {
-    let not_empty = |why: &str| Stop::from(Refusal::new("not-empty", why));
+    let missing: Vec<&Path> = folder.ancestors().take_while(|above| !above.as_os_str().is_empty() && above.symlink_metadata().is_err()).collect();
+    let made = first_file(folder, text);
+    if made.is_err() {
+        // From the inside to the outside. One that somebody else uses by now is not empty, and stays.
+        missing.iter().for_each(|above| drop(fs::remove_dir(above)));
+    }
+    made
+}
+
+fn first_file(folder: &Path, text: &str) -> Result<(), Stop> {
+    let not_empty = |why: String| Stop::from(Refusal::new("not-empty", why));
     match folder.symlink_metadata() {
         Err(e) if e.kind() == ErrorKind::NotFound => fs::create_dir_all(folder).map_err(|e| failed(folder, "cannot be made", &e))?,
         Err(e) => return Err(failed(folder, "cannot be read", &e)),
-        Ok(_) if !folder.is_dir() => return Err(not_empty("there is a file with this name. Give the name of a new folder, or of an empty one")),
+        Ok(_) if !folder.is_dir() => return Err(not_empty("there is a file with this name. Give the name of a new folder, or of an empty one".to_string())),
         Ok(_) => {
-            if fs::read_dir(folder).map_err(|e| failed(folder, "cannot be read", &e))?.next().is_some() {
-                return Err(not_empty("the folder has files in it. Choose an empty one"));
+            let names = fs::read_dir(folder).and_then(|all| all.map(|one| Ok(one?.file_name().to_string_lossy().into_owned())).collect::<io::Result<Vec<_>>>());
+            let names = names.map_err(|e| failed(folder, "cannot be read", &e))?;
+            if let Some(first) = names.iter().filter(|name| *name != ".git").min() {
+                return Err(not_empty(if [LOCK, NEXT].iter().any(|end| *first == format!("project.yaml{end}")) && !names.iter().any(|name| name == "project.yaml") {
+                    format!("the folder holds {first}, which a MechMesh that was stopped has left. If none is running, remove this file and try again")
+                } else {
+                    format!("the folder has files in it, the first one is {first}. Choose an empty one")
+                }));
             }
         }
     }
@@ -460,7 +477,7 @@ pub(super) fn new_project(folder: &Path, text: &str) -> Result<(), Stop> {
     let mut made = Made::new(beside(&path, NEXT)).map_err(|e| failed(&path, "cannot be made", &e))?;
     made.write(text.as_bytes(), None).map_err(|e| failed(&path, "cannot be written", &e))?;
     if is_normal(&path)? {
-        return Err(not_empty("the folder has files in it. Choose an empty one"));
+        return Err(not_empty("the folder has files in it, the first one is project.yaml. Choose an empty one".to_string()));
     }
     made.replace(&path).map_err(|e| failed(&path, "cannot be made", &e))
 }

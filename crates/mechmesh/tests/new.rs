@@ -76,3 +76,19 @@ fn the_name_of_the_folder_where_one_stands() {
         }
     }
 }
+
+/// A folder that Git has made is empty for a person. Any other file is named, so that a hidden one is found.
+#[test]
+fn what_counts_as_empty() {
+    let top = work("new-empty");
+    fs::create_dir_all(top.join("fresh/.git")).unwrap();
+    assert_eq!(run(&top, &["new", "fresh"]).status.code(), Some(0));
+    assert!(top.join("fresh/project.yaml").is_file());
+    let output = run(&top, &["new", "fresh"]);
+    assert!(said(&output).contains("the first one is project.yaml"), "{}", said(&output));
+    fs::create_dir_all(top.join("hidden")).unwrap();
+    fs::write(top.join("hidden/.notes"), "mine").unwrap();
+    let output = run(&top, &["new", "hidden"]);
+    assert_eq!(output.status.code(), Some(1));
+    assert!(said(&output).contains("the folder has files in it, the first one is .notes"), "{}", said(&output));
+}
