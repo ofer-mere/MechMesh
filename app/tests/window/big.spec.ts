@@ -50,8 +50,10 @@ test('300 parts open, and the map moves smoothly', async () => {
   const near = await measure('closer, parts come and go')
   for (const m of [far, near]) {
     expect(m.count).toBeGreaterThan(20)
-    expect(m.middle).toBeLessThan(50)
-    expect(m.most).toBeLessThan(100)
+    // The limits are wide on purpose: they must find a map that became several times slower, not the load of the
+    // machine. Measured on 27 December 2026 with other work running: middle 33 to 55 ms on a PC and on two Linux cores.
+    expect(m.middle).toBeLessThan(100)
+    expect(m.most).toBeLessThan(250)
   }
   expect(complaints).toEqual([])
   await app.close()
