@@ -154,7 +154,7 @@ fn a_script_from_its_start_to_its_end() {
         open({gone:?}, 'w').write(str(said))
         return 'ended'
     if kind == 'look':
-        return done(wake_ns=said['time_ns'] + 1, events=[{{'cut': 'can', 'at': '7s'}}], text=[str(turn), said['values']['a.x']['text']])
+        return done(wake_ns=said['time_ns'] + 1, events=[{{'cut': 'a wire', 'at': '7s'}}], text=[str(turn), said['values']['a.x']['text']])
     return done(watch=[kind, str(said.get('refused')), str(said.get('script_reaction_ns'))])
 "
     );
@@ -162,7 +162,7 @@ fn a_script_from_its_start_to_its_end() {
     assert_eq!(done, ScriptDone::new(vec!["start".into(), "None".into(), "10".into()]));
     let done = script.look(look(5)).unwrap();
     assert_eq!((done.wake, done.text), (Some(t(6)), vec!["1".to_string(), "one".into()]));
-    assert_eq!(done.events, [BTreeMap::from([("cut".to_string(), "can".to_string()), ("at".into(), "7s".into())])]);
+    assert_eq!(done.events, [BTreeMap::from([("cut".to_string(), "a wire".to_string()), ("at".into(), "7s".into())])]);
     let done = script.refused(t(5), vec![RefusedEvent::new(0, "no")]).unwrap();
     assert_eq!(done.watch, ["refused", "[{'event': 0, 'why': 'no'}]", "None"]);
     script.end(t(1000));
