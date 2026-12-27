@@ -29,6 +29,7 @@ export class Runs implements RunSource {
   private folder: string | null = null
   private isExample = false
   private client: EngineClient | null = null
+  private readonly leaving = new Set<Promise<void>>()
   private starting = false
   private run = 0
   private ranWith: State['project'] | null = null
@@ -152,7 +153,14 @@ export class Runs implements RunSource {
     this.client = null
     this.link = null
     this.isNews = false
-    await client?.close()
+    if (client) {
+      const gone = client.close().then(() => {
+        this.leaving.delete(gone)
+      })
+      this.leaving.add(gone)
+    }
+    // Also those that an earlier call has ended: whoever waits here may quit the app next.
+    await Promise.all(this.leaving)
     return null
   }
 
@@ -162,7 +170,7 @@ export class Runs implements RunSource {
 
   /** An engine is there, or is on its way out. */
   get busy() {
-    return this.client !== null
+    return this.client !== null || this.leaving.size > 0
   }
 
   private running(): EngineClient {

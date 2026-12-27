@@ -240,6 +240,18 @@ describe('an engine that misbehaves', () => {
     await expect.poll(() => alive(pidOf(folder))).toBe(false)
   })
 
+  it('is waited for by everybody who ends the run, also by an app that quits a moment later', async () => {
+    const folder = project('deaf')
+    const runs = await runsOn(folder, {}, { end: 700 })
+    await runs.start(WAIT)
+    const first = runs.end() // the project is closed
+    expect(runs.busy).toBe(true)
+    await runs.end() // and at once the app
+    expect(alive(pidOf(folder))).toBe(false)
+    expect(runs.busy).toBe(false)
+    await first
+  })
+
   it('a program that is none gives a plain error', async () => {
     const runs = await runsOn(project('good'), { command: (f) => ({ ...engineCommand(program, where, APP, f), file: join(root, 'no-such-program') }) })
     await expect(runs.start(TEN)).rejects.toThrow('The mechmesh program cannot be started (ENOENT)')

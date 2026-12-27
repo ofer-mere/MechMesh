@@ -31,9 +31,9 @@ test('300 parts open, and the map moves smoothly', async () => {
     })
     const place = () => page.locator('.react-flow__viewport').evaluate((e) => getComputedStyle(e).transform)
     const from = await place()
-    await page.mouse.move(800, 90)
+    await page.mouse.move(800, 130) // an empty place of the map, under the run bar
     await page.mouse.down()
-    for (let i = 1; i <= 120; i++) await page.mouse.move(800 + 250 * Math.sin(i / 12), 90 + 3 * i)
+    for (let i = 1; i <= 120; i++) await page.mouse.move(800 + 250 * Math.sin(i / 12), 130 + 3 * i)
     await page.mouse.up()
     expect(await place()).not.toBe(from)
     const gaps = await page.evaluate(() => {
