@@ -584,6 +584,7 @@ fn what_would_come_after_the_last_moment_is_refused() {
 
 /// `mm_links::make`: the error "says what of this link cannot be run"; design section 3, "refused before the first instant, never
 /// ignored": the condition `corrupt`, and "two different speeds or line formats on one cable". A share is 0 to 1 (`mm_types::Share`).
+/// Of the six conditions of the format this cable knows `delay` and `loss`. Any other one is refused, also one that nobody knows.
 #[test]
 #[ignore = "W2"]
 fn a_cable_that_cannot_be_simulated_is_not_made() {
@@ -598,7 +599,15 @@ fn a_cable_that_cannot_be_simulated_is_not_made() {
     refused(ends(Plug { parity: Parity::Even, ..PLAIN }, Plug { half_stop_bits: 4, ..PLAIN }), "two formats of one length");
     refused(ends(Plug { parity: Parity::Even, ..PLAIN }, Plug { parity: Parity::Odd, ..PLAIN }), "two parities");
     refused(wire(PLAIN).with("corrupt", share("0.01")), "corrupt");
+    refused(wire(PLAIN).with("jitter", Value::from(5_000_000)), "jitter");
+    refused(wire(PLAIN).with("rate_limit", share("1000")), "rate_limit");
+    refused(wire(PLAIN).with("queue", Value::from(10)), "queue");
+    refused(wire(PLAIN).with("no_such_condition", Value::from(1)), "a condition that does not exist");
     refused(wire(PLAIN).with("loss", share("1.5")), "a loss above 1");
+    refused(wire(PLAIN).with("loss", Value::from("0.1")), "a loss as text");
+    refused(wire(PLAIN).with("delay", Value::try_from(-1_i64).unwrap()), "a negative delay");
     refused(Wire { behaviour: "no-such-link", ..wire(PLAIN) }, "an unknown behaviour");
+    // The control: without the mistake each of these is made
     assert!(ends(PLAIN, PLAIN).make().is_ok());
+    assert!(wire(PLAIN).with("loss", share("0.1")).with("delay", Value::from(1)).make().is_ok());
 }

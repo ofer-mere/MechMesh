@@ -57,12 +57,14 @@ impl<S: Sink> Engine<S> {
     /// refused or gave no answer.
     ///
     /// **Step 4: the engine offers to all links first, and only then lets any link decide.** The order of the offers is a promise
-    /// to every link: see [`Link`]. A link that has failed gets nothing more. Every other link still gets all its offers, and still
-    /// decides if it is its turn. If two links fail in one instant, the error names the one whose name comes first, whatever the
+    /// to each link by itself: see [`Link`]. Which link gets its offers first is free. A link that has failed gets nothing more.
+    /// Every other link still gets all its offers, and still decides if it is its turn. If two links fail in one instant, the error names the one whose name comes first, whatever the
     /// step in which each failed.
     ///
     /// The records of step 4 are written only when every link has taken its offers, has decided, and wants a later
-    /// moment. So one link that fails leaves no `tx` of that instant, also not of another link.
+    /// moment. So one link that fails leaves no `tx` of that instant, also not of another link. What was sent into open ports
+    /// in that instant is not recorded and not counted: the count in [`EndRecord::no_link`](mm_contract::EndRecord::no_link) is
+    /// always the sum of the `no_link` records.
     pub fn step(&mut self) -> Result<Progress, Box<StepError>> {
         todo!("M1-W2")
     }
@@ -74,7 +76,7 @@ impl<S: Sink> Engine<S> {
     }
 
     /// Makes the recording safe up to here: at a pause, and after a step by hand. An error ends the run. [`Engine::step`] does it by
-    /// itself at the first instant at or after each full simulated second.
+    /// itself at the first instant at or after each full simulated second, after the records of that instant.
     pub fn flush(&mut self) -> Result<(), RunError> {
         todo!("M1-W2")
     }
@@ -110,7 +112,8 @@ impl<S: Sink> Engine<S> {
         todo!("M1-W2")
     }
 
-    /// The engine without its sorting by name. A control: a test that still passes with it proves nothing.
+    /// The engine without its sorting by name. A control: a test that still passes with it proves nothing. It offers and writes in
+    /// the order in which [`Order`] makes it call parts and visit links, also the `tx` of several links.
     #[doc(hidden)]
     pub fn unsorted_for_tests(self) -> Self {
         todo!("M1-W2")
@@ -278,7 +281,7 @@ pub struct Summary {
     pub held: Count,
     /// How many held entries were dropped because their part crashed or broke the contract: see [`Done`](mm_contract::Done). They
     /// come from earlier answers; the entries of an answer that breaks the contract were never held, and are not counted. The
-    /// report must say this number too.
+    /// report must say this number too. A held value that a newer answer replaces is not counted: it was replaced, not lost.
     pub dropped: Count,
 }
 

@@ -242,7 +242,7 @@ impl Done {
         self.error.is_none() || (self.next == Next::OnlyOnArrival && self.sent.is_empty() && self.outputs.is_empty() && self.text.is_empty() && self.notes.is_empty())
     }
 
-    /// Given: the part has crashed and is not called again.
+    /// Given: the part has crashed and is not called again. Its time must be that of the turn: see [`PartError::at`].
     pub fn error(&self) -> Option<&PartError> {
         self.error.as_ref()
     }
@@ -316,6 +316,11 @@ impl TimedText {
 #[serde(deny_unknown_fields)]
 #[non_exhaustive]
 pub struct PartError {
+    /// The time of the turn. A crash is told in the turn at which it is due. An error with any other time breaks the contract at the
+    /// instant of the answer, also with a later time that [`Advance::until`] would allow.
+    ///
+    /// The host of a program that runs ahead gives what was written up to the crash first, and the crash at its own turn. That is
+    /// the work of the host, not of the engine.
     #[serde(rename = "at_ns")]
     pub at: Time,
     pub kind: CrashKind,
