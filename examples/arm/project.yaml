@@ -92,7 +92,7 @@ scenarios:
     duration: 90s
     events:
       - { at: 20s, set: joint3.stalled, to: true, for: 500ms }
-      - { at: 40s, set: gripper_bus.corrupt, to: 5%, for: 10s }
+      - { at: 40s, set: gripper_bus.loss, to: 5%, for: 10s }
       - { at: 60s, cut: ec4 }
       - { at: 75s, set: stop_button.pressed, to: true }
       - { at: 80s, note: The drives must report no movement from here }

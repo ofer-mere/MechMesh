@@ -168,7 +168,7 @@ fn what_cannot_be_run_yet() {
         // Time
         ("time.mode: the project asks for real time", vec![("project.yaml", "", "time: { mode: real }")]),
         // Links
-        ("condition \"corrupt\"", vec![("project.yaml", cable, text!("{cable}, corrupt: 1%"))]),
+        // Not here: the condition `corrupt`. The checker refuses it first (`c10-corrupt` and `c10-corrupt-by-an-event` in the tests of mm-check).
         ("cable: it has conditions for one direction (from)", vec![("project.yaml", cable, text!("{cable}, from: {{ gps.uart: {{ loss: 1% }} }}"))]),
         // Two speeds are an error for the checker, and a user can accept it
         (
