@@ -2,7 +2,7 @@
 
 use crate::library::Library;
 use crate::model::{End, Libraries, Link, Model};
-use crate::place::Thing;
+use crate::place::{On, Thing};
 use crate::report::Report;
 use crate::values::map_weight;
 use crate::wording::{names, names_or_none};
@@ -28,11 +28,18 @@ impl Model<'_> {
             self.draw_link(prefix, name, shape, link, libraries);
         }
         let Some(added) = self.build_link(prefix, name, link, libraries, report) else {
-            self.lose(&path);
+            self.lose_link(&path);
+            self.open_links.push(self.parts_named(prefix, link));
             return;
         };
-        if self.has_losses() && self.names_something_lost(prefix, link) {
-            self.cut_links.insert(path.clone());
+        if self.has_lost_parts() {
+            let named = self.parts_named(prefix, link);
+            if named.iter().any(|part| self.is_lost_part(part)) {
+                self.cut_links.insert(path.clone());
+                if added.def.get("simulated").is_none_or(Value::truthy) {
+                    self.open_links.push(named);
+                }
+            }
         }
         let names: usize = added.ends.iter().map(|end| end.part.len() + end.port.len()).sum();
         self.charge(report, Thing::Link(&path), map_weight(&added.settings) + 2 * names + 256 * added.ends.len());
@@ -44,7 +51,11 @@ impl Model<'_> {
     pub(crate) fn build_link(&self, prefix: &str, name: &str, link: &Value, libraries: &Libraries, report: &mut Report) -> Option<Link> {
         let path = format!("{prefix}{name}");
         let shape = SHAPES.into_iter().find(|s| link.has(s))?;
-        let found: Option<(&Arc<Value>, &Arc<Library>)> = self.find(link.text(shape), libraries, Thing::Link(&path), report);
+        let found: Option<(&Arc<Value>, &Arc<Library>)> = {
+            // An assembly has the type once, so all its copies have one finding.
+            let (counted, on) = (self.as_written(prefix, name), On::Link(path.clone()));
+            self.find(link.text(shape), libraries, Thing::Place(&counted, Some(&on)), report)
+        };
         let (d, library) = found?;
         if d.text("kind") != "link" || d.text("shape") != shape {
             self.error(report, "wrong-kind", Thing::Link(&path), format!("{} is not {}", link.text(shape), with_article(shape)));
@@ -99,18 +110,22 @@ impl Model<'_> {
         })
     }
 
-    /// Does a link name a port of something that could not be written out?
-    fn names_something_lost(&self, prefix: &str, link: &Value) -> bool {
+    /// The parts whose ports a link names, also those that could not be written out.
+    fn parts_named(&self, prefix: &str, link: &Value) -> Vec<String> {
         let sides = link.map("ports").values().flat_map(|side| side.as_list().unwrap_or_default());
-        link.list("ports").iter().chain(sides).filter_map(Value::as_str).any(|reference| self.is_behind_lost(&format!("{prefix}{reference}")))
+        let mut named = Vec::new();
+        for reference in link.list("ports").iter().chain(sides).filter_map(Value::as_str) {
+            self.name_parts(&format!("{prefix}{reference}"), &mut named);
+        }
+        named
     }
 
-    fn is_behind_lost(&self, reference: &str) -> bool {
+    fn name_parts(&self, reference: &str, named: &mut Vec<String>) {
         let (part, port) = split_port(reference);
         match (self.groups.get(part), self.exposed.get(reference)) {
-            (Some(copies), _) => copies.iter().any(|copy| self.is_behind_lost(&format!("{copy}.{port}"))),
-            (None, Some(inside)) => self.is_behind_lost(inside),
-            (None, None) => self.is_lost(part),
+            (Some(copies), _) => copies.iter().for_each(|copy| self.name_parts(&format!("{copy}.{port}"), named)),
+            (None, Some(inside)) => self.name_parts(inside, named),
+            (None, None) => named.push(part.to_string()),
         }
     }
 
@@ -230,7 +245,7 @@ impl Model<'_> {
                 let has = names_or_none(&self.assemblies[part]);
                 self.error(report, "unknown-port", Thing::Link(link), format!("{part} is an assembly, and it has no port '{port}'. It has: {has}"));
             }
-            None if self.is_lost(part) => {}
+            None if self.is_lost_part(part) => {}
             None => self.error(report, "unknown-component", Thing::Link(link), format!("there is no component '{part}'")),
             Some(found) if !found.ports.contains_key(port) => {
                 self.error(report, "unknown-port", Thing::Link(link), format!("{part} has no port '{port}'. It has: {}", names(found.ports.keys())));

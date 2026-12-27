@@ -1,0 +1,1 @@
+{"changes": [{"put": ["components","battery"], "value": {"type": "lib/battery"}}], "covers": ["new-entry"], "takes": []}

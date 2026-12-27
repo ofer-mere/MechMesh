@@ -61,7 +61,7 @@ impl System {
 #[serde(deny_unknown_fields)]
 #[non_exhaustive]
 pub struct PartSpec {
-    /// None: the part has only ports, and is silent in a run.
+    /// None: the part has only ports, and is silent in a run. It gets no message at all, also no `start` and no `stop`.
     #[serde(default, deserialize_with = "strict::given", skip_serializing_if = "Option::is_none")]
     pub behaviour: Option<BehaviourRef>,
     /// Its type, `core/line-sensor`.
@@ -276,7 +276,7 @@ pub struct LinkSpec {
     pub name: String,
     #[serde(deserialize_with = "strict::map")]
     pub settings: BTreeMap<String, Value>,
-    /// The delay of the link type, before the condition `delay`.
+    /// The delay of the link type, before the condition `delay`. 0 is refused before the run, whatever the condition adds.
     pub smallest_delay_ns: Count,
 }
 

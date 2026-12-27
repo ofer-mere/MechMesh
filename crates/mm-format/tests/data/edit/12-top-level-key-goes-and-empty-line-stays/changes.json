@@ -1,0 +1,1 @@
+{"changes": [{"remove": ["links"]}], "covers": ["remove-block"], "takes": ["links:\n  net: { bus: lib/can-bus, ports: [a.can] }\n"]}

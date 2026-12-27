@@ -1,0 +1,5 @@
+format: 1
+kind: project
+name: t
+libraries: { lib: core }
+components: {}

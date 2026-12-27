@@ -1,0 +1,7 @@
+format: 1
+kind: project
+name: t
+components:
+  gps: { type: lib/gps-receiver }
+links:
+  net: { bus: lib/can-bus, ports: [a.can] }

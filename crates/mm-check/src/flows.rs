@@ -20,6 +20,9 @@ fn sum(rates: impl Iterator<Item = Decimal>) -> Decimal {
 struct Roads<'m> {
     at: HashMap<&'m str, Vec<(&'m str, &'m Link)>>,
     work: &'m Work,
+    /// The links that could not be read to their end, and for each part the ones that name it.
+    open: &'m [Vec<String>],
+    open_at: HashMap<&'m str, Vec<usize>>,
 }
 
 impl<'m> Roads<'m> {
@@ -32,7 +35,13 @@ impl<'m> Roads<'m> {
                 }
             }
         }
-        Roads { at: on, work: &model.checker.work }
+        let mut open_at: HashMap<&str, Vec<usize>> = HashMap::new();
+        for (n, named) in model.open_links.iter().enumerate() {
+            for part in named {
+                open_at.entry(part).or_default().push(n);
+            }
+        }
+        Roads { at: on, work: &model.checker.work, open: &model.open_links, open_at }
     }
 
     /// Every part that data can get to from `start`, if all parts on the way pass it on. `without` is a link that is left out.
@@ -45,7 +54,7 @@ impl<'m> Roads<'m> {
         while let Some(part) = todo.pop() {
             for (path, link) in self.at.get(part).into_iter().flatten() {
                 if walked.insert(path) {
-                    if !self.work.spend(5 * link.ends.len()) {
+                    if !self.work.spend(20 + 5 * link.ends.len()) {
                         return seen;
                     }
                     todo.extend(link.ends.iter().map(|end| end.part.as_str()).filter(|part| seen.insert(part)));
@@ -53,6 +62,29 @@ impl<'m> Roads<'m> {
             }
         }
         seen
+    }
+
+    /// Could data get from `start` to `end` if everything that could not be read passed it on?
+    fn may_reach(&self, start: &'m str, end: &str) -> bool {
+        let mut seen: HashSet<&str> = HashSet::new();
+        let mut walked: HashSet<usize> = HashSet::new();
+        let mut starts = vec![start];
+        while let Some(start) = starts.pop() {
+            if seen.contains(start) {
+                continue;
+            }
+            for part in self.reach(start, None) {
+                seen.insert(part);
+                for n in self.open_at.get(part).into_iter().flatten().copied().filter(|n| walked.insert(*n)) {
+                    self.work.spend(20 + 5 * self.open[n].len());
+                    starts.extend(self.open[n].iter().map(String::as_str));
+                }
+            }
+            if seen.contains(end) || self.work.is_over() {
+                return true;
+            }
+        }
+        false
     }
 }
 
@@ -114,7 +146,7 @@ impl Model<'_> {
         }
         let (from, to) = (flow.text("from"), flow.text("to"));
         for (key, part) in [("from", from), ("to", to)] {
-            if !self.parts.contains_key(part) && !self.is_lost(part) {
+            if !self.parts.contains_key(part) && !self.is_lost_part(part) {
                 self.error(report, "bad-path", Thing::Place(&place, None), format!("{key}: there is no component '{part}'"));
             }
         }
@@ -127,7 +159,7 @@ impl Model<'_> {
         }
         if !can_reach {
             // The way can lead through something that could not be read.
-            if !self.has_losses() {
+            if !roads.may_reach(from, to) {
                 self.error(report, "no-route", Thing::Place(&place, None), format!("no links lead from {from} to {to}"));
             }
             return;
@@ -140,7 +172,7 @@ impl Model<'_> {
             }
         };
         for path in flow.strings("over") {
-            if self.is_lost(path) {
+            if self.is_lost_link(path) {
                 continue;
             }
             if !self.links.contains_key(path) {

@@ -2,7 +2,9 @@
 //! `links.rs`, `air.rs` and `power.rs`.
 //!
 //! These are the functions as they were before the ports were grouped. They are only here for the test at the
-//! end, and they are never made faster.
+//! end, and they are never made faster. One of them changed since then: `all_supply` got the decision that a voltage
+//! is compared also when only a current is unknown, at the same time as `check_supply`. So the agreement of the
+//! two proves nothing for that; the case `d03-current-unknown` does.
 
 use crate::air::Talk;
 use crate::links::{Joined, protocols_of};

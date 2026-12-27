@@ -1,0 +1,9 @@
+format: 1
+kind: project
+name: t
+components:
+  gps:
+    type: lib/gps-receiver
+    # facing up
+    label: Front GPS   # the good one
+  computer: { type: lib/linux-computer }

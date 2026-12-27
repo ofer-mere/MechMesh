@@ -1,0 +1,6 @@
+format: 1
+kind: project
+name: t
+description: A small robot
+libraries: { lib: core }
+components: {}

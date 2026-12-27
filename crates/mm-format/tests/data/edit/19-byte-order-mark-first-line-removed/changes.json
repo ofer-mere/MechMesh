@@ -1,0 +1,1 @@
+{"changes": [{"remove": ["x-note"]}], "covers": ["remove-block"], "takes": ["x-note: from a Windows editor\n"]}

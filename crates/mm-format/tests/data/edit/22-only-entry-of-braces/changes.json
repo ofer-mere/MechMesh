@@ -1,0 +1,1 @@
+{"changes": [{"remove": ["components","gps","settings","rate"]}], "covers": ["remove-only"], "takes": [" rate: 5Hz "]}

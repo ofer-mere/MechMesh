@@ -141,8 +141,14 @@ impl Model<'_> {
             }
             let Some((1.., other)) = nearest else { continue };
             let ((name, mine), (nearest, other)) = (talk.get_index(n).expect("a radio"), talk.get_index(other).expect("a radio"));
-            let message = format!("{name} has no partner here. The nearest is {nearest}, and they differ: {}", mine.differences(other).join(", "));
-            self.error(report, "must-match", Thing::Link(path), message);
+            let differences = mine.differences(other).join(", ");
+            if self.cut_links.contains(path) {
+                // The part that could not be read may be the partner.
+                let message = format!("{name} has no partner among the parts that could be read. The nearest is {nearest}, and they differ: {differences}");
+                self.note(report, "must-match", Thing::Link(path), message);
+            } else {
+                self.error(report, "must-match", Thing::Link(path), format!("{name} has no partner here. The nearest is {nearest}, and they differ: {differences}"));
+            }
         }
     }
 

@@ -51,13 +51,20 @@ impl<S: Sink> Engine<S> {
     /// | [`RunError::Sink`] | those before the one that could not be written | the same | the same |
     ///
     /// **After a refusal or a missing answer** the `part` and `life` records of every part that did answer in this instant
-    /// are written, and a `life` record for each part that refused or gave no answer, all in the order of the names. Then
-    /// the run ends. What the parts sent in this instant goes to no link and is counted nowhere. All these lives, with
+    /// are written, and a `life` record for each part that refused or gave no answer: first all `part`, then all `life`, each
+    /// in the order of the names. Then the run ends. What the parts sent in this instant goes to no link and is counted nowhere. All these lives, with
     /// their texts, and the changed outputs are in the `Progress`; the error itself names the first part, by name, that
     /// refused or gave no answer.
     ///
+    /// **Step 4: the engine offers to all links first, and only then lets any link decide.** The order of the offers is a promise
+    /// to each link by itself: see [`Link`]. Which link gets its offers first is free. A link that has failed gets nothing more.
+    /// Every other link still gets all its offers, and still decides if it is its turn. If two links fail in one instant, the error names the one whose name comes first, whatever the
+    /// step in which each failed.
+    ///
     /// The records of step 4 are written only when every link has taken its offers, has decided, and wants a later
-    /// moment. So one link that fails leaves no `tx` of that instant, also not of another link.
+    /// moment. So one link that fails leaves no `tx` of that instant, also not of another link. What was sent into open ports
+    /// in that instant is not recorded and not counted: the count in [`EndRecord::no_link`](mm_contract::EndRecord::no_link) is
+    /// always the sum of the `no_link` records.
     pub fn step(&mut self) -> Result<Progress, Box<StepError>> {
         todo!("M1-W2")
     }
@@ -68,7 +75,8 @@ impl<S: Sink> Engine<S> {
         todo!("M1-W2")
     }
 
-    /// Makes the recording safe up to here: at a pause, and after a step by hand. An error ends the run.
+    /// Makes the recording safe up to here: at a pause, and after a step by hand. An error ends the run. [`Engine::step`] does it by
+    /// itself at the first instant at or after each full simulated second, after the records of that instant.
     pub fn flush(&mut self) -> Result<(), RunError> {
         todo!("M1-W2")
     }
@@ -96,13 +104,16 @@ impl<S: Sink> Engine<S> {
     ///   neither the recording nor the verdict.
     /// - The time in the last line is that of the last instant, also if an error ended the run in the middle of it. It is 0 if
     ///   the run never began.
+    /// - An entry whose time has not come when the run ends is not offered and not recorded. [`Summary::held`] says how many there were,
+    ///   and [`Summary::dropped`] how many were dropped because their part crashed.
     /// - If the last line cannot be written or flushed, the answer is [`NotFinished`] with [`RunError::Sink`].
     pub fn finish(self, how: Finish) -> Result<Finished<S>, NotFinished<S>> {
         let _ = how;
         todo!("M1-W2")
     }
 
-    /// The engine without its sorting by name. A control: a test that still passes with it proves nothing.
+    /// The engine without its sorting by name. A control: a test that still passes with it proves nothing. It offers and writes in
+    /// the order in which [`Order`] makes it call parts and visit links, also the `tx` of several links.
     #[doc(hidden)]
     pub fn unsorted_for_tests(self) -> Self {
         todo!("M1-W2")
@@ -265,12 +276,25 @@ pub struct Summary {
     pub no_link: BTreeMap<PortName, Count>,
     /// How many instants were worked through completely.
     pub instants: Count,
+    /// How many entries of parts (items, outputs, texts and notes) were still held when the run ended, because their time had
+    /// not come. They were not offered and not recorded, so the report must say it.
+    pub held: Count,
+    /// How many held entries were dropped because their part crashed or broke the contract: see [`Done`](mm_contract::Done). They
+    /// come from earlier answers; the entries of an answer that breaks the contract were never held, and are not counted. The
+    /// report must say this number too. A held value that a newer answer replaces is not counted: it was replaced, not lost.
+    pub dropped: Count,
 }
 
-/// The system cannot be run. Nothing has started.
+impl Summary {
+    pub fn new(verdict: Verdict, time: Time, links: BTreeMap<String, Counters>, no_link: BTreeMap<PortName, Count>, instants: Count, held: Count, dropped: Count) -> Summary {
+        Summary { verdict, time, links, no_link, instants, held, dropped }
+    }
+}
+
+/// The system cannot be run. Nothing has started, and nothing is written, also not the first line.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum CannotRun {
-    /// A link without a delay (rule 6.2).
+    /// A link without a delay (rule 6.2), in its [`LinkSpec`](mm_contract::LinkSpec) or in its own facts.
     NoDelay { link: String },
     /// Longer than [`mm_types::LONGEST_RUN`].
     TooLong,
@@ -313,7 +337,8 @@ pub enum RunError {
         error: LinkError,
     },
     Sink(SinkError),
-    /// The host did not give exactly one fitting reply for each message.
+    /// The host gave a wrong number of replies, or a reply for a part that was not asked. Everything else that is wrong with an
+    /// answer is a fault of the part, which has then broken the contract.
     BadHost(String),
     /// The run was used in the wrong state: [`Finish::AtEnd`] before its end, or [`Engine::step`] after it.
     WrongState,

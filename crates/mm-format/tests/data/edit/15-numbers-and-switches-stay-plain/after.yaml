@@ -1,0 +1,5 @@
+format: 1
+kind: project
+name: t
+components:
+  gps: { type: lib/gps-receiver, a: 115200, b: true, c: 1.5, d: 80% }

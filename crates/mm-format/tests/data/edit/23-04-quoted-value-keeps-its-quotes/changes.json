@@ -1,0 +1,1 @@
+{"changes": [{"put": ["components","gps","label"], "value": "Bob's"}, {"put": ["components","gps","note"], "value": "new"}], "covers": ["put-value"], "takes": ["'Front'", "\"old\""]}

@@ -1,0 +1,21 @@
+# Test project: two parts that both send, both from time 0, over a cable that loses 5 % of the bytes.
+format: 1
+kind: project
+name: two-way-loss
+
+libraries:
+  lib: core
+
+world:
+  start: "2026-06-01T10:00:00Z"
+  seed: 1
+
+components:
+  left: { type: lib/line-sensor, start_offset: 0s, settings: { rate: 20Hz, line: "from left" } }
+  right: { type: lib/line-sensor, start_offset: 0s, settings: { rate: 20Hz, line: "from right" } }
+
+links:
+  cable: { cable: lib/serial-cable, ports: [left.uart, right.uart], loss: 5% }
+
+scenarios:
+  ten_seconds: { duration: 10s }

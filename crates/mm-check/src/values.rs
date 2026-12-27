@@ -13,7 +13,7 @@ pub(crate) enum Piece<'t> {
     Plain(&'t str),
     /// `$$(`, which stands for a plain `$(`. Nothing is put in its place.
     Escaped,
-    /// The name between `$(` and `)`. Without a `)`, all that follows.
+    /// The name between `$(` and `)`. Without a `)` it is no name, but plain text.
     Name(&'t str),
 }
 
@@ -30,8 +30,12 @@ pub(crate) fn pieces<'t>(text: &'t str) -> Vec<Piece<'t>> {
             rest = after;
             continue;
         }
+        let Some((name, behind)) = after.split_once(')') else {
+            out.extend(plain(&rest[..start + 2]));
+            rest = after;
+            continue;
+        };
         out.extend(plain(before));
-        let (name, behind) = after.split_once(')').unwrap_or((after, ""));
         out.push(Piece::Name(name));
         rest = behind;
     }
@@ -39,13 +43,23 @@ pub(crate) fn pieces<'t>(text: &'t str) -> Vec<Piece<'t>> {
     out
 }
 
-/// Is there a `$(` somewhere in this value?
+/// Is there a `$(name)` somewhere in this value? `$$(` is a plain `$(`, and no name.
 pub(crate) fn holds_name(value: &Value) -> bool {
     match value {
-        Value::Text(text) => text.contains("$("),
+        Value::Text(text) => text.contains("$(") && pieces(text).iter().any(|piece| matches!(piece, Piece::Name(_))),
         Value::List(list) => list.iter().any(holds_name),
         Value::Map(map) => map.values().any(holds_name),
         _ => false,
+    }
+}
+
+/// The same value with `$(` in the place of each `$$(`.
+pub(crate) fn unescaped(value: &Value) -> Value {
+    match value {
+        Value::Text(text) if text.contains("$$(") => Value::Text(text.replace("$$(", "$(")),
+        Value::List(list) => Value::List(list.iter().map(unescaped).collect()),
+        Value::Map(map) => Value::Map(map.iter().map(|(key, value)| (key.clone(), unescaped(value))).collect()),
+        _ => value.clone(),
     }
 }
 
@@ -146,6 +160,18 @@ impl Checker {
     /// unit, and a list of quantities becomes a list of such numbers. All other values come
     /// back unchanged. The error is a plain message for the user.
     pub fn check_value(&self, value: &Value, type_: &str, spec: Option<&Value>) -> Result<Value, String> {
+        let read = self.read_value(value, type_, spec)?;
+        // What holds for each value of this quantity.
+        if let (Value::Dec(number), Some(least)) = (&read, self.least(type_)) {
+            if *number < self.units.parse(least, type_)? {
+                return Err(format!("{} is below the lowest allowed value {}", value.show(), least.show()));
+            }
+        }
+        Ok(read)
+    }
+
+    /// The same without the lowest value of the quantity: a test may ask for a value that cannot be.
+    pub(crate) fn read_value(&self, value: &Value, type_: &str, spec: Option<&Value>) -> Result<Value, String> {
         let limit = |name: &str| spec.and_then(|s| s.get(name));
         let shown = || value.show();
         if self.units.is_quantity(type_) {
@@ -155,12 +181,6 @@ impl Checker {
                     if number.cmp(&self.units.parse(limit, type_)?) == bad {
                         return Err(format!("{} is {word} allowed value {}", shown(), limit.show()));
                     }
-                }
-            }
-            // What holds for each value of this quantity.
-            if let Some(least) = self.least(type_) {
-                if number < self.units.parse(least, type_)? {
-                    return Err(format!("{} is below the lowest allowed value {}", shown(), least.show()));
                 }
             }
             return Ok(Value::Dec(number));

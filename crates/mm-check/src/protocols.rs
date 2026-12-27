@@ -6,7 +6,7 @@
 
 use crate::library::Library;
 use crate::place::At;
-use crate::report::Report;
+use crate::report::{Level, Report};
 use crate::values::map_weight;
 use crate::wording::joined;
 use indexmap::IndexMap;
@@ -57,6 +57,8 @@ pub struct Protocols {
     weight: usize,
     /// A library that could add names was not read. So a name that is not here can be right.
     has_gaps: bool,
+    /// These are the names of such a library itself. The report says already that it could not be read.
+    is_unread: bool,
 }
 
 impl Protocols {
@@ -71,7 +73,7 @@ impl Protocols {
         /// A name, its place in a list, and what the allocator adds.
         const ONE: usize = 128;
         let weight = names.values().map(|known| ONE * (1 + known.facts.list("also_called").len())).sum();
-        Protocols { names, unclear, others: Arc::default(), weight, has_gaps: false }
+        Protocols { names, unclear, others: Arc::default(), weight, has_gaps: false, is_unread: false }
     }
 
     /// The names of a library that could not be read: nobody knows them.
@@ -81,7 +83,7 @@ impl Protocols {
 
     /// The same names, but others may be missing.
     pub(crate) fn with_gaps(self) -> Protocols {
-        Protocols { has_gaps: true, ..self }
+        Protocols { has_gaps: true, is_unread: true, ..self }
     }
 
     /// These names, those that `own` defines, and those of `others`. `own` is the content of a `library.yaml` and its folder for a message.
@@ -167,6 +169,9 @@ impl Protocols {
             return;
         }
         if self.has_gaps && self.right_name(name).is_none() {
+            if !self.is_unread {
+                report.add(Level::NotChecked, "unknown-protocol", at, format!("nobody knows the protocol name '{name}'. A library that could not be read may define it"));
+            }
             return;
         }
         let advice = self.right_name(name).map_or_else(

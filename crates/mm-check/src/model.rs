@@ -176,11 +176,19 @@ pub struct Model<'a> {
     pub assemblies: IndexMap<String, Vec<String>>,
     /// The port of an assembly to the port inside it.
     pub(crate) exposed: IndexMap<String, String>,
-    /// The parts, assemblies and links that are in the file, but could not be written out. The report says why.
+    /// The parts and assemblies that are in the file, but could not be written out. The report says why.
     /// Nothing that only points at one of them is a second mistake.
-    lost: HashSet<String>,
-    /// The links that name a port of something in `lost`.
+    lost_parts: HashSet<String>,
+    /// The links that could not be written out.
+    lost_links: HashSet<String>,
+    /// The links that name a port of something in `lost_parts`.
     pub(crate) cut_links: HashSet<String>,
+    /// For each lost or cut link: the parts that it names. Data could pass there.
+    pub(crate) open_links: Vec<Vec<String>>,
+    /// The parts that a lost assembly names as what moves it.
+    pub(crate) lost_movers: HashSet<String>,
+    /// The prefix of each copy of a counted assembly, with the prefix as the file writes it: `robot1/` and `robot/`.
+    written: HashMap<String, String>,
     /// The paths of values that `set` or a variant gives after the parts are written out.
     pub(crate) set_later: HashSet<String>,
     /// The settings of the clock.
@@ -241,8 +249,12 @@ impl<'a> Model<'a> {
             groups: IndexMap::new(),
             assemblies: IndexMap::new(),
             exposed: IndexMap::new(),
-            lost: HashSet::new(),
+            lost_parts: HashSet::new(),
+            lost_links: HashSet::new(),
             cut_links: HashSet::new(),
+            open_links: Vec::new(),
+            lost_movers: HashSet::new(),
+            written: HashMap::new(),
             set_later: HashSet::new(),
             time: Map::new(),
             world: Value::new_map(),
@@ -283,25 +295,54 @@ impl<'a> Model<'a> {
 
     // ---- what could not be written out
 
-    /// Remember that this part, assembly or link is missing because of a mistake that was reported.
-    pub(crate) fn lose(&mut self, name: &str) {
-        self.lost.insert(name.to_string());
+    /// Remember that this part or assembly is missing because of a mistake that was reported.
+    fn lose_part(&mut self, prefix: &str, path: &str, written: &Value) {
+        self.lost_parts.insert(path.to_string());
+        let by = match written.get("motion").and_then(Motion::read) {
+            Some(Motion::By(by)) => Some(format!("{prefix}{by}")),
+            Some(Motion::Free) => match self.moved_by.get(prefix) {
+                Some(Some(Motion::By(by))) => Some(by.clone()),
+                _ => None,
+            },
+            _ => None,
+        };
+        self.lost_movers.extend(by);
     }
 
-    /// Is this the name of something that is missing because of a mistake that was reported, or of something inside it?
-    pub(crate) fn is_lost(&self, name: &str) -> bool {
-        !self.lost.is_empty() && (self.lost.contains(name) || name.match_indices('/').any(|(end, _)| self.lost.contains(&name[..end])))
+    /// Remember that this link is missing because of a mistake that was reported.
+    pub(crate) fn lose_link(&mut self, path: &str) {
+        self.lost_links.insert(path.to_string());
     }
 
-    /// Is anything missing because of a mistake that was reported? Then nobody can say that something is not there.
-    pub(crate) fn has_losses(&self) -> bool {
-        !self.lost.is_empty()
+    /// Is this the name of a part or assembly that is missing because of a mistake that was reported, or of something inside it?
+    pub(crate) fn is_lost_part(&self, name: &str) -> bool {
+        !self.lost_parts.is_empty() && (self.lost_parts.contains(name) || self.is_in_lost(name))
+    }
+
+    /// The same for a link.
+    pub(crate) fn is_lost_link(&self, name: &str) -> bool {
+        self.lost_links.contains(name) || !self.lost_parts.is_empty() && self.is_in_lost(name)
+    }
+
+    fn is_in_lost(&self, name: &str) -> bool {
+        name.match_indices('/').any(|(end, _)| self.lost_parts.contains(&name[..end]))
+    }
+
+    /// Is a part or an assembly missing because of a mistake that was reported?
+    pub(crate) fn has_lost_parts(&self) -> bool {
+        !self.lost_parts.is_empty()
+    }
+
+    /// The name as the file writes it, for what stands there once: `robot/gps` for `robot1/gps`.
+    pub(crate) fn as_written(&self, prefix: &str, name: &str) -> String {
+        format!("{}{name}", self.written.get(prefix).map_or(prefix, String::as_str))
     }
 
     /// Does a path such as `robot/gps.uart.baud` lead to something that is missing because of a mistake that was reported?
     pub(crate) fn leads_to_lost(&self, path: &str) -> bool {
         let start = path.rfind('/').map_or(0, |slash| slash + 1);
-        self.is_lost(path[start..].split_once('.').map_or(path, |(head, _)| &path[..start + head.len()]))
+        let name = path[start..].split_once('.').map_or(path, |(head, _)| &path[..start + head.len()]);
+        self.is_lost_part(name) || self.is_lost_link(name)
     }
 
     // ---- limits
@@ -465,7 +506,8 @@ impl<'a> Model<'a> {
             let count = c.get("count").and_then(Value::as_int);
             let copies: Vec<(String, Option<i128>)> = count.map_or_else(|| vec![(name.clone(), None)], |n| (1..=n).map(|i| (format!("{name}{i}"), Some(i))).collect());
             let changes = c.map("copies");
-            for unknown in changes.keys().filter(|k| !copies.iter().any(|(copy, _)| copy == *k)) {
+            let made: HashSet<&str> = if changes.is_empty() { HashSet::new() } else { copies.iter().map(|(copy, _)| copy.as_str()).collect() };
+            for unknown in changes.keys().filter(|k| !made.contains(k.as_str())) {
                 let (first, last) = (&copies[0].0, &copies[copies.len() - 1].0);
                 self.error(
                     report,
@@ -496,7 +538,7 @@ impl<'a> Model<'a> {
                 self.add_component(scope, copy, name, &one, report);
                 let path = format!("{prefix}{copy}");
                 if !self.parts.contains_key(&path) && !self.assemblies.contains_key(&path) {
-                    self.lose(&path);
+                    self.lose_part(prefix, &path, &one);
                 }
             }
         }
@@ -600,7 +642,7 @@ impl<'a> Model<'a> {
             (Arc::new(part_of_unknown_type(c)), None)
         } else {
             // The file has the type once, so all copies have one finding: the report never holds the same one twice.
-            let (counted, on) = (format!("{}{written}", scope.prefix), On::Part(path.clone()));
+            let (counted, on) = (self.as_written(scope.prefix, written), On::Part(path.clone()));
             let Some((d, home)) = self.find(type_, scope.libraries, Thing::Place(&counted, Some(&on)), report) else {
                 return;
             };
@@ -643,6 +685,10 @@ impl<'a> Model<'a> {
             return;
         }
         if let (true, Some(home)) = (kind == "assembly", &home) {
+            let counted = self.as_written(scope.prefix, written);
+            if counted != path {
+                self.written.insert(format!("{path}/"), format!("{counted}/"));
+            }
             self.add_assembly(scope, &path, c, &d, home, &settings, motion, report);
             return;
         }

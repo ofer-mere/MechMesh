@@ -6,6 +6,7 @@ use crate::model::{Model, Motion};
 use crate::place::{On, Thing};
 use crate::ports::roles_to_choose;
 use crate::report::Report;
+use crate::values::map_weight;
 use crate::wording::names;
 use mm_types::{Map, Value};
 use std::rc::Rc;
@@ -307,6 +308,9 @@ impl Model<'_> {
     /// Change values, as `set` on an assembly and `variants` ask for. The paths count from `prefix`.
     pub(crate) fn override_values(&mut self, changes: &Map, prefix: &str, report: &mut Report) {
         for (path, value) in changes {
+            if !self.checker.work.look(1) {
+                return;
+            }
             let path = format!("{prefix}{path}");
             if self.leads_to_lost(&path) {
                 continue;
@@ -415,6 +419,7 @@ impl Model<'_> {
             Put::PartSetting { part, setting } => {
                 // Taken out for a moment, because `follow` needs the vocabulary of the model. The position stays.
                 if let Some(mut changed) = self.parts.get(&part).cloned() {
+                    self.checker.work.spend((map_weight(&changed.settings) + map_weight(&changed.ports)) / 8);
                     changed.settings.insert(setting, new);
                     self.follow(&mut changed);
                     self.parts.insert(part, changed);

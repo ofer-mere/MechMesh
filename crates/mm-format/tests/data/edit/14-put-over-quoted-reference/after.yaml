@@ -1,0 +1,6 @@
+format: 1
+kind: project
+name: t
+components: {}
+links:
+  net: { cable: lib/serial-cable, ports: ["c.uart1", 'd.uart1'] }

@@ -60,6 +60,8 @@ pub struct Bytes {
     pub timing: Option<Timing>,
     /// The latest moment at which the next piece can arrive. It is there exactly when more bytes wait behind this piece
     /// without a pause. A simple receiver waits until then before it calls the quiet a pause.
+    ///
+    /// If losses cut a piece into groups, it stands only on the last group that is left.
     #[serde(rename = "next_by_ns", default, deserialize_with = "strict::given", skip_serializing_if = "Option::is_none")]
     pub next_by: Option<Time>,
 }

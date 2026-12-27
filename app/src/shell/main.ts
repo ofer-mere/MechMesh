@@ -7,6 +7,8 @@ import { findProgram, type Where } from './find-program'
 import { FixtureSource } from './fixture-source'
 import { ProgramSource } from './program-source'
 import { recentFolders, remember } from './recent'
+import { runnableExamples } from './run-folders'
+import { joinRuns } from './run-ipc'
 
 // The page comes from this address inside the app. It is no file: address, so the page cannot read files.
 const SCHEME = 'mechmesh'
@@ -35,8 +37,10 @@ async function startPage(): Promise<StartPage> {
   const [all, recent] = await Promise.all([examples.examples(), recentFolders(recentFile())])
   for (const e of all) prepared.add(e.folder)
   for (const f of recent) projects.add(f)
+  const runnable = runnableExamples(where, APP)
+  for (const e of runnable) projects.add(e.folder)
   const found = findProgram(where)
-  return { examples: all, recent: recent.map((folder) => ({ folder, name: basename(folder) || folder })), noProgram: 'problem' in found ? found.problem : null }
+  return { examples: all, runnable, recent: recent.map((folder) => ({ folder, name: basename(folder) || folder })), noProgram: 'problem' in found ? found.problem : null }
 }
 
 async function open(folder: string) {
@@ -45,6 +49,7 @@ async function open(folder: string) {
   const source = isExample ? examples : program
   const view = await source.open(folder)
   current = source
+  await runs.opened(isExample ? null : folder)
   if (!isExample) await remember(recentFile(), folder).catch(() => undefined) // a list that cannot be written is no reason to fail
   return view
 }
@@ -114,6 +119,7 @@ answer('check', (_sender, variant) => {
 answer('choose-folder', chooseFolder)
 answer('dropped-folder', (_sender, path) => droppedFolder(text(path)))
 answer('start-folder', startFolder)
+const runs = joinRuns(answer, where, APP)
 
 function menu() {
   const tell = (command: MenuCommand) => () => {

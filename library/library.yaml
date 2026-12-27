@@ -7,7 +7,7 @@ license: Apache-2.0
 
 # The code behind the definitions: how the engine starts it. Many parts share one
 # behaviour, so the start command is here once and not in every definition.
-# "planned: true" means that the code does not exist yet. Today that is all of it.
+# "planned: true" means that the code does not exist yet. That is most of them today.
 # When it exists, write for example: { launch: python3 behaviours/gnss_receiver.py }
 # "builtin: true" means that the engine itself contains it. Only this library may say so.
 behaviours:
@@ -44,7 +44,8 @@ behaviours:
   rigid-body-thrust: { planned: true }
   rs485-bus: { planned: true }
   serial-ip-bridge: { planned: true }
-  serial-wire: { planned: true }
+  serial-stream: { builtin: true }
+  serial-wire: { builtin: true }
   short-burst-modem: { planned: true }
   signal-wire: { planned: true }
   spi-bus: { planned: true }

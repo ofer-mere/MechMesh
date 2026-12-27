@@ -12,17 +12,26 @@ use std::fmt;
 /// 3. A link that is due gets [`deliver(t)`](Link::deliver), once. No other link does. This is also so when nothing arrives
 ///    and the link only wants to decide: then it adds nothing.
 /// 4. Then the parts act, and the link gets one [`offer`](Link::offer) for each item that was sent to it with the time `t`.
-///    Offers from one port always come in the order in which the part sent them. The order between different ports is not
-///    promised.
-/// 5. Then a link that is due, or got an offer at `t`, gets [`decide(t)`](Link::decide), once, after all offers of `t`. No
-///    other link does.
+///    **The offers come in the order (sender's full name, sending order).** An item that the engine held until `t` takes its
+///    place among the others: the sender's name decides, and for one sender the held item was sent first. All links get their
+///    offers before any link decides. So the counters of a link never depend on the order in which links are visited, also
+///    not when another link fails.
+///
+///    The sender's full name is the [`PortName`], compared by its written text (rule 8.2). So two items of one part on two
+///    ports of this link come in the order of the names of the ports, whatever the order of the list in the part's answer.
+/// 5. Then a link that is due, or got an offer at `t`, gets [`decide(t)`](Link::decide), once, after all offers of `t` to all
+///    links. No other link does.
 /// 6. Now `next` is None or later than `t`. If not, the engine ends the run with [`LinkError::NotLater`].
 ///
 /// So each of `deliver` and `decide` is called at most once in an instant, with rising times, and never for a time that the
 /// link did not ask for or get an offer at. `next` may be read at any moment, and changes only through `offer`, `deliver` and
 /// `decide`. What it answers between `deliver(t)` and `decide(t)` means nothing. A new link may already want a moment, also 0.
 /// Moments after the end of the run never come. [`counters`](Link::counters) may be read between any two calls, also after an
-/// error. After an error nothing else is called.
+/// error.
+///
+/// **After an error nothing else is called on this link:** no further offer, no `decide`, no `deliver`. The links that have not
+/// failed still get all their offers, and `decide` if it is their turn, also when another link has failed before. Then the run
+/// ends. It names the link whose name comes first among all that failed in this instant, in whatever step.
 ///
 /// **What a link promises.** An arrival is later than its offer. The result does not depend on the order of offers from
 /// different ports. Luck comes only from [`Seed::for_link`](mm_types::Seed::for_link). A link knows nothing about parts.
@@ -60,7 +69,8 @@ pub trait Link: Send {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct LinkFacts {
-    /// The shortest time from offer to arrival that the delay alone gives. 0 is refused before the run (rule 6).
+    /// The shortest time from offer to arrival that the delay alone gives. 0 is refused before the run (rule 6), here and in
+    /// [`LinkSpec::smallest_delay_ns`](crate::LinkSpec::smallest_delay_ns).
     pub smallest_delay_ns: u64,
 }
 

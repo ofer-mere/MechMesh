@@ -1,0 +1,1 @@
+{"changes": [{"remove": ["components","gps","ports"]}], "covers": ["remove-inline"], "takes": [", ports: { uart: { baud: 9600 } }"]}

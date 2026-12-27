@@ -1,0 +1,1 @@
+{"changes": [{"put": ["components","gps"], "value": {"type": "lib/gps-receiver"}}], "covers": ["first-entry"], "takes": [" {}"], "splices": [[177, " {}", ""], [178, "", "  gps: { type: lib/gps-receiver }\n"]]}

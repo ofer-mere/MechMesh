@@ -1,0 +1,10 @@
+format: 1
+kind: project
+name: t
+components: {}
+links:
+  net: { bus: lib/can-bus, ports: [
+    a.can,
+    c.can,
+    # more to come
+  ] }

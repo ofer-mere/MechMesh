@@ -1,0 +1,197 @@
+{
+ "view": {
+  "form": "system-view-1",
+  "readable": true,
+  "project": {
+   "name": "first-run",
+   "description": "Two parts and one serial cable",
+   "file": "project.yaml"
+  },
+  "parts": [
+   {
+    "path": "sensor",
+    "label": null,
+    "kind": "component",
+    "type": "lib/line-sensor",
+    "type_name": "Line sensor",
+    "summary": "Sends a line of text at a fixed rate",
+    "inside": null,
+    "body": null,
+    "copy_of": null,
+    "way": {
+     "name": "model",
+     "kind": "model"
+    },
+    "realism": {
+     "lowest": "behaviour",
+     "highest": "behaviour",
+     "aspects": [],
+     "checked": "not-checked",
+     "not_modelled": []
+    },
+    "invented": true,
+    "settings": [
+     {
+      "name": "rate",
+      "text": "10Hz",
+      "from": "type",
+      "invented": true
+     },
+     {
+      "name": "line",
+      "text": "hello",
+      "from": "type",
+      "invented": true
+     }
+    ],
+    "ports": [
+     {
+      "name": "uart",
+      "label": null,
+      "type": "uart",
+      "class": "bytes",
+      "medium": "uart",
+      "role": null,
+      "values": [
+       {
+        "name": "baud",
+        "text": "9600",
+        "from": "type",
+        "invented": true
+       }
+      ],
+      "not_known": [],
+      "stands_for": null
+     }
+    ]
+   },
+   {
+    "path": "reader",
+    "label": null,
+    "kind": "component",
+    "type": "lib/line-reader",
+    "type_name": "Line reader",
+    "summary": "Counts the lines that it receives",
+    "inside": null,
+    "body": null,
+    "copy_of": null,
+    "way": {
+     "name": "model",
+     "kind": "model"
+    },
+    "realism": {
+     "lowest": "behaviour",
+     "highest": "behaviour",
+     "aspects": [],
+     "checked": "not-checked",
+     "not_modelled": []
+    },
+    "invented": true,
+    "settings": [],
+    "ports": [
+     {
+      "name": "uart",
+      "label": null,
+      "type": "uart",
+      "class": "bytes",
+      "medium": "uart",
+      "role": null,
+      "values": [
+       {
+        "name": "baud",
+        "text": "9600",
+        "from": "type",
+        "invented": true
+       }
+      ],
+      "not_known": [],
+      "stands_for": null
+     }
+    ]
+   }
+  ],
+  "links": [
+   {
+    "path": "cable",
+    "label": null,
+    "shape": "cable",
+    "class": "bytes",
+    "type": "lib/serial-cable",
+    "type_name": "Serial cable",
+    "summary": "Point-to-point wires between two serial ports",
+    "inside": null,
+    "way": {
+     "name": "model",
+     "kind": "model"
+    },
+    "realism": {
+     "lowest": "behaviour",
+     "highest": "behaviour",
+     "aspects": [],
+     "checked": "not-checked",
+     "not_modelled": []
+    },
+    "invented": true,
+    "settings": [
+     {
+      "name": "length",
+      "text": "0.3m",
+      "from": "type",
+      "invented": true
+     }
+    ],
+    "ends": [
+     {
+      "part": "sensor",
+      "port": "uart",
+      "side": null,
+      "fits": true
+     },
+     {
+      "part": "reader",
+      "port": "uart",
+      "side": null,
+      "fits": true
+     }
+    ],
+    "lost_ends": []
+   }
+  ],
+  "bodies": [],
+  "variants": [],
+  "scenarios": [
+   "ten_seconds"
+  ],
+  "layout": {
+   "parts": [],
+   "links": []
+  }
+ },
+ "findings": {
+  "form": "findings-1",
+  "file": "project.yaml",
+  "counts": {
+   "error": 0,
+   "warning": 0,
+   "not-checked": 0,
+   "placeholder": 1,
+   "notice": 0,
+   "accepted": 0
+  },
+  "findings": [
+   {
+    "level": "placeholder",
+    "rule": "generic-parts",
+    "text": "2 parts are generic. All their values are invented: sensor, reader",
+    "file": "project.yaml",
+    "line": null,
+    "variant": null,
+    "place": "",
+    "on": {
+     "kind": "project",
+     "path": ""
+    }
+   }
+  ]
+ }
+}

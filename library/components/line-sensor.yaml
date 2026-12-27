@@ -1,0 +1,27 @@
+format: 1
+kind: component
+id: line-sensor
+name: Line sensor
+summary: Sends a line of text at a steady rate over a serial port
+placeholder_values: true
+
+ports:
+  uart: { type: uart, level: 3.3V, baud: 9600, speeds: [9600, 19200, 38400, 57600, 115200], protocols: [x-text-lines] }
+
+settings:
+  rate: { type: frequency, default: 2Hz, min: 0.1Hz, max: 1000Hz }
+  line: { type: text, default: hello, help: "The text of one line, without the line feed" }
+
+# The block "serial-stream" sends each message at its rate: the text setting with
+# the same name as the message, and a line feed. It counts what it receives.
+messages:
+  lines: { over: [uart], protocol: x-text-lines, sends: { line: settings.rate } }
+
+outputs:
+  bytes_received: { type: whole }
+  lines_received: { type: whole }
+  last_line: { type: text, help: "The last complete line, without the line feed" }
+
+default_way: model
+ways:
+  model: { kind: model, behaviour: serial-stream, modelled: traffic, checked: not-checked, not_modelled: ["answers to set-up commands"] }

@@ -99,9 +99,14 @@ impl Library {
         self.search_code(table, name).ok().flatten()
     }
 
-    /// Is it sure that no library has this code? It is not if a `library.yaml` could not be read.
-    pub(crate) fn lacks_code(&self, table: &str, name: &str) -> bool {
-        matches!(self.search_code(table, name), Ok(None))
+    /// How to say that no library has this code: an error, or `not-checked` if a library that this one uses could not be read.
+    /// Nothing if there is such code, or if the `library.yaml` of this library itself could not be read.
+    pub(crate) fn lacks_code(&self, table: &str, name: &str) -> Option<Level> {
+        match self.search_code(table, name) {
+            Ok(Some(_)) => None,
+            Ok(None) => Some(Level::Error),
+            Err(()) => (!self.gaps.manifest).then_some(Level::NotChecked),
+        }
     }
 
     /// The error means that it was not found, and that not all libraries could be read.
