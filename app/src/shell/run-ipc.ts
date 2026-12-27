@@ -54,13 +54,12 @@ export function joinRuns(answer: Answer, where: Where, appFolder: string): Runs 
   answer('run-changed', () => runs.changed())
 
   // The app waits for the end of the engine, so that none is left behind.
-  let ended = false
+  // exit and not quit: a second quit from here is lost, and the app would stay without a window (seen on Windows).
   app.on('will-quit', (event) => {
-    if (ended) return
+    if (!runs.busy) return
     event.preventDefault()
     void runs.end().finally(() => {
-      ended = true
-      app.quit()
+      app.exit()
     })
   })
   return runs

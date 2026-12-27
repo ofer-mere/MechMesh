@@ -4,7 +4,7 @@ import type { Answer } from '../../shared/source'
 import { useStore } from '../store'
 
 /** How much of the traffic of a link the page keeps. The recording holds everything. */
-const KEEP = { records: 400, letters: 1_000_000, texts: 200, lives: 200 }
+const KEEP = { records: 200, letters: 1_000_000, texts: 200, lives: 200 }
 
 async function ok<T>(answer: Promise<Answer<T>>): Promise<T> {
   const a = await answer

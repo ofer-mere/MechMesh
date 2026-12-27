@@ -9,6 +9,7 @@ import { useRun } from './run-store'
  */
 export function BusyLinks() {
   const links = useRun((s) => (s.engine === 'there' ? s.state?.links : undefined))
+  const moves = useRun((s) => s.state?.phase === 'running') // while time stands still, so does the line
   const rules = useMemo(
     () =>
       Object.entries(links ?? {})
@@ -16,11 +17,11 @@ export function BusyLinks() {
         .map(([path, c]) => {
           const at = CSS.escape(path)
           const id = CSS.escape(`link:${path}`)
-          return `[data-of="${at}"] .wire { animation: on-the-way 0.6s linear infinite; stroke: var(--focus); stroke-width: 4; stroke-dasharray: 9 6; }
+          return `[data-of="${at}"] .wire { ${moves ? 'animation: on-the-way 0.6s linear infinite; ' : ''}stroke: var(--focus); stroke-width: 4; stroke-dasharray: 9 6; }
 [data-label="${id}"]::after, [data-link="${at}"]::after { content: "● ${c.in_flight} on the way"; color: var(--focus); font-weight: 600; font-size: 11.5px; }`
         })
         .join('\n'),
-    [links],
+    [links, moves],
   )
   useEffect(() => {
     if (rules === '') return

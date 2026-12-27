@@ -14,7 +14,7 @@
 .run-bar label { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 .run-bar input[type='range'] { width: 150px; accent-color: var(--focus); }
 .run-bar .speed-words { width: 208px; line-height: 1.25; }
-.run-bar .speed-words small { display: block; min-height: 15px; }
+.run-bar .speed-words small { display: block; }
 .run-bar .clock { display: grid; grid-template-columns: auto auto; column-gap: 6px; align-items: baseline; font-size: 14px; }
 .run-bar .clock .of { color: var(--soft); }
 .run-bar progress { grid-column: 1 / -1; width: 100%; min-width: 150px; height: 4px; accent-color: var(--focus); }
