@@ -1,7 +1,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { expect, test } from '@playwright/test'
-import { bigProject } from '../fixtures'
-import { pictures, settled, start } from './open'
+import { bigProject, read } from '../fixtures'
+import { APP, drawingGround, hold, middle, pictures, settled, spots, start } from './open'
 
 test('300 parts open, and the map moves smoothly', async () => {
   const folder = test.info().outputPath('big')
@@ -55,6 +55,60 @@ test('300 parts open, and the map moves smoothly', async () => {
     expect(m.middle).toBeLessThan(100)
     expect(m.most).toBeLessThan(250)
   }
+  expect(complaints).toEqual([])
+  await app.close()
+})
+
+test('300 parts: a box follows the mouse', async () => {
+  const { view, findings } = bigProject(300)
+  const { ok: library } = read(APP, 'prepared/library.json') as { ok: unknown }
+  const ground = drawingGround('big', { view: { ...view, layout: { parts: [], links: [] } }, findings, library })
+  const { app, page, complaints } = await start(ground.folder, ground.env)
+  await settled(page)
+  await expect(page.locator('.library')).toBeVisible()
+  const cable = view.links.find((l) => l.shape === 'cable' && l.ends.length === 2 && l.inside === null)
+  const part = cable?.ends[0]?.part // a box with a line, which must follow too
+  if (part === undefined) throw new Error('no cable')
+  const before = await spots(page)
+  const from = await middle(page, `[data-part="${part}"] .head strong`)
+  await hold(page, from, { x: from.x + 20, y: from.y + 20 })
+
+  // The page notes the time of every picture, and of those that show the box at a new place. The second is what a person
+  // sees as smooth or not, and it is longer: not every picture has something new.
+  await page.evaluate((id) => {
+    const w = window as unknown as { seen: number[]; all: number[] }
+    w.seen = []
+    w.all = []
+    const box = document.querySelector<HTMLElement>(`.react-flow__node[data-id="${id}"]`)
+    let last = ''
+    const tick = (t: number) => {
+      const now = box?.style.transform ?? ''
+      if (now !== last) w.seen.push(t)
+      last = now
+      if (w.seen.length > 0) w.all.push(t)
+      if (w.seen.length <= 60) requestAnimationFrame(tick)
+    }
+    requestAnimationFrame(tick)
+  }, `part:${part}`)
+  const seen = () => page.evaluate(() => { const { seen, all } = window as unknown as { seen: number[]; all: number[] }; return { seen, all } })
+  // No question to the page between two steps: it would cost a picture each time.
+  for (let i = 1; i <= 150; i++) await page.mouse.move(from.x + 20 + 200 * Math.sin(i / 10), from.y + 20 + 60 * Math.sin(i / 17))
+  const { seen: times, all } = await seen()
+  expect(times).toHaveLength(61)
+  const during = await spots(page)
+  expect(Object.keys(before).filter((id) => before[id] !== during[id])).toEqual([`part:${part}`])
+  const between = (at: number[]) => {
+    const gaps = at.slice(1).map((t, i) => t - (at[i] ?? t)).sort((a, b) => a - b)
+    const round = (x: number | undefined) => Math.round((x ?? NaN) * 10) / 10
+    return { middle: round(gaps[Math.floor(gaps.length / 2)]), words: `middle ${round(gaps[Math.floor(gaps.length / 2)])} ms, longest ${round(gaps.at(-1))} ms` }
+  }
+  const [drawn, places] = [between(all), between(times)]
+  console.log(`a box is dragged on 300 parts: ${all.length} pictures, time between two: ${drawn.words}`)
+  console.log(`  of these, 60 show the box at a new place, time between two: ${places.words}`)
+  await page.mouse.up()
+  if (!process.env['CI']) expect(drawn.middle).toBeLessThanOrEqual(50) // a machine of GitHub only reports
+  expect(places.middle).toBeLessThan(250) // wide on purpose, as above; measured 48 to 64 ms beside a build
+  await expect.poll(() => ground.edits().length).toBe(1)
   expect(complaints).toEqual([])
   await app.close()
 })
