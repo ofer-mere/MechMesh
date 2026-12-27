@@ -288,7 +288,9 @@ fn a_small_file_cannot_ask_for_a_huge_system() {
     f.write("project.yaml", project(&format!("components: {{ a: {{ type: lib/many, count: 100 }} }}\nvariants: {{ {variants} }}")));
     let found = f.check("project.yaml");
     assert!(
-        found.contains(&"error[too-large] project.yaml: up to here the variants have more than 1000000 parts and links together. The rest was not checked".to_string()),
+        found.contains(
+            &"error[too-large] project.yaml: this project needs more work than MechMesh allows; the largest part of it is the variant v0. The rest was not checked".to_string()
+        ),
         "{:?}",
         found.iter().filter(|l| l.starts_with("error") || l.contains("c99:")).take(5).collect::<Vec<_>>()
     );

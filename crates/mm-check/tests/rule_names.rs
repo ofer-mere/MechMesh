@@ -35,10 +35,10 @@ const DESCRIBED: [&str; 24] = [
 /// Other rules, of which the text tells only what the repair of the open points changed.
 const ALSO_DESCRIBED: [&str; 9] = ["bad-value", "cannot-run-yet", "no-file", "port-role", "quote", "too-large", "unknown-frame", "unknown-joint", "unknown-port"];
 const FIRST_PART: &str = "What holds for all of them";
-/// The mark of a sentence that states a decided rule which the code does not follow yet.
-const DECIDED: &str = "decided 27 December 2026; the code differs until the repair";
+/// The mark of a sentence that states a rule which the lead of the project decided.
+const DECIDED: &str = "decided 27 December 2026";
 /// The mark of a sentence where the decision left something open, and the author of the repair chose it.
-const CHOSEN: &str = "chosen for the repair of 27 December 2026; the code differs until the repair";
+const CHOSEN: &str = "chosen for the repair of 27 December 2026";
 /// Each rule is told in so many sentences at most. One sentence is one line.
 const MOST_SENTENCES: usize = 12;
 

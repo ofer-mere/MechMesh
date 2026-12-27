@@ -47,9 +47,6 @@ const ACCEPTABLE: [&str; 25] = [
     "world-value",
 ];
 
-/// All variants of a project can have so many parts and links together.
-const MAX_ALL_VARIANTS: usize = 1_000_000;
-
 impl Checker {
     /// Check a project that was read from `path`, in all its variants.
     ///
@@ -85,7 +82,15 @@ impl Checker {
         let checker: &'c Checker = self;
         let base = checker.check_variants(&shown, project, &libraries, &protocols, draw, report)?;
         base.tell(report);
-        accept(project.list("accepted"), &shown, report);
+        checker.work.begin(|| "the list 'accepted'".to_string());
+        // Each entry is compared with every finding.
+        if checker.work.spend(project.list("accepted").len().saturating_mul(report.items().len()).saturating_mul(4)) {
+            accept(project.list("accepted"), &shown, report);
+        }
+        if let Some(message) = checker.work.too_much("this project") {
+            report.error("too-large", &at, message);
+            return None;
+        }
         let layout = checker.check_helper_files(path, project, &base, report);
         Some((base, layout))
     }
@@ -95,7 +100,6 @@ impl Checker {
         let nothing = Map::new();
         let variants = project.map("variants").iter().map(|(name, changes)| (Some(name), changes.as_map().unwrap_or(&nothing)));
         let mut base = None;
-        let mut written = 0;
         let port_lists = AllPortLists::default();
         for (variant, changes) in std::iter::once((None, &nothing)).chain(variants) {
             let file = At::file(at);
@@ -110,10 +114,15 @@ impl Checker {
             model.world = project.get("world").cloned().unwrap_or_else(Value::new_map);
             model.flows = project.map("flows").clone();
             model.set_later = changes.keys().cloned().collect();
+            self.work.begin(|| variant.map_or_else(String::new, |name| format!("the variant {name}")));
             model.add(project, "", libraries, &Map::new(), report);
             if model.is_too_large() {
                 // The report says so. Nothing true can be said about half of a system.
                 return None;
+            }
+            if variant.is_some() {
+                // The system has a largest size of its own. But each variant writes it out again.
+                self.work.look(10 * model.size());
             }
             model.override_values(changes, "", report);
             model.check(report);
@@ -125,10 +134,9 @@ impl Checker {
                 report.error("too-large", At::file(at), message);
                 return None;
             }
-            written += model.size();
             base.get_or_insert(model);
-            if written > MAX_ALL_VARIANTS {
-                report.error("too-large", At::file(at), format!("up to here the variants have more than {MAX_ALL_VARIANTS} parts and links together. The rest was not checked"));
+            if report.is_full() {
+                // Nothing more can be said, so the other variants are not looked at.
                 break;
             }
         }

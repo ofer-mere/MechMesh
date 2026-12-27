@@ -30,7 +30,7 @@ impl Model<'_> {
             }
             self.check_ends(path, link, &Used::new(), &mut used, report);
             self.check_link(path, link, report);
-            if work.is_over() {
+            if work.is_over() || report.is_full() {
                 return;
             }
         }
@@ -43,12 +43,12 @@ impl Model<'_> {
         }
         for (path, part) in &self.parts {
             work.begin(|| format!("the part {path}"));
-            if !work.look(1) {
+            if !work.look(1 + 2 * part.settings.len() + part.ports.len()) {
                 return;
             }
             self.check_shared_pins(path, part, &used, report);
             self.check_part(path, part, links_at.get(path.as_str()).map_or(&[], Vec::as_slice), report);
-            if work.is_over() {
+            if work.is_over() || report.is_full() {
                 return;
             }
         }

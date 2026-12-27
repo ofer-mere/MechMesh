@@ -199,7 +199,7 @@ impl Model<'_> {
     fn check_part_settings(&self, path: &str, link: &Link, ends: &[Joined], report: &mut Report) {
         let mut found: IndexMap<(&str, &str), IndexMap<&str, &Value>> = IndexMap::new();
         for end in ends {
-            if !self.checker.work.spend(end.part.def.map("settings").len()) {
+            if !self.checker.work.look(3 * end.part.def.map("settings").len()) {
                 return;
             }
             for (setting, spec) in end.part.def.map("settings") {
@@ -212,6 +212,9 @@ impl Model<'_> {
             }
         }
         for ((word, setting), have) in found {
+            if report.is_full() {
+                return;
+            }
             let have: Vec<(&str, &Value)> = have.into_iter().collect();
             if word == "must_differ_on" {
                 self.differ(path, setting, &have, report);
@@ -223,14 +226,21 @@ impl Model<'_> {
 
     /// Does the rule `word` of a setting count on this port? It names ports, or a medium: `any-can`.
     pub(crate) fn counts_on(&self, port: &Value, spec: &Value, word: &str) -> bool {
+        let names = spec.strings(word);
+        if names.is_empty() {
+            return false;
+        }
         let any = format!("any-{}", self.type_of(port).text("medium"));
-        spec.strings(word).into_iter().any(|name| name == port.text("base") || name == any)
+        names.into_iter().any(|name| name == port.text("base") || name == any)
     }
 
     /// Who has the same value as somebody before? The first one with that value is named.
     pub(crate) fn differ(&self, path: &str, key: &str, have: &[(&str, &Value)], report: &mut Report) {
         let mut first: HashMap<Same, &str> = HashMap::new();
         for (name, value) in have {
+            if report.is_full() {
+                return;
+            }
             match first.entry(Same::of(value)) {
                 Entry::Occupied(before) => {
                     self.error(report, "must-differ", Thing::Link(path), format!("{} and {name} both use {key} {}", before.get(), value.show()));

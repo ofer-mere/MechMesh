@@ -102,8 +102,8 @@ impl Model<'_> {
         let mut seen: HashSet<String> = [name.to_string()].into_iter().collect();
         let mut carrier = body.facts.str("attached_to");
         while let Some(up) = carrier {
-            // A name is written out and looked up for each step of the way.
-            if !self.checker.work.spend(5) {
+            // A name is written out and looked up for each step of the way (measured: about 0.3 millionths of a second).
+            if !self.checker.work.spend(20) {
                 return;
             }
             let up = format!("{}{up}", body.prefix);

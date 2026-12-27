@@ -465,7 +465,8 @@ impl<'a> Model<'a> {
             let count = c.get("count").and_then(Value::as_int);
             let copies: Vec<(String, Option<i128>)> = count.map_or_else(|| vec![(name.clone(), None)], |n| (1..=n).map(|i| (format!("{name}{i}"), Some(i))).collect());
             let changes = c.map("copies");
-            for unknown in changes.keys().filter(|k| !copies.iter().any(|(copy, _)| copy == *k)) {
+            let made: HashSet<&str> = if changes.is_empty() { HashSet::new() } else { copies.iter().map(|(copy, _)| copy.as_str()).collect() };
+            for unknown in changes.keys().filter(|k| !made.contains(k.as_str())) {
                 let (first, last) = (&copies[0].0, &copies[copies.len() - 1].0);
                 self.error(
                     report,

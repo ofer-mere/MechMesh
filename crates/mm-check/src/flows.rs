@@ -45,7 +45,7 @@ impl<'m> Roads<'m> {
         while let Some(part) = todo.pop() {
             for (path, link) in self.at.get(part).into_iter().flatten() {
                 if walked.insert(path) {
-                    if !self.work.spend(5 * link.ends.len()) {
+                    if !self.work.spend(20 + 5 * link.ends.len()) {
                         return seen;
                     }
                     todo.extend(link.ends.iter().map(|end| end.part.as_str()).filter(|part| seen.insert(part)));
