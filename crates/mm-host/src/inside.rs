@@ -7,7 +7,7 @@ use crate::wire::{self, WireError};
 use mm_contract::{CrashKind, Done, FromPart, Host, Next, Numbered, Part, PartError, PartId, Refuse, Reply, ReplyKind, Stopped, ToPart, Turn};
 use mm_types::{Count, Time};
 use std::any::Any;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
@@ -142,6 +142,20 @@ fn outside_the_window(done: &Done, now: Time, until: Time) -> Option<String> {
     Some(format!("something in the answer has the time {} ns. It is {} ns now, and {} ns may not be reached", wrong.ns(), now.ns(), until.ns()))
 }
 
+/// The names of the outputs that the definition of each part lists. The contract does not carry them, so whoever knows the definitions gives
+/// them to the host. A part that is not here can put out any name.
+pub type Outputs = BTreeMap<PartId, BTreeSet<String>>;
+
+/// A part that puts out something that its definition does not list is at fault, however it is run.
+pub(crate) fn listed(outputs: &Outputs, part: PartId, reply: ReplyKind) -> ReplyKind {
+    let (ReplyKind::Done(done), Some(names)) = (&reply, outputs.get(&part)) else { return reply };
+    match done.outputs.iter().find(|output| !names.contains(&output.name)) {
+        // A name can be as long as a whole message
+        Some(output) => broke(format!("it put out {:?}, and the definition lists no such output", output.name.chars().take(100).collect::<String>())),
+        None => reply,
+    }
+}
+
 fn broke(why: String) -> ReplyKind {
     ReplyKind::Crashed { kind: CrashKind::BrokeContract, text: why }
 }
@@ -164,12 +178,19 @@ pub(crate) fn engine_said_too_much(message: &ToPart, length: usize) -> ReplyKind
 /// running it in a child process finds it.
 pub struct InProcess {
     parts: BTreeMap<PartId, Served>,
+    outputs: Outputs,
 }
 
 impl InProcess {
     /// `parts` gives the behaviour of each part. A behaviour that `make` does not know refuses at `start`.
     pub fn new(parts: impl IntoIterator<Item = (PartId, String)>, make: Make) -> InProcess {
-        InProcess { parts: parts.into_iter().map(|(id, behaviour)| (id, Served::new(behaviour, make))).collect() }
+        InProcess { parts: parts.into_iter().map(|(id, behaviour)| (id, Served::new(behaviour, make))).collect(), outputs: Outputs::new() }
+    }
+
+    /// From now on these parts put out only what is listed here.
+    pub fn with_outputs(mut self, outputs: Outputs) -> InProcess {
+        self.outputs = outputs;
+        self
     }
 }
 
@@ -183,7 +204,8 @@ impl Host for InProcess {
             let turn = Count::new(part.turns).unwrap_or(Count::MAX);
             part.turns += 1;
             let length = wire::length(&Numbered::new(turn, message));
-            Some(Reply::new(message.part(), if length > wire::LONGEST { engine_said_too_much(message, length) } else { part.answer(turn, message) }))
+            let reply = if length > wire::LONGEST { engine_said_too_much(message, length) } else { part.answer(turn, message) };
+            Some(Reply::new(message.part(), listed(&self.outputs, message.part(), reply)))
         };
         batch.iter().filter_map(&mut answer).collect()
     }

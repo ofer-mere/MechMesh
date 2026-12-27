@@ -1,7 +1,7 @@
 //! Parts in processes of their own.
 
 use crate::group::Guard;
-use crate::inside::{PARENT, checked, engine_said_too_much};
+use crate::inside::{Outputs, PARENT, checked, engine_said_too_much, listed};
 use crate::trust::Permit;
 use crate::wire::{self, WireError};
 use mm_contract::{CrashKind, FromPart, Host, Numbered, PartId, Refuse, Reply, ReplyKind, ToPart};
@@ -134,10 +134,16 @@ pub fn python_version(permit: &Permit) -> Result<String, String> {
     command.args(["-I", "-S", "-c", "import platform; print(platform.python_version())"]).env_clear().envs(environment());
     let mut child = command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().map_err(|e| failed(e.to_string()))?;
     let status = end_by(&mut child, Instant::now() + Duration::from_secs(10));
-    let mut said = String::new();
+    let (told, said) = channel();
     if let Some(out) = child.stdout.take().filter(|_| status.is_some_and(|s| s.success())) {
-        out.take(100).read_to_string(&mut said).map_err(|e| failed(e.to_string()))?;
+        // An interpreter that is a script can leave a program behind that holds the output open. Nobody waits for that one
+        let read = move || {
+            let mut said = String::new();
+            let _ = told.send(out.take(100).read_to_string(&mut said).map(|_| said));
+        };
+        spawn("reads the version of Python", read).map_err(|e| failed(e.to_string()))?;
     }
+    let said = said.recv_timeout(Duration::from_secs(2)).unwrap_or_else(|_| Ok(String::new())).map_err(|e| failed(e.to_string()))?;
     if said.trim().is_empty() { Err(failed("no answer".into())) } else { Ok(said.trim().into()) }
 }
 
@@ -349,7 +355,7 @@ impl Drop for RunFolder {
 ///
 /// If the engine's process is killed, a second small program notices it and ends the groups of all parts. The parts themselves
 /// notice it too: the Python helper by the parent-death signal, and [`serve`](crate::serve) by watching its parent.
-/// The folder of the run stays behind then.
+/// That program removes the folder of the run too. On systems without it, the folder stays behind then.
 pub struct ChildHost {
     // The order of these fields matters: `drop` ends the children, then the guard and the thread that started them end, then the folder goes
     running: BTreeMap<PartId, Running>,
@@ -357,6 +363,7 @@ pub struct ChildHost {
     starter: Starter,
     programs: BTreeMap<PartId, Program>,
     limits: Limits,
+    outputs: Outputs,
     folder: RunFolder,
 }
 
@@ -364,8 +371,20 @@ impl ChildHost {
     /// `above` is a folder that exists, for example that for temporary files. The folder of the run is made in it.
     pub fn new(programs: impl IntoIterator<Item = (PartId, Program)>, limits: Limits, above: &Path) -> Result<ChildHost, String> {
         let starter = Starter::new().map_err(|e| format!("no thread can be started: {e}"))?;
-        let guard = Guard::new().map_err(|e| format!("the program that ends parts cannot be started: {e}"))?;
-        Ok(ChildHost { running: BTreeMap::new(), guard, starter, programs: programs.into_iter().collect(), limits, folder: RunFolder::new(above)? })
+        let folder = RunFolder::new(above)?;
+        let guard = Guard::new(&folder.0).map_err(|e| format!("the program that ends parts cannot be started: {e}"))?;
+        Ok(ChildHost { running: BTreeMap::new(), guard, starter, programs: programs.into_iter().collect(), limits, outputs: Outputs::new(), folder })
+    }
+
+    /// From now on these parts put out only what is listed here.
+    pub fn with_outputs(mut self, outputs: Outputs) -> ChildHost {
+        self.outputs = outputs;
+        self
+    }
+
+    /// The folder that was made for this run. It goes with the host. A program that ends while the host still waits for a part removes it itself.
+    pub fn folder(&self) -> &Path {
+        &self.folder.0
     }
 
     /// Each part has one program, and it is used up by its `start`.
@@ -436,7 +455,7 @@ impl ChildHost {
             let why = format!("it answered the message number {}, and the engine waits for the answer to number {}", answer.turn.get(), asked.get());
             return self.crashed(part, CrashKind::BrokeContract, why);
         }
-        match checked(message, answer.message) {
+        match listed(&self.outputs, part, checked(message, answer.message)) {
             ReplyKind::Crashed { kind, text } => self.crashed(part, kind, text),
             reply @ ReplyKind::Stopped => {
                 running.to = None; // it ends by itself now. `exchange` collects all that have stopped together

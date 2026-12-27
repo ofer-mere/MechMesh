@@ -22,6 +22,8 @@ pub fn compare(args: &Args) -> ExitCode {
     };
     match tell(&found) {
         Err(e) if e.kind() != ErrorKind::BrokenPipe => fail(&format!("the result cannot be written: {e}")),
+        // Unfinished comes first: how far the two would have been equal, nobody can say
+        _ if found.unfinished.contains(&true) => ExitCode::from(2),
         _ => match found.outcome() {
             Outcome::Equal => ExitCode::SUCCESS,
             Outcome::Different => ExitCode::from(1),
@@ -57,6 +59,7 @@ fn tell(found: &Comparison) -> io::Result<()> {
     }
     let word = match found.outcome() {
         Outcome::Equal => "equal",
+        Outcome::Different if found.unfinished.contains(&true) => "different, and a run that did not finish cannot be compared to its end",
         Outcome::Different => "different",
         Outcome::DidNotFinish => "nothing differs as far as they go, but a run that did not finish is never equal to another one",
     };

@@ -84,6 +84,8 @@ impl SerialWire {
                 ("delay", Value::Whole(ns)) => delay += u64::try_from(ns.get()).map_err(|_| bad("a delay cannot be below 0"))?,
                 ("delay", _) => return Err(bad("a delay must be a whole number of nanoseconds")),
                 ("loss", Value::Decimal(share)) => loss = Share::new(*share).map_err(|e| bad(&e.to_string()))?,
+                // It is not cut: this is how every run without the word is
+                ("cut", Value::Switch(false)) => {}
                 ("loss", _) => return Err(bad("a loss must be given as an exact decimal, also 0 and 1")),
                 _ => return Err(format!("MechMesh cannot run the condition {condition:?} of the serial cable {name} yet")),
             }
@@ -182,8 +184,14 @@ impl Link for SerialWire {
         }
         // While a byte waits the wire is not quiet: the last one ends now or later, or its piece would be closed
         let (run, first) = if way.waiting.is_empty() { (Run { start: at, ..way.run }, 0) } else { (way.run, way.first) };
-        let last = last_word(first, (way.waiting.len() + bytes.data.len()) as u64, self.longest)?;
-        run.byte(last)?.after(self.delay)?;
+        let (waiting, new) = (way.waiting.len() as u64, bytes.data.len() as u64);
+        let fits = |run: Run, first, bytes| last_word(first, bytes, self.longest).and_then(|last| run.byte(last)?.after(self.delay));
+        if let Err(late) = fits(run, first, waiting + new) {
+            // On a quiet wire these bytes would have been in time: what waits before them is the reason, and not the moment or the delay
+            let fault = waiting > self.longest && fits(Run { start: at, ..run }, 0, new).is_ok();
+            let why = || format!("sends faster than the cable {} carries: {waiting} bytes wait already", self.name);
+            return Err(if fault { LinkError::AtFault { port: from.clone(), why: why() } } else { late.into() });
+        }
         (way.run, way.first) = (run, first);
         way.waiting.extend(&bytes.data);
         way.plan(self.longest);

@@ -93,11 +93,13 @@ pub fn run(args: Args) -> ExitCode {
         mm_session::run(prepared, &how, &lists)
     });
     match done {
-        Ok(report) => match tell(&report, how.out.as_deref()) {
-            Err(e) if e.kind() != ErrorKind::BrokenPipe => fail(&format!("the result cannot be written: {e}")),
-            _ if report.verdict == Some(Verdict::Passed) => ExitCode::SUCCESS,
-            _ => ExitCode::from(1),
-        },
+        Ok(report) => {
+            if let Err(e) = tell(&report, how.out.as_deref()).or_else(|e| if e.kind() == ErrorKind::BrokenPipe { Ok(()) } else { Err(e) }) {
+                // The run is over, so the exit code is that of the run
+                let _ = writeln!(io::stderr(), "mechmesh: the run ended ({}), but its result cannot be written to the standard output: {e}", word(&report));
+            }
+            if report.verdict == Some(Verdict::Passed) { ExitCode::SUCCESS } else { ExitCode::from(1) }
+        }
         Err(CannotStart::Findings(findings)) => {
             let _ = print(&findings);
             fail("the project has errors, so it cannot run")
@@ -134,15 +136,19 @@ fn tell(report: &Report, out: Option<&Path>) -> io::Result<()> {
     for (link, n) in report.json["links"].as_object().into_iter().flatten() {
         writeln!(to, "{link}: {} sent, {} delivered, {} lost, {} on the way at the end", count(&n["sent"]), count(&n["delivered"]), count(&n["lost"]), count(&n["in_flight"]))?;
     }
-    if let Some(out) = out {
-        writeln!(to, "the recording and the report are in {}", out.display())?;
+    match (out, &report.not_stored) {
+        (Some(_), Some(why)) => writeln!(to, "the run is not stored: {}", plain(why))?,
+        (Some(out), None) => writeln!(to, "the recording and the report are in {}", out.display())?,
+        (None, _) => {}
     }
-    let word = report.json["verdict"].as_str().unwrap_or("");
-    match report.json["reason"].as_str() {
-        Some(reason) => writeln!(to, "{word} ({reason})")?,
-        None => writeln!(to, "{word}")?,
-    }
+    writeln!(to, "{}", word(report))?;
     to.flush()
+}
+
+/// The verdict, with its reason in brackets.
+fn word(report: &Report) -> String {
+    let word = report.json["verdict"].as_str().unwrap_or("");
+    report.json["reason"].as_str().map_or_else(|| word.to_string(), |reason| format!("{word} ({reason})"))
 }
 
 /// Text of a project or of a part, with its control characters written out. It cannot send commands to the terminal.

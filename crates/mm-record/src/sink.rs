@@ -1,5 +1,6 @@
+use crate::Folder;
 use mm_contract::{Record, Sink, SinkError};
-use std::fs::{self, File};
+use std::fs::File;
 use std::io::{BufWriter, Write};
 use std::path::Path;
 
@@ -30,32 +31,33 @@ impl Sink for MemorySink {
 pub struct LineSink<W> {
     to: W,
     broken: Option<SinkError>,
+    through: bool,
 }
 
 /// A recording in a file.
 pub type FileSink = LineSink<BufWriter<File>>;
 
-fn cannot(what: &str, why: &dyn std::fmt::Display) -> SinkError {
+pub(crate) fn cannot(what: &str, why: &dyn std::fmt::Display) -> SinkError {
     SinkError::CannotWrite(format!("{what}: {why}"))
 }
 
 impl FileSink {
-    /// Makes [`FILE_NAME`] in this folder. The folder must be new or empty, so that nothing of the user is overwritten
-    /// and no file of another run lies beside this one.
+    /// As [`Folder::create`], for whoever does not ask at the end where the recording is.
     pub fn create(folder: &Path) -> Result<FileSink, SinkError> {
-        let name = folder.display().to_string();
-        fs::create_dir_all(folder).map_err(|e| cannot(&name, &e))?;
-        if fs::read_dir(folder).map_err(|e| cannot(&name, &e))?.next().is_some() {
-            return Err(cannot(&name, &"the folder is not empty. A recording needs a new or an empty folder"));
-        }
-        let file = File::create_new(folder.join(FILE_NAME)).map_err(|e| cannot(&name, &e))?;
-        Ok(LineSink::new(BufWriter::new(file)))
+        Folder::create(folder).map(|(_, sink)| sink)
     }
 }
 
 impl<W: Write> LineSink<W> {
     pub fn new(to: W) -> LineSink<W> {
-        LineSink { to, broken: None }
+        LineSink { to, broken: None, through: false }
+    }
+
+    /// Hands every line on at once, and holds none back until the next [`flush`](Sink::flush). For a run that can be left behind or ended by
+    /// force: what it had recorded is in the file then. It costs one call of the system for each record.
+    pub fn write_through(mut self) -> LineSink<W> {
+        self.through = true;
+        self
     }
 
     /// What it wrote to.
@@ -79,7 +81,8 @@ impl<W: Write + Send> Sink for LineSink<W> {
     fn put(&mut self, record: &Record) -> Result<(), SinkError> {
         let mut line = serde_json::to_vec(record).map_err(|e| cannot("writing a record", &e))?;
         line.push(b'\n');
-        self.attempt(|to| to.write_all(&line))
+        let through = self.through;
+        self.attempt(|to| to.write_all(&line).and_then(|()| if through { to.flush() } else { Ok(()) }))
     }
 
     fn flush(&mut self) -> Result<(), SinkError> {

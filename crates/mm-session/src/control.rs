@@ -11,12 +11,12 @@
 
 use crate::conduct::{Ask, Begin, Client, Rest, conduct};
 use crate::lines::{
-    Answer, CONTROL, Call, CallLine, Code, Fault, HelloAnswer, Outcome, Phase, Reason, Reply, Speed, StartCall, State, TrustAnswer, TrustStart, TrustState, What, read_call,
+    Answer, CONTROL, Call, CallLine, Code, Fault, Files, HelloAnswer, Outcome, Phase, Reason, Reply, Speed, StartCall, State, TrustAnswer, TrustStart, TrustState, What, read_call,
 };
 use crate::live::Live;
 use crate::look::{Look, files, look};
 use crate::run::{Begun, begin};
-use crate::{CannotStart, Drive, How, Lists, Wishes, prepare};
+use crate::{CannotStart, Drive, How, Lists, Report, Wishes, prepare};
 use mm_check::{Checker, Places};
 use mm_contract::{Counters, EndReason, LifeKind, Verdict};
 use mm_engine::RunError;
@@ -26,7 +26,7 @@ use std::collections::BTreeMap;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender, SyncSender, channel, sync_channel};
 use std::thread::{self, JoinHandle};
@@ -86,8 +86,10 @@ pub fn serve(served: Served, from: impl Read + Send + 'static, to: impl Write + 
         let _ = calls.send(Told::End);
     });
     let place = live.clone();
+    let temporary = Temporary::default();
+    let of_the_run = temporary.clone();
     thread::spawn(move || {
-        Control { served, live: place, run: None }.all(&told);
+        Control { served, live: place, run: None, temporary: of_the_run }.all(&told);
         let _ = ended.send(());
     });
 
@@ -95,7 +97,14 @@ pub fn serve(served: Served, from: impl Read + Send + 'static, to: impl Write + 
     let _ = is_ended.recv_timeout(RUN_ENDS_IN);
     live.close();
     let _ = is_written.recv_timeout(LINES_END_IN);
+    // A run that ended has removed its folder. This is for one that is left behind, whose part hangs and can still write there
+    if let Some(folder) = temporary.lock().unwrap_or_else(PoisonError::into_inner).as_ref() {
+        (0..3).any(|_| std::fs::remove_dir_all(folder).is_ok() || !folder.exists());
+    }
 }
+
+/// The folder for temporary files of the last run that began.
+type Temporary = Arc<Mutex<Option<PathBuf>>>;
 
 /// Hands on every call until the input ends. A line that is no call is answered here.
 fn read(mut from: impl BufRead, live: &Live, calls: &SyncSender<Told>) {
@@ -147,6 +156,7 @@ struct Control {
     served: Served,
     live: Arc<Live>,
     run: Option<Running>,
+    temporary: Temporary,
 }
 
 struct Running {
@@ -267,8 +277,15 @@ impl Control {
         let (asks, asked) = sync_channel(MOST_CALLS);
         let (begun, has_begun) = channel();
         let ended = Arc::new(AtomicBool::new(false));
-        let (served, live, over) = (self.served.clone(), self.live.clone(), ended.clone());
-        let thread = thread::spawn(move || one_run(&served, id, start, &live, &asked, &begun, &over));
+        let (served, live, over, temporary) = (self.served.clone(), self.live.clone(), ended.clone(), self.temporary.clone());
+        let thread = thread::spawn(move || {
+            let run = match ready_to_run(&served, &start, &live) {
+                Ok(run) => run,
+                Err(fault) => return drop(begun.send(Err(fault))),
+            };
+            temporary.lock().unwrap_or_else(PoisonError::into_inner).clone_from(&run.1.temporary);
+            one_run(id, start.paused, run, &live, &asked, &begun, &over);
+        });
         match has_begun.recv() {
             Ok(Ok(())) => {
                 self.run = Some(Running { asks, ended, thread });
@@ -284,13 +301,9 @@ fn fault_of_ours() -> Fault {
     Fault::new(Code::CannotRun, "This is a fault in MechMesh, not in the project: the run ended while it was prepared.")
 }
 
-/// The thread of one run: it builds the engine, works through the instants and answers until the next run.
-fn one_run(served: &Served, id: Count, start: StartCall, live: &Arc<Live>, asks: &Receiver<(Count, Ask)>, begun: &Sender<Result<(), Fault>>, ended: &AtomicBool) {
-    let (project, run) = match ready_to_run(served, &start, live) {
-        Ok(all) => all,
-        Err(fault) => return drop(begun.send(Err(fault))),
-    };
-    let Begun { engine, speed, about } = run;
+/// The thread of one run: it works through the instants and answers until the next run.
+fn one_run(id: Count, paused: bool, run: (Files, Begun), live: &Live, asks: &Receiver<(Count, Ask)>, begun: &Sender<Result<(), Fault>>, ended: &AtomicBool) {
+    let (project, Begun { engine, speed, about, .. }) = run;
     let (end, links) = (about.system.end, about.system.links.iter().map(|l| (l.name.clone(), Counters::default().into())).collect());
     live.answer(Answer::Ok(id, Reply::Nothing {}));
     let _ = begun.send(Ok(()));
@@ -309,9 +322,9 @@ fn one_run(served: &Served, id: Count, start: StartCall, live: &Arc<Live>, asks:
     // The last sentence of a panic goes to the error output by itself
     let done = catch_unwind(AssertUnwindSafe(|| {
         let client = Client { live, project };
-        let (driven, rest) = conduct(engine, Begin { end, speed, paused: start.paused }, asks, Some(client));
+        let (driven, rest) = conduct(engine, Begin { end, speed, paused }, asks, Some(client));
         let report = about.report(&driven);
-        (outcome(&driven, report.verdict), rest)
+        (outcome(&driven, &report), rest)
     }));
     let (outcome, rest) = done.unwrap_or_else(|_| {
         let text = "This is a fault in MechMesh, not in the project: the run broke off.";
@@ -323,7 +336,11 @@ fn one_run(served: &Served, id: Count, start: StartCall, live: &Arc<Live>, asks:
 }
 
 /// The fingerprints that belong to the files as they were read, and the engine.
-fn ready_to_run(served: &Served, start: &StartCall, live: &Arc<Live>) -> Result<(crate::lines::Files, Begun), Fault> {
+fn ready_to_run(served: &Served, start: &StartCall, live: &Arc<Live>) -> Result<(Files, Begun), Fault> {
+    if let Some(out) = start.out.as_ref().filter(|out| !Path::new(out).is_absolute()) {
+        // Below which folder it would lie, only whoever started this program knows
+        return Err(Fault::new(Code::CannotRun, format!("The folder for the recording must be a full path, and {:?} is not one.", crate::lines::cut(out, 200))));
+    }
     let (scenario, end) = match &start.what {
         What::Scenario(name) => (Some(name.clone()), None),
         What::Duration(length) => (None, Some(*length)),
@@ -351,9 +368,12 @@ fn ready_to_run(served: &Served, start: &StartCall, live: &Arc<Live>) -> Result<
     Err(Fault::new(Code::CannotRun, "The files of the project change all the time, so there is no run of them."))
 }
 
-fn outcome<S>(driven: &Drive<S>, verdict: Option<Verdict>) -> Outcome {
+fn outcome<S>(driven: &Drive<S>, report: &Report) -> Outcome {
     let error = driven.error.as_ref().map(ToString::to_string);
-    match (verdict, &driven.error) {
+    if let Some(why) = &report.not_stored {
+        return Outcome::Failed(Some(Reason::CannotRecord), Some(error.map_or_else(|| why.clone(), |error| format!("{error}. And {why}"))));
+    }
+    match (report.verdict, &driven.error) {
         (Some(verdict @ Verdict::Failed(EndReason::Crashed)), None) => {
             let part = driven.lives.iter().rev().find(|life| matches!(life.record.what, LifeKind::Crashed(_))).map_or("", |life| &life.record.name);
             Outcome::of(verdict, Some(format!("The part {part} crashed, and nothing in the project expects that.")))

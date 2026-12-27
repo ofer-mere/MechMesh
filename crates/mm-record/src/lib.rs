@@ -7,6 +7,7 @@
 //! | What | Type |
 //! |---|---|
 //! | Write to a file | [`FileSink`], or [`LineSink`] for any other writer |
+//! | Hold the folder of a run | [`Folder`] |
 //! | Keep in memory | [`MemorySink`] |
 //! | Read | [`Reader`] |
 //! | Compare two | [`compare`] |
@@ -17,9 +18,11 @@
 #![forbid(unsafe_code)]
 
 mod compare;
+mod folder;
 mod read;
 mod sink;
 
 pub use compare::{CompareError, Comparison, FieldDifference, Outcome, RecordDifference, Side, compare, compare_paths};
+pub use folder::Folder;
 pub use read::{LONGEST_LINE, ReadError, Reader};
 pub use sink::{FILE_NAME, FileSink, LineSink, MemorySink};

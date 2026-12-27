@@ -2,16 +2,17 @@
 //!
 //! Each part is the leader of a process group of its own, and what it starts belongs to that group. Rust's own library cannot send a
 //! signal to a group, so a second program does it: a small shell script that is part of this file, one for each host.
-//! It gets numbers of groups on its standard input, and nothing of a project.
+//! It gets the folder that was made for the run, numbers of groups on its standard input, and nothing of a project.
 //!
 //! The script is also the way out when this process is killed and can do nothing any more: its input ends then, and it
-//! ends all groups that are still on its list.
+//! ends all groups that are still on its list. Last of all it removes the folder of the run.
 //!
 //! **What it does not catch:** a process that leaves its group on purpose, by a new session (`setsid`,
 //! `start_new_session=True`) or a group of its own.
 
 use std::collections::BTreeSet;
 use std::io::{self, Write};
+use std::path::Path;
 use std::process::{Child, Command, Stdio};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -30,10 +31,12 @@ while read -r do n; do
     K) kill -KILL "-$n";;
   esac
 done
-[ "$list" = " " ] && exit
-for n in $list; do kill -TERM "-$n"; done
-sleep 1
-for n in $list; do kill -KILL "-$n"; done
+if [ "$list" != " " ]; then
+  for n in $list; do kill -TERM "-$n"; done
+  sleep 1
+  for n in $list; do kill -KILL "-$n"; done
+fi
+rm -rf -- "$1"
 "#;
 
 /// The program that ends groups. Dropping it closes its input and collects it.
@@ -41,12 +44,13 @@ pub(crate) struct Guard(Option<Child>);
 
 impl Guard {
     /// Elsewhere than on Linux there is none, and only the parts themselves are ended.
-    pub(crate) fn new() -> io::Result<Guard> {
+    /// `folder` is the one that was made for this run.
+    pub(crate) fn new(folder: &Path) -> io::Result<Guard> {
         if !cfg!(target_os = "linux") {
             return Ok(Guard(None));
         }
         let mut command = Command::new("/bin/sh");
-        command.args(["-c", SCRIPT]).current_dir("/").env_clear().env("PATH", "/usr/bin:/bin");
+        command.args(["-c", SCRIPT, "guard"]).arg(folder).current_dir("/").env_clear().env("PATH", "/usr/bin:/bin");
         // A group of its own: Ctrl-C must not end it before it has done its work
         #[cfg(unix)]
         std::os::unix::process::CommandExt::process_group(&mut command, 0);
