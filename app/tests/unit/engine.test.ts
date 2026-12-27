@@ -173,7 +173,9 @@ describe('a run', () => {
     let all: Entry[] = await runs.watch('cable')
     expect(all).toHaveLength(4)
     await runs.resume()
-    const news = await until(runs, ended)
+    // The end is told at once; the last records may follow it.
+    const count = (us: RunUpdate[]) => us.flatMap((u) => u.traffic?.entries ?? []).length
+    const news = await until(runs, (us) => us.some((u) => u.state?.phase === 'ended') && count(us) >= 116)
     all = [...all, ...news.flatMap((u) => u.traffic?.entries ?? [])]
     const records = all.filter((e) => !('left_out' in e))
     expect(records.map((r) => JSON.stringify(r))).toHaveLength(new Set(records.map((r) => JSON.stringify(r))).size)
@@ -251,6 +253,18 @@ describe('an engine that misbehaves', () => {
     expect(alive(pidOf(folder))).toBe(false)
     expect(runs.busy).toBe(false)
     await first
+  })
+
+  it('a program from before the engine is named as what it is', async () => {
+    const old = "process.stderr.write(\"error: unrecognized subcommand 'engine'\"); process.exit(2)"
+    const runs = await runsOn(project('good'), { command: (f) => ({ ...engineCommand(program, where, APP, f), args: ['-e', old] }) })
+    await expect(runs.start(TEN)).rejects.toThrow('This mechmesh program is older than the app.')
+  })
+
+  it('an error without a number is news about the connection, not the answer to the last call', async () => {
+    const odd = "process.stdin.once('data', () => console.log(JSON.stringify({ id: null, error: { code: 'not-readable', text: 'This line is no call.' } })))"
+    const runs = await runsOn(project('good'), { command: (f) => ({ ...engineCommand(program, where, APP, f), args: ['-e', odd] }) })
+    await expect(runs.start(TEN)).rejects.toThrow('The engine could not read what the app sent (This line is no call.).')
   })
 
   it('a program that is none gives a plain error', async () => {

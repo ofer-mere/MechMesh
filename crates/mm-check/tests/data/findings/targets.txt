@@ -25,7 +25,7 @@ examples/broken/17-power-overload.yaml
 examples/broken/18-definition-without-source.yaml
 examples/broken/19-joined-bodies.yaml
 examples/broken/20-idle-motion-source.yaml
-examples/broken/21-one-body-physics.yaml
+examples/broken/21-one-path-two-bodies.yaml
 examples/broken/22-motion-not-stated.yaml
 examples/broken/23-checked-without-evidence.yaml
 examples/broken/24-recording-is-not-a-realism-level.yaml
@@ -39,7 +39,7 @@ examples/broken/31-base-only.yaml
 examples/broken/32-real-device-in-simulated-time.yaml
 examples/broken/33-no-graphics-card.yaml
 examples/broken/34-events-clash.yaml
-examples/broken/35-mass-changes-in-run.yaml
+examples/broken/35-step-rate-changes-in-run.yaml
 examples/broken/36-restart-kind.yaml
 examples/broken/37-setup-changes-unknown-value.yaml
 examples/broken/38-antenna-without-radio.yaml
@@ -121,9 +121,9 @@ examples/broken/113-new-channel-in-a-variant.yaml
 examples/broken/114-frequency-in-a-variant.yaml
 examples/broken/115-two-pairs-in-one-air.yaml
 examples/broken/116-can-in-the-program-layer.yaml
-examples/broken/117-assembly-with-its-own-physics.yaml
+examples/broken/117-assembly-with-its-own-simulator.yaml
 examples/broken/118-nobody-moves-the-robot.yaml
-examples/broken/119-switching-off-the-physics.yaml
+examples/broken/119-switching-off-the-simulator.yaml
 examples/broken/120-derived-by-unit-wrong.yaml
 examples/broken/121-derived-by-range-wrong.yaml
 examples/broken/122-derived-by-list-wrong.yaml
@@ -195,8 +195,6 @@ library/components/mesh-radio.yaml
 library/components/message-server.yaml
 library/components/microcontroller-base.yaml
 library/components/microcontroller-board.yaml
-library/components/multibody-physics.yaml
-library/components/multirotor-physics.yaml
 library/components/network-router.yaml
 library/components/robotiq-2f85.yaml
 library/components/rockblock-9603.yaml
@@ -209,7 +207,6 @@ library/components/serial-to-ethernet.yaml
 library/components/telemetry-radio.yaml
 library/components/unlisted-sensor.yaml
 library/components/usb-camera.yaml
-library/components/wheeled-physics.yaml
 library/components/wifi-access-point.yaml
 library/links/can-bus.yaml
 library/links/ethercat-cable.yaml

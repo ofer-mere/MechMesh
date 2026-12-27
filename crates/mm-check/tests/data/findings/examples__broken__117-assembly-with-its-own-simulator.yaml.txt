@@ -1,0 +1,5 @@
+error[assembly-motion] examples/broken/117-assembly-with-its-own-simulator.yaml robot/base: an assembly cannot bring its own physics: two robots could then never push each other. Write motion: free. The project names the physics
+placeholder[generic-parts] examples/broken/117-assembly-with-its-own-simulator.yaml: 1 parts are generic. All their values are invented: robot/simulator
+notice[cannot-run-yet] examples/broken/117-assembly-with-its-own-simulator.yaml: can be checked, but not run: the code of 1 parts does not exist yet (some-simulator)
+1 errors, 0 warnings, 0 not checked, 1 about invented values, 1 to know
+exit 1

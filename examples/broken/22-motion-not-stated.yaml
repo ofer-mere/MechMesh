@@ -3,11 +3,11 @@
 format: 1
 kind: component
 id: 22-motion-not-stated
-name: Some physics
+name: Some motion source
 summary: One way forgets to say whether it moves the body
 placeholder_values: true
 ports: {}
 default_way: simple
 ways:
-  simple: { kind: model, behaviour: differential-drive, moves: one-body, modelled: behaviour, checked: not-checked }
-  other: { kind: model, behaviour: rigid-body-thrust, modelled: behaviour, checked: not-checked }
+  simple: { kind: model, behaviour: path-from-file, moves: one-body, modelled: behaviour, checked: not-checked }
+  other: { kind: model, behaviour: path-from-file, modelled: behaviour, checked: not-checked }

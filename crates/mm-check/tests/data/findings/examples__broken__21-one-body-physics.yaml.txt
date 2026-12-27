@@ -1,7 +1,0 @@
-placeholder[generic-parts] examples/broken/21-one-body-physics.yaml: 1 parts are generic. All their values are invented: physics
-not-checked[body-mass] examples/broken/21-one-body-physics.yaml left: has no 'mass' and no 'model', so physics must invent how heavy it is
-not-checked[body-mass] examples/broken/21-one-body-physics.yaml right: has no 'mass' and no 'model', so physics must invent how heavy it is
-error[motion-source] examples/broken/21-one-body-physics.yaml physics: can move one body, but moves left, right
-notice[cannot-run-yet] examples/broken/21-one-body-physics.yaml: can be checked, but not run: the code of 1 parts does not exist yet (rigid-body-thrust)
-1 errors, 0 warnings, 2 not checked, 1 about invented values, 1 to know
-exit 1

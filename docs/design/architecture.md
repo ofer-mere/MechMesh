@@ -6,6 +6,8 @@ This design is built around the four pieces at the centre of the engine: the **p
 
 **Labels.** Everything here is a design proposal unless it carries a label. **[decided]** a project decision. **[measured]** seen in one of this project's experiments. **[checked]** read in documentation or source code on the date above. **[to prove]** believed, but it needs an experiment.
 
+**MechMesh simulates no motion** (decided on 26 December 2026, after this text was written). It keeps a simple record of where each body is, because the data of a GPS receiver and the range of a radio depend on it. A position comes from a written path, or later from an outside program such as an autopilot simulator. Where this text speaks of a physics part of MechMesh, of effects on joints that move a body, or of a loop from motors to motion, it describes something that is not built; only an outside simulator could do it. [The roadmap](../roadmap.md) wins where the two differ.
+
 ## 1. The model on one page
 
 The whole product rests on a small vocabulary. If these words are right, a drone, a warehouse robot and a robot arm are all "just a project".
@@ -54,10 +56,11 @@ world:
   seed: 42                           # same seed, same run
 
 bodies:
-  robot:    { motion: lib/two-wheel-physics }
+  robot:    { motion: { by: path } }  # a part that follows a written path
   operator: { motion: fixed, at: [10, 0, 0] }
 
 components:
+  path:          { type: lib/scripted-motion, run: { files: { path: ./path.csv } } }
   computer:
     type: lib/linux-computer         # for example a Jetson
     on: robot

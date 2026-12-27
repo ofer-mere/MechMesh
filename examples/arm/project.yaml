@@ -13,21 +13,19 @@ world:
   surroundings: ./cell.glb
 
 bodies:
-  # The base and the arm are joined, so one physics part moves both. A heavy arm
-  # can then tilt the base.
-  base: { motion: { by: physics }, model: ./base.urdf, joints: [wheel1, wheel2] }
+  # Nothing moves these bodies: MechMesh simulates no motion. They stand where "at" says,
+  # and the drives report the speed and the place that follow from their commands.
+  base: { motion: fixed, model: ./base.urdf, joints: [wheel1, wheel2] }
   arm:
     attached_to: base
     at: [0.2m, 0m, 0.4m]
-    motion: { by: physics }
+    motion: fixed
     model: ./arm.urdf
     joints: [j1, j2, j3, j4, j5, j6, finger]
     frames: [flange]
   wall: { motion: fixed, at: [3m, 0m, 1.2m] }
 
 components:
-  physics: { type: lib/multibody-physics, settings: { step_rate: 4kHz, steps_per_exchange: 4 } }
-
   controller:
     type: lib/linux-computer
     label: Real-time controller
@@ -97,10 +95,10 @@ scenarios:
       - { at: 40s, set: gripper_bus.corrupt, to: 5%, for: 10s }
       - { at: 60s, cut: ec4 }
       - { at: 75s, set: stop_button.pressed, to: true }
-      - { at: 80s, note: The arm must be still from here }
+      - { at: 80s, note: The drives must report no movement from here }
     tests:
       tracks: { check: joint1.tracking_error, below: 0.5deg, during: [0s, 60s] }
       broken_chain_stops: { check: joint6.enabled, equals: false, must: at_end }
       still_after_stop: { check: joint2.velocity, between: [-0.1deg/s, 0.1deg/s], during: [80s, 90s] }
-      grasped: { check: gripper.holding, equals: true, must: eventually, during: [10s, 60s] }
+      closes: { check: gripper.opening, below: 20mm, must: eventually, during: [10s, 60s] }
 

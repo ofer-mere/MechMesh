@@ -8,44 +8,6 @@
  },
  "parts": [
   {
-   "path": "physics",
-   "label": null,
-   "kind": "component",
-   "type": "lib/multibody-physics",
-   "type_name": "Physics for many bodies",
-   "summary": "Moves several bodies and their joints from the torque of the drives",
-   "inside": null,
-   "body": null,
-   "copy_of": null,
-   "way": {
-    "name": "mujoco",
-    "kind": "stepped"
-   },
-   "realism": {
-    "lowest": "behaviour",
-    "highest": "behaviour",
-    "aspects": [],
-    "checked": "not-checked",
-    "not_modelled": []
-   },
-   "invented": true,
-   "settings": [
-    {
-     "name": "step_rate",
-     "text": "4kHz",
-     "from": "project",
-     "invented": false
-    },
-    {
-     "name": "steps_per_exchange",
-     "text": "4",
-     "from": "project",
-     "invented": false
-    }
-   ],
-   "ports": []
-  },
-  {
    "path": "controller",
    "label": "Real-time controller",
    "kind": "component",
@@ -2733,15 +2695,15 @@
   {
    "path": "base",
    "inside": null,
-   "motion": "moved",
-   "moved_by": "physics",
+   "motion": "fixed",
+   "moved_by": null,
    "attached_to": null
   },
   {
    "path": "arm",
    "inside": null,
-   "motion": "moved",
-   "moved_by": "physics",
+   "motion": "fixed",
+   "moved_by": null,
    "attached_to": "base"
   },
   {

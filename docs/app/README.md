@@ -1,8 +1,8 @@
 # The MechMesh app
 
-A desktop app that opens a project, draws it as a map, and shows on the map what the checker found.
+A desktop app that opens a project, draws it as a map, shows on the map what the checker found, and runs the project.
 
-It shows; it does not change or run anything yet. It opens your own project folders, and prepared examples that come with it.
+It does not change a project yet. It opens your own project folders, and prepared examples that come with it.
 
 ![The ground robot example](pictures/ground-robot.png)
 
@@ -18,11 +18,31 @@ The app starts the `mechmesh` program, which checks the project, and draws the a
 2. a `mechmesh` program beside the app;
 3. `mechmesh` on the `PATH`.
 
-If none is found, the first page says so. The examples still work. On Windows, `scripts/env.sh` sets `MECHMESH_BIN` to `.cache/bin/mechmesh.exe` if that file exists.
+If none is found, the first page says so. The prepared examples still work, but nothing can run. On Windows, `scripts/env.sh` sets `MECHMESH_BIN` to `.cache/bin/mechmesh.exe` if that file exists.
 
 **Where the core library is looked for:** the folder named by `MECHMESH_CORE`, else `library` beside the program, else `library` of the repository that the app runs from. The app never takes it from the folder of the project.
 
 The program has 60 seconds to answer, and its answer may be 64 MB large. If it takes longer, fails, or answers in another form, the app says so in words and draws nothing new.
+
+## Run a project
+
+The first page offers **first run**, a small real project. Your own project folders have the same controls. The prepared examples are for looking only; the app says so instead of showing a Run button.
+
+- **Run** starts at real time, so that you can see something. **Start paused** waits before the first moment.
+- **Pause**, **Resume** and **Stop**. **Step**, while paused, works through the next moment at which something happens. The very first step often shows nothing: it is the start of the parts.
+- **Speed**: from 10000 times slower than real time to 1000 times faster, or as fast as possible. Below it stands the speed that was really reached.
+- **The bytes on a cable.** Choose a cable on the map. Under the map you see what was sent, as text and as hex, when it left and arrived, and which bytes were lost. The page shows the last 200 records. If records are missing in the list, it says how many; the recording holds all of them. On the map, a dashed line and a number show that bytes are on the way now.
+- **What the parts report**: their outputs, what they printed, and which part crashed and why.
+- **If the project brings code of its own**, a dialog of the system shows what would start and asks. The usual button is "Do not run".
+- **If you change the project during a run**, the app says that the run shows the project as it was.
+
+The time on the screen is the last moment at which something happened. If nothing happens for a while, it stands still, also when the run goes on. At a slow speed this can take long.
+
+The app keeps the recordings of the last ten runs in its own data folder. Point at the verdict to see where. [Running a project](../run/README.md) explains recordings, verdicts and trust.
+
+What can run is limited: serial cables, simple parts, and parts in Python on Linux. For everything else the app shows the sentence of the program.
+
+For a run, the core library comes only from beside the program or from the repository, never from `MECHMESH_CORE`, because a run starts code.
 
 ## What you see
 
@@ -48,7 +68,9 @@ npm start             # builds and opens the window
 npx electron . fixtures/team     # opens one example at once
 ```
 
-`bash scripts/check.sh` runs every check: lint, types, unit tests, and tests in the real window. On Linux without a screen: `xvfb-run -a bash scripts/check.sh`. Most tests use a stand-in for the program, `tests/stand-in/mechmesh.mjs`, which answers from the prepared examples. `tests/window/real.spec.ts` uses the real program: the one named by `MECHMESH_REAL_BIN`, or on Windows `.cache/bin/mechmesh.exe`. Without one it is skipped.
+`bash scripts/check.sh` runs every check: lint, types, unit tests, and tests in the real window. On Linux without a screen: `xvfb-run -a bash scripts/check.sh`. Most tests use a stand-in for the program, `tests/stand-in/mechmesh.mjs`, which answers from the prepared examples. For runs it is `tests/stand-in/engine.mjs`. `tests/window/real.spec.ts` and `engine.spec.ts` use the real program: the one named by `MECHMESH_REAL_BIN`, or on Windows `.cache/bin/mechmesh.exe`. Without one they are skipped. On Linux the folder `python/` must lie beside that program, or the test of a part in Python fails. One of these tests makes the same calls to the stand-in and to the real engine and compares the answers.
+
+`tests/window/archive.spec.ts` needs an unpacked [archive for Linux](../development.md#the-archive-for-linux); `scripts/test-archive.sh` runs it.
 
 `bash scripts/make-fixtures.sh` writes the examples again. It needs the reference checker (the Python prototype), which is not in this repository yet, so today only the maintainers can run it.
 
@@ -57,16 +79,18 @@ npx electron . fixtures/team     # opens one example at once
 | Folder | Content |
 |---|---|
 | `app/src/shared/` | `SystemSource`, the small interface between the app and the engine side, and the types of the data |
-| `app/src/shell/` | The Electron side: the window, the menu, its safety rules, `FixtureSource`, which reads the prepared examples, and `ProgramSource`, which starts `mechmesh` |
+| `app/src/shell/` | The Electron side: the window, the menu, its safety rules, `FixtureSource`, which reads the prepared examples, `ProgramSource`, which starts `mechmesh`, and `runs.ts` with `engine-client.ts`, which run a project |
 | `app/src/map/` | What is drawn where: boxes, areas and lines. Plain functions, no window needed |
-| `app/src/window/` | What you see, in React |
+| `app/src/window/` | What you see, in React. `run/` holds the controls and the traffic |
 | `proto/` | The form of the data. See `proto/README.md` |
 
-The call to the program is `mechmesh view --core <library> <folder>`. It must print one JSON object, `{"view": …, "findings": …}`, in the two forms of `proto/`.
+The call to the program is `mechmesh view --core <library> <folder>`. It must print one JSON object, `{"view": …, "findings": …}`, in the two forms of `proto/`. For a run it is `mechmesh engine --core <library> <folder>`, one process for each run; every line that it writes is checked against `proto/control.schema.json`. The page asks for news, about ten times a second, so a slow page is never buried.
 
 **Safety.** A project may come from a stranger. The page has no access to Node or to files, loads only its own files, cannot use the network or `eval`, and opens no other window. All text of a project is shown as text.
 
 **Starting the program.** It is started without a shell, and the folder is one argument. It does not start in the folder of the project. The answer is checked against the schemas of `proto/` before anything is drawn. The page cannot name a folder itself: it can only open an example, a remembered folder, a folder chosen in the dialog of the system, or a dropped one.
+
+**Trust.** The page cannot say yes for you. No channel between the page and the shell can cause the call `trust` or pass on a line for the engine. A test tries every channel with every call. When the project or the window is closed, the engine is ended; if it does not end within two seconds, it is stopped.
 
 **Places.** Positions from `project.layout.yaml` are used where they exist. The app finds places for everything else.
 
@@ -105,10 +129,22 @@ Other tests: clicks on parts, ports, cables and bodies open the right card; the 
 
 **The checks can fail.** The code was broken on purpose in seven ways, and each time a test failed: a line left out, a port with a finding hidden, boxes too close, lines that ignore boxes (unit tests); a click that chooses the wrong thing, a link left out, `eval` allowed (window tests). For the program: without the check of the form, and with a shell between the app and the program, tests failed too.
 
+**Runs.** Measured on 27 December 2026.
+
+| Check | Windows 10 | Linux container |
+|---|---|---|
+| Controls, traffic, trust, crash, bad engines, with the stand-in | 11 of 11 | 11 of 11 |
+| The same steps with the real program (`engine.spec.ts`): step, pause, speed, end. The bytes on the screen are those of the recording, and the recording is the one of the command line, byte for byte | 4 of 4 | 4 of 4 |
+| A project with a part in Python: no starts nothing, yes is remembered | the program refuses with a sentence | runs |
+| The archive, unpacked in a folder with a space in its name: the app finds its own program and runs the first example; the program runs the one with a part in Python on the command line | | passed |
+
+While 10,000 records a second arrived for 30 seconds, the longest time between two pictures was 0.2 s, and the memory did not grow without end. The checks can fail here too: in 30 controls something was broken on purpose or taken away, and the tests failed each time. One of these was found only by an error that no test expected.
+
 Not proven:
 
-- **The real `mechmesh` program on Linux in the window.** It was run in the window on Windows only.
+- **Runs on a real project.** Only the small examples were run in the window.
+- **An engine that hangs while the app is killed from outside.** On Linux nobody would stop that engine.
 - **The folder dialog of the system.** The tests answer for it. The drop is made with a command to the window, not with a mouse from a file manager.
-- **A real Linux desktop.** The Linux run used a virtual screen in a container, without the process sandbox of Chromium, because the container does not allow it.
+- **A real Linux desktop.** The Linux run used a virtual screen in a container, without the process sandbox of Chromium, because the container does not allow it. The archive was tried in the same container only.
 - **Screen readers.** Names and roles are set, but nobody has listened to it.
 - **Very large projects.** 300 parts were tried, not more.

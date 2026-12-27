@@ -4,7 +4,7 @@
 
 MechMesh is an open source simulator for the networks in and around robots. You place components such as computers, flight controllers, GPS receivers, switches, radios and satellite modems. You connect them with links such as serial cables, CAN buses, Ethernet, fiber, radio and satellite. Then you run the whole system on your PC and see how it behaves.
 
-> **Status: early design, experiments, and a first tool.** The first piece of the product exists: a checker that finds what does not fit in a project file, before anything runs. It is built from source; see [docs/checker](docs/checker/README.md). Nothing can be simulated yet. See [Status](#status).
+> **Status: early, with first working pieces.** A [checker](docs/checker/README.md) finds what does not fit in a project file. A small engine [runs projects](docs/run/README.md) with serial cables and simple parts, also from the [desktop app](docs/app/README.md). Your own programs on simulated boards, and all other links, cannot run yet. Everything is built from source. See [Status](#status).
 
 ## What makes it different
 
@@ -63,10 +63,10 @@ scenario:
 | Experiment 1: unchanged programs under simulated time with fake ports | Done. See [the results](experiments/01-program-layer/RESULTS.md). |
 | Experiments 2 to 27: boards with their own kernel, links, valid GPS data, ROS 2 on boards, recorder, real-time mode and others | Done, as small throwaway tests. Not published yet: their folders must first be checked for quality and for code under other licences. [The roadmap](docs/roadmap.md) says for each feature which experiment tried it. |
 | Checker (Rust), `mechmesh check` | First version, in `crates/`. It agrees with its Python prototype on every test. [What that proves and what it does not](docs/checker/README.md). |
-| Engine (Rust): the clock, the links, running parts | Started (milestone 1 of the roadmap). `mechmesh run` runs a project from its start to its end in simulated time and writes a recording of everything on the links; `mechmesh compare` says whether two recordings are equal. So far there is one link, the serial cable, and the parts are a built-in sender and reader of text lines and parts written in Python, which run only after you said that you trust them. The first example (`examples/first-run`) gives the same recording, byte for byte, with all parts in one process and with each part in a process of its own. Not there yet: pause, step and speed, every other link, boards that run real programs, and a run started from the app. |
+| Engine (Rust): the clock, the links, running parts | Started (milestone 1 of the roadmap). `mechmesh run` runs a project from its start to its end in simulated time and writes a recording of everything on the links; `mechmesh compare` says whether two recordings are equal. So far there is one link, the serial cable, and the parts are a built-in sender and reader of text lines and parts written in Python, which run only after you said that you trust them. The first example (`examples/first-run`) gives the same recording, byte for byte, with all parts in one process and with each part in a process of its own. A run can be paused, stepped and slowed down, from the app or by any program that speaks the control interface (`mechmesh engine`). [What it does and what is proven](docs/run/README.md). Not there yet: every other link, and boards that run real programs. |
 | Editing from the command line: `mechmesh new`, `mechmesh edit`, `mechmesh fits` | First version. An edit changes only the lines that must change, and undo gives back the same bytes. [What it does and what is proven](docs/edit/README.md). No second reader has tried to break it yet. |
 | Component library | A core library for the examples (`library/`): generic parts with invented values, and six real products whose port values each carry a quoted line from the maker's document. No second person has read those values yet. A larger library of real products is not published yet. |
-| Desktop app | First piece, in `app/`: a window that draws a project as a map and shows the checker's findings on it. It opens a project folder of your own (it starts the `mechmesh` program for that) and prepared examples; it cannot edit or run anything yet. [What it does and what is proven](docs/app/README.md). |
+| Desktop app | First piece, in `app/`: a window that draws a project as a map and shows the checker's findings on it. It opens a project folder of your own (it starts the `mechmesh` program for that) and prepared examples. It runs projects: Run, Pause, Step, Stop, speed, and the bytes of a chosen cable. Editing on the map is being built. [What it does and what is proven](docs/app/README.md). |
 
 What experiment 1 showed: a small test program ran ordinary Python, MAVLink and ROS 2 programs under simulated time, with a serial port and an I2C device that do not exist on the machine. Five workloads gave byte-identical output in 12 of 12 runs, including on an overloaded PC. It also found real limits, which are listed in the results.
 
@@ -103,7 +103,8 @@ Version 1 has every feature working, with a small set of parts and protocols. [T
 |---|---|
 | `docs/roadmap.md` | The road to version 1: features, milestones, and what is proven |
 | `docs/design/` | The architecture |
-| `crates/`, `format/`, `library/`, `examples/` | The checker in Rust, the file format, the core library of parts, example projects |
+| `crates/`, `format/`, `library/`, `examples/` | The checker and the engine in Rust, the file format, the core library of parts, example projects |
+| `python/` | The helper for parts written in Python |
 | `app/`, `proto/` | The desktop app, and the form of the data it gets from the engine side |
 | `experiments/` | Small throwaway experiments with their code and measured results |
 | `CLAUDE.md` | Project guide for AI coding assistants and new contributors |

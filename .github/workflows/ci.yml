@@ -24,6 +24,11 @@ jobs:
         run: cargo clippy --all-targets --locked -- -D warnings
       - name: Test
         run: cargo test --locked
+      - name: Whole runs, twelve times, with all processors busy
+        run: cargo test --locked -p mechmesh --test run_twelve -- --ignored
+      - name: The helper for parts in Python
+        run: python3 -m unittest discover -s tests -t .
+        working-directory: python
 
   app:
     name: "App: lint, types, unit tests, window tests"
@@ -51,9 +56,35 @@ jobs:
       - name: Let Electron use its sandbox on this runner
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: Build the mechmesh program, for the window tests that use the real one
-        run: cargo build --release --locked -p mechmesh
+        # A release program looks for the helper of parts in Python only beside itself.
+        run: cargo build --release --locked -p mechmesh && cp -r python target/release/
         working-directory: .
       - name: Window tests
         run: xvfb-run -a npm run test:window
         env:
           MECHMESH_REAL_BIN: ${{ github.workspace }}/target/release/mechmesh
+
+  archive:
+    name: "Archive for Linux: make it, unpack it, run the examples"
+    # The oldest system that we promise. A program that is built here also runs on newer ones.
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install the Rust toolchain
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+      - name: Build the mechmesh program
+        run: |
+          cargo build --release --locked -p mechmesh
+          bash scripts/program-licences.sh > licences.txt
+      - name: Build the app
+        run: npm ci && npm run setup && npm run build
+        working-directory: app
+      - name: Make the archive
+        run: bash scripts/make-archive.sh target/release/mechmesh licences.txt out
+      - name: Unpack it and run the examples in the window
+        run: xvfb-run -a bash scripts/test-archive.sh out/*.tar.gz

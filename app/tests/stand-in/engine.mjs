@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // A stand-in for the mechmesh program, for the tests of the app's run controls. It takes the call
 // `engine --core <library> <project folder>` and speaks the control interface of proto/control.schema.json, version 0.
+// Where the interface leaves room, it does what the real `mechmesh engine` does.
 // It is no simulator: one part sends the line "hello" ten times a second over one serial cable of 9600 bit/s, and every
 // 50th byte is lost. All times follow from that by arithmetic.
 //
@@ -58,24 +59,26 @@ function engine(folder) {
 
   // ---- the run
   let phase = 'ready'
-  let time = 0
+  let time = 0 // the last moment at which something happened, like the real engine; not the moment that the clock has reached
+  let clock = 0
   let end
-  let speed = 1
+  let speed = 'max'
   let measured = 0
   let next = 0 // the number of the next event
   let out
   let failure
   let trusted = !mode.includes('trust')
-  const links = { cable: { delivered: 0, in_flight: 0, lost: 0, sent: 0 } }
-  const outputs = { reader: { bytes_received: { whole: 0 }, lines_received: { whole: 0 }, last_line: { text: '' } } }
+  let links = { cable: { delivered: 0, in_flight: 0, lost: 0, sent: 0 } }
+  let outputs = {} // empty until the part has said something
   let line = ''
-  let watched = null // { limit, second, given, skipped }
+  let lines = 0
+  let watched = null // { limit, sent: moments of the records of the last second, waiting, skipped, told }
   let flooding = null
 
   const state = () => ({
     project, phase, time_ns: time, ...(end === undefined ? {} : { end_ns: end }), speed, real_speed: phase === 'running' ? measured : 0,
     links: phase === 'ready' ? {} : links, outputs: phase === 'ready' ? {} : outputs,
-    ...(phase === 'ended' ? (failure ?? { verdict: time === end ? 'passed' : 'stopped' }) : {}),
+    ...(phase === 'ended' ? (failure ?? { verdict: clock === end ? 'passed' : 'stopped' }) : {}),
   })
 
   /** Works through all events up to and with this moment. */
@@ -90,26 +93,35 @@ function engine(folder) {
       links.cable[lost(e.n) ? 'lost' : 'delivered'] += 1
       if (lost(e.n)) continue
       const c = WORD[e.n % WORD.length]
-      outputs.reader.bytes_received = { whole: links.cable.delivered }
+      outputs = { reader: { ...outputs.reader, bytes_received: { whole: links.cable.delivered } } }
       if (c !== '\n') { line += c; continue }
-      outputs.reader.lines_received = { whole: outputs.reader.lines_received.whole + 1 }
+      outputs.reader.lines_received = { whole: ++lines }
       outputs.reader.last_line = { text: line }
       line = ''
-      if (outputs.reader.lines_received.whole === 2) tell({ text: { part: 'reader', time_ns: time, text: 'I am <b onclick="x()">here</b>', skipped: 0 } })
-      if (mode === 'crash' && outputs.reader.lines_received.whole === 3) {
+      if (lines === 2) tell({ text: { part: 'reader', time_ns: time, text: 'I am <b onclick="x()">here</b>', skipped: 0 } })
+      if (mode === 'crash' && lines === 3) {
         failure = { verdict: 'failed', reason: 'crashed', text: 'The part reader crashed, and nothing in the project expects that.' }
         tell({ life: { part: 'reader', time_ns: time, what: 'crashed', kind: 'FileNotFoundError', text: 'FileNotFoundError: <i>map.txt</i>' } })
       }
     }
-    time = Math.max(time, Math.min(to, end))
-    if (watched && records.length > 0 && !flooding) {
-      const second = Math.floor(Date.now() / 1000)
-      if (second !== watched.second) Object.assign(watched, { second, given: 0 })
-      const some = records.slice(0, watched.limit - watched.given)
-      watched.given += some.length
-      tell({ traffic: { link: 'cable', records: some, skipped: records.length - some.length } })
+    clock = Math.max(clock, Math.min(to, end))
+    if (watched) {
+      watched.waiting.push(...records)
+      watched.skipped += watched.waiting.splice(0, Math.max(0, watched.waiting.length - watched.limit)).length // the oldest go
     }
-    if (time === end) finish()
+    giveTraffic(Date.now())
+    if (clock === end) { time = end; finish() }
+  }
+
+  /** At most `limit` records in any second and ten events, also after the end: then the last ones follow. */
+  function giveTraffic(now) {
+    if (!watched || (watched.waiting.length === 0 && watched.skipped === 0) || now - watched.told < 100) return
+    watched.sent = watched.sent.filter((t) => t > now - 1000)
+    const records = watched.waiting.splice(0, watched.limit - watched.sent.length)
+    if (records.length === 0 && watched.skipped === 0) return
+    tell({ traffic: { link: 'cable', records, skipped: watched.skipped } })
+    records.forEach(() => watched.sent.push(now))
+    Object.assign(watched, { skipped: 0, told: now })
   }
 
   function finish() {
@@ -124,18 +136,20 @@ function engine(folder) {
   }
 
   let before = Date.now()
-  let told = 0
+  let told = { at: 0, time: 0 }
   setInterval(() => {
     const now = Date.now()
     const passed = Math.max(1, now - before)
     before = now
     if (flooding) return pour(passed)
+    giveTraffic(now)
     if (phase !== 'running') return
-    const from = time
-    work(speed === 'max' ? Math.min(end, time + 5e8) : Math.min(end, Math.floor(time + passed * 1e6 * speed)))
-    measured = (time - from) / (passed * 1e6)
-    if (phase === 'running' && now - told >= 100) { told = now; tell({ state: state() }) }
-    if (mode === 'ends-early' && time > 5e8) { process.stderr.write('the stand-in gives up\n'); process.exit(3) }
+    const from = clock
+    work(speed === 'max' ? Math.min(end, clock + 5e8) : Math.min(end, Math.floor(clock + passed * 1e6 * speed)))
+    measured = (clock - from) / (passed * 1e6)
+    // While nothing happens, nothing is said.
+    if (phase === 'running' && now - told.at >= 100 && time !== told.time) { told = { at: now, time }; tell({ state: state() }) }
+    if (mode === 'ends-early' && clock > 5e8) { process.stderr.write('the stand-in gives up\n'); process.exit(3) }
   }, 20)
 
   /** 10,000 records in a second, whatever the limit of the watch is, and 7 more left out in each event. */
@@ -147,7 +161,7 @@ function engine(folder) {
     })
     time = Math.max(time, (flooding.n - 1) * 1000)
     for (let i = 0; i < records.length; i += 10) { tell({ traffic: { link: 'cable', records: records.slice(i, i + 10), skipped: 7 } }); tell({ state: state() }) }
-    if (floodLeft() === 0) { flooding = null; end = time; finish() }
+    if (floodLeft() === 0) { flooding = null; end = clock = time; finish() }
   }
   const floodLeft = () => floodSize - flooding.n
 
@@ -166,9 +180,12 @@ function engine(folder) {
     start: (s) => {
       if (!trusted) return no('not-trusted', 'This project starts code of its own, and you have not allowed that yet.')
       if (mode === 'refuses') return no('cannot-run', 'MechMesh cannot run this yet: the part <u>sensor</u> has no behaviour.')
-      if (phase !== 'ready') return no('already-started', 'The run has started already.')
+      if (phase === 'running' || phase === 'paused') return no('already-started', 'A run is going on. Stop it first.')
       if (s.scenario !== undefined && scenarios[s.scenario] === undefined) return no('no-such-scenario', `There is no scenario ${s.scenario}.`)
       if (existsSync(steer)) writeFileSync(join(folder, 'started'), '')
+      // After the end of a run a new one may start.
+      ;[time, clock, next, line, lines, failure, outputs, watched] = [0, 0, 0, '', 0, undefined, {}, null]
+      links = { cable: { delivered: 0, in_flight: 0, lost: 0, sent: 0 } }
       ;({ out, speed } = s)
       end = s.duration_ns ?? scenarios[s.scenario]
       phase = s.paused ? 'paused' : 'running'
@@ -193,7 +210,7 @@ function engine(folder) {
     state: () => ({ ok: state() }),
     watch_link: ({ link, limit }) => {
       if (link !== 'cable') return no('no-such-link', `There is no link ${link}.`)
-      watched = { limit, second: 0, given: 0 }
+      watched = { limit, sent: [], waiting: [], skipped: 0, told: 0 }
       if (mode === 'floods' && phase === 'running') { flooding = { n: 0 }; return { ok: { records: [] } } }
       const records = []
       for (let i = next - 1; i >= 0 && records.length < 200; i--) { const { record } = happening(i); if (record) records.unshift(record) }
@@ -205,13 +222,15 @@ function engine(folder) {
   createInterface({ input: process.stdin }).on('line', (text) => {
     log(text)
     if (mode === 'silent') return
+    if (text.length > 1024 * 1024) return send({ id: null, ...no('line-too-long', 'A line of more than 1 MiB is no call.') })
     let id = null
     let answer
     try {
       const read = JSON.parse(text)
       const [name] = Object.keys(read.call)
       id = read.id
-      answer = Object.hasOwn(calls, name) ? calls[name](read.call[name]) : no('not-readable', 'This call is not known.')
+      const isEarly = phase === 'ready' && !['hello', 'trust', 'start', 'state'].includes(name)
+      answer = !Object.hasOwn(calls, name) ? no('not-readable', 'This call is not known.') : isEarly ? no('not-started', 'No run has started yet.') : calls[name](read.call[name])
     } catch {
       answer = no('not-readable', 'This line is not a call.')
     }

@@ -13,7 +13,7 @@
   {
    "level": "placeholder",
    "rule": "generic-parts",
-   "text": "10 parts are generic. All their values are invented: physics, computer, switch, wheel1, wheel2, dish, battery, gateway, router, desk_computer",
+   "text": "10 parts are generic. All their values are invented: path, computer, switch, wheel1, wheel2, dish, battery, gateway, router, desk_computer",
    "file": "app/samples/remote-rover/project.yaml",
    "line": null,
    "variant": null,
@@ -78,7 +78,7 @@
   {
    "level": "placeholder",
    "rule": "generic-parts",
-   "text": "10 parts are generic. All their values are invented: physics, computer, switch, wheel1, wheel2, dish, battery, gateway, router, desk_computer",
+   "text": "10 parts are generic. All their values are invented: path, computer, switch, wheel1, wheel2, dish, battery, gateway, router, desk_computer",
    "file": "app/samples/remote-rover/project.yaml",
    "line": null,
    "variant": "slow_bus",
@@ -156,7 +156,7 @@
   {
    "level": "placeholder",
    "rule": "generic-parts",
-   "text": "10 parts are generic. All their values are invented: physics, computer, switch, wheel1, wheel2, dish, battery, gateway, router, desk_computer",
+   "text": "10 parts are generic. All their values are invented: path, computer, switch, wheel1, wheel2, dish, battery, gateway, router, desk_computer",
    "file": "app/samples/remote-rover/project.yaml",
    "line": null,
    "variant": "parked",
@@ -221,7 +221,7 @@
   {
    "level": "notice",
    "rule": "cannot-run-yet",
-   "text": "can be checked, but not run: the code of 8 parts and 7 links does not exist yet (battery, can-bus, differential-drive, ethernet-switch, ethernet-wire, ip-cloud, ip-gateway, leo-broadband, leo-terminal, motor-drive, nat-router)",
+   "text": "can be checked, but not run: the code of 8 parts and 7 links does not exist yet (battery, can-bus, ethernet-switch, ethernet-wire, ip-cloud, ip-gateway, leo-broadband, leo-terminal, motor-drive, nat-router, path-from-file)",
    "file": "app/samples/remote-rover/project.yaml",
    "line": null,
    "variant": null,
