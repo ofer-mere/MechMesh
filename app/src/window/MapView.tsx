@@ -640,22 +640,10 @@ function useLibraryAsked(): boolean {
   return ready
 }
 
-/** The first drawing of a large project takes seconds, and the window stands still then. So it says so first. */
-function useSaidBefore(large: boolean): boolean {
-  const [said, setSaid] = useState(!large)
-  useEffect(() => {
-    if (said) return
-    const next = setTimeout(() => { setSaid(true) }, 50) // so that the words are on the screen before the work begins
-    return () => { clearTimeout(next) }
-  }, [said])
-  return said
-}
-
 export function MapView(props: { view: SystemView; findings: readonly Finding[] }) {
-  const asked = useLibraryAsked()
-  const said = useSaidBefore(isLarge(props.view))
-  const ready = asked && said
+  const ready = useLibraryAsked()
   const list = useDrawStore((s) => s.list)
+  // The first drawing of a large project takes seconds, and the window stands still then. So it says so first.
   if (!ready) return isLarge(props.view) ? <p className="drawing-large" role="status">Drawing {props.view.parts.length} parts. This takes some seconds…</p> : null
   return (
     <ReactFlowProvider>

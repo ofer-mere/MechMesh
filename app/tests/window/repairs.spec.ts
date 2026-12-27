@@ -58,6 +58,16 @@ test('B2: a large project closes only when everything is written, also while the
   await app.evaluate(({ dialog }) => {
     dialog.showMessageBox = () => Promise.resolve({ response: 0, checkboxChecked: false })
   })
+  // The page stands still for 3 s when the first answer is on the screen, as it did with this size before S5 was repaired.
+  await page.evaluate(() => {
+    const bar = document.querySelector('.bar')
+    const wait = new MutationObserver(() => {
+      if (!document.querySelector('[title^="Undo: "]')) return
+      wait.disconnect()
+      for (const end = performance.now() + 3000; performance.now() < end; );
+    })
+    if (bar) wait.observe(bar, { subtree: true, attributes: true, childList: true })
+  })
   await field(page, 'world.seed').fill('5')
   await page.keyboard.press('Tab')
   await field(page, 'description').fill('typed and not left')
