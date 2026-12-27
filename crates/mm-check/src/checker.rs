@@ -150,7 +150,7 @@ impl Checker {
     }
 
     /// From now on, the file on the disk counts again.
-    pub(crate) fn read_from_disk(&mut self, path: &Path) {
+    pub fn read_from_disk(&mut self, path: &Path) {
         self.instead.remove(path);
     }
 

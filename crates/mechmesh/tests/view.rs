@@ -224,3 +224,41 @@ fn who_says_a_value() {
         assert_eq!(value(&cable["settings"], name), wanted);
     }
 }
+
+/// A change can be checked before it is written: the texts in memory count, and the files on the disk stay as they are.
+#[test]
+fn texts_that_are_not_on_the_disk() {
+    let folder = Folder::new("in-memory");
+    let on_disk = format!("{PROJECT}components: {{ gps: {{ type: lib/gps-receiver }} }}\n");
+    let project = folder.file("project.yaml", &on_disk);
+    folder.file("project.layout.yaml", "format: 1\nkind: layout\ncomponents: { gone: { at: [1, 2] } }\n");
+    let mut checker = mm_check::Checker::new(mm_check::Places { root: repository(), core: repository().join("library"), sources: None });
+    let path = mm_check::resolve(Path::new(&project));
+    let layout = path.with_file_name("project.layout.yaml");
+    let ask = |checker: &mut mm_check::Checker| -> Json {
+        let mut out = Vec::new();
+        checker.view(&path).unwrap().write(&mut out).unwrap();
+        serde_json::from_slice(&out).unwrap()
+    };
+    let has = |answer: &Json, rule: &str| answer["findings"]["findings"].as_array().unwrap().iter().any(|f| f["rule"] == rule);
+    let part = |answer: &Json| answer["view"]["parts"][0]["path"].as_str().unwrap().to_string();
+
+    let first = ask(&mut checker);
+    assert_eq!((part(&first), has(&first, "stale-layout")), ("gps".to_string(), true));
+
+    checker.read_instead(&path, Some(on_disk.replace("gps:", "gone:").into_bytes()));
+    let changed = ask(&mut checker);
+    assert_eq!((part(&changed), has(&changed, "stale-layout")), ("gone".to_string(), false));
+    assert_ne!(changed["files"]["files"]["project.yaml"], first["files"]["files"]["project.yaml"]);
+    assert_eq!(changed["files"]["files"]["project.layout.yaml"], first["files"]["files"]["project.layout.yaml"]);
+    // The text in memory stays until somebody takes it away, also after an answer.
+    assert_eq!(ask(&mut checker), changed);
+
+    checker.read_instead(&layout, None);
+    assert_eq!(ask(&mut checker)["files"]["files"]["project.layout.yaml"], Json::Null);
+
+    checker.read_from_disk(&path);
+    checker.read_from_disk(&layout);
+    assert_eq!(ask(&mut checker), first);
+    assert_eq!(std::fs::read_to_string(&project).unwrap(), on_disk);
+}
