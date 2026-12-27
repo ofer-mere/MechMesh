@@ -171,7 +171,6 @@ export function Card({ view, findings }: { view: SystemView; findings: readonly 
             {part.copy_of && <div><dt>copy</dt><dd>number {part.copy_of.number} of {part.copy_of.path}</dd></div>}
             {!editable && part.body !== null && <div><dt>sits on</dt><dd>{view.bodies.some((b) => b.path === part.body) ? <Go to={{ kind: 'body', path: part.body }}>{part.body}</Go> : part.body}</dd></div>}
           </dl>
-          {part.kind !== 'assembly' && part.kind !== 'not-found' && <Realism of={part} />}
           <Settings on={on} facts={facts} findings={findings} />
           {part.ports.length > 0 && (
             <section>
@@ -181,6 +180,7 @@ export function Card({ view, findings }: { view: SystemView; findings: readonly 
               ))}
             </section>
           )}
+          {part.kind !== 'assembly' && part.kind !== 'not-found' && <Realism of={part} />}
         </>
       )}
       {link && (
@@ -203,8 +203,8 @@ export function Card({ view, findings }: { view: SystemView; findings: readonly 
               {link.lost_ends.map((e) => <li key={e}>{e} <small className="bad">does not exist</small></li>)}
             </ul>
           </section>
-          {shows && <Realism of={link} />}
           <Settings on={on} facts={facts} findings={findings} />
+          {shows && <Realism of={link} />}
         </>
       )}
       {body && (
