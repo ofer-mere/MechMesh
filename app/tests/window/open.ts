@@ -41,9 +41,8 @@ export async function settled(page: Page) {
 
 /** Answers from a file in the project, see its first lines. */
 const DRAWING = `${APP}tests/stand-in/drawing.mjs`
-const ON_WINDOWS = resolve(APP, '../.cache/bin/mechmesh.exe')
-const named = process.env['MECHMESH_REAL_BIN'] ?? (process.platform === 'win32' ? ON_WINDOWS : undefined)
-/** The real program, if there is one. */
+const named = process.env['MECHMESH_REAL_BIN']
+/** The real program, only if it is named: an old build that lies around may not know `edit` and `fits`. */
 export const REAL = named !== undefined && existsSync(named) ? named : undefined
 
 export interface Call {

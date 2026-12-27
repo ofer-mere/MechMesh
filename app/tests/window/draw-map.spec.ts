@@ -259,7 +259,11 @@ test('the parts list: search, drag to the map, Enter beside the chosen part', as
 
 test('“Connect to…” with the keyboard only', async () => {
   const evil = '<img src=x onerror="document.title=1">'
-  const { page, app, edits, complaints } = await open('keyboard', { ...plain, fits: { [FROM]: { link_types, ends: [...ends, port('bumper.contact', 'no', evil)] } } })
+  const labels = { ...bare, parts: bare.parts.map((p) => (p.path === 'gps' ? { ...p, label: evil } : p)), links: bare.links.map((l) => (l.path === 'gps_cable' || l.path === 'drive_can' ? { ...l, label: evil } : l)) }
+  const { page, app, edits, complaints } = await open('keyboard', { ...plain, view: labels, fits: { [FROM]: { link_types, ends: [...ends, port('bumper.contact', 'no', evil)] } } })
+  await expect(page.locator(head('gps'))).toHaveText(evil) // a label is text, whatever is in it
+  await expect(page.locator('[data-link="drive_can"]')).toContainText(evil)
+  await expect(page.locator('.react-flow img')).toHaveCount(0)
   await page.locator('.react-flow__node[data-id="part:gps"]').focus()
   await page.keyboard.press('c')
   const list = page.locator('dialog.connect')
@@ -281,6 +285,17 @@ test('“Connect to…” with the keyboard only', async () => {
   await expect(list).toHaveCount(0)
   await expect.poll(edits).toEqual([[{ connect: { ports: [{ kind: 'port', path: FROM }, { kind: 'port', path: 'computer.uart0' }], type: WIRE } }]])
   expect(complaints).toEqual([])
+  await app.close()
+})
+
+test('the list says that it waits, also when something else went wrong before', async () => {
+  const { page, app } = await open('list-waits', { ...plain, edit: { refuse: 1 }, fits: { [FROM]: { link_types, ends, delay: 1500 } } })
+  await drag(page, 'lidar', 60, 90)
+  await page.waitForTimeout(800) // refused, and the message stays
+  await page.locator('.react-flow__node[data-id="part:gps"]').focus()
+  await page.keyboard.press('c')
+  await expect(page.locator('dialog.connect')).toContainText('Asking the checker…')
+  await expect(page.locator('dialog.connect li').first()).toBeVisible()
   await app.close()
 })
 
@@ -336,8 +351,27 @@ test('the real program: a move, a cable plugged elsewhere, a new part', async ()
   await expect.poll(yaml).toMatch(/gps_cable:.*computer\.uart0/)
   await expect(page.locator(`[data-part="computer"] ${at('computer.uart0')}`)).toBeVisible() // it is used now, so it is no longer folded away
 
+  // A port to a port, with the list: the end that has just become free.
+  await page.locator('.react-flow__node[data-id="part:gps_bridge"]').focus()
+  await page.keyboard.press('c')
+  const list = page.locator('dialog.connect')
+  await list.getByLabel('Port').selectOption('gps_bridge.serial')
+  await list.getByLabel('Search').fill('computer.uart1')
+  await expect(list.locator('li')).toHaveCount(1)
+  await expect(list.locator('li .sign')).not.toHaveAttribute('data-verdict', 'no')
+  await list.getByLabel('Search').press('Enter')
+  await expect.poll(() => yaml().split('\n').find((l) => l.includes('gps_bridge.serial'))).toMatch(/computer\.uart1/)
+  // A port to a bus, with the mouse.
+  await page.getByRole('button', { name: 'Show everything' }).click()
+  await page.waitForTimeout(400)
+  await hold(page, await middle(page, at('barometer.power')), await middle(page, '[data-link="power_5v"]'))
+  await expect(tip(page).locator('.sign')).not.toHaveAttribute('data-verdict', 'no')
+  await page.mouse.up()
+  await expect.poll(yaml).toMatch(/power_5v:.*barometer\.power/)
+
+  const lines = yaml().split('\n').length
   await page.getByLabel('Search the parts').press('Enter')
-  await expect.poll(() => yaml().split('\n').length).toBe(start.split('\n').length + 1)
+  await expect.poll(() => yaml().split('\n').length).toBe(lines + 1)
   expect(complaints).toEqual([])
   await app.close()
 })

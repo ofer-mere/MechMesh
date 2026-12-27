@@ -15,14 +15,18 @@ export function ConnectList({ view, path }: { view: SystemView; path: string }) 
   const [at, setAt] = useState(0)
   const dialog = useRef<HTMLDialogElement>(null)
   const { closeList, join } = useDrawStore()
-  const failed = useEditStore((s) => s.drag !== null && s.drag.answer === null && s.message !== null)
+  const [asked, setAsked] = useState<string | null>(null) // the port whose question has ended, with an answer or without
+  const failed = asked === port
   const verdicts = useVerdicts()
 
   useEffect(() => {
     dialog.current?.showModal()
   }, [])
   useEffect(() => {
-    if (port !== null) void useEditStore.getState().dragStart(port)
+    if (port === null) return
+    let mine = true
+    void useEditStore.getState().dragStart(port).then(() => { if (mine) setAsked(port) })
+    return () => { mine = false }
   }, [port])
   const rows = useMemo(() => {
     const words = search.toLowerCase().split(/\s+/).filter(Boolean)
@@ -55,7 +59,7 @@ export function ConnectList({ view, path }: { view: SystemView; path: string }) 
       <header>
         <h2>Connect</h2>
         {part && (
-          <select aria-label="Port" value={port ?? ''} onChange={(e) => { setPort(e.target.value); setAt(0) }}>
+          <select aria-label="Port" value={port ?? ''} onChange={(e) => { setPort(e.target.value); setAsked(null); setAt(0) }}>
             {part.ports.map((p) => (
               <option key={p.name} value={`${part.path}.${p.name}`}>{part.path}.{p.name} ({portHint(p)})</option>
             ))}
