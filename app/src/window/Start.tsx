@@ -1,8 +1,11 @@
 import { countLine } from '../map/words'
+import { useEditStore } from './edit-store'
+import { Messages } from './panel/Editing'
 import { useStore } from './store'
 
 export function Start() {
   const { first, problem, busy, open, chooseFolder } = useStore()
+  const { newProject } = useEditStore()
   const examples = first?.examples ?? []
   const systems = examples.filter((e) => !e.name.startsWith('broken-'))
   const broken = examples.filter((e) => e.name.startsWith('broken-'))
@@ -27,9 +30,13 @@ export function Start() {
         <button type="button" className="button primary" disabled={busy || first === null || first.noProgram !== null} onClick={() => void chooseFolder()}>
           Open a project folder…
         </button>
+        <button type="button" className="button" disabled={busy || first === null || first.noProgram !== null} onClick={() => void newProject()}>
+          New project…
+        </button>
         <span role="status">{busy && first !== null ? 'Checking the project. This can take up to a minute.' : first?.noProgram ? '' : 'Or drop the folder on this window. It is the folder that holds project.yaml.'}</span>
       </div>
       {problem !== null && <p role="alert">{problem}</p>}
+      <Messages />
       {first !== null && first.noProgram !== null && (
         <p className="no-program">
           <strong>Your own projects cannot be opened yet.</strong> {first.noProgram} The examples below work without it.
@@ -51,7 +58,7 @@ export function Start() {
         </>
       )}
       <h2>Examples</h2>
-      <p className="small">Prepared examples that come with the app.</p>
+      <p className="small">Prepared examples that come with the app. They are for looking only: nothing in them can be changed or run.</p>
       <h3>Example systems</h3>
       {list(systems)}
       <h3>With one mistake each</h3>

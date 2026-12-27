@@ -33,13 +33,34 @@ async function seen(page: Page) {
     lines: await page.locator('[data-line]').evaluateAll((all) => all.map((e) => `${e.getAttribute('data-line')}: ${e.querySelector('path')?.getAttribute('d') ?? ''}`).sort()),
   })
   const closed = await all()
-  // The card of every finding, which holds the facts and values of the thing.
+  // The card of every finding: what it says about the thing, and its values. A prepared example shows a value as text,
+  // a real project as an input, so the values are read out of both forms.
   const cards: string[] = []
+  const values: Record<string, string>[] = []
   for (let i = 0; i < closed.findings.length; i++) {
     await page.locator(`[data-finding="${i}"]`).click()
-    cards.push(await page.locator('.card').evaluate((e) => e.textContent))
+    const card = await page.locator('.card').evaluate((e) => {
+      const words = (selector: string) =>
+        [...e.querySelectorAll(selector)].map((x) => {
+          const copy = x.cloneNode(true) as Element
+          if (x.closest('.mine')) copy.querySelectorAll('button').forEach((b) => { b.remove() })
+          return copy.textContent
+        })
+      const values: Record<string, string> = {}
+      for (const x of e.querySelectorAll('[data-fact], [data-field]')) {
+        const name = [x.closest('details')?.querySelector('summary span')?.textContent, x.getAttribute('data-fact') ?? x.getAttribute('data-field')].filter(Boolean).join('.')
+        const input = x.querySelector('input, select')
+        const shown =
+          input instanceof HTMLInputElement ? input.value || input.placeholder : input instanceof HTMLSelectElement ? input.value || (input.selectedOptions[0]?.textContent ?? '').replace(/^usual: |^not set$/, '') : x.querySelector('output, dd > span')?.textContent
+        values[name] = (shown ?? '').replace(/^\[(.*)\]$/, '$1')
+      }
+      // "sits on" is an input in a real project, so it is among the values there.
+      return { words: words('h2, .kind, .mine > div, .realism, .ends li, :scope > dl > div').filter((w) => !w.startsWith('sits on')), values }
+    })
+    cards.push(card.words.join(' | '))
+    values.push(card.values)
   }
-  return { ...closed, cards }
+  return { ...closed, cards, values }
 }
 
 const PROJECTS = { arm: 'examples/arm', draft4: 'examples/draft4', 'ground-robot': 'examples/ground-robot', team: 'examples/team', 'remote-rover': 'app/samples/remote-rover' }
@@ -60,7 +81,10 @@ for (const [name, folder] of Object.entries(PROJECTS)) {
     // path, so the card about the whole project shows the full path of project.yaml.
     const root = `${REPO.replaceAll('\\', '/')}/`
     got.cards = got.cards.map((card) => card.replaceAll(root, ''))
-    for (const part of Object.keys(expected) as (keyof typeof expected)[]) expect.soft(got[part], part).toEqual(expected[part])
+    for (const part of ['title', 'counts', 'findings', 'boxes', 'lines', 'cards'] as const) expect.soft(got[part], part).toEqual(expected[part])
+    // A card that can change values shows more of them, but none of the prepared ones is missing or different.
+    expected.values.forEach((v, i) => { expect.soft(got.values[i], `values of card ${i}`).toMatchObject(v) })
+    expect(expected.values.flatMap((v) => Object.keys(v)).length).toBeGreaterThan(0)
     console.log(`${name}: ${got.boxes.length} boxes, ${got.lines.length} lines, ${got.findings.length} findings; ${got.counts}`)
     expect(real.complaints).toEqual([])
     await real.app.close()
@@ -127,7 +151,7 @@ test('the real program: an error appears and goes away with check again; bad fol
   await app.evaluate(({ Menu }) => {
     Menu.getApplicationMenu()?.getMenuItemById('open-folder')?.click()
   })
-  await expect(page.getByRole('alert')).toContainText('There is no project.yaml in the folder “empty”')
+  await expect(page.locator('.problem')).toContainText('There is no project.yaml in the folder “empty”')
   await page.screenshot({ path: `${pictures}real-no-project.png` })
   expect(complaints).toEqual([])
   await app.close()

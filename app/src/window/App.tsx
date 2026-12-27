@@ -10,6 +10,8 @@ import { BusyLinks } from './run/BusyLinks'
 import { FirstPage } from './run/FirstPage'
 import { RunBar } from './run/RunBar'
 import { RunPanel } from './run/RunPanel'
+import { Editing, UndoButtons } from './panel/Editing'
+import { onMenu } from './panel/panel-store'
 import { Start } from './Start'
 import { useStore } from './store'
 
@@ -30,6 +32,7 @@ export function App() {
   useEffect(
     () =>
       window.mechmesh.onMenu((command) => {
+        if (onMenu(command)) return
         const s = useStore.getState()
         void (command === 'open-folder' ? s.chooseFolder() : s.checkAgain())
       }),
@@ -77,6 +80,7 @@ export function App() {
             <span className="when" role="status">
               {busy ? 'Checking…' : checkedAt && `Checked at ${checkedAt.toLocaleTimeString()}`}
             </span>
+            <UndoButtons />
             <button type="button" className="quiet" disabled={busy} title="Read the project again (F5)" onClick={() => void checkAgain()}>
               Check again
             </button>
@@ -95,6 +99,7 @@ export function App() {
           </div>
         )}
         <Card view={view} findings={findings.findings} />
+        <Editing />
         {problem !== null && (
           <div className="problem" role="alert">
             <p>{problem}</p>
