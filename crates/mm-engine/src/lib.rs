@@ -258,7 +258,7 @@ pub struct Summary {
     /// How many instants were worked through completely.
     pub instants: Count,
     /// How many entries of parts (items, outputs, texts and notes) were still held when the run ended, because their time had
-    /// not come, and crashes that a part announced for a later moment. They were not offered and not recorded, so the report must say it.
+    /// not come. They were not offered and not recorded, so the report must say it.
     pub held: Count,
     /// How many held entries were dropped because their part crashed or broke the contract: see [`Done`](mm_contract::Done). They
     /// come from earlier answers; the entries of an answer that breaks the contract were never held, and are not counted. The

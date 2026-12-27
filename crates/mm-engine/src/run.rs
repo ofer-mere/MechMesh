@@ -15,8 +15,8 @@ use crate::held::{self, Held};
 use crate::order::Caller;
 use crate::{CannotRun, Finish, Finished, Life, NotFinished, Order, Progress, RunError, StepError, Summary, Window, WindowFn, check};
 use mm_contract::{
-    Advance, Arrival, Counters, CrashKind, Delivery, EndReason, EndRecord, Host, LifeKind, LifeRecord, Link, LinkError, NoLinkRecord, PartId, PartSpec, PortName, Record, Reply,
-    ReplyKind, RunRecord, RxRecord, Sent, Sink, Start, Stop, StopReason, System, TiePlace, TieRecord, ToPart, TxRecord, Verdict,
+    Advance, Arrival, Counters, CrashKind, Delivery, EndReason, EndRecord, Host, LifeKind, LifeRecord, Link, LinkError, Next, NoLinkRecord, PartId, PartSpec, PortName, Record,
+    Reply, ReplyKind, RunRecord, RxRecord, Sent, Sink, Start, Stop, StopReason, System, TiePlace, TieRecord, ToPart, TxRecord, Verdict,
 };
 use mm_types::{Count, Time};
 use std::collections::{BTreeMap, BTreeSet};
@@ -60,9 +60,6 @@ struct PartNow {
     life: PartLife,
     wake: Option<Time>,
     held: Held,
-    /// The moment of its crash. A part that runs ahead can crash at a later moment than now, and what it said for before
-    /// that still counts (rule 14.6).
-    crash: Option<(Time, CrashKind, String)>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -85,6 +82,13 @@ struct LinkNow {
     error: Option<LinkError>,
 }
 
+/// How a part goes: alone, or with the whole run.
+enum Fall {
+    Crash(CrashKind, String),
+    Refused(String),
+    NoAnswer(String),
+}
+
 /// A delivery with the number of its link.
 type Delivered = (usize, Delivery);
 
@@ -98,7 +102,6 @@ impl<S: Sink> Run<S> {
             life: if spec.behaviour.is_some() { PartLife::New } else { PartLife::Silent },
             wake: None,
             held: Held::default(),
-            crash: None,
         };
         let link = |(name, link): (String, Box<dyn Link>)| LinkNow { name, next: link.next(), link, decides: false, error: None };
         Ok(Run {
@@ -133,7 +136,7 @@ impl<S: Sink> Run<S> {
         if self.last.is_none() {
             return Some(Time::ZERO);
         }
-        let parts = self.parts.iter().flat_map(|p| [p.wake, p.held.next(), p.crash.as_ref().map(|(at, ..)| *at)]);
+        let parts = self.parts.iter().flat_map(|p| [p.wake, p.held.next()]);
         parts.chain(self.links.iter().map(|l| l.next)).flatten().chain([self.end]).min()
     }
 
@@ -264,28 +267,35 @@ impl<S: Sink> Run<S> {
             order.sort_by_key(|n| replies.iter().position(|r| r.part == id(*n)).unwrap_or(usize::MAX));
         }
         // An answer changes only its own part, so the order of this loop shows nowhere
-        let mut errors = BTreeMap::new();
+        let mut falls = BTreeMap::new();
         for Reply { part, what, .. } in replies {
             if let Some((number, window)) = windows.remove(&part) {
-                if let Err(error) = self.answer(number, now, &window, what) {
-                    errors.insert(number, error);
+                if let Err(fall) = self.answer(number, now, &window, what) {
+                    self.parts[number].life = PartLife::Silent;
+                    falls.insert(number, fall);
                 }
             }
         }
 
-        let (mut records, mut lives) = (vec![], vec![]);
+        let (mut records, mut lives, mut errors) = (vec![], vec![], BTreeMap::new());
         for number in &order {
             let part = &mut self.parts[*number];
             let name = &part.spec.name;
-            if let Some((_, kind, text)) = part.crash.take_if(|(at, ..)| *at == now) {
-                self.dropped += std::mem::take(&mut part.held).len();
-                self.crashed |= !self.expect_crash.contains(name);
-                lives.push(Life::new(LifeRecord::new(now, name, LifeKind::Crashed(kind)), text));
-            } else if let Some(error) = errors.get(number) {
-                let (what, text) = match error {
-                    RunError::Refused { reason, .. } => (LifeKind::Refused, reason),
-                    RunError::NoAnswer { text, .. } => (LifeKind::NoAnswer, text),
-                    other => return Err(other.clone()),
+            if let Some(fall) = falls.remove(number) {
+                let (what, text) = match fall {
+                    Fall::Crash(kind, text) => {
+                        self.dropped += std::mem::take(&mut part.held).len();
+                        self.crashed |= !self.expect_crash.contains(name);
+                        (LifeKind::Crashed(kind), text)
+                    }
+                    Fall::Refused(reason) => {
+                        errors.insert(*number, RunError::Refused { part: name.clone(), reason: reason.clone() });
+                        (LifeKind::Refused, reason)
+                    }
+                    Fall::NoAnswer(text) => {
+                        errors.insert(*number, RunError::NoAnswer { part: name.clone(), text: text.clone() });
+                        (LifeKind::NoAnswer, text)
+                    }
                 };
                 lives.push(Life::new(LifeRecord::new(now, name, what), text));
             } else if let Some(record) = part.held.record(now, name) {
@@ -308,44 +318,35 @@ impl<S: Sink> Run<S> {
         }
     }
 
-    /// Uses one answer. The error ends the run; every other fault of a part ends only the part.
-    fn answer(&mut self, number: usize, now: Time, window: &Window, what: ReplyKind) -> Result<(), RunError> {
-        let first = now == Time::ZERO;
+    /// Uses one answer, or says how its part goes.
+    fn answer(&mut self, number: usize, now: Time, window: &Window, what: ReplyKind) -> Result<(), Fall> {
         let part = &mut self.parts[number];
-        let broken = |why: String| (now, CrashKind::BrokeContract, why);
-        let crash = match what {
-            ReplyKind::Done(done) if done.part != id(number) => broken(format!("it answered as part {}, and it is part {number}", done.part.0)),
-            ReplyKind::Refuse(refuse) if refuse.part != id(number) => broken(format!("it refused as part {}, and it is part {number}", refuse.part.0)),
-            ReplyKind::Done(done) => match done.error() {
-                Some(error) => match held::check_moment(error.at, now, window) {
-                    Ok(()) => (error.at, error.kind.clone(), error.text.clone()),
-                    Err(why) => broken(format!("{why}\n{}", error.text)),
-                },
-                None => match held::check(&done, &part.spec, now, window) {
-                    Ok(()) => {
-                        if let mm_contract::Next::Wake(at) = done.next {
-                            part.wake = Some(at);
-                        }
-                        part.held.add(done);
-                        return Ok(());
-                    }
-                    Err(why) => broken(why),
-                },
-            },
-            ReplyKind::Refuse(refuse) if first => {
-                part.life = PartLife::Silent;
-                return Err(RunError::Refused { part: part.spec.name.clone(), reason: refuse.reason });
+        let broken = |why: String| Fall::Crash(CrashKind::BrokeContract, why);
+        match what {
+            ReplyKind::Done(done) if done.part != id(number) => Err(broken(format!("it answered as part {}, and it is part {number}", done.part.0))),
+            ReplyKind::Refuse(refuse) if refuse.part != id(number) => Err(broken(format!("it refused as part {}, and it is part {number}", refuse.part.0))),
+            ReplyKind::Done(done) => {
+                if let Some(error) = done.error() {
+                    let (at, kind, text) = (error.at, error.kind.clone(), error.text.clone());
+                    return Err(if at == now {
+                        Fall::Crash(kind, text)
+                    } else {
+                        broken(format!("at {} ns it gave a crash the time {} ns. A crash has the time of the turn\n{text}", now.ns(), at.ns()))
+                    });
+                }
+                held::check(&done, &part.spec, now, window).map_err(broken)?;
+                if let Next::Wake(at) = done.next {
+                    part.wake = Some(at);
+                }
+                part.held.add(done);
+                Ok(())
             }
-            ReplyKind::Refuse(refuse) => broken(format!("it refused, which it can do only at the start: {}", refuse.reason)),
-            ReplyKind::Stopped => broken("it answered `stopped`, and nobody had asked it to stop".into()),
-            ReplyKind::Crashed { kind, text } => (now, kind, text),
-            ReplyKind::NoAnswer { text } => {
-                part.life = PartLife::Silent;
-                return Err(RunError::NoAnswer { part: part.spec.name.clone(), text });
-            }
-        };
-        (part.life, part.crash) = (PartLife::Silent, Some(crash));
-        Ok(())
+            ReplyKind::Refuse(refuse) if now == Time::ZERO => Err(Fall::Refused(refuse.reason)),
+            ReplyKind::Refuse(refuse) => Err(broken(format!("it refused, which it can do only at the start: {}", refuse.reason))),
+            ReplyKind::Stopped => Err(broken("it answered `stopped`, and nobody had asked it to stop".into())),
+            ReplyKind::Crashed { kind, text } => Err(Fall::Crash(kind, text)),
+            ReplyKind::NoAnswer { text } => Err(Fall::NoAnswer(text)),
+        }
     }
 
     // ---- Step 4 ----------------------------------------------------------------------------------------------------------
@@ -479,7 +480,7 @@ impl<S: Sink> Run<S> {
     /// How many entries wait for a moment that has not come. What an unfinished instant left behind is not among them.
     fn held(&self) -> u64 {
         let now = self.last.unwrap_or_default();
-        self.parts.iter().map(|p| p.held.after(now) as u64 + u64::from(p.crash.is_some())).sum()
+        self.parts.iter().map(|p| p.held.after(now) as u64).sum()
     }
 }
 

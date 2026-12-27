@@ -266,39 +266,21 @@ fn a_part_crashes_while_another_sends_to_it() {
     });
 }
 
-/// `Done`: "each `at` lies in the window". A part that ran ahead may crash later than now. Rule 14.6: until then what it said counts,
-/// and what it said for later does not.
+/// The time of a crash is that of the turn, also in a wide window. Any other breaks the contract at once.
 #[test]
-fn a_crash_of_a_part_that_ran_ahead_comes_at_its_own_time() {
-    let later = |at: u64| -> Do { Box::new(move |done, _| *done = Done::failed(done.part, PartError::new(t(at), CrashKind::try_from("Oops".to_string()).unwrap(), "why"))) };
-    let net = |crash_at: u64| {
-        let a = plan(vec![(100, vec![out_at(130, "v", 1), out_at(150, "v", 2), out_at(170, "v", 3)]), (120, vec![later(crash_at)]), (140, vec![out("never", 1)])]);
-        // Something arrives at 140. The part has said its last word at 120, so it is not asked again
-        let b = plan(vec![(135, vec![send("uart", "x")])]);
-        let mut net = Net::new(300).part("a", &["uart"], a).part("b", &["uart"], b).link("w", pipe(&["a.uart", "b.uart"], 5));
-        net.window = Some(wide_window(&net.system, 100, 100));
-        net
-    };
-    in_every_order(
-        || net(150),
-        |run| {
-            assert_eq!(
-                run.after_run(),
-                ["130 part a v=1", "135 tx w #0 b.uart x -> a.uart@140", "140 rx w #0 a.uart", "150 life a crashed Oops", "300 end failed Crashed w:1=1+0+0"]
-            );
-            assert_eq!(run.turns("a"), [(100, vec![]), (120, vec![])]);
-            assert_eq!(run.end.as_ref().unwrap().summary.dropped, Count::from(2));
-        },
-    );
-    // Outside of the window the error itself breaks the contract
-    for at in [119, 220] {
-        in_every_order(|| net(at), crashed_at_120);
+fn a_crash_has_the_time_of_the_turn() {
+    for (at, kind) in [(119, "broke-contract"), (120, "Oops"), (121, "broke-contract"), (220, "broke-contract")] {
+        let net = || {
+            let crash: Do = Box::new(move |done, _| *done = Done::failed(done.part, PartError::new(t(at), CrashKind::try_from("Oops".to_string()).unwrap(), "why")));
+            let mut net = Net::new(300).part("a", &[], plan(vec![(100, vec![out_at(110, "v", 1), out_at(130, "v", 2)]), (120, vec![crash])]));
+            net.window = Some(wide_window(&net.system, 100, 100));
+            net
+        };
+        in_every_order(net, |run| {
+            assert_eq!(run.after_run(), ["110 part a v=1", &format!("120 life a crashed {kind}"), "300 end failed Crashed"]);
+            assert_eq!(run.end.as_ref().unwrap().summary.dropped, Count::from(1));
+        });
     }
-}
-
-fn crashed_at_120(run: &Outcome) {
-    assert_eq!(run.after_run()[0], "120 life a crashed broke-contract");
-    assert_eq!(run.end.as_ref().unwrap().summary.dropped, Count::from(3));
 }
 
 /// A refusal in the name of another part is a fault of the one that was asked, like an answer in the name of another.

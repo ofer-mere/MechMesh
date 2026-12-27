@@ -93,8 +93,8 @@ pub fn check(done: &Done, part: &PartSpec, now: Time, window: &Window) -> Result
     Ok(())
 }
 
-/// Every entry, also an error, lies in the window (rule 13.5).
-pub fn check_moment(at: Time, now: Time, window: &Window) -> Result<(), String> {
+/// Every entry lies in the window (rule 13.5).
+fn check_moment(at: Time, now: Time, window: &Window) -> Result<(), String> {
     if at < now {
         Err(format!("at {} ns it said something for {} ns, which has passed", now.ns(), at.ns()))
     } else if at >= window.until {
