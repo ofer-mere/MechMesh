@@ -10,7 +10,7 @@ def build(part):
     received = lines = 0
     copy_to, copy = part.settings["copy_to"], None
     if copy_to and os.path.isdir(os.path.dirname(copy_to)):
-        copy = open(copy_to, "w", encoding="utf-8")
+        copy = open(copy_to, "a", encoding="utf-8")
 
     def got(data):
         # Bytes arrive in pieces of any size: a piece can end in the middle of a line, and a line in the middle of a piece
@@ -25,7 +25,7 @@ def build(part):
             part.output("last_line", text)
             if copy_to:
                 # If its folder did not exist at the start and still does not, the part crashes here. The rest of the project goes on
-                copy = copy or open(copy_to, "w", encoding="utf-8")
+                copy = copy or open(copy_to, "a", encoding="utf-8")
                 print(text, file=copy, flush=True)
         part.output("bytes_received", received)
         part.output("lines_received", lines)

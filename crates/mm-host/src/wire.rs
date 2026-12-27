@@ -45,6 +45,23 @@ pub fn encode(message: &impl Serialize) -> Result<Vec<u8>, WireError> {
     Ok(bytes)
 }
 
+/// How many bytes a message has when it is written, without writing it down anywhere.
+pub fn length(message: &impl Serialize) -> usize {
+    struct Count(usize);
+    impl Write for Count {
+        fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+            self.0 += bytes.len();
+            Ok(bytes.len())
+        }
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+    let mut count = Count(0);
+    let _ = serde_json::to_writer(&mut count, message); // our messages can always be written. If not, `encode` says so
+    count.0
+}
+
 /// The next message. None: the other side has closed the connection between two messages.
 ///
 /// The length is checked before anything is read, and memory is taken only for bytes that really come.

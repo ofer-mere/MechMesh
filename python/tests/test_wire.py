@@ -4,6 +4,8 @@ import io
 import json
 import os
 import struct
+import subprocess
+import sys
 import unittest
 from decimal import Decimal
 from pathlib import Path
@@ -46,6 +48,14 @@ class Samples(unittest.TestCase):
         for pair in json.loads((SAMPLES / "exception-names.json").read_text(encoding="utf-8")):
             self.assertEqual(_run._kind(type(pair["class"], (Exception,), {})), pair["kind"])
         self.assertEqual(_run._kind(type("", (Exception,), {})), "_")
+        for name in ("panic", "ended"):
+            self.assertEqual(_run._kind(type(name, (Exception,), {})), name + "_", "the engine's own words")
+
+    def test_a_script_around_python_is_named(self):
+        program = Path(__file__).parents[1] / "run_part.py"
+        done = subprocess.run([sys.executable, "-B", program, "x.py"], env={"MECHMESH_PARENT": "1"}, input=b"", capture_output=True)
+        self.assertEqual(done.returncode, 1)
+        self.assertIn(b"MECHMESH_PYTHON", done.stderr)
 
 
 class Numbers(unittest.TestCase):

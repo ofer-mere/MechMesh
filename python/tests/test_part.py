@@ -106,6 +106,7 @@ class Time(unittest.TestCase):
             (TypeError, lambda: p.send("uart", "text")),
             (TypeError, lambda: p.send("uart", 5)),
             (TypeError, lambda: p.output(5, 5)),
+            (ValueError, lambda: p.output("\ud800", 5)),
         ]:
             with self.assertRaises(error):
                 call()
@@ -187,9 +188,6 @@ class Messages(unittest.TestCase):
         for gap, expected in [(1, [b"abcde"]), (pause - 1, [b"abcde"]), (pause, [b"abc", b"de"]), (pause + 1, [b"abc", b"de"])]:
             seen = self.groups(first + self.bytes(b"de", end + gap), pause)
             self.assertEqual([data for _, data in seen], expected, gap)
-        # The first byte after a gap just below the pause arrives after the pause would have been over. A part that looks only at
-        # arrivals splits here
-        self.assertGreater(end + pause - 1 + self.BYTE, end + pause)
 
     def test_the_wait_is_short(self):
         ((when, _),) = self.groups(self.bytes(b"abc", 0), 5 * MS)

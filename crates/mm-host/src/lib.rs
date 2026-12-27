@@ -27,4 +27,4 @@ pub mod wire;
 pub use child::{ChildHost, Limits, Program, python_version};
 pub use inside::{InProcess, Make, serve};
 pub use router::Router;
-pub use trust::{Launch, NoPermit, Permit, Starts, Store, Trust};
+pub use trust::{Launch, NoPermit, Permit, Starts, Store, TRUSTING_MEANS, Trust, UserSaidYes};

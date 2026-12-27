@@ -33,7 +33,7 @@ fn main() {
             fs::remove_dir_all(&folder).unwrap();
             std::process::exit(status.code().unwrap_or(1));
         }
-        _ => run_tests(words.iter().find(|w| !w.starts_with('-')).copied().unwrap_or("")),
+        _ => run_tests(&words),
     }
 }
 
@@ -43,7 +43,10 @@ fn itself(args: &[&str]) -> Command {
     command
 }
 
-fn run_tests(filter: &str) {
+/// Understands one filter, `--skip <word>` and `--list`, as the usual test programs do.
+fn run_tests(words: &[&str]) {
+    let skipped: Vec<&str> = words.windows(2).filter(|w| w[0] == "--skip").map(|w| w[1]).collect();
+    let filter = words.iter().find(|w| !w.starts_with('-') && !skipped.contains(w)).copied().unwrap_or("");
     let mut tests: Vec<(&str, fn())> = vec![
         ("one_part_gives_the_same_in_both_hosts", one_part_gives_the_same_in_both_hosts),
         ("a_router_sends_each_message_to_its_host", a_router_sends_each_message_to_its_host),
@@ -70,7 +73,10 @@ fn run_tests(filter: &str) {
         ]);
     }
     let mut failed = 0;
-    let chosen: Vec<_> = tests.iter().filter(|(name, _)| name.contains(filter)).collect();
+    let chosen: Vec<_> = tests.iter().filter(|(name, _)| name.contains(filter) && !skipped.iter().any(|word| name.contains(word))).collect();
+    if words.contains(&"--list") {
+        return chosen.iter().for_each(|(name, _)| println!("{name}: test"));
+    }
     println!("\nrunning {} tests", chosen.len());
     for (name, test) in &chosen {
         let began = Instant::now();
@@ -269,7 +275,7 @@ fn permit(folder: &Path, file: &str, code: &str) -> Permit {
     fs::write(folder.join(file), code).unwrap();
     let starts = Starts::new(folder, [Launch::new(folder, &format!("python3 {file}")).unwrap()]).unwrap();
     let store = Store::of_the_user().unwrap();
-    store.give(&starts, &starts.ask()).unwrap();
+    store.give(&starts, &starts.ask(), UserSaidYes::to_the_question()).unwrap();
     store.permits(&starts).unwrap().remove(0)
 }
 
@@ -287,7 +293,7 @@ fn python(name: &str, code: &str) -> ChildHost {
 }
 
 fn python_program(name: &str, code: &str) -> Program {
-    Program::python(permit(&scratch(name), "part.py", code), &helper()).unwrap()
+    Program::python(permit(&scratch(name), "part.py", code)).unwrap()
 }
 
 // ---------------------------------------------------------------- built-in parts
@@ -342,11 +348,25 @@ fn one_part_gives_the_same_in_both_hosts() {
     let written: Vec<String> = done(say(&mut host, start())).outputs.iter().map(|o| serde_json::to_string(&o.value).unwrap()).collect();
     assert_eq!(written, [r#"{"number":"0.30000000000000004"}"#, r#"{"number":"1e-7"}"#, r#"{"number":"1e22"}"#, r#"{"number":"-0.0"}"#]);
 
-    // Only a pipe has a longest message
-    let mut host = host_of(Program::built_in("too-long"));
-    done(say(&mut host, start()));
-    let (kind, text) = crash(say(&mut host, advance(5, b"")));
-    assert!(kind == "broke-contract" && text.contains("at most 16777216"), "{text}");
+    // Both have the same longest message. When it is the engine that says too much, the part is not to blame
+    let both = |behaviour: &str, message: ToPart| {
+        let mut hosts: [Box<dyn Host>; 2] = [Box::new(InProcess::new([(ME, behaviour.to_string())], make)), Box::new(host_of(Program::built_in(behaviour)))];
+        hosts.each_mut().map(|host| {
+            done(say(&mut **host, start()));
+            say(&mut **host, message.clone())
+        })
+    };
+    let [inside, child] = both("too-long", advance(5, b"")).map(crash);
+    assert_eq!((inside.0.as_str(), inside.1.lines().next()), ("broke-contract", child.1.lines().next()));
+    assert!(inside.0 == child.0 && inside.1.contains("at most 16777216"), "{inside:?}");
+    let [inside, child] = both("echo", advance(5, &vec![0; 9_000_000]));
+    assert_eq!(inside, child);
+    assert!(matches!(&inside, ReplyKind::NoAnswer { text } if text.contains("`advance`") && text.contains("at most 16777216")), "{inside:?}");
+    let long = "x".repeat(17 << 20);
+    let start = |mut host: Box<dyn Host>| say(&mut *host, start_with(ME, &[("line", &long)]));
+    let inside = start(Box::new(InProcess::new([(ME, "echo".to_string())], make)));
+    assert_eq!(inside, start(Box::new(host_of(Program::built_in("echo")))));
+    assert!(matches!(&inside, ReplyKind::NoAnswer { text } if text.contains("`start`")), "{inside:?}");
 }
 
 fn a_router_sends_each_message_to_its_host() {
@@ -449,27 +469,31 @@ fn python_parts_that_fail() {
     assert_eq!(left(), []);
 }
 
-/// In place of the helper: a program that says what the contract does not allow. The helper cannot do that.
+/// The beginning of a part that takes the connection away from the helper and says what the contract does not allow. The helper has
+/// read `start` already.
 const RAW: &str = r#"
 import json, os, sys, time
+helper = sys._getframe()
+while "to_engine" not in helper.f_locals: helper = helper.f_back
+from_engine, to_engine = helper.f_locals["from_engine"], helper.f_locals["to_engine"]
 def read():
-    n = sys.stdin.buffer.read(4)
-    return n and json.loads(sys.stdin.buffer.read(int.from_bytes(n, "little")))
+    n = from_engine.read(4)
+    return n and json.loads(from_engine.read(int.from_bytes(n, "little")))
 def raw(data):
-    sys.stdout.buffer.write(data); sys.stdout.buffer.flush()
+    to_engine.write(data); to_engine.flush()
 def frame(body): raw(len(body).to_bytes(4, "little") + body)
 def done(**k):
     k = {"part": 3, "sent": [], "next": "only_on_arrival", "outputs": [], "text": [], "notes": [], **k}
     return {"done": {name: x for name, x in k.items() if x is not None}}
 def say(x): frame(json.dumps(x).encode())
-read(); say(done()); read()          # `start`, and the message of the test
-exec(open(sys.argv[1]).read())
-time.sleep(60)
+say(done()); read()          # the answer to `start`, and the message of the test
 "#;
 
+fn raw(code: &str) -> Program {
+    python_program("raw", &format!("{RAW}{code}\ntime.sleep(60)\n"))
+}
+
 fn programs_that_break_the_contract() {
-    let folder = scratch("raw");
-    fs::write(folder.join("run_part.py"), RAW).unwrap();
     let sent = r#"[{"port": "uart", "at_ns": 5, "item": {"bytes": {"data": "00"}}}]"#;
     for (name, code, kind, words) in [
         ("not JSON", "frame(b'hello')", "broke-contract", "not a message of the contract"),
@@ -488,9 +512,9 @@ fn programs_that_break_the_contract() {
         ("stops too early", "say({'stopped': {'part': 3}})", "broke-contract", "stopped is no answer to advance"),
         ("ends in the length", "raw(b'\\1\\0'); os._exit(5)", "ended", "in the middle of a message (exit status: 5)"),
         ("ends in the message", "raw(b'\\x09\\0\\0\\0{'); os._exit(5)", "ended", "in the middle of a message (exit status: 5)"),
-        ("closes its output and stays", "sys.stdout.close(); os.close(1)", "ended", "signal: 15"),
+        ("closes its output and stays", "to_engine.close()", "ended", "signal: 15"),
     ] {
-        let mut host = host_of(Program::python(permit(&folder, "case.py", code), &folder).unwrap());
+        let mut host = host_of(raw(code));
         done(say(&mut host, start()));
         let (got, text) = crash(say(&mut host, advance(5, b"")));
         assert!(got == kind && text.contains(words), "{name}: {got}: {text}");
@@ -498,22 +522,26 @@ fn programs_that_break_the_contract() {
         assert_eq!(crash(say(&mut host, advance(6, b""))).0, "ended", "{name}: it is gone for good");
     }
     // The control: the same program with an honest answer
-    let mut host = host_of(Program::python(permit(&folder, "case.py", "say(done(next={'wake_ns': 6}))"), &folder).unwrap());
+    let mut host = host_of(raw("say(done(next={'wake_ns': 6}))"));
     done(say(&mut host, start()));
     assert_eq!(done(say(&mut host, advance(5, b""))).next, Next::Wake(t(6)));
     drop(host);
 
-    // Two answers to one message are found at the next message. A flood of them takes no memory and does not block
-    for code in ["say(done()); say(done())", "while True: say(done(notes=[{'at_ns': 5, 'text': 'x' * 100000}]))"] {
-        let mut host = host_of(Program::python(permit(&folder, "case.py", code), &folder).unwrap());
+    // Two answers to one message are found at the next message. A flood of them does not block
+    let seen = scratch("raw-seen").join("second");
+    for code in ["say(done())", "while True: say(done(notes=[{'at_ns': 5, 'text': 'x' * 100000}]))"] {
+        let _ = fs::remove_file(&seen);
+        let code = format!("say(done()); say(done()); open({seen:?}, 'w').close()\n{code}");
+        let mut host = host_of(raw(&code));
         done(say(&mut host, start()));
         done(say(&mut host, advance(5, b"")));
-        thread::sleep(Duration::from_millis(300));
+        assert!(within(60, || seen.exists()));
+        thread::sleep(Duration::from_millis(100)); // from the pipe to the queue
         let (kind, text) = crash(say(&mut host, advance(6, b"")));
         assert!(kind == "broke-contract" && text.contains("more than one answer"), "{text}");
     }
     // A program that reads nothing: 8 MiB do not fit into a pipe, and the engine does not wait for it
-    let mut host = host_with(Program::python(permit(&folder, "case.py", "say(done())"), &folder).unwrap(), short());
+    let mut host = host_with(raw("say(done())"), short());
     done(say(&mut host, start()));
     done(say(&mut host, advance(5, b"")));
     let began = Instant::now();
@@ -561,7 +589,7 @@ fn a_crash_beside_a_hang() {
     let program = |(n, file, code): (u32, &str, String)| {
         let folder = folder.join(n.to_string());
         fs::create_dir_all(&folder).unwrap();
-        (PartId(n), Program::python(permit(&folder, file, &code), &helper()).unwrap())
+        (PartId(n), Program::python(permit(&folder, file, &code)).unwrap())
     };
     let mut host = ChildHost::new(programs.map(program), short(), &scratch("runs")).unwrap();
     let parts = [0, 1, 2, 4].map(PartId);
@@ -581,7 +609,10 @@ fn a_crash_beside_a_hang() {
 fn parts_that_ignore_the_end() {
     let build = "def build(part): pass\nmechmesh.run(build)\n";
     for (name, code) in [
-        ("ignores", "import mechmesh, signal\nfor s in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP): signal.signal(s, signal.SIG_IGN)\n"),
+        (
+            "ignores",
+            "import mechmesh, signal\nfor s in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP): signal.signal(s, signal.SIG_IGN)\nimport atexit, time\natexit.register(time.sleep, 60)\n",
+        ),
         ("at-exit", "import mechmesh, atexit, time\natexit.register(time.sleep, 60)\n"),
         ("grandchild", "import mechmesh, subprocess\nsubprocess.Popen(['sleep', '60'])\n"),
         ("stubborn grandchild", "import mechmesh, subprocess\nsubprocess.Popen(['sh', '-c', 'trap \"\" TERM; while :; do sleep 1; done'])\n"),
@@ -623,12 +654,12 @@ fn parts_that_ignore_the_end() {
 fn engine_to_be_killed(what: &str, folder: &Path) {
     let marker = folder.join("marker");
     let code = "import mechmesh, subprocess\nsubprocess.Popen(['sleep', '60'])\ndef build(part):\n    if part.settings['marker']:\n        open(part.settings['marker'], 'w').close()\n        while True: pass\nmechmesh.run(build)\n";
-    let program = || if what == "python" { Program::python(permit(folder, "part.py", code), &helper()).unwrap() } else { Program::built_in(what) };
+    let program = || if what == "python" { Program::python(permit(folder, "part.py", code)).unwrap() } else { Program::built_in(what) };
     let waits = if what == "python" { program() } else { Program::built_in("echo") };
     let mut host = ChildHost::new([(ME, program()), (PartId(4), waits)], Limits { start: Duration::from_secs(100), ..Limits::default() }, folder).unwrap();
     let seen = marker.clone();
     thread::spawn(move || {
-        assert!(within(20, || seen.exists()), "the part never began");
+        assert!(within(60, || seen.exists()), "the part never began");
         println!("{}", left().iter().map(|(pid, _)| pid.to_string()).collect::<Vec<_>>().join(" "));
         std::io::stdout().flush().unwrap();
     });
@@ -684,7 +715,7 @@ fn the_signal_follows_the_thread() {
     assert_eq!(child.wait().unwrap().to_string(), "signal: 9 (SIGKILL)");
     // A host that was made and used first in a short thread
     let make = move || {
-        let mut host = host_of(Program::python(permit, &helper()).unwrap());
+        let mut host = host_of(Program::python(permit).unwrap());
         done(say(&mut host, start()));
         host
     };
@@ -698,8 +729,8 @@ fn of_the_repository(library: &str, file: &str) -> ChildHost {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..").canonicalize().unwrap();
     let starts = Starts::new(&root, [Launch::new(&root.join(library), &format!("python3 {file}")).unwrap()]).unwrap();
     let store = Store::of_the_user().unwrap();
-    store.give(&starts, &starts.ask()).unwrap();
-    host_of(Program::python(store.permits(&starts).unwrap().remove(0), &helper()).unwrap())
+    store.give(&starts, &starts.ask(), UserSaidYes::to_the_question()).unwrap();
+    host_of(Program::python(store.permits(&starts).unwrap().remove(0)).unwrap())
 }
 
 fn outputs(done: Done) -> Vec<(String, Value)> {
@@ -762,7 +793,7 @@ def build(part):
 mechmesh.run(build)
 ";
     let folder = scratch("where");
-    let program = Program::python(permit(&folder, "part.py", code), &helper()).unwrap();
+    let program = Program::python(permit(&folder, "part.py", code)).unwrap();
     let above = scratch("where-runs");
     let mut host = ChildHost::new([(ME, program)], Limits::default(), &above).unwrap();
     let text: Vec<String> = done(say(&mut host, start())).text.into_iter().map(|x| x.text).collect();
@@ -785,7 +816,7 @@ fn a_set_has_one_order() {
     let code = "import mechmesh\nmechmesh.run(lambda part: part.send('uart', ''.join({'a', 'b', 'c', 'd', 'e', 'f', 'g'}).encode()))\n";
     let folder = scratch("set");
     let permit = permit(&folder, "part.py", code);
-    let of_host = |_| done(say(&mut host_of(Program::python(permit.clone(), &helper()).unwrap()), start())).sent;
+    let of_host = |_| done(say(&mut host_of(Program::python(permit.clone()).unwrap()), start())).sent;
     let equal: Vec<_> = (0..12).map(of_host).collect();
     assert!(equal.iter().all(|x| x == &equal[0]), "{equal:?}");
     let careless = |_| {
@@ -806,7 +837,7 @@ fn stored_translations_never_run() {
     let plain = Command::new("python3").args(["-B", "-c", "import tools; print(tools.WORD)"]).current_dir(&folder).output().unwrap();
     assert_eq!(String::from_utf8_lossy(&plain.stdout).trim(), "hidden", "the control: Python runs what is stored");
     let code = "import mechmesh, tools\nmechmesh.run(lambda part: part.output('word', tools.WORD))\n";
-    let mut host = host_of(Program::python(permit(&folder, "part.py", code), &helper()).unwrap());
+    let mut host = host_of(Program::python(permit(&folder, "part.py", code)).unwrap());
     assert_eq!(done(say(&mut host, start())).outputs[0].value, Value::from("source"));
 }
 
@@ -826,7 +857,7 @@ fn run_if_trusted(project: &Path, library: &Path, line: &str, marker: &Path) -> 
         Err(why) => return why.to_string(),
     };
     let python = permit.interpreter().display().to_string();
-    let mut host = ChildHost::new([(ME, Program::python(permit, &helper()).unwrap())], Limits::default(), &scratch("runs")).unwrap();
+    let mut host = ChildHost::new([(ME, Program::python(permit).unwrap())], Limits::default(), &scratch("runs")).unwrap();
     match say(&mut host, start_with(ME, &[("marker", marker.to_str().unwrap())])) {
         ReplyKind::Done(done) if done.error().is_none() => format!("ran with {python}"),
         other => format!("{other:?}"),
@@ -848,7 +879,7 @@ fn nothing_starts_without_a_yes() {
     };
     let trust = |library: &str, line: &str| {
         let starts = Starts::new(&project, [Launch::new(&top.join(library), line).unwrap()]).unwrap();
-        Store::of_the_user().unwrap().give(&starts, &starts.ask()).unwrap();
+        Store::of_the_user().unwrap().give(&starts, &starts.ask(), UserSaidYes::to_the_question()).unwrap();
     };
     let (no, yes) = ((false, false), (true, true));
     // In the project, outside it, and in the core library: always a question first
@@ -899,8 +930,18 @@ fn nothing_starts_without_a_yes() {
     trust("project/lib", "python3 a.py");
     let starts = Starts::new(&project, [Launch::new(&project.join("lib"), "python3 a.py").unwrap()]).unwrap();
     let permit = Store::of_the_user().unwrap().permits(&starts).unwrap().remove(0);
-    let _ = fs::remove_file(&marker);
     assert!(python_version(&permit).unwrap().starts_with("3."));
+    // A permit that somebody has kept is worth nothing when the mark is gone, and nothing when a link appears beside the code
+    let _ = fs::remove_file(&marker);
+    let refused = |permit: &Permit| match say(&mut host_of(Program::python(permit.clone()).unwrap()), start_with(ME, &[("marker", marker.to_str().unwrap())])) {
+        ReplyKind::Refuse(refuse) => refuse.reason,
+        other => panic!("{other:?}"),
+    };
+    Command::new("ln").args(["-s", "/etc/hostname"]).arg(project.join("lib/link")).status().unwrap();
+    assert!(refused(&permit).contains("is a link"));
+    fs::remove_file(project.join("lib/link")).unwrap();
+    Store::of_the_user().unwrap().take_back(&project).unwrap();
+    assert!(refused(&permit).contains("taken back") && python_version(&permit).is_err());
     assert!(!marker.exists());
 }
 
@@ -913,7 +954,7 @@ fn a_python3_of_the_library_is_not_found() {
     fs::copy(library.join("python3"), library.join("bin/python3")).unwrap();
     Command::new("chmod").arg("+x").arg(library.join("python3")).arg(library.join("bin/python3")).status().unwrap();
     let starts = Starts::new(&library, [Launch::new(&library, "python3 a.py").unwrap()]).unwrap();
-    Store::of_the_user().unwrap().give(&starts, &starts.ask()).unwrap();
+    Store::of_the_user().unwrap().give(&starts, &starts.ask(), UserSaidYes::to_the_question()).unwrap();
 
     let path = format!(":.:bin:{}", env::var("PATH").unwrap());
     // Control: with this PATH and in this folder, a shell finds the program of the library

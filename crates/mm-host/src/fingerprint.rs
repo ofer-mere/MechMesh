@@ -9,15 +9,15 @@ use std::path::Path;
 const MOST_BYTES: u64 = 16 * 1024 * 1024;
 /// More files and folders than this are refused, because empty ones do not count in the bytes. The number is a choice.
 const MOST_NAMES: usize = 10_000;
-/// Python's stored translations of source files. The Python helper never reads them for code in this folder, so what lies
-/// in them cannot run and does not count.
-const NOT_CODE: &str = "__pycache__";
+/// Python's stored translations of source files, `__pycache__/*.pyc`. The Python helper never reads them for code in this folder, so
+/// they cannot run and do not count. Every other file in such a folder counts, because Python would run it.
+const STORED: &str = "__pycache__";
 
 /// SHA-256 of all files in `folder` and its subfolders, as 64 hexadecimal digits.
 ///
 /// **What is hashed:** the line `mechmesh-code-1` with its line feed; then for each file, in the order of the bytes of its
 /// path: the length of the path, the path from `folder` on with `/`, the length of the content, and the content. Each
-/// length is a 64-bit number, lowest byte first. Folders named `__pycache__` are left out. An empty folder does not count.
+/// length is a 64-bit number, lowest byte first. Files `__pycache__/*.pyc` are left out. An empty folder does not count.
 ///
 /// A link is refused, because what it leads to could change without a trace. So is everything that is no normal file.
 pub(crate) fn fingerprint(folder: &Path) -> Result<String, String> {
@@ -65,11 +65,12 @@ fn list(folder: &Path, inside: &str, names: &mut usize, files: &mut Vec<String>)
         if kind.is_symlink() {
             return Err(format!("{} is a link. The folder of a behaviour's code may hold only normal files, so that every change of the code is seen", shown.display()));
         } else if kind.is_dir() {
-            if name != NOT_CODE {
-                list(folder, &path, names, files)?;
-            }
+            list(folder, &path, names, files)?;
         } else if kind.is_file() {
-            files.push(path);
+            let stored = here.file_name().is_some_and(|n| n == STORED) && name.ends_with(".pyc") && !inside.is_empty();
+            if !stored {
+                files.push(path);
+            }
         } else {
             return Err(format!("{} is not a normal file", shown.display()));
         }
@@ -106,6 +107,9 @@ mod tests {
             assert!(!seen.contains(&now), "{what}");
             seen.push(now);
         };
+        write(&top, "tools/__pycache__/hidden.py", "x");
+        assert_ne!(fingerprint(&top).unwrap(), first, "source in such a folder can be imported");
+        fs::remove_file(top.join("tools/__pycache__/hidden.py")).unwrap();
         write(&top, "tools/lines.py", "b");
         look("the content of a file that is imported");
         fs::rename(top.join("tools/lines.py"), top.join("tools/line.py")).unwrap();
