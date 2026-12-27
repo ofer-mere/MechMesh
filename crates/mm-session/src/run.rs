@@ -1,9 +1,9 @@
 //! One run from its start to its end.
 
-use crate::{CannotStart, How, Lists, Prepared, Processes, Report};
+use crate::{CannotStart, How, Lists, Prepared, Processes, Report, trusted};
 use mm_contract::{Code, Host, Link, PartId, Sink, SinkError, System};
 use mm_engine::{CannotRun, Engine, Finish, Finished, Life, NotFinished, Order, RunError, Summary, strict_window};
-use mm_host::{ChildHost, InProcess, Limits, NoPermit, Permit, Program, Router, Store, python_version};
+use mm_host::{ChildHost, InProcess, Limits, Permit, Program, Router};
 use mm_record::FileSink;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -56,15 +56,8 @@ pub fn drive<S: Sink>(mut engine: Engine<S>) -> Drive<S> {
 pub fn run(prepared: Prepared, how: &How, lists: &Lists) -> Result<Report, CannotStart> {
     let pc = CannotStart::Pc;
     // Before each run, and before anything is made on the disk
-    let permits = if prepared.launches.is_empty() {
-        vec![]
-    } else {
-        Store::of_the_user().map_err(pc)?.permits(&prepared.starts).map_err(|e| match e {
-            NoPermit::NotTrusted => CannotStart::NotTrusted(Box::new(prepared.starts.clone())),
-            NoPermit::BadStore(why) => CannotStart::Pc(why),
-        })?
-    };
-    let python = permits.first().map(|permit| (permit.interpreter().to_path_buf(), python_version(permit)));
+    let permits = trusted::permits(&prepared.starts)?;
+    let python = trusted::python(&permits);
     let (host, hosting) = host(&prepared, how, lists, &permits).map_err(pc)?;
     let Prepared { system, file, findings, mut notes, links, limits, realism, .. } = prepared;
     let sink: Box<dyn Sink> = match &how.out {
@@ -108,10 +101,8 @@ fn host(prepared: &Prepared, how: &How, lists: &Lists, permits: &[Permit]) -> Re
                 "in a process of its own"
             }
             (Code::Files { .. }, _) => {
-                let permit = prepared.launches.get(&id).and_then(|launch| permits.iter().find(|p| p.launch() == launch));
-                let permit = permit.ok_or_else(|| format!("this is a fault in MechMesh, not in the project: there is no permit for {}", part.name))?;
-                let helper = how.helper.as_deref().ok_or("the folder with MechMesh's helper for Python parts was not found beside the program. Name it with --python-helper")?;
-                children.push((id, Program::python(permit.clone(), helper)?));
+                let launch = prepared.launches.get(&id).ok_or_else(|| format!("this is a fault in MechMesh, not in the project: {} has no launch line", part.name))?;
+                children.push((id, trusted::program(launch, permits, how.helper.as_deref())?));
                 "in a process of its own, written in Python"
             }
         };

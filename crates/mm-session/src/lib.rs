@@ -12,6 +12,7 @@
 mod prepare;
 mod report;
 mod run;
+mod trusted;
 
 pub use mm_engine::Order;
 pub use prepare::{Prepared, prepare};

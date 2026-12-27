@@ -3,7 +3,7 @@
 //! **Nothing that a project says is ignored without a word.** What this version cannot run is refused here, before anything starts,
 //! and all of it at once. What does not change the exchange of data, but is not simulated either, becomes a note in the report.
 
-use crate::{CannotStart, Lists, Wishes};
+use crate::{CannotStart, Lists, Wishes, trusted};
 use mm_check::system::{Checked, Flat, Placed, declared};
 use mm_check::{Checker, Report};
 use mm_contract::{BehaviourRef, Code, LARGEST_START_OFFSET_NS, Line, Link, LinkSpec, MessageSpec, Parity, PartId, PartSpec, PortName, PortSpec, SerialLine, System, Value};
@@ -290,7 +290,7 @@ impl<'w> Work<'w> {
             Code::BuiltIn
         } else if let Some(line) = how.str("launch") {
             let launch = Launch::new(&home.folder, line).map_err(|why| self.no.say(format!("{name}: {why}"))).ok()?;
-            let print = self.fingerprints.entry(launch.file().to_path_buf()).or_insert_with(|| launch.fingerprint()).clone();
+            let print = self.fingerprints.entry(launch.file().to_path_buf()).or_insert_with(|| trusted::fingerprint(&launch)).clone();
             let sha256 = print.map_err(|why| self.no.say(format!("{name}: {why}"))).ok()?;
             self.launches.insert(id, launch);
             Code::Files { sha256 }
