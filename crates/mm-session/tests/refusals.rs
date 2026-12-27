@@ -210,14 +210,6 @@ fn a_robot_with_computers() {
 
 #[test]
 fn everything_is_told_at_once() {
-    let fast = [
-        ("project.yaml", "gps: { type: mine/sensor", "gps: { type: mine/sensor, ports: { uart: { baud: 2Gbit/s } }"),
-        ("project.yaml", "reader: { type: mine/reader", "reader: { type: mine/reader, ports: { uart: { baud: 2Gbit/s } }"),
-        ("sensor.yaml", "", "ports: { uart: { speeds: [9600, 2000000000] } }"),
-        ("reader.yaml", "", "ports: { uart: { speeds: [9600, 2000000000] } }"),
-    ];
-    let said = sentences(&fast, &Wishes::default());
-    assert!(said.len() == 2 && said[0].starts_with("gps.uart: a serial port at 2000000000 bit/s cannot be simulated") && said[1].starts_with("reader.uart: "), "{said:?}");
     // A real device needs real time, or the checker is against it
     let device = "ways: { other: { kind: real, host_ports: { uart: serial-device } } }\ndefault_way: other";
     let said = sentences(&[("sensor.yaml", "", device), ("project.yaml", "", "time: { mode: real }")], &Wishes::default());
@@ -237,6 +229,10 @@ fn a_project_with_errors_is_not_run() {
     let folder = Folder::new(&[("cable.yaml", "smallest_delay: 1us", "smallest_delay: 0s")]);
     let Err(CannotStart::Findings(report)) = folder.prepare(&Wishes::default()) else { panic!() };
     assert!(report.errors().any(|e| e.rule == "zero-delay"));
+    // And a serial speed above 1 Gbit/s
+    let folder = Folder::new(&[("project.yaml", "gps: { type: mine/sensor", "gps: { type: mine/sensor, ports: { uart: { baud: 2Gbit/s } }")]);
+    let Err(CannotStart::Findings(report)) = folder.prepare(&Wishes::default()) else { panic!() };
+    assert!(report.errors().any(|e| e.message.contains("above the highest allowed value 1Gbit/s")));
     // A variant with an error, too: the user sees the finding with the name of the variant
     let folder = Folder::new(&[("project.yaml", "", "variants: { v: { gps.rate: 1MHz } }")]);
     assert!(matches!(folder.prepare(&Wishes::default()), Err(CannotStart::Findings(_))));
