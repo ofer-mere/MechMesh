@@ -1,6 +1,7 @@
 //! 12 of 12: the same run gives the same recording, on a quiet PC and on one that is busy with something else.
 //!
-//! In a file of its own: its load must not slow down other tests that have a time limit.
+//! In a file of its own: its load must not slow down other tests that have a time limit. The load takes the whole PC, so that half runs
+//! only when somebody asks for it: `cargo test -p mechmesh --test run_twelve -- --ignored`.
 
 mod run_support;
 
@@ -8,11 +9,21 @@ use run_support::*;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 #[test]
-fn twelve_of_twelve() {
+fn six_of_six() {
+    twelve(false);
+}
+
+#[test]
+#[ignore = "it keeps all processors of the PC busy"]
+fn twelve_of_twelve_half_of_them_under_load() {
+    twelve(true);
+}
+
+fn twelve(also_under_load: bool) {
     let places: Vec<_> = projects()
         .into_iter()
         .map(|project| {
-            let place = Place::new(&format!("twelve-{}", project.file_name().unwrap().to_str().unwrap()));
+            let place = Place::new(&format!("twelve-{also_under_load}-{}", project.file_name().unwrap().to_str().unwrap()));
             place.trust_known(&project);
             (project, place)
         })
@@ -29,6 +40,10 @@ fn twelve_of_twelve() {
         }
     };
     round(0..6);
+    if !also_under_load {
+        assert_eq!(equal, vec![6; places.len()], "equal runs of each project, out of 6");
+        return;
+    }
     // Every processor has something to compute, twice over
     let stop = AtomicBool::new(false);
     std::thread::scope(|scope| {

@@ -138,7 +138,8 @@ fn temporary() -> PathBuf {
     std::env::temp_dir()
 }
 
-#[cfg(test)]
+// The project `tie` names a part in Python, and those run on Linux only
+#[cfg(all(test, target_os = "linux"))]
 mod tests {
     use super::*;
     use crate::{Wishes, prepare};
@@ -180,7 +181,6 @@ mod tests {
     }
 
     #[test]
-    #[cfg(target_os = "linux")] // the project names a part in Python
     fn an_engine_that_sorts_nothing_is_found_on_tie() {
         let all = [Order::ByName, Order::Reversed, Order::Shuffled(1), Order::Shuffled(2)];
         let right = |orders: &[Value]| !orders.is_empty() && orders.iter().all(|o| *o == Value::from("a b"));
