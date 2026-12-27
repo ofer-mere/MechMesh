@@ -6,6 +6,7 @@
 use mm_contract::*;
 use mm_host::*;
 use mm_types::{Count, Seed, Time};
+use serde_json::json;
 use std::collections::BTreeMap;
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
@@ -59,6 +60,7 @@ fn run_tests(words: &[&str]) {
         tests.extend([
             ("python_tests", python_tests as fn()),
             ("a_python_part_works", a_python_part_works),
+            ("a_python_part_gets_and_sends_every_item", a_python_part_gets_and_sends_every_item),
             ("the_reader_of_the_example", the_reader_of_the_example),
             ("the_judge_of_the_project_tie", the_judge_of_the_project_tie),
             ("python_parts_that_fail", python_parts_that_fail),
@@ -397,6 +399,52 @@ fn python_tests() {
     let said = String::from_utf8_lossy(&out.stderr);
     assert!(out.status.success() && !said.contains("Ran 0 tests"), "{said}");
     print!("{}", said.lines().filter(|l| l.starts_with("Ran")).collect::<String>() + " in Python\n");
+}
+
+/// A Python part on every link of milestone 3, through the real host: a later life, changes, each kind of item both ways, and what the link says.
+/// The messages are the samples that the schema and both sides read, moved to 7 s, because this life begins at 6 s.
+fn a_python_part_gets_and_sends_every_item() {
+    let code = "
+import mechmesh
+def build(part):
+    print(part.now_ns, part.life, part.settings['largest_speed'], part.faults['stuck'], part.ports['can']['plugged'])
+    part.on_change(lambda what, name, value: print(what, name, value, part.settings[name]))
+    part.on_can('can', lambda f: part.send_can('can', f.id + 1, f.data[::-1], replace=True))
+    part.on_ethernet('eth', lambda f: part.send_ethernet('eth', f[6:12] + f[:6] + f[12:]))
+    part.on_level('enable', lambda level: part.set_level('led', level))
+    part.on_request('i2c_in', lambda r: r.answer(bytes([r.write[0], 9]), hold_ns=4))
+    part.on_link('eth', lambda up: print('up', up))
+    part.on_queue_full('can', lambda count: print('full', count))
+    for i in range(12):
+        part.request('i2c', 80 + i, lambda r, i=i: print('end', i, r.status, r.data), b'a', 1)
+mechmesh.run(build)
+";
+    let sample = |name: &str| -> ToPart {
+        let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../proto/samples/m3/contract/to-part/good").join(name);
+        serde_json::from_str(&fs::read_to_string(file).unwrap().replace(": 5000", ": 7000")).unwrap()
+    };
+    let mut host = python("every-item", code);
+    let texts = |done: &Done| done.text.iter().map(|line| line.text.trim_end().to_string()).collect::<Vec<_>>().join("\n");
+    let sent = |done: &Done| serde_json::to_value(&done.sent).unwrap();
+    let first = done(say(&mut host, sample("start-again-with-every-line.json")));
+    assert_eq!(texts(&first), "6000000000 1 12.5 True False");
+    assert_eq!(first.sent.len(), 12);
+    let asked = json!({"port": "i2c", "at_ns": 6_000_000_000u64, "item": {"request": {"id": 11, "address": 91, "write": {"data": "61"}, "read": 1}}});
+    assert_eq!(sent(&first)[11], asked);
+    let all = done(say(&mut host, sample("advance-with-every-item.json")));
+    assert_eq!(texts(&all), "setting largest_speed 3 3\nend 8 ok b'P'");
+    let at = 7_000_000_000u64;
+    let expected = json!([
+        {"port": "can", "at_ns": at, "item": {"can": {"id": 292, "extended": false, "remote": false, "data": {"data": "ff0201"}, "replace": true}}},
+        {"port": "eth", "at_ns": at, "item": {"ethernet": {"frame": {"data": "020000000001ffffffffffff88b500"}}}},
+        {"port": "led", "at_ns": at, "item": {"level": "high"}},
+        {"port": "i2c_in", "at_ns": at, "item": {"response": {"id": 7, "status": "ok", "data": {"data": "0009"}, "hold_ns": 4}}},
+    ]);
+    assert_eq!(sent(&all), expected);
+    // What the link says by itself reaches the same functions. Request 8 has ended already, so its second end is not told
+    let reports = done(say(&mut host, sample("advance-with-every-report.json")));
+    assert_eq!(texts(&reports), "up False\nfull 3\nend 9 device_silent b''\nend 10 bus_stuck b''\nend 11 queue_full b''");
+    assert_eq!(sent(&reports), json!([{"port": "led", "at_ns": at, "item": {"level": "open"}}]));
 }
 
 fn a_python_part_works() {

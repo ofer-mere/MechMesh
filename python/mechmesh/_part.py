@@ -36,10 +36,12 @@ class Request:
     address     the address that it used
     write       bytes that it wrote
     read        how many bytes it wants. `answer` must give exactly so many
+    starts_ns   when the exchange began on the wire. It goes on after now
     """
 
     def __init__(self, part, port, item):
         self.address, self.write, self.read = item["address"], bytes.fromhex(item["write"]["data"]), item["read"]
+        self.starts_ns = item["starts_ns"]
         self._part, self._port, self._id = part, port, item["id"]
         self._turn = part._turns
         self._open = True
@@ -104,6 +106,8 @@ class Part:
     settings    name to value: int (whole numbers, and times in ns), Decimal, str or bool. An event can change them: read them when you need them
     faults      name to value of the faults that an event has set. Empty as long as nothing is wrong
     ports       name to facts: {"class": "uart", "connected": True, "protocol": ..., "line": {"serial": {"baud": 9600, ...}}}
+                After an event a port also has "plugged" (False: the plug is out) or "values" (key to the new value). "line" stays as it was at
+                the start: a changed value stands only in "values"
     messages    name to {"port", "protocol", "sends"}; "sends" is the name of a message to its rate, a Decimal
     payload     what the project loaded into this part, in the form of the contract, or None
     """
@@ -246,8 +250,8 @@ class Part:
         """Sends one Ethernet frame, from the destination to the end of what it carries, without the checksum."""
         frame = _bytes(frame)
         self._port(port)
-        if not 14 <= len(frame) <= 1514:
-            raise ValueError(f"an Ethernet frame has 14 to 1514 bytes here, not {len(frame)}")
+        if len(frame) > 1514:
+            raise ValueError(f"an Ethernet frame has at most 1514 bytes here, not {len(frame)}")
         self._give(port, {"ethernet": {"frame": {"data": frame.hex()}}})
 
     def set_level(self, port, level):

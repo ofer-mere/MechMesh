@@ -390,7 +390,6 @@ class Buses(unittest.TestCase):
             (ValueError, lambda: p.send_can("can", 1, b"a", remote=True)),
             (TypeError, lambda: p.send_can("can", 1, "text")),
             (ValueError, lambda: p.send_can("cam", 1)),
-            (ValueError, lambda: p.send_ethernet("eth", bytes(13))),
             (ValueError, lambda: p.send_ethernet("eth", bytes(1515))),
             (ValueError, lambda: p.set_level("pin", True)),
             (ValueError, lambda: p.request("i2c", 2**16, print)),

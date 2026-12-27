@@ -8,7 +8,7 @@ use std::num::NonZeroU32;
 /// link: see [`Item`]. So a part cannot give a time, and a link never has to ask whether to believe one.
 ///
 /// Adding a kind (a transmission on air) is one more case here and in [`Item`]. A link refuses a kind that it cannot
-/// carry with [`LinkError::WrongItem`](crate::LinkError::WrongItem).
+/// carry with [`LinkError::AtFault`](crate::LinkError::AtFault).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[non_exhaustive]

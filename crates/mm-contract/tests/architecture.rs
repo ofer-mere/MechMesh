@@ -68,6 +68,8 @@ const NEVER_PRINT: [&str; 10] = ["mm-types", "mm-contract", "mm-engine", "mm-lin
 /// These work with every kind of link, so they know none by name. A new kind changes nothing in them.
 const KNOW_NO_BUS: [&str; 3] = ["mm-engine", "mm-world", "mm-scenario"];
 const BUSES: [&str; 3] = ["can", "i2c", "ethernet"];
+/// Names in which `can` is an English word. Another one is added here by hand.
+const NOT_A_BUS: [&str; 2] = ["can_change", "what_a_client_gets_can_be_built"];
 
 /// What is wrong with the dependencies `(crate, package, only for tests)`.
 fn wrong_dependencies(found: &[(String, String, bool)]) -> Vec<String> {
@@ -182,20 +184,19 @@ fn is_character(rest: &str) -> bool {
     next.next() == Some('\\') || next.next() == Some('\'')
 }
 
-/// The names of buses in this source: in `CanLine`, in `line_of_can`, and in a text without a space such as "can-bus". `can` is an English word
-/// too, so `can_change` and a sentence for the user name no bus.
+/// The names of buses in this source: in `CanLine`, in `can_id`, in `time_of_can`, and in a text without a space such as "can-bus". `can` is an
+/// English word too, so names in which it is one stand in [`NOT_A_BUS`], and a sentence for the user names no bus.
 fn names_of_buses(source: &str) -> BTreeSet<&'static str> {
     let (code, texts) = code_and_texts(source);
     let mut found = BTreeSet::new();
     for bus in BUSES {
         let capital = format!("{}{}", bus[..1].to_uppercase(), &bus[1..]);
         let in_code = words(&code).any(|word| {
-            let parts: Vec<&str> = word.split('_').collect();
-            let snake = parts.iter().enumerate().any(|(i, part)| part.to_lowercase() == bus && (bus != "can" || i + 1 == parts.len()));
+            let snake = !NOT_A_BUS.contains(&word) && word.split('_').any(|part| part.to_lowercase() == bus);
             // A capital word ends where the next one begins: `CanLine`, but not `Cancel`
             snake || word.match_indices(&capital).any(|(at, _)| !word[at + bus.len()..].starts_with(|c: char| c.is_ascii_lowercase()))
         });
-        let in_texts = texts.iter().any(|text| !text.contains(char::is_whitespace) && words(text).any(|word| word.split('_').any(|part| part == bus)));
+        let in_texts = texts.iter().any(|text| !text.contains(char::is_whitespace) && words(text).any(|word| word.split('_').any(|part| part.to_lowercase() == bus)));
         if in_code || in_texts {
             found.insert(bus);
         }
@@ -398,6 +399,10 @@ fn a_bus_in_the_engine_is_found() {
             ("if let Some(Line::Can(CanLine { .. })) = line {}", "can"),
             ("mod can;", "can"),
             ("fn time_of_can(bits: u64) {}", "can"),
+            ("let a = can_id;", "can"),
+            ("mod can_bus;", "can"),
+            ("const CAN_QUEUE: u64 = 1;", "can"),
+            ("name == b\"CAN\"", "can"),
             ("if spec.behaviour == \"can-bus\" {}", "can"),
             ("let port = r\"can\";", "can"),
             ("let a: OfferedEthernet;", "ethernet"),
