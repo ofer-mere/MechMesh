@@ -261,6 +261,12 @@ describe('an engine that misbehaves', () => {
     await expect(runs.start(TEN)).rejects.toThrow('This mechmesh program is older than the app.')
   })
 
+  it('an error without a number is news about the connection, not the answer to the last call', async () => {
+    const odd = "process.stdin.once('data', () => console.log(JSON.stringify({ id: null, error: { code: 'not-readable', text: 'This line is no call.' } })))"
+    const runs = await runsOn(project('good'), { command: (f) => ({ ...engineCommand(program, where, APP, f), args: ['-e', odd] }) })
+    await expect(runs.start(TEN)).rejects.toThrow('The engine could not read what the app sent (This line is no call.).')
+  })
+
   it('a program that is none gives a plain error', async () => {
     const runs = await runsOn(project('good'), { command: (f) => ({ ...engineCommand(program, where, APP, f), file: join(root, 'no-such-program') }) })
     await expect(runs.start(TEN)).rejects.toThrow('The mechmesh program cannot be started (ENOENT)')

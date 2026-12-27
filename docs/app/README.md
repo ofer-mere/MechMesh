@@ -138,7 +138,7 @@ Other tests: clicks on parts, ports, cables and bodies open the right card; the 
 | A project with a part in Python: no starts nothing, yes is remembered | the program refuses with a sentence | runs |
 | The archive, unpacked in a folder with a space in its name: the app finds its own program and runs both examples | | passed |
 
-While 10,000 records a second arrived for 30 seconds, the longest time between two pictures was 0.2 s, and the memory did not grow without end. The checks can fail here too: in 29 controls something was broken on purpose or taken away, and the tests failed each time. One of these was found only by an error that no test expected.
+While 10,000 records a second arrived for 30 seconds, the longest time between two pictures was 0.2 s, and the memory did not grow without end. The checks can fail here too: in 30 controls something was broken on purpose or taken away, and the tests failed each time. One of these was found only by an error that no test expected.
 
 Not proven:
 

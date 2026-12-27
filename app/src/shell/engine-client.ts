@@ -192,8 +192,13 @@ export class EngineClient {
       return
     }
     const answer = data as Answer
-    const one = answer.id === null ? undefined : this.waiting.get(answer.id)
-    if (answer.id === null || !one) {
+    if (answer.id === null) {
+      // No answer to one of our calls, and it can come before older answers: the engine could not read a line of ours.
+      this.fail(`The engine could not read what the app sent${'error' in answer ? ` (${answer.error.text})` : ''}. The app and the program may not have the same version.`)
+      return
+    }
+    const one = this.waiting.get(answer.id)
+    if (!one) {
       this.fail('The engine answered a call that nobody made. The app and the program may not have the same version.')
       return
     }
