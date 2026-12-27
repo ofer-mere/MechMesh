@@ -566,7 +566,10 @@ fn the_fingerprint_has_its_form() {
     assert_eq!(fingerprint(b"abc"), "sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
 }
 
+/// Times depend on what else the PC does, so this does not run in the ordinary test run. On a quiet PC:
+/// `cargo test --release -p mm-format --test edit_files -- --ignored --nocapture one_change`
 #[test]
+#[ignore = "measures time: run it in a release build on a quiet PC"]
 fn one_change_in_a_file_of_one_mebibyte() {
     let mut text = String::from("format: 1\ncomponents:\n");
     let mut n = 0;

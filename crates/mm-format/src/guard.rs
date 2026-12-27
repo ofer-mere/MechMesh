@@ -522,6 +522,37 @@ mod tests {
     }
 
     #[test]
+    fn a_splice_at_any_place_gets_an_answer() {
+        let path = at(&["a"]);
+        let changes = [
+            Change::Put { at: path.clone(), value: true.into() },
+            Change::Append { at: path.clone(), value: true.into() },
+            Change::Remove { at: path.clone() },
+            Change::RenameKey { at: path, name: "z".into() },
+        ];
+        let far = [usize::MAX - 1, usize::MAX];
+        for text in ["", "中", "a: { é: 中, b: [] } # 中\n", "\u{feff}a: é\r\nb: |\n  中\r\n", "- a: 'é' # c\n- 中\r"] {
+            for change in &changes {
+                for from in (0..text.len() + 3).chain(far) {
+                    for len in 0..text.len() + 3 {
+                        let there = text.get(from..from.saturating_add(len));
+                        // The bytes that stand there, or others of the same length if a letter would be cut.
+                        let old = there.map_or("x".repeat(len), str::to_string);
+                        for new in ["", ",", "中"] {
+                            let one = Splice { at: from, old: old.clone(), new: new.into() };
+                            let two = Splice { at: from, old: String::new(), new: new.into() };
+                            for splices in [vec![one.clone()], vec![one, two]] {
+                                let answer = check(text, change, &splices, &[]);
+                                assert!(there.is_some() || answer.is_err(), "{text:?} at {from}, {len} bytes");
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
     fn two_splices_only_where_the_table_has_two() {
         let put = Change::Put { at: at(&["a", "x"]), value: true.into() };
         let remove = Change::Remove { at: at(&["a", "x"]) };

@@ -164,6 +164,13 @@ fn edit_with(text: &str, order: &[&str], changes: &[Change], switches: Switches)
         let refuse = |(code, why): Fault| Refused { code, line: load(text).map_or(1, |(_, lines)| lines.nearest(changes[n].path())), why };
         let root =
             find(&out.text, lines, switches.repair).ok_or_else(|| refuse((Code::CannotEditHere, "this file is written in a form that MechMesh can read but not change".into())))?;
+        // Before anything is cut out of the text: a wrong place must end in a refusal, not in a panic.
+        if !root.fits(&out.text) {
+            return Err(refuse((
+                Code::CannotEditHere,
+                format!("MechMesh cannot change {} here without the risk of changing more: the places of its parts do not fit the text", show(changes[n].path())),
+            )));
+        }
         let change = data.apply(&changes[n], order).map_err(refuse)?;
         let here = |at: usize| line_of(text, before_splices(&out.splices, at));
         let work = Doc { text: &out.text, root: &root }.change(&change, order).map_err(|s| Refused { code: s.code, line: here(s.at), why: s.why })?;
@@ -396,7 +403,7 @@ impl<'a> Doc<'a> {
         let (last, next) = (self.root.below.nth(before), self.root.below.nth(before + 1));
         // Between the two keys at this place, or before the last key if the new one is the last.
         let gap = match (last, next, before.checked_sub(1).and_then(|n| self.root.below.nth(n))) {
-            (Some(a), Some(b), _) | (Some(b), None, Some(a)) => &self.text[line_end(self.text, a.value.end)..b.head],
+            (Some(a), Some(b), _) | (Some(b), None, Some(a)) => self.text.get(line_end(self.text, a.value.end)..b.head).unwrap_or(""),
             _ => "",
         };
         let gap = gap.replace("\r\n", "\n").replace('\r', "\n");
@@ -777,6 +784,35 @@ mod tests {
         let damaged = edit_with(ROW_1, &ORDER, &change, Switches { repair: false, guard: false }).unwrap_or_else(|r| panic!("{}", r.why));
         assert_eq!(damaged.text, "k:\n  rate: \"10Hz\"\n");
         assert!(damaged.comments_gone.is_empty());
+    }
+
+    /// The parser's end of `{ .. }` stands behind the comment, so the place of its bracket is inside the last letter.
+    #[test]
+    fn control_a_place_inside_a_letter_is_refused_before_anything_is_cut() {
+        for text in ["k: { a: 1, b: 2 } # 中\nl: 1\n", "k: { a: 1, b: 2 } # é", "l: 1\nk: { a: 1, b: { c: 1 } } # 中\n"] {
+            for change in [remove("k.a"), remove("k.b"), put("k.z", "1"), put("k.a", "3")] {
+                let wrong = Switches { repair: false, ..ALL };
+                let refused = edit_with(text, &ORDER, std::slice::from_ref(&change), wrong).expect_err(text);
+                assert_eq!(refused.code, Code::CannotEditHere);
+                assert!(refused.why.contains("do not fit the text"), "{}", refused.why);
+                assert!(edit(text, &ORDER, &[change]).is_ok(), "{text}");
+            }
+        }
+    }
+
+    /// `edit()` itself, as the program calls it. The guard sees this one first and says why in its own words;
+    /// without the guard, the look at the data would refuse it with other words.
+    #[test]
+    fn the_public_edit_runs_with_its_guard_on() {
+        let text = "k:\n  a: |\n    x\n  b: 1\n    # deeper\n";
+        let refused = edit(text, &ORDER, &[remove("k.b")]).unwrap_err();
+        assert!(refused.why.contains("a comment would change"), "{}", refused.why);
+        let without = edit_with(text, &ORDER, &[remove("k.b")], Switches { guard: false, ..ALL }).unwrap_err();
+        assert!(without.why.contains("the result would hold something else"), "{}", without.why);
+        // A test run is a debug build, so it cannot see a guard that only debug builds have. The code can be read.
+        for code in [include_str!("edit.rs"), include_str!("guard.rs"), include_str!("spans.rs")] {
+            assert!(!code.contains(concat!("debug_", "assert")), "the protections belong to every build");
+        }
     }
 
     #[test]

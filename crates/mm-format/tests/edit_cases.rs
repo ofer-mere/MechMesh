@@ -1,9 +1,8 @@
 //! The cases of the text editor, written before the editor (milestone 2, package W1a).
 //!
 //! Each folder of `tests/data/edit` holds one case; `README.md` there describes the form.
-//! The tests that run now read every case, check the data of each pair with code of their own,
-//! and show with a small false editor that the runner can fail. The test that runs the real
-//! editor is ignored until package W1b writes it.
+//! The tests read every case, check the data of each pair with code of their own,
+//! and show with a small false editor that the runner can fail. One more test runs the real editor.
 
 use indexmap::IndexMap;
 use mm_format::edit::{self, Change, Code, Edited, Refused, Splice};

@@ -33,6 +33,33 @@ pub(crate) struct Node {
     pub below: Below,
 }
 
+impl Node {
+    /// Can every place in here be used to cut this text? All places are asked for with `get`, so a wrong one
+    /// (inside a letter of several bytes, behind the end, or an end before its start) gives `false`, never a panic.
+    pub fn fits(&self, text: &str) -> bool {
+        self.fits_between(text, 0, text.len())
+    }
+
+    fn fits_between(&self, text: &str, from: usize, to: usize) -> bool {
+        let value = &self.value;
+        let key = self.key.as_ref().is_none_or(|key| self.head <= key.at.start && text.get(key.at.clone()).is_some() && key.at.end <= self.after_mark);
+        let in_order = from <= self.head && self.head <= self.after_mark && self.after_mark <= value.start && value.end <= to;
+        let cuts = text.is_char_boundary(self.head) && text.is_char_boundary(self.after_mark);
+        let Some(words) = text.get(value.clone()) else { return false };
+        let brackets = self.style == Style::Brackets;
+        if !(key && in_order && cuts) || brackets && !(words.len() >= 2 && words.starts_with(['[', '{']) && words.ends_with([']', '}'])) {
+            return false;
+        }
+        // A list can begin at its first dash, which stands before its value.
+        let (mut from, to) = if brackets { (value.start + 1, value.end - 1) } else { (self.after_mark, value.end) };
+        (0..self.below.len()).filter_map(|n| self.below.nth(n)).all(|node| {
+            let fits = node.fits_between(text, from, to);
+            from = node.value.end;
+            fits
+        })
+    }
+}
+
 #[derive(Debug)]
 pub(crate) enum Below {
     Nothing,
