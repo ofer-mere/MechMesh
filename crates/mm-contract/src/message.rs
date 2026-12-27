@@ -1,8 +1,8 @@
 //! The messages between the engine and a part. One message of the engine gets exactly one answer.
 //!
-//! Every message names its part, because from milestone 3 one process can serve several of them.
+//! Every message names its part, because one process can serve several of them.
 
-use crate::{CONTRACT, CrashKind, Item, MessageSpec, Offer, PartId, PortSpec, Value, strict};
+use crate::{CONTRACT, Change, CrashKind, Item, MessageSpec, Offer, PartId, Payload, PortSpec, Value, strict};
 use mm_types::{Count, Seed, Time};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -49,7 +49,14 @@ impl FromPart {
     }
 }
 
-/// The run begins. It is time 0, and what the part sends in its answer has the time 0.
+/// The part begins. At its first start that is time 0; after a restart or a `power_on` it is later. What it sends in its answer has the time
+/// [`at`](Start::at).
+///
+/// **There is one mechanism for all beginnings:** the host makes the part new, so nothing of an earlier life is left in memory, and nobody can
+/// forget to clear a field.
+///
+/// `settings`, `ports` and faults are those **of the beginning of the run**. What has changed since then stands in `changes`, so one piece of code
+/// for a change is enough.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 #[non_exhaustive]
@@ -57,19 +64,25 @@ pub struct Start {
     /// [`CONTRACT`]. A part that knows another number refuses.
     pub contract: u32,
     pub part: PartId,
+    /// It is this time now.
+    #[serde(rename = "at_ns")]
+    pub at: Time,
+    /// 0 at the first start, then one more with each. Luck depends on it: see [`Seed::for_life`].
+    pub life: Count,
     /// The full name, `robot3/gps`.
     pub name: String,
     /// The name of the behaviour in its library.
     pub behaviour: String,
-    /// The project's seed. The only source of luck: see [`Seed::for_part`].
+    /// The project's seed. The only source of luck: see [`Seed::for_life`].
     pub seed: Seed,
     #[serde(deserialize_with = "strict::map")]
     pub settings: BTreeMap<String, Value>,
+    /// Every port of the part, connected or not, and [`PortSpec::line`] too for one without a link.
     #[serde(deserialize_with = "strict::map")]
     pub ports: BTreeMap<String, PortSpec>,
     #[serde(deserialize_with = "strict::map")]
     pub messages: BTreeMap<String, MessageSpec>,
-    /// The part's rhythm starts this long after 0 (rule 10.4).
+    /// The part's rhythm starts this long after `at` (rule 10.4).
     #[serde(rename = "start_offset_ns")]
     pub start_offset: Time,
     /// As in [`Advance::until`].
@@ -78,14 +91,25 @@ pub struct Start {
     /// As in [`Advance::echo`].
     #[serde(deserialize_with = "strict::map")]
     pub echo: BTreeMap<String, Count>,
+    /// What the user loaded into this part.
+    #[serde(default, deserialize_with = "strict::given", skip_serializing_if = "Option::is_none")]
+    pub payload: Option<Payload>,
+    /// What the engine has to tell the part before it does anything, in this order: at the first start the events of time 0, because a part
+    /// gets no `advance` at 0; at a later one everything that is **different now** from the beginning of the run, each thing once, in the order
+    /// in which it was last changed. A plug that was pulled and is inside again is not in it, and neither is a value that `for` has set back.
+    /// Left out if empty.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub changes: Vec<Change>,
 }
 
 impl Start {
-    /// Without settings, ports, messages and echo, and with the start offset 0.
+    /// The first start, at 0. Without settings, ports, messages, echo, payload and changes, and with the start offset 0.
     pub fn new(part: PartId, name: impl Into<String>, behaviour: impl Into<String>, seed: Seed, until: Time) -> Start {
         Start {
             contract: CONTRACT,
             part,
+            at: Time::ZERO,
+            life: Count::ZERO,
             name: name.into(),
             behaviour: behaviour.into(),
             seed,
@@ -95,6 +119,8 @@ impl Start {
             start_offset: Time::ZERO,
             until,
             echo: BTreeMap::new(),
+            payload: None,
+            changes: vec![],
         }
     }
 }
@@ -107,7 +133,12 @@ pub struct Advance {
     pub part: PartId,
     #[serde(rename = "time_ns")]
     pub time: Time,
-    /// What reached a port now, in the order of rule 13.4.
+    /// What an event changed at this moment, in the order of the events. **A part looks at them before its arrivals and before its own rhythm.**
+    /// Left out if empty. A part that has nothing to do with a change ignores it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub changes: Vec<Change>,
+    /// What reached a port now: first what other parts sent, in the order of rule 13.4, then what the links themselves say
+    /// ([`Item::Report`]), in the order of the ports.
     pub arrivals: Vec<Arrival>,
     /// The first moment that the part may not reach: every `at` of the answer lies before it. And no `at` lies before now,
     /// however wide the window is (rule 13.5).
@@ -121,8 +152,9 @@ pub struct Advance {
 }
 
 impl Advance {
+    /// Without changes.
     pub fn new(part: PartId, time: Time, arrivals: Vec<Arrival>, until: Time, echo: BTreeMap<String, Count>) -> Advance {
-        Advance { part, time, arrivals, until, echo }
+        Advance { part, time, changes: vec![], arrivals, until, echo }
     }
 }
 
@@ -165,7 +197,7 @@ pub enum StopReason {
 }
 
 /// What a part did in one turn. Every entry has its own time (rule 14.6), because a part may run ahead one day.
-/// In milestone 1 each `at` equals the time of the turn.
+/// In this contract each `at` equals the time of the turn.
 ///
 /// **An answer that breaks the contract is not used at all,** also not its good entries. What the engine still held from
 /// earlier answers of this part is dropped, and the part is ended from this instant. **Every other crash drops it too:** a
@@ -248,7 +280,7 @@ impl Done {
     }
 }
 
-/// When the part wants its next turn. An arrival always gives it one.
+/// When the part wants its next turn. An arrival and a change always give it one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Next {
@@ -334,7 +366,7 @@ impl PartError {
     }
 }
 
-/// The part cannot run like this. The run ends before its first instant is over.
+/// The part cannot run like this. The run ends in the instant of the `start`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 #[non_exhaustive]
@@ -361,5 +393,28 @@ pub struct Stopped {
 impl Stopped {
     pub fn new(part: PartId) -> Stopped {
         Stopped { part }
+    }
+}
+
+/// One message as it travels through a pipe, with its number. Both directions have this form:
+/// `{"turn":7,"message":{"advance":{...}}}` and `{"turn":7,"message":{"done":{...}}}`.
+///
+/// The host numbers what it sends to one part: `start` has the number 0, and each further message one more. **An answer carries the number
+/// of the message that it answers.** So a second answer that comes late is never taken for the answer to the next message: an answer
+/// with another number breaks the contract. A part that is started again is a new program, and its numbers begin at 0 again.
+///
+/// Only hosts and helpers see the number. The engine, a [`Part`](crate::Part) in its process and every record do without it, because a
+/// function call cannot be answered twice.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[non_exhaustive]
+pub struct Numbered<M> {
+    pub turn: Count,
+    pub message: M,
+}
+
+impl<M> Numbered<M> {
+    pub fn new(turn: Count, message: M) -> Numbered<M> {
+        Numbered { turn, message }
     }
 }

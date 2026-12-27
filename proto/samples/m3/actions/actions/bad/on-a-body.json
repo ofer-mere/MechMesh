@@ -1,0 +1,1 @@
+{"form": "actions-1", "things": [{"on": {"kind": "body", "path": "can"}, "actions": [{"event": {"cut": "can"}, "label": "Cut", "can_last": true}]}]}

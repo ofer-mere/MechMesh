@@ -1,0 +1,1 @@
+{"asked": {"time_ns": 5000000000, "by": "scenario", "number": 0, "verb": {"set": {"on": {"setting": {"part": "button", "key": "pressed"}}, "to": {"switch": true}}}, "written": {"set": "button.pressed", "to": "true"}}}

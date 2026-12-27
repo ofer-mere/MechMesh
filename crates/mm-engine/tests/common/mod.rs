@@ -294,7 +294,7 @@ impl Pipe {
     }
     /// The work of `offer`. Whatever error comes out, the link is broken after it.
     fn take(&mut self, at: Time, from: &PortName, item: &Offer) -> Result<(), LinkError> {
-        let Offer::Bytes(bytes) = item else { return Err(LinkError::WrongItem(from.clone())) };
+        let Offer::Bytes(bytes) = item else { return Err(LinkError::AtFault { port: from.clone(), why: "sent no bytes".into() }) };
         self.call(Call::Offer(at.ns(), from.to_string(), text(&bytes.data)));
         // A moment that has passed without a `deliver` was missed
         assert!(self.open == Some(at) || self.next().is_none_or(|next| next > at), "step 3: an offer at {} before the link got its `deliver`", at.ns());
@@ -461,6 +461,7 @@ fn line(record: &Record) -> String {
             LifeKind::Crashed(kind) => format!("{} life {} crashed {kind}", r.time.ns(), r.name),
             LifeKind::Refused => format!("{} life {} refused", r.time.ns(), r.name),
             LifeKind::NoAnswer => format!("{} life {} no-answer", r.time.ns(), r.name),
+            LifeKind::MessageTooLong => format!("{} life {} message-too-long", r.time.ns(), r.name),
         },
         Record::NoLink(r) => {
             let Offer::Bytes(bytes) = &r.item else { panic!("these tests know only bytes") };
@@ -480,6 +481,8 @@ fn line(record: &Record) -> String {
             let no_link: String = r.no_link.iter().map(|(name, n)| format!(" no_link {name}:{n}")).collect();
             format!("{} end {verdict}{links}{no_link}", r.time.ns())
         }
+        // The kinds of milestone 3: no system of these tests makes one yet
+        other => panic!("{other:?}"),
     }
 }
 

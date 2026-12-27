@@ -4,7 +4,8 @@ use crate::group::Guard;
 use crate::inside::{PARENT, checked, engine_said_too_much};
 use crate::trust::Permit;
 use crate::wire::{self, WireError};
-use mm_contract::{CrashKind, FromPart, Host, PartId, Refuse, Reply, ReplyKind, ToPart};
+use mm_contract::{CrashKind, FromPart, Host, Numbered, PartId, Refuse, Reply, ReplyKind, ToPart};
+use mm_types::Count;
 use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::io::{self, Read, Write};
@@ -211,11 +212,13 @@ struct Running {
     child: Child,
     to: Option<Sender<Vec<u8>>>,
     /// Holds one answer. A child that sends more than it was asked for waits, and takes no memory here.
-    from: Receiver<Result<FromPart, Lost>>,
+    from: Receiver<Result<Numbered<FromPart>, Lost>>,
     errors: Arc<Mutex<Vec<u8>>>,
     errors_end: Receiver<()>,
     /// Messages that have no answer yet.
     open: usize,
+    /// How many messages it has got: the number of the next one.
+    turns: u64,
 }
 
 impl Running {
@@ -244,7 +247,7 @@ impl Running {
         ];
         match threads.into_iter().find_map(Result::err) {
             Some(e) => Err(end_after(child, e)),
-            None => Ok(Running { child, to: Some(to), from, errors, errors_end, open: 0 }),
+            None => Ok(Running { child, to: Some(to), from, errors, errors_end, open: 0, turns: 0 }),
         }
     }
 
@@ -266,9 +269,9 @@ fn end_after(mut child: Child, error: io::Error) -> io::Error {
     error
 }
 
-fn read_answers(from: &mut impl Read, to: &SyncSender<Result<FromPart, Lost>>) {
+fn read_answers(from: &mut impl Read, to: &SyncSender<Result<Numbered<FromPart>, Lost>>) {
     loop {
-        let answer = match wire::read::<FromPart>(from) {
+        let answer = match wire::read::<Numbered<FromPart>>(from) {
             Ok(Some(answer)) => Ok(answer),
             Ok(None) => Err(Lost::Ended("the program of this part ended".into())),
             Err(e @ (WireError::CutOff | WireError::Pipe(_))) => Err(Lost::Ended(format!("the program of this part ended: {e}"))),
@@ -389,7 +392,8 @@ impl ChildHost {
             ToPart::Advance(_) => self.limits.turn,
             ToPart::Stop(_) => self.limits.stop,
         };
-        let bytes = wire::encode(message).map_err(|e| {
+        let turn = number(self.running.get(&part).map_or(0, |running| running.turns));
+        let bytes = wire::encode(&Numbered::new(turn, message)).map_err(|e| {
             self.end(part, Duration::ZERO);
             if let WireError::TooLong(length) = e { engine_said_too_much(message, length) } else { ReplyKind::NoAnswer { text: e.to_string() } }
         })?;
@@ -409,6 +413,7 @@ impl ChildHost {
             }
         }
         running.open += 1;
+        running.turns += 1;
         // If the child is gone, the reader says so
         let _ = running.to.as_ref().map(|to| to.send(bytes));
         Ok(Instant::now() + limit)
@@ -426,7 +431,12 @@ impl ChildHost {
             Err(RecvTimeoutError::Disconnected) => return self.lost(part, Lost::Ended("the program of this part ended".into())),
             Err(RecvTimeoutError::Timeout) => return ReplyKind::NoAnswer { text: self.end(part, Duration::ZERO).1 },
         };
-        match checked(message, answer) {
+        let asked = number(running.turns - 1);
+        if answer.turn != asked {
+            let why = format!("it answered the message number {}, and the engine waits for the answer to number {}", answer.turn.get(), asked.get());
+            return self.crashed(part, CrashKind::BrokeContract, why);
+        }
+        match checked(message, answer.message) {
             ReplyKind::Crashed { kind, text } => self.crashed(part, kind, text),
             reply @ ReplyKind::Stopped => {
                 running.to = None; // it ends by itself now. `exchange` collects all that have stopped together
@@ -474,6 +484,11 @@ impl ChildHost {
         }
         ending.into_iter().map(Running::collect).collect()
     }
+}
+
+/// The number of a message. No run has 2^53 of them.
+fn number(turns: u64) -> Count {
+    Count::new(turns).unwrap_or(Count::MAX)
 }
 
 fn joined(why: &str, errors: &str) -> String {

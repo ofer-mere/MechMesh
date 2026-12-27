@@ -2,7 +2,7 @@
 
 use mm_contract::*;
 use mm_types::serial::Run;
-use mm_types::{Baud, Count, Seed, Time};
+use mm_types::{Baud, Count, Decimal, ExactDecimal, Seed, Time};
 use std::collections::BTreeMap;
 
 fn t(ns: u64) -> Time {
@@ -71,7 +71,7 @@ impl Link for Wire {
     }
     fn offer(&mut self, at: Time, from: &PortName, item: &Offer) -> Result<(), LinkError> {
         at.after(1000)?;
-        let Offer::Bytes(bytes) = item else { return Err(LinkError::WrongItem(from.clone())) };
+        let Offer::Bytes(bytes) = item else { return Err(LinkError::AtFault { port: from.clone(), why: "sent no bytes".into() }) };
         self.waiting = Some((from.clone(), bytes.data.clone()));
         Ok(())
     }
@@ -120,7 +120,7 @@ fn every_interface_can_be_used_from_outside() {
     let mut host: Box<dyn Host> = Box::new(InProcess(vec![Box::new(Echo)]));
     let start = Start::new(PartId(0), "a", "x", Seed::from(1), t(1));
     let mut newer = start.clone();
-    newer.contract = 1;
+    newer.contract = CONTRACT + 1;
     let replies = host.exchange(vec![ToPart::Start(start), ToPart::Start(newer)]);
     assert!(matches!(replies[..], [Reply { what: ReplyKind::Done(_), .. }, Reply { what: ReplyKind::Refuse(_), .. }]));
     // What arrives has times. What the part sends back has none, because an offer has no place for them
@@ -185,4 +185,14 @@ fn an_error_carries_nothing_else() {
         assert_eq!(kind, CrashKind::BrokeContract);
         assert!(text.contains("must carry nothing else") && text.ends_with("text"), "{text}");
     }
+}
+
+/// The judge has no table of units, so the size comes with the word. A size of 0 would be a division by 0.
+#[test]
+fn a_unit_brings_its_size() {
+    let unit = |word: &str, size: &str| Unit::new(word, ExactDecimal::parse(size).unwrap());
+    let shown = |value: i64, unit: Unit| (Decimal::from(value) / unit.size().get()).normalize().to_string() + unit.word();
+    assert_eq!(shown(389_000, unit("ms", "1000000").unwrap()), "0.389ms");
+    assert_eq!(shown(1, unit("%", "0.01").unwrap()), "100%");
+    assert_eq!([unit("ms", "0"), unit("ms", "-1")], [None, None]);
 }

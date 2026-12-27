@@ -35,13 +35,63 @@ pub fn names<'de, D: Deserializer<'de>>(d: D) -> Result<BTreeSet<String>, D::Err
     if list.is_sorted_by(|a, b| a < b) { Ok(list.into_iter().collect()) } else { Err(D::Error::custom("these names must be sorted, and each may stand there once")) }
 }
 
+/// The words of an event, as [`Asked::written`](crate::Asked::written) has them.
+pub fn words<'de, D: Deserializer<'de>>(d: D) -> Result<BTreeMap<String, String>, D::Error> {
+    let words: BTreeMap<String, String> = map(d)?;
+    match (words.is_empty(), words.contains_key("at")) {
+        (true, _) => Err(D::Error::custom("the words of an event are empty")),
+        (_, true) => Err(D::Error::custom("the words of an event are given without `at`")),
+        _ => Ok(words),
+    }
+}
+
 /// The end of a run: at most [`LONGEST_RUN`].
 pub fn end<'de, D: Deserializer<'de>>(d: D) -> Result<Time, D::Error> {
     let end = Time::deserialize(d)?;
     if end <= LONGEST_RUN { Ok(end) } else { Err(D::Error::custom("a run can last at most 104 days")) }
 }
 
+/// A length of time that may not be 0.
+pub fn above_zero<'de, D: Deserializer<'de>>(d: D) -> Result<Time, D::Error> {
+    let time = Time::deserialize(d)?;
+    if time > Time::ZERO { Ok(time) } else { Err(D::Error::custom("this time must be at least 1 ns")) }
+}
+
 /// A field that may be missing, but not `null`: there is one way to say "not given". Use it with `default`.
 pub fn given<'de, T: Deserialize<'de>, D: Deserializer<'de>>(d: D) -> Result<Option<T>, D::Error> {
     T::deserialize(d).map(Some)
+}
+
+/// The length of the network part of an address: 0 to 32.
+pub fn prefix<'de, D: Deserializer<'de>>(d: D) -> Result<Option<u8>, D::Error> {
+    match u8::deserialize(d)? {
+        n @ 0..=32 => Ok(Some(n)),
+        n => Err(D::Error::custom(format!("a prefix is from 0 to 32, not {n}"))),
+    }
+}
+
+/// The number of a step of `over`: 1 to 100.
+pub fn step<'de, D: Deserializer<'de>>(d: D) -> Result<u8, D::Error> {
+    match u8::deserialize(d)? {
+        n @ 1..=100 => Ok(n),
+        n => Err(D::Error::custom(format!("a step is from 1 to 100, not {n}"))),
+    }
+}
+
+/// For a field that is left out when it is false.
+pub fn is_false(b: &bool) -> bool {
+    !*b
+}
+
+/// For a field that is left out when it is true. Use it with `default = "strict::yes"`.
+pub fn is_true(b: &bool) -> bool {
+    *b
+}
+
+pub fn yes() -> bool {
+    true
+}
+
+pub fn is_zero(n: &u32) -> bool {
+    *n == 0
 }

@@ -1,0 +1,6 @@
+{"done": {"part": 3, "next": "only_on_arrival", "outputs": [], "text": [], "notes": [], "sent": [
+  {"port": "can", "at_ns": 5000000000, "item": {"can": {"id": 536870911, "extended": true, "remote": false, "data": {"data": "0011223344556677"}, "replace": true}}},
+  {"port": "eth", "at_ns": 5000000000, "item": {"ethernet": {"frame": {"data": "ffffffffffff02000000000188b500"}}}},
+  {"port": "led", "at_ns": 5000000000, "item": {"level": "open"}},
+  {"port": "i2c", "at_ns": 5000000000, "item": {"request": {"id": 0, "address": 118, "write": {"data": "00"}, "read": 6}}},
+  {"port": "i2c_in", "at_ns": 5000000000, "item": {"response": {"id": 7, "status": "refused_byte", "data": {"data": ""}, "hold_ns": 20000}}}]}}

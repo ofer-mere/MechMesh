@@ -1,0 +1,6 @@
+{"start": {"contract": 1, "part": 3, "at_ns": 6000000000, "life": 1, "name": "left/drive", "behaviour": "speed-drive", "seed": "1", "settings": {}, "messages": {}, "start_offset_ns": 0, "until_ns": 7000000000, "echo": {}, "ports": {}, "payload": {"stand_in": {"entries": {
+  "a_bytes": {"port": "uart", "does": {"bytes": {"data": "6869"}}},
+  "b_can": {"port": "can", "when": {"every": {"period_ns": 10000000, "from_ns": 0, "until_ns": 5000000000}}, "does": {"can": {"id": 1, "extended": true, "remote": false, "data": {"data": ""}, "replace": true}}},
+  "c_frame": {"port": "eth", "when": {"every": {"period_ns": 10000000, "from_ns": 5}}, "does": {"ethernet": {"frame": {"data": "ffffffffffff02000000000188b500"}}}},
+  "d_request": {"port": "i2c", "when": {"at_ns": [0, 1000000000]}, "does": {"request": {"address": 118, "write": {"data": "00"}, "read": 6}}},
+  "e_level": {"port": "led", "when": {"at_ns": []}, "does": {"level": "low"}}}}}}}

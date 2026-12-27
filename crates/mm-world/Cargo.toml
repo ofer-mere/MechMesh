@@ -1,0 +1,12 @@
+[package]
+name = "mm-world"
+description = "MechMesh: the record of positions. Where each body is at a moment. It knows no links, no parts and no files, and it moves nothing."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+mm-types.workspace = true
+mm-contract.workspace = true

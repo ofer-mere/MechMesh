@@ -37,26 +37,31 @@ def main(file):
     printed = io.BytesIO()
     sys.stdout = io.TextIOWrapper(printed, encoding="utf-8", errors="replace", newline="\n", write_through=True)
     part = None
-    while (message := _wire.read(from_engine)) is not None:
+    while (line := _wire.read(from_engine)) is not None:
+        turn, message = _wire.numbered(line)
+
+        def say(answer, turn=turn):
+            _wire.write(to_engine, {"turn": turn, "message": answer})
+
         start = message.get("start") if isinstance(message, dict) else None
         if isinstance(start, dict) and start.get("contract") != _wire.CONTRACT:
             # Before the check of the fields: another contract has other fields
             why = f"the engine speaks contract {start.get('contract')}, and this Python helper {_wire.CONTRACT}. They must come from one MechMesh"
-            _wire.write(to_engine, {"refuse": {"part": start.get("part"), "reason": why}})
+            say({"refuse": {"part": start.get("part"), "reason": why}})
             return
         _wire.check_to_part(message)
         ((kind, said),) = message.items()
         if kind == "stop":
-            _wire.write(to_engine, {"stopped": {"part": said["part"]}})
+            say({"stopped": {"part": said["part"]}})
             return
-        now = said.get("time_ns", 0)
+        now = said["at_ns"] if kind == "start" else said["time_ns"]
         try:
             if kind == "start":
                 part = Part(said)
                 _load(file)(part)
-                part._turn(0, ())
+                part._turn(now, ())
             else:
-                part._turn(now, said["arrivals"])
+                part._turn(now, said["arrivals"], said.get("changes", ()))
             answer = {"done": part._done(_lines(printed))}
             last = False
         except BaseException as e:  # also SystemExit: a part that ends itself has crashed
@@ -66,10 +71,10 @@ def main(file):
             else:
                 answer = _error(said["part"], now, _kind(type(e)), _story(e, _lines(printed)))
         try:
-            _wire.write(to_engine, answer)
+            say(answer)
         except _wire.TooLong as e:
             last = True
-            _wire.write(to_engine, _error(said["part"], now, "broke-contract", f"what this part sent, printed and put out in one moment is too much: {e}"))
+            say(_error(said["part"], now, "broke-contract", f"what this part sent, printed and put out in one moment is too much: {e}"))
         if last:
             return
 

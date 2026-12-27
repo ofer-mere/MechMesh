@@ -1,0 +1,8 @@
+{"advance": {"part": 3, "time_ns": 5000000000, "until_ns": 5000100000, "echo": {},
+  "changes": [{"part": {"setting": {"key": "largest_speed", "value": {"whole": 3}}}}],
+  "arrivals": [
+    {"port": "can", "item": {"can": {"id": 291, "extended": false, "remote": false, "data": {"data": "0102ff"}, "starts_ns": 4999890000, "ends_ns": 5000000000}}},
+    {"port": "eth", "item": {"ethernet": {"frame": {"data": "ffffffffffff02000000000188b500"}, "starts_ns": 4999995000, "ends_ns": 5000000000}}},
+    {"port": "enable", "item": {"level": "high"}},
+    {"port": "i2c_in", "item": {"request": {"id": 7, "address": 118, "write": {"data": "00"}, "read": 2, "starts_ns": 4999900000, "ends_ns": 5000000000}}},
+    {"port": "i2c", "item": {"response": {"id": 8, "status": "ok", "data": {"data": "50"}, "starts_ns": 4999900000, "ends_ns": 5000000000}}}]}}

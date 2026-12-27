@@ -1,0 +1,1 @@
+{"run": {"recording": 1, "program": "0.0.1", "contract": 1, "system": {"bodies": [{"name": "base", "place": {"east_nm": 0, "north_nm": 0, "up_nm": 0, "yaw_ndeg": 0, "pitch_ndeg": 0, "roll_ndeg": 0}, "moves": "flies"}], "end": 1, "expect_crash": [], "largest_start_offset_ns": 0, "links": [], "parts": [], "project": "p", "seed": "1"}}}

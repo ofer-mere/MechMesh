@@ -1,16 +1,24 @@
-use crate::{Item, Offer, PortName};
+use crate::{ChangeError, Item, LinkChange, Offer, PortName, Value, What};
 use mm_types::{Count, Time, TooLarge, TooLate};
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use std::fmt;
 
 /// One link of the project: a cable, later a bus, the air, a service.
 ///
 /// **What the engine does.** This is complete: a link can rely on it, and a test link must be called like this.
 ///
-/// 1. Before the run it reads [`facts`](Link::facts) once.
-/// 2. At the start of an instant `t` it reads [`next`](Link::next) of every link. The link is *due* if the answer is `t`.
+/// 1. Before the run it reads [`facts`](Link::facts) once. Then, still before the first instant, a part that has no power at the beginning
+///    is told with [`change(0, Power { on: false })`](Link::change), once for each of its ports, parts and ports in the order of their
+///    names. This comes before the events of time 0, and [`drops(0)`](Link::drops) follows each of them as after every change.
+/// 2. In step 1 of an instant `t` a link gets one [`change`](Link::change) for each event of `t` that concerns it, in the order of the
+///    events; one event that changes several ports of a link gives one for each, in the order of [`Does::for_links`](crate::Does::for_links).
+///    After each of them the engine asks [`drops`](Link::drops). Then it reads [`next`](Link::next) of every link. The link is
+///    *due* if the answer is `t`, **or if it was changed at `t`.**
 /// 3. A link that is due gets [`deliver(t)`](Link::deliver), once. No other link does. This is also so when nothing arrives
 ///    and the link only wants to decide: then it adds nothing.
+///    Directly after its `deliver` the same link gets [`report(t)`](Link::report) and [`drops(t)`](Link::drops), once each. A link that is
+///    not due gets neither.
 /// 4. Then the parts act, and the link gets one [`offer`](Link::offer) for each item that was sent to it with the time `t`.
 ///    **The offers come in the order (sender's full name, sending order).** An item that the engine held until `t` takes its
 ///    place among the others: the sender's name decides, and for one sender the held item was sent first. All links get their
@@ -21,11 +29,14 @@ use std::fmt;
 ///    ports of this link come in the order of the names of the ports, whatever the order of the list in the part's answer.
 /// 5. Then a link that is due, or got an offer at `t`, gets [`decide(t)`](Link::decide), once, after all offers of `t` to all
 ///    links. No other link does.
+///    Directly after its `decide` the same link gets [`drops(t)`](Link::drops), once.
 /// 6. Now `next` is None or later than `t`. If not, the engine ends the run with [`LinkError::NotLater`].
 ///
-/// So each of `deliver` and `decide` is called at most once in an instant, with rising times, and never for a time that the
-/// link did not ask for or get an offer at. `next` may be read at any moment, and changes only through `offer`, `deliver` and
-/// `decide`. What it answers between `deliver(t)` and `decide(t)` means nothing. A new link may already want a moment, also 0.
+/// After an instant anybody may read [`counters`](Link::counters) and [`outputs`](Link::outputs), any number of times.
+///
+/// So each of `deliver`, `report` and `decide` is called at most once in an instant, with rising times, and only for a time that the link
+/// asked for, at which it was changed, or (`decide` alone) at which it got an offer. `next` may be read at any moment, and changes only
+/// through `change`, `offer`, `deliver` and `decide`. What it answers between `deliver(t)` and `decide(t)` means nothing. A new link may already want a moment, also 0.
 /// Moments after the end of the run never come. [`counters`](Link::counters) may be read between any two calls, also after an
 /// error.
 ///
@@ -34,10 +45,12 @@ use std::fmt;
 /// ends. It names the link whose name comes first among all that failed in this instant, in whatever step.
 ///
 /// **What a link promises.** An arrival is later than its offer. The result does not depend on the order of offers from
-/// different ports. Luck comes only from [`Seed::for_link`](mm_types::Seed::for_link). A link knows nothing about parts.
+/// different ports. The same is true for [`report`](Link::report): nobody hears an effect of an instant inside that instant (rule 15.1).
+/// Luck comes only from [`Seed::for_link`](mm_types::Seed::for_link). A link knows nothing about parts.
 ///
 /// **A port without a link.** What a part sends on a port that is not connected never comes to a link. The engine counts
-/// and records it as lost at once: see [`NoLinkRecord`](crate::NoLinkRecord).
+/// and records it as lost at once: see [`NoLinkRecord`](crate::NoLinkRecord). A request ends there all the same: the side of the part ends it, see
+/// [`Response`](crate::Response) and [`Line::unanswered`](crate::Line::unanswered).
 ///
 /// **`decide` keeps this form when radio links come** (milestone 4). An air link will get a read-only view of where the
 /// bodies are when it is made, as one more argument of `make`. Where a position comes from is a seam of its own.
@@ -51,6 +64,12 @@ pub trait Link: Send {
     /// A part sent this at `at`, which is now. Nothing is decided here, but the item counts as sent and in flight from now on.
     /// The link already checks that everything it will say about this item has a time that can be written, so that `decide`
     /// cannot fail. An item without bytes is accepted and leaves nothing behind.
+    ///
+    /// **An item that this link cannot carry** (another kind, a frame that is too long, a second driver on a wire) is
+    /// [`LinkError::AtFault`]. Then nothing of it is counted or kept. The engine ends the part that sent it as `broke-contract`: what the part
+    /// sent before it in the same turn stands, and so do the outputs, notes and texts of that turn, which are already recorded; its later
+    /// sendings and its wake are thrown away. The part gets no further turn, the run goes on, and it is judged as failed, as for every
+    /// crash. Every other error ends the run.
     fn offer(&mut self, at: Time, from: &PortName, item: &Offer) -> Result<(), LinkError>;
 
     /// All parts have spoken at `t`. Adds what is now closed and on its way, or nothing.
@@ -63,6 +82,154 @@ pub trait Link: Send {
     fn deliver(&mut self, t: Time, out: &mut Vec<Delivery>);
 
     fn counters(&self) -> Counters;
+
+    /// Something about this link changes at `t`: it is cut, one of its values gets another value, an end is unplugged or loses its power.
+    ///
+    /// **Where it is called.** In step 1 of an instant, before anything arrives; and at time 0 before the first instant, for parts without
+    /// power. The link is then due at `t` (see point 2 above), so `deliver(t)`, `report(t)` and `drops(t)` follow in step 2, and `decide(t)` in
+    /// step 4. From milestone 4 on also in steps 3 and 4, when a part changes its own port. Then the link is **not** due again in this instant:
+    /// `deliver` and `report` of `t` are over. What the change means for items on their way is the link's own rule, and what follows from it
+    /// happens at a later moment or in the `decide` of `t`, if there is one. In milestone 3 the engine calls it in step 1 only.
+    ///
+    /// **What the change means for items** (rule 2). What is already on the wire keeps its time when a delay changes. What is on the wire at a
+    /// cut is lost, or goes back into its port if [`LinkFacts::sends_again`] is true. Each link type says the rest in its own documentation.
+    ///
+    /// **After `Plug { inside: true }` and `Power { on: true }`** the link tells that port its present state one smallest delay later, with
+    /// [`report`](Link::report): [`What::Up`] if [`LinkFacts::ports_notice_cut`], and [`What::Level`] with what a reader sees, also if it is
+    /// what it was before. Else a part that was started again would keep a wrong picture for ever. Where plugs notice, the other ends are
+    /// told too: `Up(false)` when one end goes away, `Up(true)` when all are back and the cable is whole. **At time 0 nobody is told:** a
+    /// part begins with its own pull and with `Up`.
+    ///
+    /// **`Plug { inside: false }` at a port that asks:** its request that waits or is on the bus counts as lost, and the link says nothing
+    /// about it, now or later. The side of the part ends it: see [`Response`](crate::Response). Only the `QueueFull` of a request that was
+    /// refused before still comes, at its time.
+    ///
+    /// **What a port whose plug is out offers,** of whatever kind, counts as sent and lost, and is recorded with the reason [`Why::Cut`] as a
+    /// [`Dropped`]; bytes on a serial cable as a `tx` and an `rx` in which all are lost. It is no [`NoLinkRecord`](crate::NoLinkRecord): that is
+    /// for a port that no link joins.
+    ///
+    /// `Power { on: false }`: what waits in this port and had not begun to leave is dropped with [`Why::NoPower`] and counts as lost, its pins
+    /// are open, and a request to it ends as `DeviceSilent`. What arrives there from now on is lost.
+    ///
+    /// **What a port has on the wire when it loses its power at `t`.** An item whose last bit had left the port before `t` (a piece of bytes, a
+    /// frame, a level) arrives as usual. What was being sent at `t` breaks off, also if its last bit leaves exactly at `t`: nothing of it is
+    /// delivered, no part of a frame, no byte of the piece and no broken byte, and all of it counts as lost, with an `rx` that says so at the
+    /// moment at which it would have arrived. It is never sent again. A request of this port is broken off: see [`drops`](Link::drops). In
+    /// short: what waited is lost, what was on the wire is lost, what had left completely arrives. This is so for every kind of link, because
+    /// MechMesh models no electrical faults. Only the record differs: on a serial cable bytes that waited get a `tx` and an `rx` too.
+    ///
+    /// `Power { on: true }` at `t`: **until the end of the instant `t` the port still counts as one without power.** What arrives there at `t` is
+    /// lost and counted as lost: a [`Delivery`] without items. From `t` + 1 ns on it takes what arrives. A sending of the part at `t`, in the
+    /// answer to its `start`, is taken as from every port with power.
+    ///
+    /// The same state twice (a second `Cut`, a plug that is inside already) is allowed, changes nothing, and nobody is told anything.
+    ///
+    /// **It never refuses what [`can_change`](Link::can_change) accepted.** A refusal here is a fault in MechMesh and ends the run.
+    ///
+    /// The default refuses everything, with a sentence.
+    fn change(&mut self, t: Time, change: &LinkChange) -> Result<(), ChangeError> {
+        let _ = t;
+        self.can_change(change)
+    }
+
+    /// Would [`change`](Link::change) accept this? It changes nothing.
+    ///
+    /// **The answer depends only on the port, the key and the value,** never on the time and never on the state of the link. So it can be asked
+    /// before the run for every event of the project, and during the run for an event that a person or a script asks for. The sentence of
+    /// a refusal goes to the user. What to ask for one event says [`Does::for_links`](crate::Does::for_links).
+    ///
+    /// **With `over` only the goal is asked.** The value where it begins is one that the link has already, and a link that takes two numbers for
+    /// a key takes every number between them.
+    fn can_change(&self, change: &LinkChange) -> Result<(), ChangeError> {
+        let _ = change;
+        Err(ChangeError::new("this kind of link cannot be changed during a run"))
+    }
+
+    /// Adds what the link itself says at `t`, or nothing. In any order: the engine sorts by the receiving port, and several for one port stay
+    /// in the order given here.
+    ///
+    /// It has no sender, so it is no [`Delivery`]: a plug that notices a cut, the level that a pull gives after an unplugging, the end of a
+    /// request to a device that is not there. The part gets it among its arrivals as [`Item::Report`], after all deliveries of this instant.
+    /// It is written as a [`ReportRecord`](crate::ReportRecord), and no counter counts it.
+    ///
+    /// A report about something that was offered or changed at `t` comes at `t` + the smallest delay or later, and until then
+    /// [`next`](Link::next) knows about it.
+    fn report(&mut self, t: Time, out: &mut Vec<Report>) {
+        let _ = (t, out);
+    }
+
+    /// Adds the items that were given up since the last call without having arrived anywhere, each once. Called after `change`, after
+    /// `deliver` and after `decide`, always with the time of now. It gives them back in the order of `n`.
+    ///
+    /// Two kinds of items have no `rx` and will have none: one that was never on the wire, which has no `tx` either, and one that went back
+    /// into its port after an attempt that failed and is given up there. That one has a `tx` with the same `n` for each attempt. Each counts as lost in [`counters`](Link::counters) from now on. A serial cable gives none: what it loses has an
+    /// `rx` that says so.
+    ///
+    /// **A third kind: a request that was on the bus** when its asker was unplugged ([`Why::Cut`]) or lost its power ([`Why::NoPower`]). It has
+    /// a `tx` with the same `n`, and also an `rx` if the device had got it already; the end of its exchange is what will never come. One that
+    /// still waited is dropped with the same reason and has no `tx`.
+    fn drops(&mut self, t: Time, out: &mut Vec<Dropped>) {
+        let _ = (t, out);
+    }
+
+    /// Puts the values that this kind of link shows into `out`, as they are at `t`, which is the instant that was finished last or a later
+    /// moment before [`next`](Link::next). For tests, the app and the report. The names are those of its definition. Never a name of a counter.
+    /// It does not go into the recording.
+    ///
+    /// **A value of one port has the key `<full name of the port>.<name>`:** `left/drive.can.dropped`. A value of the whole link has its name
+    /// alone. No name of a definition has a dot, so the two cannot be mixed up.
+    ///
+    /// **`up`:** a kind of link that can be cut or stuck gives a switch with this name: false while it is so, else true. That is every kind that
+    /// takes [`LinkChange::Cut`]. A link without this output counts as up.
+    fn outputs(&self, t: Time, out: &mut BTreeMap<String, Value>) {
+        let _ = (t, out);
+    }
+}
+
+/// Something that a link says by itself to one port.
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct Report {
+    pub to: PortName,
+    pub what: What,
+}
+
+impl Report {
+    pub fn new(to: PortName, what: What) -> Report {
+        Report { to, what }
+    }
+}
+
+/// An item that a link gave up: see [`Link::drops`]. It counts as lost.
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct Dropped {
+    /// The number that it would have had, or that it has, on this link. No other item ever gets it.
+    pub n: Count,
+    pub from: PortName,
+    pub why: Why,
+}
+
+impl Dropped {
+    pub fn new(n: Count, from: PortName, why: Why) -> Dropped {
+        Dropped { n, from, why }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[non_exhaustive]
+pub enum Why {
+    /// Too much was waiting in the port. The new item was not taken.
+    QueueFull,
+    /// The sender gave a newer one in its place.
+    Replaced,
+    /// It was offered while the link was cut or the plug was out. Or it is a request that had not ended when its asker was unplugged.
+    Cut,
+    /// The port lost its power, or has none. It waited there, or it is a request that had not ended.
+    NoPower,
+    /// Lost by luck, before it was on the wire.
+    Loss,
 }
 
 /// What the engine must know about a link before the run.
@@ -72,11 +239,19 @@ pub struct LinkFacts {
     /// The shortest time from offer to arrival that the delay alone gives. 0 is refused before the run (rule 6), here and in
     /// [`LinkSpec::smallest_delay_ns`](crate::LinkSpec::smallest_delay_ns).
     pub smallest_delay_ns: u64,
+    /// What was sent first arrives first, also when the delay changes in between. True for every cable.
+    pub keeps_order: bool,
+    /// The ports get [`What::Up`] when the link is cut or repaired.
+    pub ports_notice_cut: bool,
+    /// The ports send again by themselves what was lost by a cut, so a cut loses the transmission and not the item. A copy of
+    /// [`LinkSpec::sends_again`](crate::LinkSpec::sends_again). A kind of link that does not do what the definition says refuses to be made.
+    pub sends_again: bool,
 }
 
 impl LinkFacts {
+    /// A link that keeps the order, whose ports notice nothing and send nothing again.
     pub fn new(smallest_delay_ns: u64) -> LinkFacts {
-        LinkFacts { smallest_delay_ns }
+        LinkFacts { smallest_delay_ns, keeps_order: true, ports_notice_cut: false, sends_again: false }
     }
 }
 
@@ -97,21 +272,29 @@ impl Leg {
     }
 }
 
-/// An item is closed and on its way. It becomes one `tx` record, with the time of the `decide` that gave it.
+/// An item is closed and on its way. It becomes one `tx` record, with the time of the `decide` that gave it. For a frame that is the moment
+/// at which it got the wire, not the moment at which it was offered: that one stands in [`Delivery::sent_at`].
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Sent {
-    /// The number of this item on its link, from 0.
+    /// The number of this item on its link, from 0. A link that cuts pieces counts them as it closes them. For frames, levels and requests it
+    /// counts the offers, so an item that waits or is given up has its number too.
     pub n: Count,
     pub from: PortName,
     /// With the times at the sender, without the delay.
     pub item: Item,
     pub legs: Vec<Leg>,
+    /// How often this item was on the wire before, without success. 0 at the first time. The same `n` then stands in several `tx`.
+    pub attempt: u32,
+    /// Ports whose items had an equal claim to the wire, so that only a name decided that this one goes first (rule 8.4). Sorted, without
+    /// `from`. Empty: nothing was decided by a name.
+    pub tied_with: Vec<PortName>,
 }
 
 impl Sent {
+    /// The first attempt, and no name decided anything.
     pub fn new(n: Count, from: PortName, item: Item, legs: Vec<Leg>) -> Sent {
-        Sent { n, from, item, legs }
+        Sent { n, from, item, legs, attempt: 0, tied_with: vec![] }
     }
 }
 
@@ -121,9 +304,11 @@ impl Sent {
 /// port, else by the sender's full name; then by `n` (rule 13.4). The name of the link never decides. **A choice, to be
 /// known:** `sent_at` depends on where pieces are cut, so who is first in a tie can depend on the longest piece.
 ///
-/// Arrivals that a link makes by itself (a plug that notices a cut, a delivery report on CAN, "nobody there" on I2C)
-/// have no sending port and no [`Sent`]. They are not a `Delivery`: milestone 3 gives them a method and a record of
-/// their own.
+/// Arrivals that a link makes by itself (a plug that notices a cut, "nobody there" on a bus of requests) have no sending port and no
+/// [`Sent`]. They are no `Delivery` but a [`Report`]: see [`Link::report`].
+///
+/// **A port without power, or that is unplugged,** gets no delivery with items. If the item was on its way to it, a delivery with `items` empty
+/// says that it was lost there.
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Delivery {
@@ -131,12 +316,16 @@ pub struct Delivery {
     pub n: Count,
     pub from: PortName,
     pub to: PortName,
-    /// When the first bit of the first byte started on the wire, also if that byte was lost. For frames it will be the
-    /// moment when the port got the frame.
+    /// For bytes: when the first bit of the first byte started on the wire, also if that byte was lost.
+    ///
+    /// For a frame, a level and a request: **the moment at which the port got it from its part,** also if it waited there, and also if this was
+    /// not its first attempt. So a frame that waited counts as older than one that was sent later. When it got the wire stands in the item
+    /// itself (`starts`). For a response: the moment at which the device gave it.
     pub sent_at: Time,
-    /// With the times at the receiver. A piece with lost bytes gives one item for each group that is left. Empty: all was lost.
+    /// With the times at the receiver. A piece with lost bytes gives one item for each group that is left. Empty: all was lost. For everything
+    /// that is not bytes: exactly one item, or none.
     pub items: Vec<Item>,
-    /// Positions of the lost bytes in the piece, from 0, rising.
+    /// Positions of the lost bytes in the piece, from 0, rising. For everything that is not bytes: `[0]` if it was lost, else empty.
     pub lost: Vec<u32>,
 }
 
@@ -148,7 +337,13 @@ impl Delivery {
 
 /// What became of everything that was offered to a link: `sent = delivered + lost + in_flight` at every moment.
 ///
-/// Bytes on a serial cable. A lost byte counts as lost at the moment at which it would have arrived (rule 10.7).
+/// The unit is one byte on a serial cable, else one frame, one level or one request with its end. A lost byte counts as lost at the moment at
+/// which it would have arrived (rule 10.7).
+///
+/// - A frame for several receivers is one unit: delivered if at least one of them got it.
+/// - A request counts as delivered if a device ended it, also with `refused_byte`, and as lost if the link did.
+/// - A frame that waits in its port is in flight. So is one that goes back there after a cut.
+/// - An item with [`LinkError::AtFault`] was never sent.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 #[non_exhaustive]
@@ -172,8 +367,11 @@ impl Counters {
 pub enum LinkError {
     /// The port does not belong to this link.
     NotMyPort(PortName),
-    /// The link cannot carry this kind of item.
-    WrongItem(PortName),
+    /// The part that sent this is at fault, not the link: a kind of item that the link cannot carry, or one that breaks a rule of
+    /// the link, such as a frame that is too long. `port` is the sending port, and `why` ends the sentence "robot/gps.uart ...".
+    ///
+    /// **This does not end the run.** It ends the part as `broke-contract`: see [`Link::offer`].
+    AtFault { port: PortName, why: String },
     /// The item would leave or arrive after the last moment that can be written.
     TooLate,
     /// After `decide` the link asked for a moment that is not later than now. Only the engine says this. It is a fault in the
@@ -185,7 +383,7 @@ impl fmt::Display for LinkError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             LinkError::NotMyPort(p) => write!(f, "{p} is not joined to this link"),
-            LinkError::WrongItem(p) => write!(f, "{p} sent something that this link cannot carry"),
+            LinkError::AtFault { port, why } => write!(f, "{port} {why}"),
             LinkError::TooLate => TooLate.fmt(f),
             LinkError::NotLater => f.write_str("this is a fault in MechMesh, not in the project: the link asks for a moment that is not later than now"),
         }

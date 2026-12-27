@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://mechmesh.invalid/proto/control.schema.json",
   "title": "ControlLine",
-  "description": "One line between a client (the app, a script) and the process mechmesh engine, control interface version 0. One JSON object on each line, UTF-8. A client sends calls. The engine side sends one answer for each call, and events. None of the calls can change a recording. Texts may come from strangers: show them as text, never as HTML.",
+  "description": "One line between a client (the app, a script) and the process mechmesh engine, control interface version 0. One JSON object on each line, UTF-8. A client sends calls. The engine side sends one answer for each call, and events. Only the call act can change a recording. Texts may come from strangers: show them as text, never as HTML.",
   "oneOf": [{ "$ref": "#/$defs/Call" }, { "$ref": "#/$defs/Answer" }, { "$ref": "#/$defs/Event" }],
   "$defs": {
     "Id": { "type": "integer", "minimum": 0, "maximum": 9007199254740992, "description": "Chosen by the client. The answer has the same." },
@@ -27,7 +27,10 @@
             { "type": "object", "additionalProperties": false, "required": ["speed"], "properties": { "speed": { "$ref": "#/$defs/SpeedCall" } } },
             { "type": "object", "additionalProperties": false, "required": ["state"], "properties": { "state": { "$ref": "#/$defs/Nothing" } } },
             { "type": "object", "additionalProperties": false, "required": ["watch_link"], "properties": { "watch_link": { "$ref": "#/$defs/WatchLinkCall" } } },
-            { "type": "object", "additionalProperties": false, "required": ["unwatch_link"], "properties": { "unwatch_link": { "$ref": "#/$defs/UnwatchLinkCall" } } }
+            { "type": "object", "additionalProperties": false, "required": ["unwatch_link"], "properties": { "unwatch_link": { "$ref": "#/$defs/UnwatchLinkCall" } } },
+            { "type": "object", "additionalProperties": false, "required": ["act"], "properties": { "act": { "$ref": "#/$defs/WrittenEvent" } } },
+            { "type": "object", "additionalProperties": false, "required": ["actions"], "properties": { "actions": { "$ref": "#/$defs/Nothing" } } },
+            { "type": "object", "additionalProperties": false, "required": ["report"], "properties": { "report": { "$ref": "#/$defs/Nothing" } } }
           ]
         }
       }
@@ -69,6 +72,10 @@
       "properties": { "link": { "type": "string" }, "limit": { "type": "integer", "minimum": 1, "maximum": 1000000, "description": "At most this many records in one real second. The others are counted in skipped." } }
     },
     "UnwatchLinkCall": { "type": "object", "additionalProperties": false, "required": ["link"], "properties": { "link": { "type": "string" } } },
+    "WrittenEvent": {
+      "type": "object", "minProperties": 1, "additionalProperties": { "type": "string" }, "propertyNames": { "pattern": "^[a-z]+(_[a-z]+)*$" },
+      "description": "One event as it stands in a scenario of the project file, without at: {\"cut\": \"can\", \"for\": \"2s\"}. Each value is the text that a person would write there. The checker reads it, as it reads the project file. It takes effect as soon as possible; the answer is that moment, or one sentence that says why not, and then nothing has happened."
+    },
     "Answer": {
       "oneOf": [
         {
@@ -76,8 +83,8 @@
           "properties": {
             "id": { "$ref": "#/$defs/Id" },
             "ok": {
-              "description": "HelloAnswer for hello. State for pause, resume, stop, step, speed and state. Watched for watch_link. Nothing for trust, start and unwatch_link.",
-              "anyOf": [{ "$ref": "#/$defs/HelloAnswer" }, { "$ref": "#/$defs/State" }, { "$ref": "#/$defs/Watched" }, { "$ref": "#/$defs/Nothing" }]
+              "description": "HelloAnswer for hello. State for pause, resume, stop, step, speed and state. Watched for watch_link. Nothing for trust and unwatch_link, and for start if no body moves; else Started. Acted for act. The form actions-1 for actions, and report-1 for report, which is an error before a run has ended.",
+              "anyOf": [{ "$ref": "#/$defs/HelloAnswer" }, { "$ref": "#/$defs/State" }, { "$ref": "#/$defs/Watched" }, { "$ref": "#/$defs/Nothing" }, { "$ref": "#/$defs/Started" }, { "$ref": "#/$defs/Acted" }, { "$ref": "actions.schema.json" }, { "$ref": "report.schema.json" }]
             }
           }
         },
@@ -134,6 +141,34 @@
       "type": "object", "additionalProperties": false, "required": ["records"],
       "properties": { "records": { "type": "array", "maxItems": 200, "items": { "$ref": "recording.schema.json#/$defs/LinkRecord" }, "description": "The last records of the link, the oldest first." } }
     },
+    "Started": {
+      "type": "object", "additionalProperties": false, "required": ["paths", "about_paths"],
+      "properties": {
+        "paths": { "type": "object", "additionalProperties": { "type": "array", "minItems": 1, "maxItems": 1000, "items": { "$ref": "#/$defs/Place" } }, "description": "For drawing: name of a body to the points of its path. A long path has fewer points here than in the project." },
+        "about_paths": { "type": "string", "description": "A sentence that must stay visible while the run is shown: the bodies follow written paths, and do not react to the drives." }
+      }
+    },
+    "Place": {
+      "type": "array", "minItems": 4, "maxItems": 4, "items": { "type": "number" },
+      "description": "East, north and up in metres, and the direction (yaw) in degrees. Rounded, for drawing only."
+    },
+    "Acted": { "type": "object", "additionalProperties": false, "required": ["at_ns"], "properties": { "at_ns": { "$ref": "contract.schema.json#/$defs/Ns", "description": "The moment at which the event takes effect." } } },
+    "LinkState": {
+      "type": "object", "additionalProperties": false, "required": ["delivered", "in_flight", "lost", "sent"],
+      "description": "The counters of a link as in the recording, and how it is now.",
+      "properties": {
+        "delivered": { "$ref": "contract.schema.json#/$defs/Count" },
+        "in_flight": { "$ref": "contract.schema.json#/$defs/Count" },
+        "lost": { "$ref": "contract.schema.json#/$defs/Count" },
+        "sent": { "$ref": "contract.schema.json#/$defs/Count" },
+        "up": { "type": "boolean", "description": "false: the link says that it does not work now, for example because it is cut. Missing: true. A kind of link that can be cut or stuck says it." },
+        "outputs": { "$ref": "contract.schema.json#/$defs/Values", "description": "What this type of link measures: the load of a bus, the level of a wire, the mean delay. Missing: nothing." }
+      }
+    },
+    "PartState": {
+      "type": "object", "additionalProperties": false, "required": ["powered"],
+      "properties": { "powered": { "type": "boolean", "description": "false: it was switched off, and is silent." } }
+    },
     "State": {
       "type": "object", "additionalProperties": false, "required": ["project", "phase", "time_ns", "speed", "real_speed", "links", "outputs"],
       "properties": {
@@ -146,7 +181,9 @@
         "end_ns": { "$ref": "contract.schema.json#/$defs/RunEnd", "description": "Missing before the start." },
         "speed": { "$ref": "#/$defs/Speed", "description": "The wanted speed." },
         "real_speed": { "type": "number", "minimum": 0, "description": "The measured speed, in the same unit. 0 while nothing moves." },
-        "links": { "$ref": "recording.schema.json#/$defs/Links" },
+        "links": { "type": "object", "additionalProperties": { "$ref": "#/$defs/LinkState" }, "description": "Name of a link to its state." },
+        "parts": { "type": "object", "additionalProperties": { "$ref": "#/$defs/PartState" }, "description": "Full name of a part to its state. A part that does not stand here has power. Missing: all have power." },
+        "bodies": { "type": "object", "additionalProperties": { "$ref": "#/$defs/Place" }, "description": "Name of a body to its place at time_ns. Missing: the project has no bodies, or the run has not started." },
         "outputs": { "type": "object", "additionalProperties": { "$ref": "contract.schema.json#/$defs/Values" }, "description": "Full name of a part to its outputs." },
         "verdict": { "$ref": "recording.schema.json#/$defs/Verdict", "description": "Given exactly when the phase is ended." },
         "reason": {
@@ -168,7 +205,8 @@
             { "type": "object", "additionalProperties": false, "required": ["state"], "properties": { "state": { "$ref": "#/$defs/State", "description": "At most 10 in a second, and only the newest." } } },
             { "type": "object", "additionalProperties": false, "required": ["traffic"], "properties": { "traffic": { "$ref": "#/$defs/Traffic" } } },
             { "type": "object", "additionalProperties": false, "required": ["life"], "properties": { "life": { "$ref": "#/$defs/LifeEvent" } } },
-            { "type": "object", "additionalProperties": false, "required": ["text"], "properties": { "text": { "$ref": "#/$defs/TextEvent" } } }
+            { "type": "object", "additionalProperties": false, "required": ["text"], "properties": { "text": { "$ref": "#/$defs/TextEvent" } } },
+            { "type": "object", "additionalProperties": false, "required": ["happened"], "properties": { "happened": { "$ref": "#/$defs/Happened" } } }
           ]
         }
       }
@@ -196,6 +234,14 @@
       "if": { "type": "object", "properties": { "what": { "const": "crashed" } } },
       "then": { "type": "object", "required": ["kind"], "properties": { "kind": true } },
       "else": { "type": "object", "properties": { "kind": false } }
+    },
+    "Happened": {
+      "type": "object", "additionalProperties": false, "required": ["events", "skipped"],
+      "description": "Something was changed in the run, by the scenario, a script or a hand.",
+      "properties": {
+        "events": { "type": "array", "items": { "$ref": "recording.schema.json#/$defs/HappenedEvent" } },
+        "skipped": { "$ref": "#/$defs/Skipped" }
+      }
     },
     "TextEvent": {
       "type": "object", "additionalProperties": false, "required": ["part", "time_ns", "text", "skipped"],

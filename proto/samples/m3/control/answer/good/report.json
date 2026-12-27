@@ -1,0 +1,17 @@
+{"id": 1, "ok": {"form": "report-1", "program": "0.0.1",
+  "project": {"name": "two-drives", "files": {"project.yaml": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", "project.layout.yaml": null}, "seed": "1"},
+  "scenario": "cut", "verdict": "failed", "reason": "test-failed", "text": "The test stopped failed at 5.2 s.", "time_ns": 10000000000, "end_ns": 10000000000,
+  "realism": {
+    "parts": {"left/drive": {"modelled": {"conversation": "traffic", "content": "placeholder"}, "checked": "not-checked", "not_modelled": ["heat"]}},
+    "links": {"can": {"modelled": "traffic", "not_modelled": []}}},
+  "stand_ins": ["computer"], "about_paths": "The bodies follow written paths. They do not react to the drives.",
+  "tests": [
+    {"name": "turned", "result": "passed", "text": "left.position was above 90deg.", "looks": 3, "needs": []},
+    {"name": "stopped", "result": "failed", "text": "left.velocity was 0.1 deg/s, and had to be 0 deg/s.", "looks": 480, "first_ns": 5200000000, "value": {"decimal": "0.1"}, "needs": ["turned"]}],
+  "events": [{"time_ns": 5000000001, "by": "hand", "number": 0, "verb": {"cut": {"link": "can"}}, "written": {"cut": "can", "for": "2s"}, "for_ns": 2000000000}],
+  "by_hand": ["- { at: 5000000001ns, cut: can, for: 2s }"],
+  "links": {"can": {"delivered": 5, "in_flight": 0, "lost": 0, "sent": 5, "outputs": {"load": {"number": "0.25"}}}},
+  "lives": [{"part": "computer", "time_ns": 9, "what": "crashed", "kind": "ValueError", "text": "Traceback"}],
+  "notes": ["a.led is on no link: 1 thing that was sent there is lost"], "findings": ["note: ..."],
+  "hosting": {"processes": "each", "order": "shuffled:7", "speed": 2.5},
+  "pc": {"system": "linux", "processor": "x86_64", "processors": 12, "python": {"program": "/usr/bin/python3", "version": "3.11.2"}}, "real_time_ms": 1200}}

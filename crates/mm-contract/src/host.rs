@@ -9,7 +9,14 @@ pub trait Host: Send {
     /// One reply for each message, in any order: the engine sorts them. Returns when all are there. Parts of one batch may
     /// compute at the same time.
     ///
-    /// A part that has crashed or gave no answer gets no more messages.
+    /// **A `start` for a part that was started before** (its `life` is above 0) means: end what runs for this part, with everything that it
+    /// started, and make it new. This is so for every kind of host, and there is no other call for it. It is allowed while the part runs, after
+    /// a `power_off`, and after a crash.
+    ///
+    /// **A part that has crashed gets no more messages until a new `start`.** One that gave no answer gets none at all: the run is over.
+    ///
+    /// **At `power_off` the host is told nothing.** The part gets no more messages until a new `start`, and what runs for it may stay there,
+    /// unused, until then. **A part without power gets no `stop` at the end of the run:** the host ends it with the others when it is dropped.
     ///
     /// **The same faulty part gives the same record, however it is run.** A `done` with an error and something beside it breaks
     /// the contract: the reply is [`ReplyKind::Crashed`] with [`CrashKind::BrokeContract`]. Through a pipe the reader refuses
@@ -45,9 +52,12 @@ pub enum ReplyKind {
     Stopped,
     /// The host noticed that the part is gone or broke the contract. `text` is for the report.
     Crashed { kind: CrashKind, text: String },
-    /// Nothing came within the limit in real time. The run stops. `text` is for the report: the end of what the part wrote to
+    /// Nothing came within the limit in real time, and only that. The run stops. `text` is for the report: the end of what the part wrote to
     /// standard error, or empty.
     NoAnswer { text: String },
+    /// The engine's own message to this part is longer than a message may be, so it was never sent. It is no fault of the part, and
+    /// nothing was waited for. The run stops. `text` names the message, its length and the limit, for the report.
+    MessageTooLong { text: String },
 }
 
 impl ReplyKind {

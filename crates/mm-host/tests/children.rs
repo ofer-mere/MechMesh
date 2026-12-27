@@ -5,7 +5,8 @@
 
 use mm_contract::*;
 use mm_host::*;
-use mm_types::{Seed, Time};
+use mm_types::{Count, Seed, Time};
+use serde_json::json;
 use std::collections::BTreeMap;
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
@@ -59,6 +60,7 @@ fn run_tests(words: &[&str]) {
         tests.extend([
             ("python_tests", python_tests as fn()),
             ("a_python_part_works", a_python_part_works),
+            ("a_python_part_gets_and_sends_every_item", a_python_part_gets_and_sends_every_item),
             ("the_reader_of_the_example", the_reader_of_the_example),
             ("the_judge_of_the_project_tie", the_judge_of_the_project_tie),
             ("python_parts_that_fail", python_parts_that_fail),
@@ -369,12 +371,12 @@ fn one_part_gives_the_same_in_both_hosts() {
     assert!(inside.0 == child.0 && inside.1.contains("at most 16777216"), "{inside:?}");
     let [inside, child] = both("echo", advance(5, &vec![0; 9_000_000]));
     assert_eq!(inside, child);
-    assert!(matches!(&inside, ReplyKind::NoAnswer { text } if text.contains("`advance`") && text.contains("at most 16777216")), "{inside:?}");
+    assert!(matches!(&inside, ReplyKind::MessageTooLong { text } if text.contains("`advance`") && text.contains("at most 16777216")), "{inside:?}");
     let long = "x".repeat(17 << 20);
     let start = |mut host: Box<dyn Host>| say(&mut *host, start_with(ME, &[("line", &long)]));
     let inside = start(Box::new(InProcess::new([(ME, "echo".to_string())], make)));
     assert_eq!(inside, start(Box::new(host_of(Program::built_in("echo")))));
-    assert!(matches!(&inside, ReplyKind::NoAnswer { text } if text.contains("`start`")), "{inside:?}");
+    assert!(matches!(&inside, ReplyKind::MessageTooLong { text } if text.contains("`start`")), "{inside:?}");
 }
 
 fn a_router_sends_each_message_to_its_host() {
@@ -397,6 +399,52 @@ fn python_tests() {
     let said = String::from_utf8_lossy(&out.stderr);
     assert!(out.status.success() && !said.contains("Ran 0 tests"), "{said}");
     print!("{}", said.lines().filter(|l| l.starts_with("Ran")).collect::<String>() + " in Python\n");
+}
+
+/// A Python part on every link of milestone 3, through the real host: a later life, changes, each kind of item both ways, and what the link says.
+/// The messages are the samples that the schema and both sides read, moved to 7 s, because this life begins at 6 s.
+fn a_python_part_gets_and_sends_every_item() {
+    let code = "
+import mechmesh
+def build(part):
+    print(part.now_ns, part.life, part.settings['largest_speed'], part.faults['stuck'], part.ports['can']['plugged'])
+    part.on_change(lambda what, name, value: print(what, name, value, part.settings[name]))
+    part.on_can('can', lambda f: part.send_can('can', f.id + 1, f.data[::-1], replace=True))
+    part.on_ethernet('eth', lambda f: part.send_ethernet('eth', f[6:12] + f[:6] + f[12:]))
+    part.on_level('enable', lambda level: part.set_level('led', level))
+    part.on_request('i2c_in', lambda r: r.answer(bytes([r.write[0], 9]), hold_ns=4))
+    part.on_link('eth', lambda up: print('up', up))
+    part.on_queue_full('can', lambda count: print('full', count))
+    for i in range(12):
+        part.request('i2c', 80 + i, lambda r, i=i: print('end', i, r.status, r.data), b'a', 1)
+mechmesh.run(build)
+";
+    let sample = |name: &str| -> ToPart {
+        let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../proto/samples/m3/contract/to-part/good").join(name);
+        serde_json::from_str(&fs::read_to_string(file).unwrap().replace(": 5000", ": 7000")).unwrap()
+    };
+    let mut host = python("every-item", code);
+    let texts = |done: &Done| done.text.iter().map(|line| line.text.trim_end().to_string()).collect::<Vec<_>>().join("\n");
+    let sent = |done: &Done| serde_json::to_value(&done.sent).unwrap();
+    let first = done(say(&mut host, sample("start-again-with-every-line.json")));
+    assert_eq!(texts(&first), "6000000000 1 12.5 True False");
+    assert_eq!(first.sent.len(), 12);
+    let asked = json!({"port": "i2c", "at_ns": 6_000_000_000u64, "item": {"request": {"id": 11, "address": 91, "write": {"data": "61"}, "read": 1}}});
+    assert_eq!(sent(&first)[11], asked);
+    let all = done(say(&mut host, sample("advance-with-every-item.json")));
+    assert_eq!(texts(&all), "setting largest_speed 3 3\nend 8 ok b'P'");
+    let at = 7_000_000_000u64;
+    let expected = json!([
+        {"port": "can", "at_ns": at, "item": {"can": {"id": 292, "extended": false, "remote": false, "data": {"data": "ff0201"}, "replace": true}}},
+        {"port": "eth", "at_ns": at, "item": {"ethernet": {"frame": {"data": "020000000001ffffffffffff88b500"}}}},
+        {"port": "led", "at_ns": at, "item": {"level": "high"}},
+        {"port": "i2c_in", "at_ns": at, "item": {"response": {"id": 7, "status": "ok", "data": {"data": "0009"}, "hold_ns": 4}}},
+    ]);
+    assert_eq!(sent(&all), expected);
+    // What the link says by itself reaches the same functions. Request 8 has ended already, so its second end is not told
+    let reports = done(say(&mut host, sample("advance-with-every-report.json")));
+    assert_eq!(texts(&reports), "up False\nfull 3\nend 9 device_silent b''\nend 10 bus_stuck b''\nend 11 queue_full b''");
+    assert_eq!(sent(&reports), json!([{"port": "led", "at_ns": at, "item": {"level": "open"}}]));
 }
 
 fn a_python_part_works() {
@@ -484,16 +532,20 @@ import json, os, sys, time
 helper = sys._getframe()
 while "to_engine" not in helper.f_locals: helper = helper.f_back
 from_engine, to_engine = helper.f_locals["from_engine"], helper.f_locals["to_engine"]
+turn = 0                     # the number of the message that is answered. The helper has read number 0
 def read():
+    global turn
     n = from_engine.read(4)
-    return n and json.loads(from_engine.read(int.from_bytes(n, "little")))
+    said = n and json.loads(from_engine.read(int.from_bytes(n, "little")))
+    turn = said["turn"] if said else turn
+    return said and said["message"]
 def raw(data):
     to_engine.write(data); to_engine.flush()
 def frame(body): raw(len(body).to_bytes(4, "little") + body)
 def done(**k):
     k = {"part": 3, "sent": [], "next": "only_on_arrival", "outputs": [], "text": [], "notes": [], **k}
     return {"done": {name: x for name, x in k.items() if x is not None}}
-def say(x): frame(json.dumps(x).encode())
+def say(x, number=None): frame(json.dumps({"turn": turn if number is None else number, "message": x}).encode())
 say(done()); read()          # the answer to `start`, and the message of the test
 "#;
 
@@ -508,6 +560,7 @@ fn programs_that_break_the_contract() {
         ("a print between the messages", "raw(b'hello, this is a text\\n')", "broke-contract", "at most 16777216 are allowed"),
         ("20 MiB", "frame(b'x' * (20 << 20))", "broke-contract", "20971520 bytes"),
         ("20 MiB announced", "raw((20 << 20).to_bytes(4, 'little'))", "broke-contract", "20971520 bytes"),
+        ("the answer to an earlier message", "say(done(), turn - 1)", "broke-contract", "it answered the message number 0, and the engine waits for the answer to number 1"),
         ("wrong part", "say(done(part=4))", "broke-contract", "number 4"),
         ("no next", "say(done(next=None))", "broke-contract", "missing field `next`"),
         ("wakes now", "say(done(next={'wake_ns': 5}))", "broke-contract", "already 5 ns"),
@@ -529,8 +582,8 @@ fn programs_that_break_the_contract() {
         assert_eq!(left(), [], "{name}: ended while the host still lives");
         assert_eq!(crash(say(&mut host, advance(6, b""))).0, "ended", "{name}: it is gone for good");
     }
-    // The control: the same program with an honest answer
-    let mut host = host_of(raw("say(done(next={'wake_ns': 6}))"));
+    // The control: the same program with an honest answer. It has the number of its message
+    let mut host = host_of(raw("say(done(next={'wake_ns': 6}), 1)"));
     done(say(&mut host, start()));
     assert_eq!(done(say(&mut host, advance(5, b""))).next, Next::Wake(t(6)));
     drop(host);
@@ -724,9 +777,9 @@ fn by_hand(file: &Path, more: &[(&str, &str)]) -> (Child, FromPart) {
     let mut command = Command::new("python3");
     command.arg("-B").arg(helper().join("run_part.py")).arg(file).env_clear().env("PATH", env::var_os("PATH").unwrap()).env("MECHMESH_PARENT", std::process::id().to_string());
     let mut child = command.envs(more.iter().copied()).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().unwrap();
-    wire::write(child.stdin.as_mut().unwrap(), &start()).unwrap();
-    let answer = wire::read(child.stdout.as_mut().unwrap()).unwrap().unwrap();
-    (child, answer)
+    wire::write(child.stdin.as_mut().unwrap(), &Numbered::new(Count::ZERO, start())).unwrap();
+    let answer: Numbered<FromPart> = wire::read(child.stdout.as_mut().unwrap()).unwrap().unwrap();
+    (child, answer.message)
 }
 
 /// Why a host has a thread of its own for starting children.

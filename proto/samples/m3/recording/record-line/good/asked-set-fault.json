@@ -1,0 +1,1 @@
+{"asked": {"time_ns": 5000000000, "by": "scenario", "number": 0, "verb": {"set": {"on": {"fault": {"part": "left/drive", "key": "stuck"}}, "to": {"switch": true}}}, "written": {"set": "left/drive.stuck", "to": "true"}}}

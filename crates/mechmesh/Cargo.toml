@@ -17,3 +17,7 @@ mm-record.workspace = true
 mm-session.workspace = true
 clap.workspace = true
 serde_json.workspace = true
+
+[features]
+# See `mm-links`.
+test-links = ["mm-session/test-links"]

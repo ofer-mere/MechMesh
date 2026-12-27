@@ -10,9 +10,15 @@ rust-version.workspace = true
 [dependencies]
 mm-types.workspace = true
 mm-format.workspace = true
+mm-contract.workspace = true
+mm-world.workspace = true
 indexmap.workspace = true
 regex.workspace = true
 rust_decimal.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
+
+[lints.cargo]
+# `mm-world` waits for the package that reads path files here. Take this away with it
+unused_dependencies = "allow"

@@ -2,5 +2,7 @@
   { "class": "ValueError", "kind": "ValueError" },
   { "class": "my.Error-2", "kind": "my_Error_2" },
   { "class": "Größe_Error", "kind": "Gr__e_Error" },
-  { "class": "EEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEßxyz", "kind": "EEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEE_" }
+  { "class": "EEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEßxyz", "kind": "EEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEE_" },
+  { "class": "panic", "kind": "panic_" },
+  { "class": "ended", "kind": "ended_" }
 ]

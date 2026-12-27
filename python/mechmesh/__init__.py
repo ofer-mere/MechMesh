@@ -9,11 +9,11 @@
 
     mechmesh.run(build)
 
-`build` is called once, at time 0. It says what the part does at which moment. `Part` lists everything that a part can do,
+`build` is called once, at the moment at which the part starts: at time 0, and again in a new process if an event restarts the part. It says what the part does at which moment. `Part` lists everything that a part can do,
 and python/README.md is the guide. This package needs only Python's own library.
 """
 
-from ._part import Part, Refuse, Timer
+from ._part import CanFrame, Part, Refuse, Request, Response, Timer
 from ._run import run
 
 US = 1_000
@@ -23,4 +23,4 @@ MS = 1_000_000
 SECOND = 1_000_000_000
 """A second in nanoseconds."""
 
-__all__ = ["MS", "SECOND", "US", "Part", "Refuse", "Timer", "run"]
+__all__ = ["MS", "SECOND", "US", "CanFrame", "Part", "Refuse", "Request", "Response", "Timer", "run"]

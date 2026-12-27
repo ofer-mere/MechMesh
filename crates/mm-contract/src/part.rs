@@ -6,13 +6,15 @@ use crate::{Advance, Done, Refuse, Start};
 /// A part learns the time only from its messages. It never reads the clock of the PC, and its only luck is
 /// [`Seed::for_part`](mm_types::Seed::for_part).
 pub trait Part: Send {
-    /// Time 0. A part whose rhythm has the offset 0 acts here for the first time.
+    /// The part begins, at [`Start::at`]: 0 at its first start, later after a restart or a `power_on`. It is called once for each object: at a
+    /// later start the host makes a new one, so nothing of the earlier life is left. A part whose rhythm has the offset 0 acts here for the
+    /// first time.
     fn start(&mut self, start: &Start) -> Result<Turn, Refuse>;
 
     /// Something arrived, or the part asked to be woken now.
     fn advance(&mut self, advance: &Advance) -> Turn;
 
-    /// The run is over. After a crash this is not called.
+    /// The run is over. After a crash, and for a part that has no power at the end, this is not called.
     fn stop(&mut self) {}
 }
 

@@ -4,8 +4,15 @@
 //! never waits and never looks at a real clock: whoever calls [`Engine::step`] decides when. It knows nothing about
 //! files, processes or any concrete link or part.
 //!
-//! An *instant* is the earliest of: a wake time of a part, the next moment of a link, the time of a held entry, and the
-//! end of the run. The end is always an instant.
+//! An *instant* is the earliest of: a wake time of a part, the next moment of a link, the time of a held entry, the next event, a moment at which
+//! somebody wants to look, and the end of the run. The end is always an instant.
+//!
+//! | Step of an instant | What happens |
+//! |---|---|
+//! | 1 | Events are applied: links and parts are changed, parts lose or get power |
+//! | 2 | Links deliver, and say what they have to say by themselves |
+//! | 3 | Parts act |
+//! | 4 | Links get what the parts sent, and decide |
 
 #![forbid(unsafe_code)]
 
@@ -14,7 +21,10 @@ mod held;
 mod order;
 mod run;
 
-use mm_contract::{Counters, EndReason, Host, LifeRecord, Link, LinkError, PartId, PortName, Sink, SinkError, System, Value, Verdict};
+use mm_contract::{
+    Asked, AskedRecord, ChangeError, Counters, EndReason, EventRecord, EventSource, Host, LifeRecord, Link, LinkError, PartId, PortName, Sink, SinkError, System, TestRecord,
+    Value, Verdict,
+};
 use mm_types::{Count, Time};
 use std::collections::BTreeMap;
 use std::fmt;
@@ -33,6 +43,50 @@ impl<S: Sink> Engine<S> {
         Ok(Engine { run: run::Run::new(system, links, host, sink, window, order)? })
     }
 
+    /// Where the events of this run come from. Before the first [`step`](Engine::step), at most once. Without it nothing changes in this run by
+    /// itself, and [`act`](Engine::act) refuses.
+    ///
+    /// The caller has asked [`Link::can_change`] for every event of the project before it gave the links away: a refusal later, in the middle of
+    /// the run, is a fault in MechMesh and ends it.
+    pub fn set_events(&mut self, events: Box<dyn EventSource>) {
+        self.run.set_events(events);
+    }
+
+    /// Moments at which there is an instant, also if nothing else happens then, so that somebody can look at the values. They change no
+    /// recording, and nothing in the recording shows them. May be called more than once, also during the run; a moment that is over or lies
+    /// after the end does nothing. **A look moment never enters [`Advance::until`](mm_contract::Advance::until):** a part cannot notice that
+    /// somebody looks.
+    pub fn look_at(&mut self, moments: &[Time]) {
+        self.run.look_at(moments);
+    }
+
+    /// Somebody asks for an event now, between two instants: a person or a script. The answer is the moment at which it takes effect, which is
+    /// later than the last finished instant; before the first instant it can be 0. Or it is one sentence that says why not, and then nothing has
+    /// happened and the run goes on.
+    ///
+    /// A moment after the end of the run is refused with "the run is over then". What a given `asked.at` means for a person and for a script
+    /// says [`EventSource::add`].
+    ///
+    /// It asks [`Link::can_change`] first, for each change that [`Does::for_links`](mm_contract::Does::for_links) gives, then [`EventSource::add`]. It refuses names of links, parts and ports that this system does not have. It
+    /// never waits: [`next_time`](Engine::next_time) can be earlier after it.
+    ///
+    /// **This is the only method that can change a recording.** In a run that is paced by real time the caller gives `asked.at`: the simulated
+    /// moment that the user sees now.
+    pub fn act(&mut self, asked: Asked) -> Result<Time, ChangeError> {
+        self.run.act(asked)
+    }
+
+    /// The outputs of every link as they are now, by its name: see [`Link::outputs`]. A link without outputs stands there with an empty map. Like
+    /// [`counters`](Engine::counters) they are put together at each call.
+    pub fn link_outputs(&self) -> BTreeMap<String, BTreeMap<String, Value>> {
+        self.run.link_outputs()
+    }
+
+    /// Whether each part has power now, by its name. A part that has crashed has power.
+    pub fn powered(&self) -> BTreeMap<String, bool> {
+        self.run.powered()
+    }
+
     /// The moment of the next instant: time 0 first. None after the end, and after an error that ended the run.
     pub fn next_time(&self) -> Option<Time> {
         self.run.next_time()
@@ -47,7 +101,7 @@ impl<S: Sink> Engine<S> {
     ///
     /// | Error | `rx`, `tie` | `part`, `life` | `no_link`, `tx` |
     /// |---|---|---|---|
-    /// | [`RunError::Refused`], [`RunError::NoAnswer`] | all | all: see below | none |
+    /// | [`RunError::Refused`], [`RunError::NoAnswer`], [`RunError::MessageTooLong`] | all | all: see below | none |
     /// | [`RunError::Link`] | all | all | none |
     /// | [`RunError::BadHost`] | all | none | none |
     /// | [`RunError::Sink`] | those before the one that could not be written | the same | the same |
@@ -87,13 +141,28 @@ impl<S: Sink> Engine<S> {
         self.run.flush()
     }
 
+    /// Ends the run as [`finish`](Engine::finish) does, and judges it with the results of its tests. They are written before the last line, in the
+    /// order given here.
+    ///
+    /// **Two more rows for the table of [`finish`](Engine::finish),** after "`Failed` with `Crashed`" and before `Stopped`:
+    ///
+    /// | What the engine saw | `how` | Reason in `stop` | The last line, and [`Summary::verdict`] |
+    /// |---|---|---|---|
+    /// | A test failed | any | `finished`, or `stopped` before the end | `Failed` with `TestFailed` |
+    /// | No test failed, and one was invalid | any | the same | `Failed` with `TestInvalid` |
+    ///
+    /// The engine does not know what a test is: it counts results.
+    pub fn finish_with(self, how: Finish, tests: Vec<TestRecord>) -> Result<Finished<S>, NotFinished<S>> {
+        self.run.finish_with(how, tests)
+    }
+
     /// Ends the run: sends `stop`, writes the last line, flushes the sink and gives it back.
     ///
     /// **The caller says only how the run came to its end. The engine finds the verdict.** The first row that fits counts:
     ///
     /// | What the engine saw | `how` | Reason in `stop` | The last line, and [`Summary::verdict`] |
     /// |---|---|---|---|
-    /// | [`RunError::Refused`], [`NoAnswer`](RunError::NoAnswer), [`Link`](RunError::Link) | any | `failed` | `Failed` with `Refused`, `NoAnswer`, `LinkFailed` |
+    /// | [`RunError::Refused`], [`NoAnswer`](RunError::NoAnswer), [`MessageTooLong`](RunError::MessageTooLong), [`Link`](RunError::Link) | any | `failed` | `Failed` with `Refused`, `NoAnswer`, `MessageTooLong`, `LinkFailed` |
     /// | [`RunError::Sink`] | any | `failed` | None is written. [`NotFinished`] with this error |
     /// | [`RunError::BadHost`] | any | `stop` is not sent | None is written. [`NotFinished`] with this error |
     /// | The end is not worked through | `AtEnd` | `failed` | None is written. [`NotFinished`] with [`RunError::WrongState`] |
@@ -106,7 +175,7 @@ impl<S: Sink> Engine<S> {
     ///
     /// - An expected crash that did not happen changes nothing. A refusal and a missing answer cannot be expected.
     /// - An earlier [`RunError::WrongState`] from [`Engine::step`] or [`Engine::flush`] is a mistake of the caller. It changes nothing here.
-    /// - `stop` goes to every part that got a `start` and has not crashed, refused or failed to answer. What comes back changes
+    /// - `stop` goes to every part that got a `start`, has power, and has not crashed, refused or failed to answer. What comes back changes
     ///   neither the recording nor the verdict.
     /// - The time in the last line is that of the last instant, also if an error ended the run in the middle of it. It is 0 if
     ///   the run never began.
@@ -199,12 +268,35 @@ pub struct Progress {
     pub outputs: BTreeMap<String, BTreeMap<String, Value>>,
     /// The parts that crashed, refused or gave no answer in this instant, in the order of their names.
     pub lives: Vec<Life>,
+    /// The events whose moment was this instant, as they are recorded.
+    pub asked: Vec<AskedRecord>,
+    /// What was changed in this instant, as it is recorded.
+    pub events: Vec<EventRecord>,
+    /// Everything that arrived in this instant, for the delay of each link. An item that was lost is not here.
+    pub arrivals: Vec<Arrived>,
 }
 
 impl Progress {
     /// An instant in which nothing changed that a client can see.
     pub fn new(time: Time) -> Progress {
-        Progress { time, outputs: BTreeMap::new(), lives: vec![] }
+        Progress { time, outputs: BTreeMap::new(), lives: vec![], asked: vec![], events: vec![], arrivals: vec![] }
+    }
+}
+
+/// One item reached one port. Its delay is the time of the instant minus `sent_at`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct Arrived {
+    /// The position of the link in [`System::links`].
+    pub link: usize,
+    /// As in [`Delivery::sent_at`](mm_contract::Delivery::sent_at). **For bytes the delay counts from the first bit of the piece on the wire,**
+    /// not from the moment at which the part sent it. For a frame it counts from the moment at which the port got it, so its waiting counts.
+    pub sent_at: Time,
+}
+
+impl Arrived {
+    pub fn new(link: usize, sent_at: Time) -> Arrived {
+        Arrived { link, sent_at }
     }
 }
 
@@ -319,6 +411,12 @@ pub enum RunError {
         part: String,
         text: String,
     },
+    /// A message to a part was too long to be sent. It is no fault of the part. With the text of
+    /// [`ReplyKind::MessageTooLong`](mm_contract::ReplyKind::MessageTooLong).
+    MessageTooLong {
+        part: String,
+        text: String,
+    },
     Link {
         link: String,
         error: LinkError,
@@ -337,6 +435,7 @@ impl RunError {
         match self {
             RunError::Refused { .. } => Some(EndReason::Refused),
             RunError::NoAnswer { .. } => Some(EndReason::NoAnswer),
+            RunError::MessageTooLong { .. } => Some(EndReason::MessageTooLong),
             RunError::Link { .. } => Some(EndReason::LinkFailed),
             RunError::Sink(_) | RunError::BadHost(_) | RunError::WrongState => None,
         }
@@ -348,6 +447,7 @@ impl fmt::Display for RunError {
         match self {
             RunError::Refused { part, reason } => write!(f, "{part} cannot run: {reason}"),
             RunError::NoAnswer { part, .. } => write!(f, "{part} gave no answer in time"),
+            RunError::MessageTooLong { part, text } => write!(f, "{part} could not be told what happened: {text}"),
             RunError::Link { link, error } => write!(f, "the link {link} cannot go on: {error}"),
             RunError::Sink(e) => e.fmt(f),
             RunError::BadHost(why) => write!(f, "this is a fault in MechMesh, not in the project: {why}"),
@@ -458,6 +558,13 @@ mod tests {
         type E = Engine<S>;
         let _: fn(&E) -> BTreeMap<String, Counters> = E::counters;
         let _: fn(E, Finish) -> Result<Finished<S>, NotFinished<S>> = E::finish;
+        type Ended = Result<Finished<S>, NotFinished<S>>;
+        let _: fn(E, Finish, Vec<TestRecord>) -> Ended = E::finish_with;
+        let _: fn(&mut E, Box<dyn EventSource>) = E::set_events;
+        let _: fn(&mut E, &[Time]) = E::look_at;
+        let _: fn(&mut E, Asked) -> Result<Time, ChangeError> = E::act;
+        let _: fn(&E) -> BTreeMap<String, BTreeMap<String, Value>> = E::link_outputs;
+        let _: fn(&E) -> BTreeMap<String, bool> = E::powered;
         let _ = |end: NotFinished<S>| -> (RunError, S) { (end.error, end.sink) };
     }
 
