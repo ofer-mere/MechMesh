@@ -39,15 +39,15 @@ export function send(on: Thing, texts: Readonly<Record<string, string>>, ops: Op
   go(ops)
 }
 
-/** The same request once more. */
-export function sendAgain(ops: Operation[]) {
+/** The same request once more, as the answer to a question. */
+export function sendAgain(ops: Operation[], answers?: number) {
   const news = newsOf()
   put(useTyped.getState().typed.map((t) => (t.ops === ops ? { ...t, why: null, news } : t)))
-  go(ops)
+  go(ops, answers)
 }
 
-function go(ops: Operation[]) {
-  useEditStore.getState().apply(ops)
+function go(ops: Operation[], answers?: number) {
+  useEditStore.getState().apply(ops, answers)
   const { running, waiting } = useEditStore.getState()
   if (!running && waiting === 0) settle() // it was not even taken
 }

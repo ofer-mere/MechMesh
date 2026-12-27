@@ -2,7 +2,7 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
-import { drawingGround, REAL, shut, start } from './open'
+import { drawingGround, REAL, settled, shut, start } from './open'
 
 test.skip(REAL === undefined, 'MECHMESH_REAL_BIN names no real mechmesh program')
 
@@ -26,6 +26,26 @@ function many(name: string, parts: number) {
   )
   return g
 }
+const ROBOT = `# keep this line
+format: 1
+kind: project
+name: rover
+libraries: { lib: core }
+world:
+  start: "2026-06-01T10:00:00Z"
+  seed: 1
+components:
+  computer: { type: lib/linux-computer }
+  gps: { type: lib/gps-receiver }
+links:
+  gps_computer: { cable: lib/serial-cable, ports: [gps.uart, computer.uart0] }
+`
+const robot = (name: string) => {
+  const g = ground(name)
+  writeFileSync(g.file, ROBOT)
+  return g
+}
+const quiet = (page: Page) => expect(page.getByText('Saving…')).toHaveCount(0)
 const field = (page: Page, name: string) => page.locator(`[data-field="${name}"] input`)
 
 test('B2: a large project closes only when everything is written, also while the page stands still', async () => {
@@ -46,3 +66,31 @@ test('B2: a large project closes only when everything is written, also while the
   expect(g.text()).toContain('seed: 5')
   expect(g.text()).toContain('typed and not left')
 })
+
+for (const way of ['the focus', 'Check again', 'nothing'] as const)
+  test(`B1: "Remove them all" removes what the question showed, after ${way}`, async () => {
+    const g = robot(`b1-${way.replace(' ', '-')}`)
+    const { app, page } = await start(g.folder, g.env)
+    await settled(page)
+    await page.locator('[data-part="gps"] .head').click()
+    await page.getByRole('button', { name: 'Delete gps' }).click()
+    const question = page.locator('dialog.question')
+    await expect(question.locator('li')).toHaveCount(1)
+    if (way === 'nothing') {
+      await question.getByRole('button', { name: 'Remove them all' }).click()
+      await expect(page.locator('[data-part="gps"]')).toHaveCount(0)
+      expect(g.text()).not.toContain('gps')
+      return
+    }
+    const more = `${ROBOT}scenarios:\n  cut: { duration: 10s, events: [ { at: 1s, cut: gps_computer } ] }\ntests:\n  gps_ok: { check: gps.uart.dropped, equals: 0 }\n`
+    writeFileSync(g.file, more)
+    if (way === 'the focus') await page.evaluate(() => { window.dispatchEvent(new Event('focus')) })
+    else
+      await app.evaluate(({ Menu }) => {
+        Menu.getApplicationMenu()?.getMenuItemById('check-again')?.click()
+      })
+    await expect(question).toHaveCount(0)
+    await expect(page.getByText('The project changed while this question was open. Ask again.')).toBeVisible()
+    await quiet(page)
+    expect(g.text()).toBe(more)
+  })

@@ -104,7 +104,7 @@ export function bridgeTo(s: Shell) {
   const to = <T>(channel: string, ...args: unknown[]) => ask<T>(channel, () => s.channels.get(channel)?.(...args))
   const edit: EditBridge = {
     state: () => to('edit-state'),
-    apply: (ops, project) => to('edit', { ops }, project),
+    apply: (ops, project, answers) => to('edit', answers === undefined ? { ops } : { ops, answers }, project),
     undo: (project) => to('undo', project),
     redo: (project) => to('redo', project),
     late: (project) => to('edit-late', project),

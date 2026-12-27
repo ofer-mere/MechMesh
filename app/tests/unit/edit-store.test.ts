@@ -1,5 +1,5 @@
 // The store of the page, with the shell's channels and the stand-in behind it, and no window.
-import { readFileSync, writeFileSync } from 'node:fs'
+import { appendFileSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterAll, beforeEach, describe, expect, it } from 'vitest'
 import { onTheMap } from '../../src/map/things'
@@ -155,6 +155,33 @@ describe('the store for editing', () => {
     await idle()
     expect(store()).toMatchObject({ question: null, message: 'The lock is removed' })
     expect(calls(folder).at(-1)?.argv).toContain('--break-lock')
+  })
+
+  it('a question is gone when the project was read again and is not the same, and stays when it is', async () => {
+    const { folder } = await opened('asked', { edit: 'has-uses' })
+    const remove: Operation[] = [{ remove: { things: [{ kind: 'part', path: 'gps' }] } }]
+    const ask = async () => {
+      store().apply(remove)
+      await idle()
+      expect(store().question).not.toBeNull()
+    }
+    const outside = () => { appendFileSync(join(folder, 'project.yaml'), '# from outside\n') }
+    const AGAIN = 'The project changed while this question was open. Ask again.'
+    await ask()
+    await main().checkAgain()
+    await idle()
+    expect(store().question).not.toBeNull() // nothing changed
+    outside()
+    await main().checkAgain()
+    await expect.poll(() => store().question).toBeNull()
+    expect(store().lost).toContain(AGAIN)
+    store().dismissLost()
+    await ask()
+    outside()
+    store().focus()
+    await idle()
+    expect(store().question).toBeNull()
+    expect(store().lost).toContain(AGAIN)
   })
 
   it('the focus while an edit runs does not take our own change for one from outside', async () => {

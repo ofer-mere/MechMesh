@@ -171,7 +171,7 @@ describe('drawn', () => {
     const plain = (html: string) => html.replace(/<[^>]*>/g, '').replaceAll('&#x27;', "'").replaceAll('&quot;', '"').replaceAll('&amp;', '&')
     for (const refusal of refusals) {
       const asks = refusal.code === 'has-uses' || refusal.code === 'busy'
-      put({ message: refusal.text, notes: [EVIL], question: asks ? { kind: refusal.code as 'busy', refusal, ops: [] } : null })
+      put({ message: refusal.text, notes: [EVIL], question: asks ? { kind: refusal.code as 'busy', refusal, ops: [], asked: 1 } : null })
       const html = draw(createElement(Messages))
       expect(plain(html).split(refusal.text).length - 1, refusal.code).toBe(1) // once, also when it is a question
       expect(html).not.toContain('<img')
@@ -184,7 +184,7 @@ describe('drawn', () => {
     expect(html).toContain('2 further actions were not done.')
     expect(html).toMatch(/It failed\.<\/p><details><summary>Details<\/summary><p[^>]*>C:\/x &lt;img/)
     expect(html).not.toContain('<img')
-    put({ message: null, question: { kind: 'busy', refusal: { code: 'busy', text: 'busy', lock: 'x' }, ops: [] } })
+    put({ message: null, question: { kind: 'busy', refusal: { code: 'busy', text: 'busy', lock: 'x' }, ops: [], asked: 1 } })
     expect(draw(createElement(Messages))).toContain('2 further actions were not done.')
     store.setState(news)
     store.getState().dismissLost(0)
@@ -199,14 +199,14 @@ describe('drawn', () => {
       { file: 'project.yaml', line: 31, text: 'the cable c ends at a.p', goes: true },
       { file: 'project.local.yaml', line: 4, text: EVIL, goes: false },
     ] as const
-    put({ question: { kind: 'has-uses', refusal: { code: 'has-uses', text: 'a is used in 2 places', uses: [...uses] }, ops: [] } })
+    put({ question: { kind: 'has-uses', refusal: { code: 'has-uses', text: 'a is used in 2 places', uses: [...uses] }, ops: [], asked: 1 } })
     const html = draw(createElement(Question))
     expect(html).toContain('project.yaml, line 31</span> the cable c ends at a.p')
     expect(html).toContain('project.local.yaml, line 4')
     expect(html).toContain('Change them yourself')
     expect(html).toContain('Undo brings these lines back only until you close the project or change the file outside the app.')
     expect(html).not.toContain('<img')
-    put({ question: { kind: 'busy', refusal: { code: 'busy', text: 'busy', lock: 'x' }, ops: [] } })
+    put({ question: { kind: 'busy', refusal: { code: 'busy', text: 'busy', lock: 'x' }, ops: [], asked: 1 } })
     const lock = draw(createElement(Question))
     expect(lock).toContain('Another MechMesh may be writing this project. Remove the lock?')
     expect(lock).toMatch(/<button[^>]*autofocus=""[^>]*>No</)

@@ -11,12 +11,12 @@ const withUses = (op: Operation): Operation => ('remove' in op ? { remove: { ...
 /** What must be asked before a change is made: a removal that takes other things along, and a lock that is in the way. */
 export function Question() {
   const { question } = useEditStore()
-  return question && <Dialog key={question.kind} question={question} />
+  return question && <Dialog key={question.asked} question={question} />
 }
 
 function Dialog({ question }: { question: Asked }) {
   const { apply, breakLock, closeQuestion, message } = useEditStore()
-  const { refusal, ops } = question
+  const { refusal, ops, asked } = question
   const dialog = useRef<HTMLDialogElement>(null)
   useEffect(() => {
     const shown = dialog.current
@@ -26,11 +26,11 @@ function Dialog({ question }: { question: Asked }) {
   const no = closeQuestion
   const yes = () => {
     no()
-    if (question.kind === 'has-uses') apply(ops.map(withUses))
+    if (question.kind === 'has-uses') apply(ops.map(withUses), asked)
     else {
       breakLock()
       // Then the change is tried again. If the lock could not be removed, the store does nothing that waits behind it.
-      if (ops.length > 0) sendAgain(ops)
+      if (ops.length > 0) sendAgain(ops, asked)
     }
   }
   const uses = usesOf(refusal)

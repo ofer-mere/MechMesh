@@ -24,6 +24,8 @@ export interface EditState extends Titles {
   editable: boolean
   why: string | null
   values: Values | null
+  /** The number of the last question whose list is still true. null: none, or the project was changed since. */
+  question: number | null
 }
 
 /** The project could not be read again. It can only be looked at until it can. */
@@ -42,7 +44,14 @@ export type Outcome = Titles &
         kept: boolean
       }
     /** Nothing was written. `reread`: the files were changed outside; this is the project as it is now. */
-    | { kind: 'refused'; refusal: Refusal; reread: Result | null; unread?: Unread | null }
+    | {
+        kind: 'refused'
+        refusal: Refusal
+        reread: Result | null
+        unread?: Unread | null
+        /** With `has-uses` and `busy`: the number of the question to the person. The answer is sent with it. */
+        question?: number
+      }
     /**
      * The answer of the program cannot be used, so nobody knows from it what was done. `changed`: the files are not
      * the ones from before, so the change may have been made. `reread` is the project as it is now.
@@ -79,8 +88,11 @@ export type Created = { folder: string; notes: string[] } | { refused: string }
 export interface EditBridge {
   /** The values and the two titles of the open project. */
   state(): Promise<Answer<EditState>>
-  /** One or more operations: all are done, or none. */
-  apply(ops: Operation[], project: number | null): Promise<Answer<Outcome>>
+  /**
+   * One or more operations: all are done, or none. `answers`: this is what the person answered to the question with
+   * this number. It is done only if the project is still the one that the question was about.
+   */
+  apply(ops: Operation[], project: number | null, answers?: number): Promise<Answer<Outcome>>
   undo(project: number | null): Promise<Answer<Outcome>>
   redo(project: number | null): Promise<Answer<Outcome>>
   /** After `working`: waits for the end of the program, however long it takes. */

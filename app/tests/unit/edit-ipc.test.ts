@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { afterAll, describe, expect, it, vi } from 'vitest'
 import { lookOnly } from '../../src/shell/run-folders'
@@ -99,6 +99,24 @@ describe('editing in the shell', () => {
   it('gives the uses of a thing that is in use', async () => {
     const { edits } = await opened('uses', { edit: 'has-uses' })
     expect(await edits.apply({ ops: [{ remove: { things: [] } }] })).toMatchObject({ kind: 'refused', refusal: { code: 'has-uses', uses: [{ goes: true }] } })
+  })
+
+  it('the answer to a question is done only to the project that the question was about', async () => {
+    const { edits, folder, open } = await opened('answer', { edit: 'has-uses' })
+    const ask = async () => ((await edits.apply({ ops: [{ remove: { things: [] } }] })) as { question: number }).question
+    const answers = await ask()
+    const yes = { ops: [{ remove: { things: [], with_uses: true } }] }
+    await expect(edits.apply({ ...yes, answers: answers + 1 })).rejects.toThrow('Ask again.')
+    appendFileSync(join(folder, 'project.yaml'), '# from outside\n')
+    await open(folder)
+    expect(edits.state().question).toBeNull()
+    const before = yaml(folder)
+    await expect(edits.apply({ ...yes, answers })).rejects.toThrow('The project changed while this question was open. Ask again.')
+    expect(yaml(folder)).toBe(before)
+    const next = await ask()
+    await open(folder) // the same files
+    expect(edits.state().question).toBe(next)
+    expect(await edits.apply({ ...yes, answers: next })).toMatchObject({ kind: 'done' })
   })
 
   it('reads the project again and forgets the history after changed-since', async () => {

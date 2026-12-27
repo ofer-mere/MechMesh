@@ -12,8 +12,17 @@ import { useStore } from './store'
 export const MOST_WAITING = 100
 export const MOST_LOST = 20
 
-/** What the person must be asked. `ops` is what was refused, so that it can be sent again. */
-export type Question = { kind: 'has-uses'; refusal: Refusal; ops: Operation[] } | { kind: 'busy'; refusal: Refusal; ops: Operation[] }
+/**
+ * What the person must be asked. `ops` is what was refused, so that it can be sent again with `asked`, the number of
+ * the question: then it is done only to the project that the question was about.
+ */
+export interface Question {
+  kind: 'has-uses' | 'busy'
+  refusal: Refusal
+  ops: Operation[]
+  asked: number
+}
+const ASK_AGAIN = 'The project changed while this question was open. Ask again.'
 
 export interface Drag {
   port: string
@@ -43,7 +52,8 @@ interface EditStore {
   notes: string[]
   question: Question | null
   drag: Drag | null
-  apply: (ops: Operation[]) => void
+  /** `answers`: the number of the question that this answers. */
+  apply: (ops: Operation[], answers?: number) => void
   undo: () => void
   redo: () => void
   /** The window got the focus: were the files changed outside? Asked when nothing else is on its way. */
@@ -177,6 +187,13 @@ export const useEditStore = create<EditStore>()((set, get) => {
     set({ lost: withLost(get().lost, text), ...(details ? { details } : {}) })
   }
 
+  /** What the question listed may not be true any more, so it is not asked any more. */
+  function askAgain() {
+    if (get().question === null) return
+    set({ question: null })
+    lose(ASK_AGAIN)
+  }
+
   /** The last action failed: nothing that waits is done. */
   function stop(words: string, details: string | null = null) {
     const dropped = empty()
@@ -241,7 +258,7 @@ export const useEditStore = create<EditStore>()((set, get) => {
         lose(`The file was changed outside. Earlier steps can no longer be undone here, and this change was not made.${notDone(empty())}`)
         if (unread) cannotRead(unread)
       } else stop(refusal.text)
-      if (refusal.code === 'has-uses' || refusal.code === 'busy') set({ question: { kind: refusal.code, refusal, ops } })
+      if (refusal.code === 'has-uses' || refusal.code === 'busy') set({ question: { kind: refusal.code, refusal, ops, asked: outcome.question ?? 0 } })
     }
   }
 
@@ -257,6 +274,7 @@ export const useEditStore = create<EditStore>()((set, get) => {
       const at = project
       const outside = await ok(bridge().outside(number))
       if (at !== project || outside === null) return
+      askAgain()
       if (outside.result === null) {
         cannotRead(outside)
         return
@@ -320,8 +338,8 @@ export const useEditStore = create<EditStore>()((set, get) => {
     question: null,
     drag: null,
 
-    apply(ops) {
-      add(change((n) => bridge().apply(ops, n), ops))
+    apply(ops, answers) {
+      add(change((n) => bridge().apply(ops, n, answers), ops))
     },
     undo() {
       add(change((n) => bridge().undo(n), []))
@@ -407,6 +425,8 @@ export const useEditStore = create<EditStore>()((set, get) => {
         const { editable, why, values, undo, redo } = state
         number = state.project
         set({ editable, why, values, undoTitle: undo, redoTitle: redo })
+        const { question } = get()
+        if (question !== null && question.asked !== state.question) askAgain()
         // Without a project that can be read there is no parts list, and the map says already why.
         if (useStore.getState().view?.readable === false) return
         // The parts list belongs to the project: each one names its libraries differently.

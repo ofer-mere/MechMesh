@@ -45,13 +45,14 @@ interface Writer {
 const MOST_TURNS = 100
 
 /** Operations of the page, or a step of the history. */
-type What = { ops: unknown[] } | Direction
+type What = { ops: unknown[]; answers?: number } | Direction
 
 const OTHER = 'Another project is open now, so this was not done.'
 const LOOK_ONLY = 'This is a prepared example. It can only be looked at.'
 const UNREAD = 'The project cannot be read any more, so it can only be looked at. What you see is from the last time. Press “Check again” when the reason is gone.'
 const COULD_NOT = 'The mechmesh program could not do its work.'
 const NOT_ALLOWED = 'This request is not allowed: it must hold a list of operations, and nothing else.'
+const ASK_AGAIN = 'The project changed while this question was open. Ask again.'
 const CHANGED = 'The file was changed outside. Earlier steps can no longer be undone here.'
 
 /** Everything about changing a project, without a window: joinEdits gives it its channels. */
@@ -67,6 +68,8 @@ export class Edits {
   /** Questions that write nothing: one of each kind at a time. */
   private readonly asked = new Map<string, Running>()
   private lockedSeen: string | null = null
+  /** The last question that a refusal became, and the project and files that it was about. */
+  private listed = { number: 0, about: '' }
   /** The last reading or writing of each folder, for which the next one waits, and how many there are. */
   private readonly turns = new Map<string, { last: Promise<unknown>; count: number }>()
   /** Changes that were asked for and are not finished, and the ones among them that are over their time limit. */
@@ -184,18 +187,18 @@ export class Edits {
   state(): EditState {
     const { number } = this.shown
     const why = this.whyNot()
-    if (why !== null) return { project: number, editable: false, why, values: null, undo: null, redo: null }
+    if (why !== null) return { project: number, editable: false, why, values: null, question: null, undo: null, redo: null }
     const project = this.project()
     this.sync(project)
-    return { project: number, editable: true, why: null, values: project.values, ...this.history.titles() }
+    return { project: number, editable: true, why: null, values: project.values, question: this.listed.about === key(project) ? this.listed.number : null, ...this.history.titles() }
   }
 
-  /** `request` is what the page sent: `{ops}` and nothing else. It never names a folder, `made_for` or `take_back`. */
+  /** `request` is what the page sent: `{ops}` or `{ops, answers}`. It never names a folder, `made_for` or `take_back`. */
   apply(request: unknown, number: unknown): Promise<Outcome> {
-    const only = typeof request === 'object' && request !== null && Object.keys(request).join() === 'ops'
-    const ops = only ? (request as { ops: unknown }).ops : undefined
+    const only = typeof request === 'object' && request !== null && ['ops', 'ops,answers'].includes(Object.keys(request).join())
+    const { ops, answers } = (only ? request : {}) as { ops?: unknown; answers?: unknown }
     // The names of the operations are not looked at: the program checks them.
-    if (!Array.isArray(ops) || ops.length === 0) return Promise.reject(new Error(NOT_ALLOWED))
+    if (!Array.isArray(ops) || ops.length === 0 || (answers !== undefined && typeof answers !== 'number')) return Promise.reject(new Error(NOT_ALLOWED))
     let plain: unknown[]
     try {
       plain = JSON.parse(JSON.stringify(ops)) as unknown[]
@@ -203,7 +206,7 @@ export class Edits {
       return Promise.reject(new Error(NOT_ALLOWED)) // a circle, or a value that JSON does not have
     }
     if (broken(plain)) return Promise.reject(new Error('This text holds a character that is broken in half, so it cannot be saved. Type it again.'))
-    return this.change({ ops: plain }, number)
+    return this.change({ ops: plain, ...(answers === undefined ? {} : { answers }) }, number)
   }
 
   undo(number: unknown): Promise<Outcome> {
@@ -236,7 +239,10 @@ export class Edits {
     // The step is taken here and not when the call came: what had its turn before this may have changed the history.
     const step = typeof what === 'string' ? this.history.peek(what) : null
     if (step === undefined) throw new Error(`There is nothing to ${what as Direction}.`)
-    const request = { form: 'edit-1', made_for: project.files.files, ...(step === null ? (what as { ops: unknown[] }) : { take_back: step.patch }) }
+    const { ops, answers } = typeof what === 'string' ? {} : what
+    // The files of the question are the ones of the project, or nothing is done: so `made_for` names what was shown.
+    if (answers !== undefined && (answers !== this.listed.number || this.listed.about !== key(project))) throw new Error(ASK_AGAIN)
+    const request = { form: 'edit-1', made_for: project.files.files, ...(step === null ? { ops } : { take_back: step.patch }) }
     const running = this.start(['edit'], [folder, '--request', '-'], { input: JSON.stringify(request), writes: true })
     const free = this.hold(folder, running.process)
     const end = (ran: Ran | null) => this.end(ran, folder, number, what, step).finally(free)
@@ -277,7 +283,10 @@ export class Edits {
     const { answer } = got
     if (!this.is(number)) return { ...STALE, made: 'ok' in answer }
     if ('error' in answer) {
-      if (answer.error.code !== 'changed-since') return { kind: 'refused', refusal: answer.error, reread: null, unread: null, ...this.titles() }
+      const { code } = answer.error
+      const asks = code === 'has-uses' || code === 'busy'
+      if (asks) this.listed = { number: this.listed.number + 1, about: key(this.project()) }
+      if (code !== 'changed-since') return { kind: 'refused', refusal: answer.error, reread: null, unread: null, ...(asks ? { question: this.listed.number } : {}), ...this.titles() }
       const { read, unread } = await this.readAgain(folder, number, true)
       return this.is(number) ? { kind: 'refused', refusal: answer.error, reread: read, unread, ...this.titles() } : STALE
     }
