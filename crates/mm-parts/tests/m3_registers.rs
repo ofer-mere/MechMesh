@@ -1,11 +1,11 @@
-//! A device that is only a map of registers, behaviour `registers`: design of milestone 3, part 3.3, and the documentation of
+//! A device that is only a map of registers, behaviour `registers`. The source is the documentation of
 //! `Payload::Registers`.
 //!
 //! **The names:** the ports are those in `Registers::over`; a register with `from: Setting(name)` reads the setting of that name; a register with
 //! `from: Code` is the sample counter, whose rate is the setting `sample_rate` (an exact decimal, in Hz); fault `stuck`. No outputs.
 //!
-//! `bytes_per_address` is how many bytes stand **behind** one address, and `size` counts addresses (ruling W3-1 in `M3-open-readings.md`). **Left open
-//! there:** the order of the bytes with `low_byte_first` in a register of several addresses with several bytes each. Not tested.
+//! Ruled on 27 December 2026: `bytes_per_address` is how many bytes stand **behind** one address (1 to 4), and `size` counts addresses, so a register
+//! holds `size` times `bytes_per_address` bytes, at most 8. **Left open:** the order of the bytes with `low_byte_first` in a register of several addresses with several bytes each. Not tested.
 
 mod m3_rig;
 
@@ -97,7 +97,7 @@ fn writes(make: Make) {
     assert_eq!(answers(make, &device(map()), &[(&[0x20, 0xAB], 1)]), [ok(&[0x22])]);
 }
 
-/// Ruling W3-1. Two bytes behind each address: `one` = 0x1234 at 0 and `two` = 0xABCD at 1 have `size: 1`, `long` = 0x01020304 at 2 and 3 has
+/// Two bytes behind each address: `one` = 0x1234 at 0 and `two` = 0xABCD at 1 have `size: 1`, `long` = 0x01020304 at 2 and 3 has
 /// `size: 2`. The pointer goes on by one address after its second byte. A request that ends in the middle of an address leaves the pointer at it.
 fn two_bytes_behind_an_address(make: Make) {
     let list = [("one", register(0, 1, 0x1234, None)), ("two", register(1, 1, 0xABCD, None)), ("long", register(2, 2, 0x0102_0304, None))];
@@ -123,7 +123,7 @@ fn two_bytes_behind_an_address(make: Make) {
     assert!(make().start(&device(wide)).is_err());
 }
 
-/// Rulings N-6 and N-7: one rule for every address at which the device does not do what is asked. `secret` at 0x60 can only be written, `identity` at
+/// One rule for every address at which the device does not do what is asked. `secret` at 0x60 can only be written, `identity` at
 /// 0x75 only be read, 0x22 is behind the end of `high`.
 fn what_cannot_be_done(make: Make) {
     let mut map = map();
@@ -149,7 +149,7 @@ fn what_cannot_be_done(make: Make) {
     assert_eq!(said(Unmapped::Zero, &[(&[0x75, 1], 0), (&[0x75], 1), (&[0x1F, 1, 2], 1), (&[0x20], 1)]), [ok(&[]), ok(&[0x68]), ok(&[0x22]), ok(&[2])]);
 }
 
-/// Ruling N-9: after `stuck` the counter goes on from where it stood, with the next beat of its old rhythm. Stuck from 5.5 to 8.5 ms: the beats 0 to 5
+/// After `stuck` the counter goes on from where it stood, with the next beat of its old rhythm. Stuck from 5.5 to 8.5 ms: the beats 0 to 5
 /// were counted, and the beats 6, 7 and 8 are missing for good. The beat of 9 ms is the seventh, that of 10 ms the eighth.
 fn after_stuck(make: Make) {
     let at = [5600 * US, 8900 * US, 9 * MS, 9600 * US, 10 * MS];
@@ -182,7 +182,7 @@ fn a_setting(make: Make) {
     assert_eq!(answers(make, &s, &[(&[0x30], 2)]), [ok(&[5, 0])]);
 }
 
-/// 10.4 and decision 38: 1000 samples a second, the first at the beginning. At 10.07 ms there were the beats 0 to 10: 11 above the reset value, 111.
+/// 1000 samples a second, the first at the beginning. At 10.07 ms there were the beats 0 to 10: 11 above the reset value, 111.
 /// One ns before the beat of 10 ms there were 10, at it 11.
 fn the_sample_counter(make: Make) {
     let at = [MS / 2, 10 * MS - 1, 10 * MS, 10_070 * US];

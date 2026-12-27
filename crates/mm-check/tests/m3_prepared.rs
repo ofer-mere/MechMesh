@@ -1,4 +1,4 @@
-//! What the checker hands to a run: everything written out with full names. Design of milestone 3, parts 5, 6.2 and 8.1, and the documentation of
+//! What the checker hands to a run: everything written out with full names. The source is the documentation of
 //! `Prepared`, `System::events` and `Present`.
 //!
 //! The project is `tests/data/m3/prepared/project.yaml`. Each rule looks at what the product makes of it (not built yet), at the same written by hand
@@ -34,12 +34,12 @@ fn tone(bell: &str) -> Verb {
 
 type Rule = fn(&Prepared);
 
-/// Design 5: "`power_off: robot2` is written out as one event for each part inside, in the order of the names, all in one instant". The same for a
+/// `power_off: robot2` is written out as one event for each part inside, in the order of the names, all in one instant. The same for a
 /// counted name. The list is sorted by moment, then by the name of what changes: `bell1` before `crew1/head`. An event that already names one copy
 /// stays one.
 ///
-/// The same for `set` and `restart` (ruling W3-20 in `M3-open-readings.md`): a restart of an assembly is that of every part inside. In `tour` the part
-/// `legs` moves a body, so it is left out of all three, in the order `horn`, `lamp`.
+/// The same for `set` and `restart`. Ruled on 27 December 2026: a counted name means all its copies, for every verb, and a restart of an assembly is that of every
+/// part inside. A part that moves a body is left out of all three. In `tour` that is `legs`, so what is left comes in the order `horn`, `lamp`.
 fn written_out(p: &Prepared) {
     let seen: Vec<(Time, Verb)> = p.system.events.iter().map(|e| (e.at.unwrap(), e.verb.clone())).collect();
     let off = |part: &str| Verb::PowerOff { part: part.into() };

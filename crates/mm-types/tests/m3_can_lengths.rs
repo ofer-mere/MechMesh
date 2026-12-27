@@ -1,5 +1,5 @@
 //! How long a CAN frame is, against numbers that do not come from MechMesh: `mm-links/tests/data/m3/can-frame-lengths.txt`, whose head says
-//! how it was made, and the table of the design (part 10.1).
+//! how it was made, and the table below.
 //!
 //! `Reading` is a second way to count, written from the Bosch text (parts 3.1.1 and 5), with the ways to get it wrong. It shows today that
 //! the checks here can be passed and that they fail for each wrong reading.
@@ -24,7 +24,7 @@ fn frames() -> Vec<(u32, Vec<u8>, u32)> {
     frames
 }
 
-/// Table 10.1: identifier, data, bits before stuffing, inserted, stuffed, with the pause.
+/// The table: identifier, data, bits before stuffing, inserted, stuffed, with the pause.
 fn table() -> [(u32, Vec<u8>, [u32; 4]); 5] {
     [
         (0x201, vec![0x01, 0x10, 0x0e], [58, 5, 63, 76]),
@@ -91,7 +91,7 @@ impl Reading {
     }
 }
 
-/// The design's table and the file agree, and the file has what the head of it says.
+/// The table and the file agree, and the file has what the head of it says.
 #[test]
 fn the_table_of_the_design_is_what_can_utils_says() {
     assert_eq!(TAIL_BITS + PAUSE_BITS, 13);
@@ -135,7 +135,7 @@ fn what_is_no_frame() {
     assert_eq!(stuffed_bits(0, &[0; 9]), Err(BadFrame::Length(9)));
 }
 
-/// Rule 5.1: one division at the end. The bits of design 10.2 and 10.6, and speeds that do not divide a second:
+/// Rule 5.1: one division at the end. The bits of the frames in `mm-links/tests/m3_can.rs` and `m3_ethernet.rs`, and speeds that do not divide a second:
 ///
 /// | bits | bit/s | by hand | adding rounded bits |
 /// |---|---|---|---|

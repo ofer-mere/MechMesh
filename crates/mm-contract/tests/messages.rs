@@ -102,7 +102,7 @@ fn samples_of_milestone_3() {
     assert_eq!(lines, set(&["run", "asked", "event", "rx", "report", "drop", "life", "no_link", "tx", "test", "end"]));
 }
 
-/// The trap of design 2.1. This workspace builds serde_json with `arbitrary_precision`, and then three of serde's enum
+/// A trap: this workspace builds serde_json with `arbitrary_precision`, and then three of serde's enum
 /// forms cannot read a floating number. If this test fails one day, the rule "default form only" may be looked at again.
 #[test]
 fn only_the_default_form_of_an_enum_can_be_trusted() {

@@ -1,4 +1,4 @@
-//! Rule tests of the Ethernet cable: design parts 2.6 and 10.6, rules 1, 2, 5.1 and 10, and the documentation of `Link`.
+//! Rule tests of the Ethernet cable: rules 1, 2, 5.1 and 10 of `docs/design/exact-rules.md`, and the documentation of `Link`.
 //!
 //! 1 Gbit/s, so one byte is 8 ns; the smallest delay is 1,000 ns. On the wire stand 8 bytes in front, the frame filled up to 60 bytes, and 4 bytes
 //! of check sum; then the port is busy for 12 more:
@@ -89,7 +89,7 @@ fn what_can_change(make: Make) {
     assert!(set("rate_limit", share("1"), None));
 }
 
-/// Design 10.6, with every time that the records hold. The second frame, offered in the same instant, begins when the port is free, at 8,304, and
+/// Two frames, with every time that the records hold. The second frame, offered in the same instant, begins when the port is free, at 8,304, and
 /// arrives at 17,512; without the 12 byte times at 17,416.
 fn two_frames(make: Make) {
     let said = cable(make).run(&[offer(0, "a.eth", long(1)), offer(0, "a.eth", long(2))], S);

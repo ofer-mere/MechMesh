@@ -1,10 +1,10 @@
-//! The scenario that breaks every link: design of milestone 3, part 8.5.
+//! The scenario that breaks every link (`mechmesh test --break-links`).
 //!
 //! The links here have invented kinds and invented data under `break_test`: the code must know nothing else about them. The rules go through the whole
 //! chain (first pass, scenario, second pass), because nobody outside can make a `Generated`. Each runs on the product (not built yet), on a small right
 //! one of this file, and on wrong ones, of which each must be caught.
 //!
-//! Rulings P12, P13, W3-4, W3-5 and A-3 in `M3-open-readings.md`: a link whose cut and repair is seen is compared from its value at the end of the
+//! Ruled on 27 December 2026: a link whose cut and repair is seen is compared from its value at the end of the
 //! instant in which the window begins, not from 50 ms after it, or no such link could ever pass. Every change that ends is one event with `for`.
 
 use mm_contract::*;
@@ -203,7 +203,7 @@ fn the_windows(make: Make) {
     assert!(!made.not_broken[0].1.is_empty(), "it says why");
 }
 
-/// Ruling W3-5. A link that never rises tells nothing about its rhythm: 1 s each, 3 s for the last. With a rise the gaps from 0 to the first and from the
+/// A link that never rises tells nothing about its rhythm: 1 s each, 3 s for the last. With a rise the gaps from 0 to the first and from the
 /// last to the end count too, so one rise gives at least 15 s: at 4 s the gaps are 4 and 6 s, at 5 s twice 5 s, at 10 s it is one of 10 s.
 fn windows_of_a_slow_rhythm(make: Make) {
     for (at, long) in [(vec![], [1, 1, 3]), (vec![4], [18, 18, 20]), (vec![5], [15, 15, 17]), (vec![10], [30, 30, 32]), (vec![1, 8], [21, 21, 23])] {
@@ -321,15 +321,14 @@ fn the_first_moments(make: Make) {
     assert_eq!(anchor(make, halves(&[]), passed), Failed, "60 ms after the cut");
 }
 
-/// What rises in the very instant of a cut or a repair has its cause before it, so it belongs to the window that ends there (ruling A-3).
+/// What rises in the very instant of a cut or a repair has its cause before it, so it belongs to the window that ends there.
 fn a_rise_in_the_instant_of_the_cut(make: Make) {
     let only = |at: u64| [halves(&[CUT, 5000..8000]), vec![at]].concat();
     assert_eq!(anchor(make, halves(&[]), only(8000)), Passed, "the only one of the window before the cut");
     assert_eq!(anchor(make, halves(&[]), [halves(&[CUT]), vec![11000]].concat()), Failed, "in the instant of the repair: it came through the cut link");
 }
 
-/// Something is offered and nothing ever arrives: it does not work even whole, so it has failed, also if the first pass saw nothing or one rise only
-/// (ruling W3-4).
+/// Something is offered and nothing ever arrives: it does not work even whole, so it has failed, also if the first pass saw nothing or one rise only.
 fn nothing_ever_arrives(make: Make) {
     for before in [vec![], vec![5 * S]] {
         let sent = |to| ("anchor", "sent", every(100 * MS, 100 * MS, to));
@@ -367,7 +366,7 @@ fn a_wire_whose_cut_is_seen(make: Make) {
     assert_eq!(result(&[cut]), Failed);
     assert_eq!(result(&[repaired]), Failed);
     assert_eq!(result(&[2500 * MS]), Invalid, "a change before the cut shows nothing");
-    // In the instants themselves (ruling A-3): the first belongs to the window before the cut, the second to that of the cut
+    // In the instants themselves: the first belongs to the window before the cut, the second to that of the cut
     assert_eq!(result(&[3200 * MS]), Invalid);
     assert_eq!(result(&[3200 * MS, repaired]), Failed, "the cut was not seen");
     assert_eq!(result(&[3200 * MS, 4400 * MS]), Failed, "the repair was not seen");

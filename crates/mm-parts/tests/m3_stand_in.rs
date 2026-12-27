@@ -1,10 +1,9 @@
-//! The stand-in computer, behaviour `stand-in`: design of milestone 3, part 7, the documentation of `Payload::StandIn`, `When` and `Response`,
-//! and decision 38.
+//! The stand-in computer, behaviour `stand-in`. The source is the documentation of `Payload::StandIn`, `When` and `Response`.
 //!
-//! **The names,** all given by the contract or the design: ports as they come in `Start::ports`; outputs `<port>.sent`, `<port>.received`,
+//! **The names,** all given by the contract or fixed here: ports as they come in `Start::ports`; outputs `<port>.sent`, `<port>.received`,
 //! `<port>.errors` (whole numbers) and `<port>.level` (the text `high`, `low` or `open`) for a pin. No settings, no faults.
 //!
-//! Rulings P6 and P7 in `M3-open-readings.md`: `sent` and `received` count as the counters of a link do, bytes for a serial port and
+//! Ruled on 27 December 2026: `sent` and `received` count as the counters of a link do, bytes for a serial port and
 //! items for the others; an answer to a request counts 1 as received; what a link says by itself does not. The level of a pin that drives is the
 //! one that it put on its wire last, `open` before the first; that of a pin that reads is what it sees, first its pull, `open` without one.
 
@@ -58,7 +57,7 @@ fn frames(log: &Log) -> Vec<(u64, u32)> {
     log.sent.iter().filter_map(|(at, _, offer)| if let Offer::Can(f) = offer { Some((*at, f.id)) } else { None }).collect()
 }
 
-/// The example of the design: `left` each 10 ms until 6 s, `halt` from 6 s on. The last `left` is at 5.990 s and the first `halt` at 6 s: no gap,
+/// An example: `left` each 10 ms until 6 s, `halt` from 6 s on. The last `left` is at 5.990 s and the first `halt` at 6 s: no gap,
 /// and never both at once. `left` begins at 0, so it is sent 600 times.
 fn until_and_from(make: Make) {
     let log = play(make(), &computer(&[("left", can(513, every(10 * MS, 0, Some(6 * S)))), ("halt", can(514, every(10 * MS, 6 * S, None)))]), &[], 6100 * MS);
@@ -208,7 +207,7 @@ fn errors(log: &Log) -> Vec<(u64, i64)> {
 }
 
 /// On a port without a link a request is still sent, and the part ends it itself: 11 periods of 100 kHz later. A second one that is asked while the
-/// first has not ended gets `QueueFull` 1 us later, as on a bus (decision 38). After an end the next one is a first one again.
+/// first has not ended gets `QueueFull` 1 us later, as on a bus. After an end the next one is a first one again.
 fn a_port_without_a_link(make: Make) {
     let list = [("one", look(at(&[S, 2 * S]))), ("two", look(at(&[S + 50 * US])))];
     let mut s = computer(&list);

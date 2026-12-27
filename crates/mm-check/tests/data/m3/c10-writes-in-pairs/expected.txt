@@ -1,2 +1,2 @@
-# C10: not built yet, and the sentence has its word (W3-1 c).
+# C10: not built yet, and the sentence has its word.
 error+ | cannot-run-yet | * | "pairs"

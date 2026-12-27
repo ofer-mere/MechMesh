@@ -1,5 +1,4 @@
-//! Events that come while a run goes on: by hand, and from a script. Design of milestone 3, parts 6.2 point 4, 6.3 and 8.2, rows 15 and 16 of 15.1.
-//! Written before the session can do either.
+//! Events that come while a run goes on: by hand, and from a script. Written before the session can do either.
 //!
 //! **The rule of both rows:** the same events written into the project file give an equal recording, byte by byte. Only two things may differ: the
 //! `run` record, which holds the fingerprint of the project and its events, and the field `by` of an event.
@@ -203,9 +202,9 @@ fn trusted(place: &Place, project: PathBuf, starts: &str) -> PathBuf {
     project
 }
 
-/// Row 16. Line 4 begins at 2.000343711 s, inside the cut, and is lost. Lines 0 to 3, 5 and 6 arrive, so the sixth one is line 6: it begins at
+/// The script. Line 4 begins at 2.000343711 s, inside the cut, and is lost. Lines 0 to 3, 5 and 6 arrive, so the sixth one is line 6: it begins at
 /// 3.000343711 s and is complete 7.5 ms + 1 us later, at 3.007844711 s. The script is told of that instant, and what it asks for takes effect the reaction time of the project later: 1 ms, or what
-/// `time.script_reaction` says (decision 44, `System::script_reaction`). The cut has a moment of its own and was asked for before the first
+/// `time.script_reaction` says (`System::script_reaction`). The cut has a moment of its own and was asked for before the first
 /// instant, so it does not wait.
 fn the_same_list(reaction: u64) -> String {
     format!("      - {{ at: 2s, cut: cable, for: 500ms }}\n      - {{ at: {}ns, set: cable.delay, to: 10ms }}\n", 3_007_844_711 + reaction)
@@ -267,7 +266,8 @@ fn a_script_that_fails() {
     }
 }
 
-/// `lasting=` stands at every call that can be undone, and it is the `for` of the file (ruling W3-22 in `M3-open-readings.md`).
+/// `lasting=` stands at every call that can be undone, and it is the `for` of the file. Ruled on 27 December 2026: `.set`,
+/// `.cut`, `.unplug` and `.power_off` all take it.
 const LASTING: [(&str, &str); 4] = [
     ("run.at(\"1s\").set(\"cable.delay\", \"2ms\", lasting=\"500ms\")", "{ at: 1s, set: cable.delay, to: 2ms, for: 500ms }"),
     ("run.at(\"3s\").cut(\"cable\", lasting=\"500ms\")", "{ at: 3s, cut: cable, for: 500ms }"),

@@ -52,8 +52,8 @@ const RULES: [Rule; 13] = [
 /// Only these read the clock of the PC or wait: limits, pacing and the report.
 const MAY_READ_THE_CLOCK: [&str; 2] = ["mm-host", "mm-session"];
 const CLOCK_AND_WAITING: [&str; 9] = ["Instant", "SystemTime", "UNIX_EPOCH", "elapsed", "Duration", "sleep", "park_timeout", "recv_timeout", "wait_timeout"];
-/// One file more may wait, and only that. The lock of `mechmesh edit` is tried 20 times, 50 ms apart (design of milestone 2,
-/// 2.4, point 3). It counts its tries and reads no clock, and no code of a run waits there.
+/// One file more may wait, and only that. The lock of `mechmesh edit` is tried 20 times, 50 ms apart. It
+/// counts its tries and reads no clock, and no code of a run waits there.
 const MAY_WAIT: (&str, [&str; 2]) = ("mechmesh/src/edit.rs", ["sleep", "Duration"]);
 /// Only this one starts a process.
 const MAY_START_A_PROCESS: [&str; 1] = ["mm-host"];

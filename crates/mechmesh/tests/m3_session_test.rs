@@ -1,5 +1,5 @@
-//! `mechmesh test` from outside: its exit codes (design of milestone 3, parts 8.1 and 8.3, row 14 of 15.1), and the delays and the ratio that the
-//! session computes for every link (6.5). Written before the command exists.
+//! `mechmesh test` from outside: its exit codes, and the delays and the ratio that the
+//! session computes for every link. Written before the command exists.
 //!
 //! **The numbers.** The sensor sends the 6 bytes `hello` and a line feed twice a second from 343.711 us on, so line n begins at n · 0.5 s + 0.343711 ms.
 //! The ports have 1 start bit, 8 data bits, a parity bit and 2 stop bits at 9600 bit/s: a byte takes 12 / 9600 s = 1.25 ms exactly. Every byte
@@ -107,8 +107,8 @@ const CASES: [Case; 17] = [
     Case { what: "a length and no test", scenarios: &[], common: &[], options: &["--for", "2s"], run: &[], code: 2 },
 ];
 
-/// What an implementation says to a case: the exit code, and the scenarios that ran with their results. If there is nothing to judge, nothing runs
-/// (ruling W3-16 in `M3-open-readings.md`).
+/// What an implementation says to a case: the exit code, and the scenarios that ran with their results. Ruled on 27 December 2026: if the
+/// chosen scenarios have no test at all, nothing is run, and the code is 2 at once.
 type Answer = (i32, Vec<(String, Vec<(String, R)>)>);
 
 fn judge(case: &Case, (code, ran): &Answer) -> Result<(), String> {
@@ -153,7 +153,7 @@ fn exit_codes() {
                 let bad = |r| results.iter().any(|(_, seen)| *seen == r);
                 let (verdict, reason) = match (bad(Failed), bad(Invalid)) {
                     (false, false) => ("passed", Json::Null),
-                    // Also if another one was invalid (ruling W3-14)
+                    // Also if another one was invalid
                     (true, _) => ("failed", json!("test-failed")),
                     (false, true) => ("failed", json!("test-invalid")),
                 };
@@ -201,7 +201,6 @@ fn a_run_is_judged_too() {
 }
 
 /// Whoever gives no length, or one too many, is told what to do: "say how long with --for, for example --for 10s, or write a scenario with a duration"
-/// (ruling W3-13).
 #[test]
 #[ignore = "waits for W8a"]
 fn the_sentences_about_the_length() {
@@ -216,7 +215,7 @@ fn the_sentences_about_the_length() {
 }
 
 /// `--break-links` alone: no scenario, no test and no length. The generated scenario has its own length, and its result for the link is a test, so there is
-/// something to judge. It needs `break_test: { slow: { set: delay, to: 10ms }, shows: delivered }` in `serial-cable`, as design 8.5 has it.
+/// something to judge. It needs `break_test: { slow: { set: delay, to: 10ms }, shows: delivered }` in `serial-cable`.
 ///
 /// The cable passes. In the quiet pass the last byte of a line arrives at n · 0.5 s + 7.844711 ms and the first one of the next line 493.75 ms later:
 /// that is the longest gap, so a window is 1.48125 s. Slow from 2 s, normal from 3.48125 s, cut from 4.9625 s, repaired from 6.44375 s to 9.925 s. The
@@ -294,7 +293,7 @@ fn runs_that_fail_and_runs_without_trust() {
 // ---- the delays ------------------------------------------------------------------------------------------------------------------------
 
 /// What every link must report at the end, in ns and as a decimal. None: it has no value. The mean is rounded to the nearest ns, half away from zero, and
-/// the ratio **down** to nine digits after the point, so that 1 says that nothing at all was lost (ruling W3-15).
+/// the ratio **down** to nine digits after the point, so that 1 says that nothing at all was lost.
 struct Way {
     what: &'static str,
     /// In ms: 10 s, but for one.

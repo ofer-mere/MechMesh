@@ -1,5 +1,5 @@
-//! Rule tests of the signal wire (`signal-wire` with two ends, `signal-net` with more): design part 2.5, rules 2 and 10, and the documentation of
-//! `Link` and `Level`. The smallest delay is 1,000 ns. `button.out` drives; `drive.stop` and, on a net, `lamp.in` read.
+//! Rule tests of the signal wire (`signal-wire` with two ends, `signal-net` with more): rules 2 and 10 of `docs/design/exact-rules.md`, and the
+//! documentation of `Link` and `Level`. The smallest delay is 1,000 ns. `button.out` drives; `drive.stop` and, on a net, `lamp.in` read.
 //!
 //! A level that a driver sends comes as an arrival (`1000 high`), one that the wire makes by itself as a report (`1000 says low`).
 

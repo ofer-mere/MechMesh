@@ -1,4 +1,5 @@
-//! Rule tests of the I2C bus: design parts 2.4 and 10.4, rules 4, 8 and 12, and the documentation of `Link`, `Response` and `Line::unanswered`.
+//! Rule tests of the I2C bus: rules 4, 8 and 12 of `docs/design/exact-rules.md`, and the documentation of `Link`, `Response` and
+//! `Line::unanswered`.
 //! The numbers that rules 4 and 12 use themselves (0.2, 0.3 and 0.5 ms) fit no count of bytes: `mm-engine/tests/m3_links.rs` has them.
 //!
 //! 400 kHz, so one period is 2,500 ns. START 1, STOP 1, a repeated START 0, each byte and each address byte 9:
@@ -86,7 +87,7 @@ fn what_can_change(make: Make) {
     assert!(delay(whole(0)) && delay(whole(2_000_000)) && !delay(whole(-1)) && !delay(Value::Switch(true)));
 }
 
-/// Table 10.4, with every time that the records hold. The device takes its value, which rises by 1 each ms, when it has understood: at 10.07 ms it
+/// The table above, with every time that the records hold. The device takes its value, which rises by 1 each ms, when it has understood: at 10.07 ms it
 /// is 10. A device that is asked at the end of the exchange gives 12.
 fn a_late_answer(make: Make) {
     let sensor = |now: u64, d: &Delivery| {

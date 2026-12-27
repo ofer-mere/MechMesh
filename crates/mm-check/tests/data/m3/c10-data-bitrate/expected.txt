@@ -1,2 +1,2 @@
-# C10: CAN FD is not built yet. The type of the port alone does not say that somebody wants it: the twin runs as classic CAN (W3-10 a).
+# C10: CAN FD is not built yet. The type of the port alone does not say that somebody wants it: the twin runs as classic CAN.
 error+ | cannot-run-yet | * | "data_bitrate"

@@ -1,6 +1,6 @@
-//! The motor drive, behaviour `speed-drive`: design of milestone 3, parts 3.1 and 10.5.
+//! The motor drive, behaviour `speed-drive`.
 //!
-//! Every number here was worked out by hand from those rules; the working stands beside it. Unless a test says something else, the drive has
+//! Every number here was worked out by hand from the rules that stand at the tests; the working stands beside it. Unless a test says something else, the drive has
 //! the start offset 0, an acceleration of 3600 deg/s², which is 3.6 deg/s for each point of its grid of 1 ms, and a command timeout of 200 ms.
 //!
 //! **The names** (nobody else has fixed them): ports `can` and `stop`; settings `node_id`, `command_timeout`, `acceleration`, `replace`; the
@@ -137,7 +137,7 @@ fn what_arrived_up_to_now(make: Make) {
     log.is("velocity", 2 * MS, dec("-3.6"));
 }
 
-/// 10.5: the last command that gets through arrives before 5.0004 s and is taken at 5.001 s. 200 ms later, at 5.201 s, it is no longer *less than*
+/// The last command that gets through arrives before 5.0004 s and is taken at 5.001 s. 200 ms later, at 5.201 s, it is no longer *less than*
 /// 200 ms ago. Nothing arrives then, so the drive has to ask for that moment itself, and for 5.3 s, where the speed is 0. The position is
 /// 18.18 + 0.36 · 5100 = 1854.18 at 5.200 s and 17.82 more, 1872, at 5.300 s.
 ///
@@ -167,7 +167,7 @@ fn timeout(make: Make) {
     log.is("enabled", 500 * MS, false);
 }
 
-/// 10.5: the bus is repaired at 5.907 s. The command that waited arrives at 5.907145 s and counts at 5.908 s: 1 ms after the repair. If it was lost,
+/// The bus is repaired at 5.907 s. The command that waited arrives at 5.907145 s and counts at 5.908 s: 1 ms after the repair. If it was lost,
 /// the next one arrives at 5.910145 s and counts at 5.911 s. The ramp needs 100 points again: 360 deg/s at 6.007 s, after 1872 + 18.18 = 1890.18 deg.
 fn recovery(make: Make) {
     let before = feed(&[&[closed()], &commands(0, 5 * S, true, 3600), &[command(5 * S + 395 * US, true, 3600)]]);
@@ -181,7 +181,7 @@ fn recovery(make: Make) {
     assert_eq!(log.changes("enabled")[2..], switches(&[(5201 * MS, false), (5911 * MS, true)]));
 }
 
-/// 10.5: pressed at 8 s, the level arrives at 8.000001 s and is seen at 8.001 s, and the speed is 0 at the 100th point, 8.100 s. The way is the sum of
+/// Pressed at 8 s, the level arrives at 8.000001 s and is seen at 8.001 s, and the speed is 0 at the 100th point, 8.100 s. The way is the sum of
 /// (360 - 3.6 i) · 0.001 for i = 1 to 100 = 36 - 18.18 = 17.82 deg: from 18.18 + 0.36 · 7900 = 2862.18 at 8 s to 2880 deg.
 ///
 /// Released at 9 s, the stop is held, although the commands go on. A command with enable = 0 ends it (10.01 s), and the next one with enable = 1
@@ -214,7 +214,7 @@ fn a_stop_that_met_nothing_is_not_held(make: Make) {
     log.is("stopped", 250 * MS, false);
 }
 
-/// Ruling N-1, first half (decision 50): a machine must not start because somebody lets go of a button. Pressed at 100 ms, told to go at 111 ms, released
+/// Ruled on 27 December 2026, first half: a machine must not start because somebody lets go of a button. Pressed at 100 ms, told to go at 111 ms, released
 /// at 200 ms: it never turned, and the stop is held all the same. A 0 taken at 501 ms ends it, and the next command, offered at 510 ms, starts the drive.
 ///
 /// "Would be enabled" means also in time: the only command was taken at 1 ms and is late from 201 ms on, so a press at 300 ms holds nothing.
@@ -230,7 +230,7 @@ fn a_stop_is_held_before_it_turns(make: Make) {
     assert_eq!(log.changes("enabled"), switches(&[(0, false), (MS, true), (201 * MS, false), (501 * MS, true)]));
 }
 
-/// Ruling N-1, second half: a 0 ends the stop only if it is taken at a grid point at which the input does not have the stop level. Pressed at 100 ms, a 0
+/// Ruled on 27 December 2026, second half: a 0 ends the stop only if it is taken at a grid point at which the input does not have the stop level. Pressed at 100 ms, a 0
 /// at 151 ms, released at 200 ms, and commands to go from 160 or from 300 ms on: the stop is still held. The 0 taken at 401 ms ends it. A 0 that is
 /// taken at the very point at which the release is seen ends it too.
 fn a_zero_while_pressed_ends_nothing(make: Make) {
@@ -252,7 +252,7 @@ fn a_zero_while_pressed_ends_nothing(make: Make) {
     assert_eq!(log.changes("enabled"), switches(&[(0, false), (MS, true), (100 * MS, false), (210 * MS, true)]));
 }
 
-/// Ruling N-2: the level at the grid point counts. Pressed for 0.8 ms between two points, it is not seen. Pressed for 1 ms over the point 101 ms, it is
+/// The level at the grid point counts. Pressed for 0.8 ms between two points, it is not seen. Pressed for 1 ms over the point 101 ms, it is
 /// seen there and held.
 fn a_press_between_two_points(make: Make) {
     let run = |up: u64| {
@@ -266,7 +266,7 @@ fn a_press_between_two_points(make: Make) {
     assert_eq!(log.changes("enabled"), switches(&[(0, false), (MS, true), (101 * MS, false)]));
 }
 
-/// Ruling N-3: a setting that changes counts from the next grid point on, or from this one if the event falls on it.
+/// A setting that changes counts from the next grid point on, or from this one if the event falls on it.
 ///
 /// One command, taken at 1 ms. The timeout becomes 100 ms at 50 ms: late at 101 ms. At 150 ms: late at once. 1 ns later: at 151 ms. It becomes 300 ms at
 /// 100 ms: late at 301 ms.
@@ -293,7 +293,7 @@ fn settings_that_change(make: Make) {
     }
 }
 
-/// Ruling N-4: the step of the speed for one point is the acceleration times 1 ms in millionths of a degree per second, to the nearest, half away from
+/// The step of the speed for one point is the acceleration times 1 ms in millionths of a degree per second, to the nearest, half away from
 /// zero, and at least 1. 0.0025 deg/s² is 2.5 millionths, so 3; 0.0015 is 1.5, so 2; 0.0014 is 1.4, so 1; 0.0001 is 0.1, so 1. An acceleration of 0
 /// or less is refused at the start.
 fn the_step_of_the_ramp(make: Make) {
@@ -338,7 +338,7 @@ fn a_level_that_the_link_reports(make: Make) {
 }
 
 /// An input without a pull on which nobody drives has no level. `open` is not the level that stops, whichever that is, so it does not
-/// stop (ruling P3 in `M3-open-readings.md`); the checker warns.
+/// stop (ruled on 27 December 2026); the checker warns.
 fn an_open_input_without_a_pull(make: Make) {
     for stops_at in [StopsAt::Low, StopsAt::High] {
         let mut s = drive();
@@ -349,7 +349,7 @@ fn an_open_input_without_a_pull(make: Make) {
 }
 
 /// The five outputs have a value at the end of the first instant. `late` is true from the beginning, because no command came in time,
-/// and `stopped` too, because the pull gives the stop level; both end by themselves (rulings P1 and P2).
+/// and `stopped` too, because the pull gives the stop level; both end by themselves.
 fn the_beginning(make: Make) {
     let log = play(make(), &drive(), &[closed(), command(3 * MS, true, 3600)], 10 * MS);
     assert_eq!(log.names(), ["enabled", "late", "position", "stopped", "velocity"], "no other output exists");
@@ -361,7 +361,7 @@ fn the_beginning(make: Make) {
     assert_eq!(state(&log, 0), (0, 0, STOPPED | LATE));
 }
 
-/// `State` goes out at each beat, the first at the beginning (decision 34). It holds the state of the last grid point: with 3 Hz the first beat is at
+/// `State` goes out at each beat, the first at the beginning. It holds the state of the last grid point: with 3 Hz the first beat is at
 /// 333,333,333 ns, and the message says what was true at 333 ms: 18.18 + 0.36 · 233 = 102.06 deg.
 fn state_between_two_points_of_the_grid(make: Make) {
     let log = play(make(), &states(drive(), "3"), &feed(&[&[closed()], &commands(0, S, true, 3600)]), S);

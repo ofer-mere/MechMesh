@@ -1,6 +1,6 @@
-//! Rule tests of the CAN bus: design parts 2.3, 10.2, 10.3 and 10.5, rules 1, 2, 8, 10 and 12, and the documentation of `Link`.
+//! Rule tests of the CAN bus: rules 1, 2, 8, 10 and 12 of `docs/design/exact-rules.md`, and the documentation of `Link`.
 //!
-//! 500 kbit/s, so one bit is 2,000 ns; the smallest delay is 1,000 ns. A frame of S stuffed bits (table 10.1; they are compared with can-utils
+//! 500 kbit/s, so one bit is 2,000 ns; the smallest delay is 1,000 ns. A frame of S stuffed bits (they are compared with can-utils
 //! in `mm-types/tests/m3_can_lengths.rs`) arrives (S + 9) bits and one delay after its begin, and the bus is free after S + 13 bits:
 //!
 //! | | S | arrives after | its own end after | bus free after |
@@ -54,7 +54,7 @@ fn seed_with(wanted: &[bool]) -> u64 {
 
 // ---- What is made, and what is refused ------------------------------------------------------------------------------------------------------
 
-/// `LinkFacts`, design 2.3 ("`can-bus` refuses false"), and `make`: nothing is ignored without a word.
+/// `LinkFacts` and `make`: `can-bus` refuses `sends_again: false`, and nothing is ignored without a word.
 fn what_a_bus_is(make: Make) {
     let good = bus(make, &["a.can", "b.can"]);
     let facts = good.link().facts();
@@ -103,7 +103,7 @@ fn what_can_change(make: Make) {
 
 // ---- Length, order, load -------------------------------------------------------------------------------------------------------------------
 
-/// Design 10.2, "Delay with waiting", with every time that the records hold. Without the pause A arrives at 1,383,000, without stuff bits at
+/// Delay with waiting, with every time that the records hold. Without the pause A arrives at 1,383,000, without stuff bits at
 /// 1,357,000 (98 + 13 + 58 + 9 = 178 bits), first come first served (or by name) at 1,145,000.
 fn two_frames_in_one_instant(make: Make) {
     let said = bus(make, &["a.can", "b.can"]).run(&[offer(MS, "a.can", a()), offer(MS, "b.can", b())], S);
@@ -118,7 +118,7 @@ fn two_frames_in_one_instant(make: Make) {
     assert_eq!(said.rx, [(1_237_000, first), (1_389_000, second)]);
 }
 
-/// Design 10.2: 1,000 frames of 152,000 ns in each second are 15.2 %, in the first one too, and until 0.5 s (500 frames in 0.5 s). Without
+/// 1,000 frames of 152,000 ns in each second are 15.2 %, in the first one too, and until 0.5 s (500 frames in 0.5 s). Without
 /// stuff bits 14.2 %, without the pause 14.6 %.
 fn load_of_a_thousand_frames(make: Make) {
     let mut list: Vec<_> = (0..2500).map(|k| offer(k * MS, "a.can", a())).collect();
@@ -193,7 +193,7 @@ fn a_port_with_another_speed(make: Make) {
 
 // ---- Disturbed ----------------------------------------------------------------------------------------------------------------------------
 
-/// Design 10.3: a damaged attempt keeps the bus S + 20 = 83 bits = 166,000 ns. Disturbed once from 1 ms: arrival at 1,311,000. An attempt of
+/// A damaged attempt keeps the bus S + 20 = 83 bits = 166,000 ns. Disturbed once from 1 ms: arrival at 1,311,000. An attempt of
 /// S + 13 + 20 bits (as experiment 24 had it) gives 1,337,000; a frame that is lost never arrives.
 fn disturbed_once(make: Make) {
     let plan = Plan { seed: seed_with(&[true, false]), ..bus(make, &["a.can", "b.can"]) };
@@ -255,7 +255,7 @@ fn disturbed_for_one_sender(make: Make) {
 
 // ---- Cut, plug, power ------------------------------------------------------------------------------------------------------------------------
 
-/// Design 10.5, case (b). A bus that loses the frame says lost 1 and nothing arrives. The frame is `in_flight` during the cut.
+/// A frame that is cut goes back into its port and is sent again. A bus that loses the frame says lost 1 and nothing arrives. The frame is `in_flight` during the cut.
 fn a_cut_inside_a_frame(make: Make) {
     let list = [offer(S, "a.can", a()), cut(S + 100_000), look(S + 5 * MS, &["count", "up"]), restore(S + 10 * MS), look(2 * S, &["count", "up"])];
     let said = bus(make, &["a.can", "b.can"]).run(&list, 2 * S);
@@ -280,7 +280,7 @@ fn a_cut_attempt_counts_for_the_luck(make: Make) {
     assert_eq!(said.tx.iter().map(|(_, s)| s.attempt).collect::<Vec<_>>(), [0, 1, 2]);
 }
 
-/// Design 10.5: commands every 10 ms, cut at 5.007 s, repaired at 5.907 s. Ninety wait (5.010 to 5.900 s), each replaces the one before: 89 lost,
+/// Commands every 10 ms, cut at 5.007 s, repaired at 5.907 s. Ninety wait (5.010 to 5.900 s), each replaces the one before: 89 lost,
 /// 1 kept, and it arrives at 5.907145 s. A port that does not send again keeps none, and the next one arrives at 5.910145 s; a drive that looks
 /// at every ms then works again at 5.911 s in place of 5.908 s.
 fn commands_that_replace_each_other_over_a_cut(make: Make) {
@@ -295,7 +295,7 @@ fn commands_that_replace_each_other_over_a_cut(make: Make) {
     assert_eq!((drops.len(), drops[0], drops[88]), (89, "5020000000 drop 501 a.can replaced", "5900000000 drop 589 a.can replaced"));
 }
 
-/// Design 10.5, case (a), and 2.3: 14 wait, the 15th (5.150 s) and all later ones are refused: 90 - 14 = 76. Each refusal is a drop at once and a
+/// Commands that do not replace each other: 14 wait, the 15th (5.150 s) and all later ones are refused: 90 - 14 = 76. Each refusal is a drop at once and a
 /// report one delay later. After the repair 14 old frames leave one after the other, 152,000 ns apart, before the command of 5.910 s.
 fn fourteen_old_frames_after_a_repair(make: Make) {
     let mut list: Vec<_> = (500..=591).map(|k| offer(k * 10 * MS, "a.can", a())).collect();
@@ -622,7 +622,7 @@ fn wrong_bus(wrong: Wrong, spec: &LinkSpec, ends: &[(PortName, PortSpec)], seed:
     Ok(Box::new(bus))
 }
 
-/// S of the frames that these tests use, from table 10.1; the rest from the smallest case.
+/// S of the frames that these tests use, as counted in `mm-types/tests/m3_can_lengths.rs`; the rest from the smallest case.
 fn stuffed(frame: &OfferedCan, stuffing: bool) -> u64 {
     match (frame.id, stuffing) {
         (0x201, true) => 63,

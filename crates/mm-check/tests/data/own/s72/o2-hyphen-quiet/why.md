@@ -1,1 +1,1 @@
-Brief: a hyphen that is no minus sign.
+a hyphen that is no minus sign.

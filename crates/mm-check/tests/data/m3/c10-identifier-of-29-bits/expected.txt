@@ -1,2 +1,2 @@
-# C10: 29-bit identifiers are not built yet (W3-10 b).
+# C10: 29-bit identifiers are not built yet, and that is a missing thing and not a mistake.
 error+ | cannot-run-yet | ~b |

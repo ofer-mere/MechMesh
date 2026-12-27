@@ -1,2 +1,2 @@
-# C14: a script cannot change the instant that it looked at. 1 ns is the shortest (W3-19).
+# C14: a script cannot change the instant that it looked at. 1 ns is the shortest.
 error | * | ~time | "script_reaction"

@@ -11,8 +11,8 @@ milestone 2 (parts 2.1 to 2.3) before the editor existed.
 | `comments.txt` | Optional. `gone <line> <the comment from its `#` to the end of the line>` and `left <line>`. Lines count in the text before the edit. Without the file, both lists must be empty |
 | `form.txt` | Optional. Line ends and byte order mark, which Git could change if they were stored |
 
-The name of a folder begins with its row in the table of design 2.3. `22-` covers a row of the table in
-2.2, `23-NN` point NN of the lead's decisions on the places where the table was silent, `order-` the order of changes, `x-` paths that are not there.
+The name of a folder begins with a number: `22-` covers one kind of change, `23-NN` a decision on a place
+that the rules for these kinds did not cover, `order-` the order of changes, `x-` paths that are not there.
 
 ## changes.json
 

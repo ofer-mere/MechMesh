@@ -1,2 +1,2 @@
-# C5: an identifier has 29 bits at most, so this is a mistake and not a thing that is missing (W3-10 b). 0x800 is in c10-identifier-of-29-bits.
+# C5: an identifier has 29 bits at most, so this is a mistake and not a thing that is missing. 0x800 is in c10-identifier-of-29-bits.
 error | !cannot-run-yet | ~b |

@@ -1,8 +1,8 @@
-//! The results of tests: design of milestone 3, part 8.1 with its table, and the documentation of `Judge` and `TestRecord`.
+//! The results of tests. The source is the documentation of `Judge` and `TestRecord`.
 //!
 //! Each rule runs on the product (not built yet), on a small right judge of this file, and on wrong ones, of which each must be caught.
 //!
-//! Rulings P9 to P11, A-1 and A-2 in `M3-open-readings.md`: with `change` the `value` of a result is the difference; a floating number counts as the
+//! Ruled on 27 December 2026: with `change` the `value` of a result is the difference; a floating number counts as the
 //! shortest decimal that reads back to it; a run that ended early keeps what was certain already, and `at_end` has one look or none.
 
 use mm_contract::*;
@@ -134,7 +134,7 @@ fn eventually(make: Make) {
 }
 
 /// True at the end of `during`, whatever was before. Only that one look decides, so it counts one. No value at the end: invalid, with none, although
-/// there were values before (ruling A-2).
+/// there were values before.
 fn at_end(make: Make) {
     for (is, during, result, value) in [
         (Compare::Equals(whole(8)), (2, 8), Passed, 8),
@@ -176,7 +176,7 @@ fn the_moments(make: Make) {
 // ---- comparing -------------------------------------------------------------------------------------------------------------------------
 
 /// Numbers are compared as numbers, whatever kind they are, and exactly. A floating number counts as the shortest decimal that reads back to it, which is
-/// how it is printed (ruling P11): the floating 0.1 holds 0.1000000000000000055…, and it is equal to 0.1 all the same. After that nothing is rounded:
+/// how it is printed: the floating 0.1 holds 0.1000000000000000055…, and it is equal to 0.1 all the same. After that nothing is rounded:
 /// 0.1 + 0.2 in floating numbers prints as 0.30000000000000004, and that is above 0.3.
 fn numbers_are_numbers(make: Make) {
     use Compare::*;
@@ -280,7 +280,7 @@ fn programs(make: Make) {
 // ---- a run that ended too early ----------------------------------------------------------------------------------------------------------
 
 /// The run ended at 4 s and not at 10. A result that is certain already stands; everything else whose `during` did not reach its end is invalid, so half
-/// of an `always` is no promise. An end at exactly 4 s was seen (ruling A-1).
+/// of an `always` is no promise. An end at exactly 4 s was seen.
 fn a_run_that_ended_early(make: Make) {
     let tests = [
         look("seen", Compare::Equals(whole(2)), Must::Eventually, (1, 9)),
@@ -622,7 +622,7 @@ impl Judging for Model {
                 _ => note.holds.is_some(),
             };
             let nothing = note.looks == 0 || (*must == Must::AtEnd && at_end.is_none());
-            // Ruling A-1: what is not certain yet needs the end of `during`
+            // What is not certain yet needs the end of `during`
             let certain = match must {
                 Must::Always => note.fails.is_some(),
                 Must::Eventually => note.holds.is_some(),

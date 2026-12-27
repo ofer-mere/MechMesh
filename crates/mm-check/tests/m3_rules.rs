@@ -1,4 +1,4 @@
-//! What the checker must find for milestone 3: design part 11 (C1 to C14), the limits of part 7, and the narrowed rule `assembly-motion`.
+//! What the checker must find for milestone 3: the rules C1 to C14 below, the limits of a stand-in's list, and the narrowed rule `assembly-motion`.
 //!
 //! Written from the design, without a look at the checker's code. `tests/data/m3/<case>/` holds a project with one mistake, `twin/` the same project
 //! without it, and `expected.txt` the reason and what must be found. All parts and links come from `tests/data/m3/core`, a library with invented names,
@@ -204,7 +204,8 @@ fn c5_a_thousand_entries() {
 }
 
 /// C5: at most 200,000 points of paths in a project, counted after the copies are written out: two robots with one file of 100,000 points, and one cart
-/// with one point more. The error names the number and the largest file (ruling W3-12 in `M3-open-readings.md`).
+/// with one point more. The error names the number and the largest file. Ruled on 27 December 2026: all points stand in one line of
+/// the recording, which has a limit of 64 MiB.
 #[test]
 fn c5_points_of_all_paths() {
     let place = |points: usize| {
@@ -268,7 +269,7 @@ fn copy_without_new_keys(from: &Path, to: &Path) {
 }
 
 /// The cases themselves are right files but for the one mistake: no twin has an error in the checker of today, if the new keys are taken out. Only the
-/// robots that bring what moves them are refused today, with exactly that rule, an event that names all copies at once, and a restart of an assembly, which design 5 allows.
+/// robots that bring what moves them are refused today, with exactly that rule, an event that names all copies at once, and a restart of an assembly, which milestone 3 allows.
 #[test]
 fn the_twins_are_right_files() {
     let place = Path::new(env!("CARGO_TARGET_TMPDIR")).join("m3_rules");

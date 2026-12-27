@@ -238,7 +238,7 @@ fn a_pause_is_more_than_0_ns() {
     assert_eq!(two_writes(260_417).sent_by("a.uart"), [(260_416, 3, 0, 0, None), (520_833, 3, 260_417, 0, None)]);
 }
 
-/// Rule 5.3: "The end of a write does not end a chunk"; design section 3, the cable, point 1: a byte starts "when the byte before it
+/// Rule 5.3: "The end of a write does not end a chunk"; a byte starts "when the byte before it
 /// ends". So it does not matter how the bytes were written, as long as the wire never falls quiet.
 #[test]
 fn the_end_of_a_write_does_not_end_a_piece() {
@@ -259,7 +259,7 @@ fn the_end_of_a_write_does_not_end_a_piece() {
     }
 }
 
-/// Rule 5.5; `expected.md` 5c; design 2b: `max(1, floor(longest_piece_ns * 2 * baud / (half_bits * 10^9)))`.
+/// Rule 5.5; `expected.md` 5c; `max(1, floor(longest_piece_ns * 2 * baud / (half_bits * 10^9)))`.
 #[test]
 fn the_longest_piece() {
     let longest = |plug: Plug| wire(plug).run(&[(0, "a.uart", &some(40))]).lengths("a.uart")[0];
@@ -282,7 +282,7 @@ fn the_smaller_limit_of_both_ends_counts() {
     }
 }
 
-/// Design 2.3, "for the tests": 25 bytes at 115200 in pieces of 10 over 1 us. In a `Sent` "the times are those at the sender".
+/// 25 bytes at 115200 in pieces of 10 over 1 us. In a `Sent` "the times are those at the sender".
 /// `Delivery::sent_at`: when the first bit of the first byte started. `Leg::planned`: when the cable expects it to arrive.
 #[test]
 fn when_the_next_piece_can_arrive() {
@@ -297,7 +297,7 @@ fn when_the_next_piece_can_arrive() {
     }
 }
 
-/// Design 2.3: "the first byte of a line at 9600 bit/s, offered at time 0, as the receiver gets it over a cable with 1 us of delay".
+/// The first byte of a line at 9600 bit/s, offered at time 0, as the receiver gets it over a cable with 1 us of delay.
 #[test]
 fn the_example_of_the_design() {
     let traffic = wire(SLOW).run(&[(0, "a.uart", b"data")]);
@@ -308,7 +308,7 @@ fn the_example_of_the_design() {
 }
 
 /// `Bytes::next_by`: "there exactly when more bytes wait behind this piece without a pause". Ten bytes fill a longest piece, which
-/// ends at 868,055 ns; only in that instant is it known whether more follow (design section 3, the cable, point 2).
+/// ends at 868,055 ns; only in that instant is it known whether more follow.
 #[test]
 fn next_by_only_when_bytes_wait() {
     let ten = some(10);
@@ -338,7 +338,7 @@ fn pieces_of_both_directions_are_numbered_by_name() {
     assert_eq!(traffic.tx.iter().map(|(_, s)| (s.n.get(), s.from.port(), s.from.part())).collect::<Vec<_>>(), [(0, "uart", "b"), (1, "uart", "a")]);
 }
 
-/// Design section 3, the cable: "one queue of bytes per direction". Traffic of one side changes nothing for the other.
+/// One queue of bytes for each direction. Traffic of one side changes nothing for the other.
 #[test]
 fn the_two_directions_do_not_disturb_each_other() {
     let lossy = || wire(TEN).with("loss", share("0.3"));
@@ -355,7 +355,7 @@ fn the_two_directions_do_not_disturb_each_other() {
 
 // ---- Delay and counters -----------------------------------------------------------------------------------------------------------------
 
-/// Design section 3, the cable, point 5: the smallest delay of the link type plus the condition `delay`. Several pieces can be on
+/// The smallest delay of the link type plus the condition `delay`. Several pieces can be on
 /// their way at once. `LinkFacts`: "the shortest time from offer to arrival that the delay alone gives".
 #[test]
 fn the_delay_moves_every_arrival() {
@@ -369,7 +369,7 @@ fn the_delay_moves_every_arrival() {
     assert_eq!(traffic.sent_by("a.uart"), wire(TEN).run(&[(0, "a.uart", &some(25))]).sent_by("a.uart"), "the sender sees nothing of it");
 }
 
-/// Rule 10.7 and design section 3, the cable, point 6: in bytes; what has not arrived, "also one that still waits for the wire", is in
+/// Rule 10.7, in bytes: what has not arrived, "also one that still waits for the wire", is in
 /// flight; "that is also so for an item that is already drawn as lost".
 #[test]
 fn the_counters_at_every_stage() {
@@ -409,7 +409,7 @@ const LOST_FROM_B: [usize; 55] = [
     680, 713, 719, 740, 760, 774, 852, 866, 898, 903, 908, 938, 954, 957, 969, 973, 981, 985, 998,
 ];
 
-/// Rule 1, table, with its four numbers, and the three of design section 3; `expected.md` 1d and design section 9: the threshold for
+/// Rule 1, table, with its four numbers, and three more; `expected.md` 1d: the threshold for
 /// 5 %. It runs already, because the arithmetic of rule 1 exists.
 #[test]
 fn the_numbers_of_rule_1() {
@@ -474,8 +474,8 @@ fn loss_0_loses_nothing_and_loss_1_loses_all() {
     assert_eq!(counters(wire(PLAIN).with("loss", share("1"))), [100_000, 0, 100_000, 0]);
 }
 
-/// Design section 3, the cable, point 4: "a piece with lost bytes arrives as several items, one for each group that is left, all at the
-/// arrival time of the piece". Every byte keeps its time (rule 5.6). A `Sent` still holds all bytes. `Bytes::next_by`: "If losses cut a
+/// A piece with lost bytes arrives as several items, one for each group that is left, all at the
+/// arrival time of the piece. Every byte keeps its time (rule 5.6). A `Sent` still holds all bytes. `Bytes::next_by`: "If losses cut a
 /// piece into groups, it stands only on the last group that is left."
 #[test]
 fn what_is_left_of_a_piece_with_losses() {
@@ -578,8 +578,8 @@ fn a_queue_without_an_end_names_its_sender() {
     assert_eq!(link.offer(at, &port("a.uart"), &Offer::bytes(some(2000))), Err(LinkError::TooLate));
 }
 
-/// `mm_links::make`: the error "says what of this link cannot be run"; design section 3, "refused before the first instant, never
-/// ignored": the condition `corrupt`, and "two different speeds or line formats on one cable". A share is 0 to 1 (`mm_types::Share`).
+/// `mm_links::make`: the error "says what of this link cannot be run"; it is refused before the first instant, never
+/// ignored: the condition `corrupt`, and "two different speeds or line formats on one cable". A share is 0 to 1 (`mm_types::Share`).
 /// Of the six conditions of the format this cable knows `delay` and `loss`. Any other one is refused, also one that nobody knows.
 #[test]
 fn a_cable_that_cannot_be_simulated_is_not_made() {

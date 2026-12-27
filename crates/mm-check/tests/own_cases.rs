@@ -3,7 +3,7 @@
 //! `tests/data/own/<case>/` holds a small project (`project.yaml`, or the file named in `check.txt`),
 //! `expected.txt`, `why.md` (the sentence that makes it right) and sometimes `twin/`, the same project
 //! with the mistake repaired. The folders directly below `own/` are named after rules, `decided/` holds
-//! points that the lead decided, and `s72/` the rows of the table of design 7.2.
+//! points that the lead decided, and `s72/` the open points O1 to O17 of `docs/checker/differences-from-the-reference.md`, and a few more.
 //! `work-limit/` is data only: the test that runs it needs a function that does not exist yet.
 //!
 //! `expected.txt`, one entry per line:
@@ -53,7 +53,7 @@ const THE_24: [&str; 24] = [
     "unknown-world-item",
 ];
 
-/// The rows of the table of design 7.2 that are cases in `s72/`. O17 (time) is the heavy tests and `work-limit/`.
+/// The points that are cases in `s72/`. O17 (time) is the heavy tests and `work-limit/`.
 const ROWS: [&str; 20] =
     ["o1", "o2", "o3", "o4", "o5", "o6", "o7", "o8", "o9", "o10", "o11", "o12", "o13", "o14", "o15", "o16", "libfolders", "helperlinks", "planned", "bodyless"];
 
@@ -316,7 +316,7 @@ fn run_all(folder: &Path, least: usize) {
         if let Err(problem) = judge(&expected, &got) {
             problems.push(problem);
         }
-        // Design 7.2, O14: no message says this, whatever the case is about.
+        // O14: no message says this, whatever the case is about.
         if got.iter().any(|f| f.message.contains("is a voltages")) {
             problems.push("a message says 'is a voltages'".to_string());
         }
@@ -398,7 +398,7 @@ fn the_cases_are_complete() {
     assert!(own().join("work-limit/case.txt").is_file());
 }
 
-/// The rule: no input inside the size limits takes more than 10 s of work (design 7.1; the three known ones are meant to
+/// The rule: no input inside the size limits takes more than 10 s of work (the three known ones are meant to
 /// take less than 2 s, in a release build). It counts the time of the processor, so other programs on the PC do not matter.
 const MOST_WORK: Duration = Duration::from_secs(10);
 /// No rule: after so long by the clock on the wall, a check that hangs ends the test.
@@ -505,7 +505,7 @@ fn ten_quotes() {
     }
     heavy_project(&folder, "{ core: core, lib: ./lib }", "components: {}");
     let got = in_time(folder);
-    // Design 7.1: a quote longer than 4 KiB is an error. Its rule is not named.
+    // A quote longer than 4 KiB is an error. Its rule is not named.
     for n in 0..10 {
         let id = format!("q{n}");
         assert!(got.iter().any(|f| f.level == "error" && (f.rule == "quote" || f.rule == "too-large") && f.place.contains(&id)), "no error for the long quote of {id}");

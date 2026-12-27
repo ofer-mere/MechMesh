@@ -1,5 +1,5 @@
-//! The contact, behaviour `contact`: design of milestone 3, part 3.3. "Closed drives the level of `closes_to`, open gives `open`. The setting
-//! `pressed` opens it. It acts in the instant of the event."
+//! The contact, behaviour `contact`. Closed drives the level of `closes_to`, open gives `open`. The setting
+//! `pressed` opens it. It acts in the instant of the event.
 //!
 //! **The names:** port `contact`; settings `pressed` (a switch) and `closes_to` (the text `high` or `low`). No outputs, no faults.
 

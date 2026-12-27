@@ -1,2 +1,2 @@
-# C10: the second address of this register is 0x100, and an address longer than one byte is not built yet (W3-1 b).
+# C10: the second address of this register is 0x100, and an address longer than one byte is not built yet.
 error+ | cannot-run-yet | * | "address"

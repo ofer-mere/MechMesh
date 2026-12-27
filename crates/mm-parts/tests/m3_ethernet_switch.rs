@@ -1,9 +1,9 @@
-//! The switch, behaviour `ethernet-switch`: design of milestone 3, part 3.3.
+//! The switch, behaviour `ethernet-switch`.
 //!
 //! **The names:** ports as they come in `Start::ports`; settings `forget_after` (a time) and `table_size` (a whole number); output `dropped` (a whole
-//! number). The values here are invented for the tests. Those of the design, 300 s and 1024, stand in the definition.
+//! number). The values here are invented for the tests. The usual ones, 300 s and 1024, stand in the definition.
 //!
-//! It forwards only to ports with a link (ruling P5 in `M3-open-readings.md`). A frame to a free socket would be an entry `no_link`
+//! Ruled on 27 December 2026: it forwards only to ports on which a link ends. A port that is unplugged still gets the frame, and the link loses it. A frame to a free socket would be an entry `no_link`
 //! in the recording for each frame.
 
 mod m3_rig;
@@ -90,7 +90,7 @@ fn several_in_one_instant(make: Make) {
 }
 
 /// Forgotten after 300 s without a frame **from** it. A frame to it does not count, a frame from it does. An entry counts while its
-/// last frame came **less than** `forget_after` ago (ruling N-5): heard at 1 s, it is gone at exactly 301 s.
+/// last frame came **less than** `forget_after` ago: heard at 1 s, it is gone at exactly 301 s.
 fn forgetting(make: Make) {
     let s = switch(&["p1", "p2", "p3"]);
     let first = frame(S, "p1", ALL, A);

@@ -1,4 +1,4 @@
-//! The events of a run: design of milestone 3, part 6.2 with its five points, and the documentation of `EventSource` and `Schedule`.
+//! The events of a run. The source is the documentation of `EventSource` and `Schedule`.
 //!
 //! Every name here is invented: this crate knows no kind of link. Each rule runs on the product (not built yet), on a small right source of this
 //! file, and on wrong ones, of which each must be caught.
@@ -227,7 +227,7 @@ fn a_hundred_steps(make: Make) {
 }
 
 /// 333 ns: step k at floor(3.33 k): 3, 6, 9, 13 (13.32), … 333. And 50 ns: two steps in one ns, of which only the last one counts. Steps 2 and 3
-/// fall on ns 1, so there it is 3 %. Step 1 falls on the moment itself and is left out (ruling W3-3 in `M3-open-readings.md`). Step 100 always comes,
+/// fall on ns 1, so there it is 3 %. Ruled on 27 December 2026: a step that falls on the moment itself, here step 1, is left out, because nothing changes yet at that moment. Step 100 always comes,
 /// also with 1 ns.
 fn steps_in_short_times(make: Make) {
     let seen = run(make, &[asked(S, fog("1"), 0, 333)]);

@@ -377,7 +377,7 @@ fn what_start_sends_has_the_time_0() {
     });
 }
 
-/// Design 2.4, "a rhythm is never a sum of rounded periods": beats 1, 2, 3 and 1000 at 3 Hz. The engine gives a part its
+/// A rhythm is never a sum of rounded periods: beats 1, 2, 3 and 1000 at 3 Hz. The engine gives a part its
 /// turn at exactly the moment that it asked for.
 #[test]
 fn beats_at_3_hz() {
@@ -550,7 +550,7 @@ fn two_ports(at_s2: u64, at_s1: u64) -> Net {
 }
 
 /// Rule 13.4: "if they arrive at different ports: the one sent earlier first, then the name of the receiving port. The name of
-/// the cable never decides"; design section 9, `tie`.
+/// the cable never decides".
 #[test]
 fn simultaneous_arrivals_at_two_ports() {
     in_every_order(
@@ -711,7 +711,7 @@ fn nothing_lies_before_now() {
     }
 }
 
-/// Design 2.2, "in this milestone each `at_ns` equals `time_ns`, and the engine checks it", with the window of milestone 1.
+/// In milestone 1 each `at_ns` equals `time_ns`, and the engine checks it, with the window of milestone 1.
 #[test]
 fn in_the_strict_window_everything_has_the_time_of_the_turn() {
     let strict = |dos: Do| {
@@ -758,7 +758,7 @@ fn a_part_is_told_who_it_is_and_how_far_it_may_go() {
 
 // ---- Rule 14.6: every entry has its own time ---------------------------------------------------------------------------------
 
-/// Rule 14.6; design section 9, row 14.6: "used at that time and not before". The time of a held entry is an instant, and the
+/// Rule 14.6: used at that time and not before. The time of a held entry is an instant, and the
 /// part gets no turn for it.
 #[test]
 fn entries_with_a_later_time_wait_for_it() {
@@ -1268,7 +1268,7 @@ fn offers_follow_the_written_name_of_the_port() {
 
 // ---- A part that is gone ---------------------------------------------------------------------------------------------------------
 
-/// Design 4.3: "after a crash the run goes on without the part". `Host`: "a part that has crashed gets no more messages".
+/// After a crash the run goes on without the part. `Host`: "a part that has crashed gets no more messages".
 /// `PartError`: only the kind goes into the recording, and the text to the caller. Both ways of a crash are the same.
 #[test]
 fn a_crash_does_not_end_the_run() {

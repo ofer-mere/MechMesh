@@ -1,10 +1,10 @@
-//! The record of positions: design of milestone 3, part 4.
+//! The record of positions.
 //!
 //! Every number was worked out by hand from the rules, or, for the bodies that are turned by three angles, with 60 digits in whole numbers of another
 //! language; no code of this repository took part. Each rule runs on the product (not built yet), on a small right record of this file, and on wrong
 //! ones, of which each must be caught.
 //!
-//! The yaw and the roll of an *attached* body are above -180 and up to 180 degrees, its pitch from -90 to 90 (ruling P8 in `M3-open-readings.md`):
+//! Ruled on 27 December 2026: the yaw and the roll of an *attached* body are above -180 and up to 180 degrees, its pitch from -90 to 90, because one turn must have one written form:
 //! -20 and never 340, 180 and never -180. The angles of a body with a path of its own stay the numbers of the file, also above 360.
 
 use mm_contract::{BodySpec, Moves, PathPoint, Pose, Value, Whole};
@@ -125,7 +125,7 @@ fn floor(product: i128, by: u64) -> i64 {
     product.div_euclid(i128::from(by)) as i64
 }
 
-/// The three examples of the design. The carrier at (10, 20, 0) m:
+/// Three examples. The carrier at (10, 20, 0) m:
 ///
 /// - yaw 30°, attached at (2, 0, 0): (10 + 2 cos 30°, 20 + 2 sin 30°, 0) = (11.732050808, 21, 0).
 /// - yaw 90°, pitch 90°, attached at (1, 0, 0.5): the nose points down, and what was above points to the front: (10, 20.5, -1).
@@ -253,7 +253,7 @@ fn bad_bodies(make: Make) {
 // ---- a source that does not know yet: the trait alone -----------------------------------------------------------------------------------
 
 /// Knows only what it was told so far, as the source of milestone 10. `Bodies` cannot take one yet: that constructor comes with
-/// milestone 10, its first user (ruling W3-2 in `M3-open-readings.md`).
+/// milestone 10, its first user, because a constructor without a user would be a guess (ruled on 27 December 2026).
 struct Told(Vec<(Time, Pose)>);
 
 impl PositionSource for Told {
@@ -285,7 +285,7 @@ fn a_path_file(read: Read) {
     assert_eq!(read(text.trim_end()), read(text), "the last line may end without a line end");
 }
 
-/// Ruling N-10, what is allowed: spaces and tabs around a number, a line end of Windows, and empty lines. An empty line counts for the number of the
+/// What is allowed in a path file: spaces and tabs around a number, a line end of Windows, and empty lines. An empty line counts for the number of the
 /// line and not for the limit.
 fn a_path_file_as_it_is_written(read: Read) {
     let plain = read("0,0,0,0,0,0,0\n1,2.5,-3,0,90,0,0\n");
