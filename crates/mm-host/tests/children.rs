@@ -76,9 +76,9 @@ fn run_tests(filter: &str) {
         let began = Instant::now();
         // After every test, also one that failed: no process may be left
         let mut good = std::panic::catch_unwind(test).is_ok();
-        if cfg!(target_os = "linux") && !children().is_empty() {
-            println!("left behind: {:?}", children());
-            children().iter().for_each(|(pid, _)| kill(*pid));
+        if cfg!(target_os = "linux") && !left().is_empty() {
+            println!("left behind: {:?}", left());
+            left().iter().for_each(|(pid, _)| kill(*pid));
             good = false;
         }
         failed += u32::from(!good);
@@ -219,11 +219,22 @@ fn done(reply: ReplyKind) -> Done {
     }
 }
 
-/// Number and state of every process that this one started, also of dead ones that nobody collected. From `/proc`.
-fn children() -> Vec<(u32, char)> {
+/// Number and state of every process that belongs to a part of this test program, also of dead ones that nobody collected. From
+/// `/proc`.
+///
+/// Not only the parts themselves: whatever a part starts begins in the part's working folder, and that lies in the folder of this
+/// test program. So this also sees what has left the part's process group or has lost its parent.
+fn left() -> Vec<(u32, char)> {
     let me = std::process::id();
+    let mine = env::var("MM_HOST_TEST").unwrap();
     let all = fs::read_dir("/proc").unwrap().filter_map(|e| e.ok()?.file_name().to_str()?.parse().ok());
-    all.filter_map(|pid: u32| state(pid).filter(|(_, parent)| *parent == me).map(|(state, _)| (pid, state))).collect()
+    let belongs = |pid: u32| {
+        let (state, parent) = state(pid)?;
+        let guard = || fs::read(format!("/proc/{pid}/cmdline")).is_ok_and(|line| line.starts_with(b"/bin/sh\0-c\0\nlist="));
+        let inside = fs::read_link(format!("/proc/{pid}/cwd")).is_ok_and(|folder| folder.starts_with(&mine));
+        (pid != me && (inside || parent == me && !guard())).then_some((pid, state))
+    };
+    all.filter_map(belongs).collect()
 }
 
 /// State and parent of a process. The name stands in brackets and can hold anything, so what follows the last one is read.
@@ -410,7 +421,7 @@ fn python_parts_that_fail() {
         let (got, text) = crash(say(&mut host, advance(5, b"x")));
         assert_eq!(got, kind, "{name}: {text}");
         assert!(words.iter().all(|w| text.contains(w)), "{name}: {text}");
-        assert_eq!(children(), [], "{name}: ended while the host still lives");
+        assert_eq!(left(), [], "{name}: ended while the host still lives");
     }
     // Before the part exists
     for (name, code, kind) in [
@@ -435,7 +446,7 @@ fn python_parts_that_fail() {
     let began = Instant::now();
     assert_eq!(say(&mut host, advance(5, b"x")), ReplyKind::NoAnswer { text: "I count".into() });
     assert!(began.elapsed() >= short().turn && began.elapsed() < short().turn * 3, "{:?}", began.elapsed());
-    assert_eq!(children(), []);
+    assert_eq!(left(), []);
 }
 
 /// In place of the helper: a program that says what the contract does not allow. The helper cannot do that.
@@ -477,13 +488,13 @@ fn programs_that_break_the_contract() {
         ("stops too early", "say({'stopped': {'part': 3}})", "broke-contract", "stopped is no answer to advance"),
         ("ends in the length", "raw(b'\\1\\0'); os._exit(5)", "ended", "in the middle of a message (exit status: 5)"),
         ("ends in the message", "raw(b'\\x09\\0\\0\\0{'); os._exit(5)", "ended", "in the middle of a message (exit status: 5)"),
-        ("closes its output and stays", "sys.stdout.close(); os.close(1)", "ended", "signal: 9"),
+        ("closes its output and stays", "sys.stdout.close(); os.close(1)", "ended", "signal: 15"),
     ] {
         let mut host = host_of(Program::python(permit(&folder, "case.py", code), &folder).unwrap());
         done(say(&mut host, start()));
         let (got, text) = crash(say(&mut host, advance(5, b"")));
         assert!(got == kind && text.contains(words), "{name}: {got}: {text}");
-        assert_eq!(children(), [], "{name}: ended while the host still lives");
+        assert_eq!(left(), [], "{name}: ended while the host still lives");
         assert_eq!(crash(say(&mut host, advance(6, b""))).0, "ended", "{name}: it is gone for good");
     }
     // The control: the same program with an honest answer
@@ -572,27 +583,38 @@ fn parts_that_ignore_the_end() {
     for (name, code) in [
         ("ignores", "import mechmesh, signal\nfor s in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP): signal.signal(s, signal.SIG_IGN)\n"),
         ("at-exit", "import mechmesh, atexit, time\natexit.register(time.sleep, 60)\n"),
-        ("grandchild", "import mechmesh, subprocess\nsubprocess.Popen(['sleep', '6'])\n"),
+        ("grandchild", "import mechmesh, subprocess\nsubprocess.Popen(['sleep', '60'])\n"),
+        ("stubborn grandchild", "import mechmesh, subprocess\nsubprocess.Popen(['sh', '-c', 'trap \"\" TERM; while :; do sleep 1; done'])\n"),
     ] {
         for stops in [false, true] {
             let mut host = python(name, &format!("{code}{build}"));
             done(say(&mut host, start()));
             if stops {
                 assert_eq!(say(&mut host, stop()), ReplyKind::Stopped);
+                assert_eq!(left(), [], "{name}: ended by the stop, while the host still lives");
             }
             let began = Instant::now();
             drop(host);
             assert!(began.elapsed() < Duration::from_secs(4), "{name}: {:?}", began.elapsed());
-            assert_eq!(children(), [], "{name}");
+            assert_eq!(left(), [], "{name}");
         }
     }
+    // A part that waits for a tool that hangs: the tool ends too
+    let waits = "import mechmesh, subprocess\nmechmesh.run(lambda part: part.on_bytes('uart', lambda data: subprocess.run(['sleep', '60'])))\n";
+    let mut host = host_with(python_program("waits", waits), short());
+    done(say(&mut host, start()));
+    let began = Instant::now();
+    assert!(matches!(say(&mut host, advance(5, b"x")), ReplyKind::NoAnswer { .. }));
+    assert!(began.elapsed() < short().turn * 2, "nothing holds its standard error any more");
+    assert_eq!(left(), []);
+    drop(host);
     // A part that hangs when it is told to stop
     let mut host = host_with(python_program("hangs-at-once", &format!("import mechmesh, os, signal\n{build}")), short());
     done(say(&mut host, start()));
-    let pid = children()[0].0;
+    let pid = left()[0].0;
     Command::new("sh").args(["-c", &format!("kill -STOP {pid}")]).status().unwrap();
     assert!(matches!(say(&mut host, stop()), ReplyKind::NoAnswer { .. }));
-    assert_eq!(children(), []);
+    assert_eq!(left(), []);
 }
 
 // ---------------------------------------------------------------- the engine is killed
@@ -600,15 +622,14 @@ fn parts_that_ignore_the_end() {
 /// The role `engine`: runs one part that loops for ever and one that waits, and tells their numbers.
 fn engine_to_be_killed(what: &str, folder: &Path) {
     let marker = folder.join("marker");
-    let code =
-        "import mechmesh\ndef build(part):\n    if part.settings['marker']:\n        open(part.settings['marker'], 'w').close()\n        while True: pass\nmechmesh.run(build)\n";
+    let code = "import mechmesh, subprocess\nsubprocess.Popen(['sleep', '60'])\ndef build(part):\n    if part.settings['marker']:\n        open(part.settings['marker'], 'w').close()\n        while True: pass\nmechmesh.run(build)\n";
     let program = || if what == "python" { Program::python(permit(folder, "part.py", code), &helper()).unwrap() } else { Program::built_in(what) };
     let waits = if what == "python" { program() } else { Program::built_in("echo") };
     let mut host = ChildHost::new([(ME, program()), (PartId(4), waits)], Limits { start: Duration::from_secs(100), ..Limits::default() }, folder).unwrap();
     let seen = marker.clone();
     thread::spawn(move || {
         assert!(within(20, || seen.exists()), "the part never began");
-        println!("{}", children().iter().map(|(pid, _)| pid.to_string()).collect::<Vec<_>>().join(" "));
+        println!("{}", left().iter().map(|(pid, _)| pid.to_string()).collect::<Vec<_>>().join(" "));
         std::io::stdout().flush().unwrap();
     });
     done(host.exchange(vec![start_with(PartId(4), &[("marker", "")])]).remove(0).what);
@@ -631,7 +652,8 @@ fn a_part_ends_with_its_engine() {
         for part in parts.iter().filter(|p| alive(**p)) {
             kill(*part); // it is a child of nobody now, and would loop for ever
         }
-        assert_eq!(before, [true, true], "{what}");
+        let expected = if what == "python" { 4 } else { 2 }; // each Python part has started a program too
+        assert_eq!(before, vec![true; expected], "{what}");
         assert!(gone, "{what}: the parts live on without the engine");
     }
 }

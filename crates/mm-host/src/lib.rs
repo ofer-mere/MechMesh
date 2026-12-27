@@ -16,6 +16,7 @@
 
 mod child;
 mod fingerprint;
+mod group;
 mod inside;
 mod router;
 #[cfg(test)]

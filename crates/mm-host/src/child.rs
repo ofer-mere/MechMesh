@@ -1,5 +1,6 @@
 //! Parts in processes of their own.
 
+use crate::group::Guard;
 use crate::inside::{PARENT, checked};
 use crate::trust::Permit;
 use crate::wire::{self, WireError};
@@ -237,10 +238,9 @@ impl Running {
         }
     }
 
-    /// Ends the process, at the latest at this moment, and collects it. Gives its status and the end of its standard error.
-    fn end(mut self, by: Instant) -> (Option<ExitStatus>, String) {
-        self.to = None;
-        let status = end_by(&mut self.child, by);
+    /// Collects the process, which has ended or was ended. Gives its status and the end of its standard error.
+    fn collect(mut self) -> (Option<ExitStatus>, String) {
+        let status = self.child.wait().ok();
         let _ = self.errors_end.recv_timeout(Duration::from_millis(500));
         let kept = self.errors.lock().unwrap_or_else(PoisonError::into_inner);
         (status, String::from_utf8_lossy(&kept).into_owned())
@@ -331,14 +331,16 @@ impl Drop for RunFolder {
 /// - A child starts with its part's `start`, from a list of words, in an empty folder made for this run, with the environment of the table
 ///   at `environment` in this file, and on Unix in a process group of its own, so that Ctrl-C reaches the engine and not the parts.
 /// - **All children start from one thread that lives as long as this host.** Linux's parent-death signal follows the thread.
-/// - A part that crashed, broke the contract, refused or gave no answer is ended at once. Dropping the host ends all others.
-/// - A process that a part starts itself is **not** ended by this host.
+/// - A part that crashed, broke the contract, refused, was stopped or gave no answer is ended at once. Dropping the host ends all others.
+/// - **With a part ends everything that it has started,** unless that has left the part's process group on purpose. See `group.rs`.
 ///
-/// If the engine's process is killed, nobody is left to end the children. They do it themselves: the Python helper by the parent-death
-/// signal, and [`serve`](crate::serve) by watching its parent. The folder of the run stays behind then.
+/// If the engine's process is killed, a second small program notices it and ends the groups of all parts. The parts themselves
+/// notice it too: the Python helper by the parent-death signal, and [`serve`](crate::serve) by watching its parent.
+/// The folder of the run stays behind then.
 pub struct ChildHost {
-    // The order of these fields matters: `drop` ends the children, then the thread that started them ends, then the folder goes
+    // The order of these fields matters: `drop` ends the children, then the guard and the thread that started them end, then the folder goes
     running: BTreeMap<PartId, Running>,
+    guard: Guard,
     starter: Starter,
     programs: BTreeMap<PartId, Program>,
     limits: Limits,
@@ -349,7 +351,8 @@ impl ChildHost {
     /// `above` is a folder that exists, for example that for temporary files. The folder of the run is made in it.
     pub fn new(programs: impl IntoIterator<Item = (PartId, Program)>, limits: Limits, above: &Path) -> Result<ChildHost, String> {
         let starter = Starter::new().map_err(|e| format!("no thread can be started: {e}"))?;
-        Ok(ChildHost { running: BTreeMap::new(), starter, programs: programs.into_iter().collect(), limits, folder: RunFolder::new(above)? })
+        let guard = Guard::new().map_err(|e| format!("the program that ends parts cannot be started: {e}"))?;
+        Ok(ChildHost { running: BTreeMap::new(), guard, starter, programs: programs.into_iter().collect(), limits, folder: RunFolder::new(above)? })
     }
 
     /// Each part has one program, and it is used up by its `start`.
@@ -361,7 +364,9 @@ impl ChildHost {
         command.env_clear().envs(environment()).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
         #[cfg(unix)]
         std::os::unix::process::CommandExt::process_group(&mut command, 0);
-        let running = self.starter.start(command).and_then(Running::new).map_err(failed)?;
+        let child = self.starter.start(command).map_err(failed)?;
+        self.guard.watch(&child);
+        let running = Running::new(child).map_err(failed)?;
         self.running.insert(part, running);
         Ok(())
     }
@@ -414,7 +419,7 @@ impl ChildHost {
         match checked(message, answer) {
             ReplyKind::Crashed { kind, text } => self.crashed(part, kind, text),
             reply @ ReplyKind::Stopped => {
-                running.to = None; // it ends by itself now, or when the host is dropped
+                running.to = None; // it ends by itself now. `exchange` collects all that have stopped together
                 reply
             }
             reply => {
@@ -444,7 +449,20 @@ impl ChildHost {
     }
 
     fn end(&mut self, part: PartId, wait: Duration) -> (Option<ExitStatus>, String) {
-        self.running.remove(&part).map(|r| r.end(Instant::now() + wait)).unwrap_or_default()
+        self.end_all(&[part], wait).pop().unwrap_or_default()
+    }
+
+    /// Ends these parts together, so that many take the time of one. The only place that waits for the end of a part.
+    fn end_all(&mut self, parts: &[PartId], wait: Duration) -> Vec<(Option<ExitStatus>, String)> {
+        let mut ending: Vec<Running> = parts.iter().filter_map(|part| self.running.remove(part)).collect();
+        for running in &mut ending {
+            running.to = None;
+        }
+        if !ending.is_empty() {
+            let mut leaders: Vec<&mut Child> = ending.iter_mut().map(|r| &mut r.child).collect();
+            self.guard.end(&mut leaders, Instant::now() + wait);
+        }
+        ending.into_iter().map(Running::collect).collect()
     }
 }
 
@@ -456,19 +474,16 @@ impl Host for ChildHost {
     fn exchange(&mut self, batch: Vec<ToPart>) -> Vec<Reply> {
         let sent: Vec<_> = batch.into_iter().map(|m| (self.send(&m), m)).collect();
         let reply = |(sent, message): (Result<Instant, Box<ReplyKind>>, ToPart)| Reply::new(message.part(), sent.map_or_else(|gone| *gone, |by| self.receive(&message, by)));
-        sent.into_iter().map(reply).collect()
+        let replies: Vec<Reply> = sent.into_iter().map(reply).collect();
+        let stopped: Vec<PartId> = replies.iter().filter(|r| r.what == ReplyKind::Stopped).map(|r| r.part).collect();
+        self.end_all(&stopped, TO_END);
+        replies
     }
 }
 
 impl Drop for ChildHost {
     fn drop(&mut self) {
-        // First all are told, so that they end at the same time
-        for running in self.running.values_mut() {
-            running.to = None;
-        }
-        let by = Instant::now() + TO_END;
-        for running in std::mem::take(&mut self.running).into_values() {
-            running.end(by);
-        }
+        let all: Vec<PartId> = self.running.keys().copied().collect();
+        self.end_all(&all, TO_END);
     }
 }
