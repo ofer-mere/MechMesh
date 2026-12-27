@@ -134,3 +134,61 @@ fn router(here: Vec<(PartId, String)>, children: Vec<(PartId, Program)>, lists: 
 fn temporary() -> PathBuf {
     std::env::temp_dir()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{Wishes, prepare};
+    use mm_contract::{Advance, Done, Next, Output, Part, Record, Refuse, Start, Turn, Value};
+    use mm_record::MemorySink;
+
+    /// The judge of the project `tie` once more, as a built-in part: it puts out the order of its arrivals in each instant.
+    struct Judge;
+
+    impl Part for Judge {
+        fn start(&mut self, start: &Start) -> Result<Turn, Refuse> {
+            Ok(Turn::Done(Done::new(start.part, Next::OnlyOnArrival)))
+        }
+        fn advance(&mut self, advance: &Advance) -> Turn {
+            let mut done = Done::new(advance.part, Next::OnlyOnArrival);
+            let order: Vec<_> = advance.arrivals.iter().map(|a| a.port.as_str()).collect();
+            done.outputs.push(Output::new(advance.time, "order", Value::from(order.join(" "))));
+            Turn::Done(done)
+        }
+    }
+
+    fn make(behaviour: &str) -> Result<Box<dyn Part>, String> {
+        if behaviour == "serial-stream" { mm_parts::make(behaviour) } else { Ok(Box::new(Judge)) }
+    }
+
+    /// Runs `tie`, with the engine as it is or without its sorting. Gives the records and every order that the judge saw.
+    fn tie(order: Order, sorts: bool) -> (Vec<Record>, Vec<Value>) {
+        let root = std::path::PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."));
+        let mut checker = mm_check::Checker::new(mm_check::Places { core: root.join("library"), root, sources: None });
+        let lists = Lists { part: make, ..Lists::default() };
+        let project = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/projects/tie");
+        let Prepared { system, links, .. } = prepare(&project, &mut checker, &Wishes::default(), &lists).unwrap();
+        let parts = system.parts.iter().zip((0..).map(PartId)).map(|(part, id)| (id, part.behaviour.as_ref().unwrap().name.clone()));
+        let engine = engine(&system, links, Box::new(InProcess::new(parts, make)), MemorySink::default(), order).unwrap();
+        let driven = drive(if sorts { engine } else { engine.unsorted_for_tests() });
+        assert!(driven.error.is_none());
+        let orders = driven.sink.records.iter().filter_map(|r| if let Record::Part(p) = r { p.outputs.get("order").cloned() } else { None }).collect();
+        (driven.sink.records, orders)
+    }
+
+    #[test]
+    #[cfg(target_os = "linux")] // the project names a part in Python
+    fn an_engine_that_sorts_nothing_is_found_on_tie() {
+        let all = [Order::ByName, Order::Reversed, Order::Shuffled(1), Order::Shuffled(2)];
+        let right = |orders: &[Value]| !orders.is_empty() && orders.iter().all(|o| *o == Value::from("a b"));
+        let first = tie(Order::ByName, true);
+        for order in all {
+            let found = tie(order, true);
+            assert!(right(&found.1) && found.0 == first.0, "{order:?}");
+        }
+        // The control: the same test finds an engine without the sorting, by the fixed value and by the recording
+        let unsorted: Vec<_> = all.map(|order| tie(order, false)).into();
+        assert!(unsorted.iter().any(|u| !right(&u.1)), "the fixed value found nothing");
+        assert!(unsorted.iter().any(|u| u.0 != unsorted[0].0), "all orders gave one recording");
+    }
+}
