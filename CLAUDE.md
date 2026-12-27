@@ -101,7 +101,7 @@ See the status table in `README.md`. In short: the architecture is written, expe
 | `examples/` | Example projects, and `examples/broken` with files that are each wrong in one way |
 | `docs/checker/` | What the checker does, how far it is proven, and where it differs from its prototype |
 | `docs/development.md` | How to build and test |
-| `app/` | The desktop app (Electron, React, TypeScript): a map of a project with the checker's findings, and the controls to run it |
+| `app/` | The desktop app (Electron, React, TypeScript): a map of a project with the checker's findings, editing on that map (parts, lines, values, names, places, undo; not yet: dragging the end of a bus, a radio channel or a service), and the controls to run it |
 | `proto/` | The form of the data that the engine side gives to the app, as JSON Schema |
 | `docs/app/` | What the app does, how to build it, and what is proven |
 | `docs/run/` | What `mechmesh run`, `compare`, `engine` and `trust` do, and what is proven |

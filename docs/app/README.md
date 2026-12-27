@@ -1,8 +1,8 @@
 # The MechMesh app
 
-A desktop app that opens a project, draws it as a map, shows on the map what the checker found, and runs the project.
+A desktop app that opens a project, draws it as a map, shows on the map what the checker found, changes it, and runs it.
 
-It does not change a project yet. It opens your own project folders, and prepared examples that come with it.
+You can begin with an empty folder and draw a small robot without opening a text file: [Drawing a project](drawing.md) shows how, and says what the window cannot change yet. The app opens your own project folders. The examples that come with it are for looking only.
 
 ![The ground robot example](pictures/ground-robot.png)
 
@@ -10,7 +10,7 @@ It does not change a project yet. It opens your own project folders, and prepare
 
 Press **Open a project folder** on the first page, use **File, Open folder** (Ctrl+O), or drop the folder on the window. It is the folder that holds `project.yaml`.
 
-The app starts the `mechmesh` program, which checks the project, and draws the answer. When you have changed a file in your editor, press **Check again** (F5). The app does not watch the files by itself. The last five folders are offered on the first page.
+The app starts the `mechmesh` program, which checks the project, and draws the answer. When you have changed a file in your editor, come back to the window: if `project.yaml` or the file with the places is different, the app says so and reads the project again. For other files, for example your own part definitions, press **Check again** (F5). The last five folders are offered on the first page.
 
 **Where the program is looked for**, in this order:
 
@@ -47,12 +47,14 @@ For a run, the core library comes only from beside the program or from the repos
 ## What you see
 
 - **The map.** A part is a box with its ports. A cable is a line from port to port. A bus, a radio channel and a service are nodes with a line to each port. Parts that sit on the same body stand in one area. "How to read the map" explains the signs.
+- **Editing.** Parts come from the list on the left, lines are dragged from port to port, boxes can be moved, and the card holds an input for each value. [Drawing a project](drawing.md) explains all of it.
 - **Groups of parts (assemblies)** have a double border and show only their outside ports. "Show what is inside" opens them.
 - **How realistic each part is** stands at the foot of its box, in the words of the library.
 - **The findings** are on the left, the worst first. A click shows the place on the map. Parts, ports and links with findings carry a sign of the worst level.
 - **The card** on the right tells everything about the chosen thing: its findings, settings, ports, and where each value comes from.
+- **Signs that cannot be seen.** Some letters of a text are invisible but turn or hide the letters around them, so a name could seem to say something else. The window writes them out, for example `[U+202E]`. An input keeps them, because it holds the text itself, and says so below.
 
-With the keyboard: Tab to the findings, arrow keys to move, Enter to show the place, Esc to close the card.
+With the keyboard: Tab to the findings, arrow keys to move, Enter to show the place, Esc to close the card. [The keys for drawing](drawing.md#with-the-keyboard).
 
 Light and dark follow the system.
 
@@ -80,14 +82,14 @@ Afterwards `git diff fixtures` shows what the program says differently now.
 | Folder | Content |
 |---|---|
 | `app/src/shared/` | `SystemSource`, the small interface between the app and the engine side, and the types of the data |
-| `app/src/shell/` | The Electron side: the window, the menu, its safety rules, `FixtureSource`, which reads the prepared examples, `ProgramSource`, which starts `mechmesh`, and `runs.ts` with `engine-client.ts`, which run a project |
+| `app/src/shell/` | The Electron side: the window, the menu, its safety rules, `FixtureSource`, which reads the prepared examples, `ProgramSource`, which starts `mechmesh`, `edit-ipc.ts` with `history.ts`, which change a project and take steps back, and `runs.ts` with `engine-client.ts`, which run a project |
 | `app/src/map/` | What is drawn where: boxes, areas and lines. Plain functions, no window needed |
-| `app/src/window/` | What you see, in React. `run/` holds the controls and the traffic |
+| `app/src/window/` | What you see, in React. `edit-store.ts` is the one way to change a project, `panel/` holds the inputs of the card, `run/` the controls and the traffic |
 | `proto/` | The form of the data. See `proto/README.md` |
 
 The call to the program is `mechmesh view --core <library> <folder>`. It must print one JSON object, `{"view": …, "findings": …}`, in the two forms of `proto/`. For a run it is `mechmesh engine --core <library> <folder>`, one process for each run; every line that it writes is checked against `proto/control.schema.json`. The page asks for news, about ten times a second, so a slow page is never buried.
 
-**Safety.** A project may come from a stranger. The page has no access to Node or to files, loads only its own files, cannot use the network or `eval`, and opens no other window. All text of a project is shown as text.
+**Safety.** A project may come from a stranger. The page has no access to Node or to files, loads only its own files, cannot use the network or `eval`, and opens no other window. All text of a project is shown as text, and signs in it that cannot be seen are written out; a test reads the source of the window and looks for places that forget this.
 
 **Starting the program.** It is started without a shell, and the folder is one argument. It does not start in the folder of the project. The answer is checked against the schemas of `proto/` before anything is drawn. The page cannot name a folder itself: it can only open an example, a remembered folder, a folder chosen in the dialog of the system, or a dropped one.
 
@@ -95,13 +97,13 @@ The call to the program is `mechmesh view --core <library> <folder>`. It must pr
 
 **What can be changed.** The page never names a folder and never writes a file: it asks for operations on the project that is open, with the number of that opening, and `mechmesh edit` makes them. A project that lies in the `examples` folder beside the program, or in `examples/` of this repository, can be run and looked at but not changed. To change something, make a new project or open a copy of its folder.
 
-**Closing the window.** While changes are not saved, the window waits and says how many. It closes by itself when they are. After 10 seconds, or when the program is over its time limit, it asks whether to close anyway. It never ends a program that is writing. If a change could not be made meanwhile, the window stays open.
+**Closing the window.** While changes are not saved, the window waits and says how many. It closes by itself when they are. After 10 seconds, or when the program is over its time limit, it asks whether to close anyway. It never ends a program that is writing. A value that you were still typing is sent too. If a change could not be made meanwhile, the window stays open.
 
 **Places.** Positions from `project.layout.yaml` are used where they exist. The app finds places for everything else.
 
 ## What is proven
 
-Measured on 26 December 2026 with `bash scripts/check.sh`, on Windows 10 and in a Linux container (Debian 12, virtual screen):
+**Opening and looking.** Measured on 26 December 2026 with `bash scripts/check.sh`, on Windows 10 and in a Linux container (Debian 12, virtual screen):
 
 | Check | Result on both |
 |---|---|
@@ -145,8 +147,18 @@ Other tests: clicks on parts, ports, cables and bodies open the right card; the 
 
 While 10,000 records a second arrived for 30 seconds, the longest time between two pictures was 0.2 s, and the memory did not grow without end. The checks can fail here too: in 30 controls something was broken on purpose or taken away, and the tests failed each time. One of these was found only by an error that no test expected.
 
+**Drawing and changing.** Measured on 27 December 2026, on Windows 10 only.
+
+| Check | Result |
+|---|---|
+| Unit tests, all of the app | 412 pass, one is for Linux only |
+| Tests in the real window, all of the app, with the stand-ins and with the real program | 88 of 88 |
+
+[Drawing a project](drawing.md#what-is-proven) says what these tests do. The bytes of the project file are compared after each step, a value typed just before the window closes is in the file, and what was refused or lost is said and stays until you close the message.
+
 Not proven:
 
+- **Drawing by a person.** Nobody has tried to draw a project who did not build the app.
 - **Runs on a real project.** Only the small examples were run in the window.
 - **An engine that hangs while the app is killed from outside.** On Linux nobody would stop that engine.
 - **The folder dialog of the system.** The tests answer for it. The drop is made with a command to the window, not with a mouse from a file manager.
@@ -159,4 +171,5 @@ Known and open:
 - **Remembered projects stay editable.** The last five projects can be opened from the first page, and then changed, without a new act of the person outside the page. This is accepted, not solved: a page that went wrong could change one of these five projects, within what the `mechmesh` program accepts. Against that stand the strict rules of the window (see **Safety**), and that the page shows everything from files as text.
 - **Names of parts can be seen for a moment by other users of the same computer.** The question "what fits this port?" gives the names as words of a command (`mechmesh fits`), and systems show the words of running commands to other users. Values that you type do not go this way.
 - **Two apps at once on one project.** The program refuses to write over a change that it has not seen, and a lock keeps two writers apart. Two windows of the app working on one project at the same time were not tested.
-- **Changing projects on Linux.** The review of this part ran on Windows only.
+- **Changing projects on Linux.** All tests of this part ran on Windows only.
+- **What cannot be done on the map yet:** dragging the end of a bus, a radio channel or a service to another port. Remove the port from the link in the text file, or delete the link and draw it again. Only the ends of a cable can be plugged elsewhere.

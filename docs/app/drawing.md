@@ -24,6 +24,7 @@ Click a part, a port, a link, a body, or the name of the project in the bar. The
 - **A wrong value is written too.** The checker then says what is wrong, and the sentence stands at the input. A half-finished project is normal.
 - **Some values are sent together:** those that stand below one name such as `world.origin`. They are written when you leave the group or press Enter.
 - **If a change is refused**, your text stays in the input, marked **Not saved**, with the reason. Press Enter to try it again. Escape or **Back to what the file says** gives it up. It also stays when you close the card, until you open another project.
+- **Closing the window** waits until everything is written, also the value that you were still typing. If something was refused, the window stays open and says what.
 - **A counted part** (`joint` with a count of 6) can be changed for one copy or for all of them.
 
 ## Removing, renaming, undo
@@ -49,7 +50,7 @@ Click a part, a port, a link, a body, or the name of the project in the bar. The
 
 ## What the window cannot change yet
 
-Programs that a computer runs, variants, scenarios, tests, data flows, joints and frames of a body, and the libraries of a project. Write them in the text file, then press **Check again**. Prepared examples can only be looked at.
+Programs that a computer runs, variants, scenarios, tests, data flows, joints and frames of a body, and the libraries of a project. Write them in the text file, then press **Check again**. On the map, the end of a bus, a radio channel or a service cannot be dragged to another port; only a cable can be plugged elsewhere. The examples that come with the app can only be looked at. To change one, copy its folder and open the copy.
 
 ## What is proven
 
