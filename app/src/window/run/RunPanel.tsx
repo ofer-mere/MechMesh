@@ -28,7 +28,7 @@ function Item({ row }: { row: Extract<Row, { kind: 'item' }> }) {
   return (
     <>
       <strong>{visible(row.what)}</strong>
-      <dl className="fields">
+      <dl className="item-values">
         {row.fields.map((f) => <div key={f.name}>{f.name !== '' && <dt>{visible(f.name)}</dt>}<dd>{visible(f.value)}</dd></div>)}
       </dl>
     </>
