@@ -15,7 +15,7 @@ export const MOST = { steps: 200, bytes: 64 * 1024 * 1024 }
 export class History {
   private done: Step[] = []
   private undone: Step[] = []
-  private dropped: keyof typeof MOST | null = null
+  private dropped: 'steps' | 'size' | null = null
 
   constructor(readonly most = MOST) {}
 
@@ -47,7 +47,7 @@ export class History {
     const back = stepOf(step.title, patch)
     if (back.bytes > this.most.bytes) {
       to.length = 0
-      this.dropped = 'bytes'
+      this.dropped = 'size'
     } else to.push(back)
     this.trim()
     return true
@@ -73,7 +73,7 @@ export class History {
     const all = () => [...this.done, ...this.undone]
     // The step that is furthest from now goes first: the start of each stack.
     while (all().length > this.most.steps || all().reduce((sum, s) => sum + s.bytes, 0) > this.most.bytes) {
-      this.dropped = all().length > this.most.steps ? 'steps' : 'bytes'
+      this.dropped = all().length > this.most.steps ? 'steps' : 'size'
       if (this.done.length > 1 || this.undone.length === 0) this.done.shift()
       else this.undone.shift()
     }

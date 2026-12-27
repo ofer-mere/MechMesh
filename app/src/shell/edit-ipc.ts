@@ -12,7 +12,7 @@ import { Fault } from './answer-of'
 import { endIt, OverTime, start, tooLarge, type Ran, type Running } from './edit-run'
 import { findCore, findProgram, type Where } from './find-program'
 import type { FixtureSource } from './fixture-source'
-import { History, type Direction, type Step } from './history'
+import { History, type MOST, type Direction, type Step } from './history'
 import { LIMITS, type Limits, type OpenProject, type ProgramSource, type Read } from './program-source'
 
 export interface EditTools {
@@ -303,7 +303,7 @@ export class Edits {
     const dropped = this.history.takeDropped()
     if (dropped !== null && !this.saidLimit) {
       this.saidLimit = true
-      this.forgotten = LIMIT[dropped](this.history.most[dropped])
+      this.forgotten = LIMIT[dropped](this.history.most)
     }
     this.fitsTo = key(this.project())
     return { kind: 'done', done: { title, names, notes, gone, result }, forgotten: this.takeForgotten(), ...this.titles() }
@@ -408,17 +408,18 @@ export class Edits {
   /** The history fits one state of one project. After another one was read, it is gone. */
   private sync(project: OpenProject) {
     if (key(project) === this.fitsTo) return
-    this.forget(this.fitsFolder === project.folder ? CHANGED : null)
+    const { undo, redo } = this.history.titles()
+    const gone = undo !== null || redo !== null || this.forgotten !== null
+    this.forget(gone && this.fitsFolder === project.folder ? CHANGED : null)
     this.fitsTo = key(project)
     this.fitsFolder = project.folder
   }
 
-  /** The only place that clears the history. `why` goes to the person with the next answer. null: another project. */
+  /** The only place that clears the history. `why` goes to the person with the next answer. null: there was none of this project. */
   private forget(why: string | null) {
-    const { undo, redo } = this.history.titles()
     this.history.clear()
     this.saidLimit = false
-    this.forgotten = why !== null && (undo !== null || redo !== null || this.forgotten !== null) ? why : null
+    this.forgotten = why
   }
 
   private takeForgotten() {
@@ -528,8 +529,8 @@ const STALE: Extract<Outcome, { kind: 'stale' }> = { kind: 'stale', made: false,
 const noMatter = () => undefined
 
 const LIMIT = {
-  steps: (most: number) => `Undo keeps the last ${most} changes. Older ones can no longer be undone.`,
-  bytes: (most: number) => `Undo and Redo keep at most ${most / 1024 / 1024} MB of changes. Some can no longer be taken back or done again.`,
+  steps: ({ steps }: typeof MOST) => `Undo keeps the last ${steps} changes. Older ones can no longer be undone.`,
+  size: ({ bytes }: typeof MOST) => `Undo and Redo keep at most ${bytes / 1024 / 1024} MB of changes. Some can no longer be taken back or done again.`,
 }
 
 /** Half of a character that needs two: no file can hold it. */
