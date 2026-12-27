@@ -1028,7 +1028,9 @@
     "highest": "behaviour",
     "aspects": [],
     "checked": "not-checked",
-    "not_modelled": []
+    "not_modelled": [
+     "length: it is not simulated, and changes neither delay nor loss"
+    ]
    },
    "invented": true,
    "settings": [
