@@ -3,6 +3,6 @@ placeholder[generic-parts] examples/broken/162-assembly-that-is-turned.yaml: 5 p
 notice[generic-links] examples/broken/162-assembly-that-is-turned.yaml: 3 links have a type with invented default values: robot/gps_cable (serial-cable), robot/drive_can (can-bus), robot/radio_cable (ethernet-cable)
 not-checked[termination] examples/broken/162-assembly-that-is-turned.yaml robot/drive_can: nobody says whether robot/computer.can0 has a terminator
 not-checked[sky] examples/broken/162-assembly-that-is-turned.yaml robot/gps: world.sky.positioning is not given, so nobody knows which satellites it will see
-notice[cannot-run-yet] examples/broken/162-assembly-that-is-turned.yaml: can be checked, but not run: the code of 4 parts and 3 links does not exist yet (can-bus, ethernet-wire, gnss-receiver, ip-mesh-radio, motor-drive, serial-wire)
+notice[cannot-run-yet] examples/broken/162-assembly-that-is-turned.yaml: can be checked, but not run: the code of 4 parts and 2 links does not exist yet (can-bus, ethernet-wire, gnss-receiver, ip-mesh-radio, motor-drive)
 1 errors, 0 warnings, 2 not checked, 1 about invented values, 2 to know
 exit 1
