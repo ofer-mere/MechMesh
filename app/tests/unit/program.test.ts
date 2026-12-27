@@ -74,6 +74,8 @@ describe('ProgramSource', () => {
     ['wrong-shape', 'it does not have the form system-view-1 (at “/parts”'],
     ['other-version', 'it has the form “system-view-2”, but this app reads “system-view-1”'],
     ['extra-key', 'it must hold a view and findings, may hold values and files, and nothing else'],
+    ['wrong-values', 'it does not have the form values-1'],
+    ['wrong-files', 'it does not have the form files-1'],
     ['fail', 'It said: mechmesh: the core library was not found'],
   ])('an answer of the kind %s gives a plain error', async (mode, words) => {
     const s = source()
@@ -81,7 +83,7 @@ describe('ProgramSource', () => {
     await expect(s.check()).rejects.toThrow('Open a project first.')
   })
 
-  it.each(['ok', 'old'])('accepts an answer of the kind %s, with and without values and files', async (mode) => {
+  it.each(['ok', 'old', 'values-only', 'files-only'])('accepts an answer of the kind %s, with and without values and files', async (mode) => {
     const s = source()
     expect(await s.open(project(mode, mode))).toEqual(fixture('team').view)
     expect(await s.check()).toEqual(fixture('team').findings)

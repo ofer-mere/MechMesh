@@ -35,6 +35,8 @@ export class Edits {
   /** The folders with a writing program that has not ended yet. */
   private readonly writing = new Map<string, Promise<void>>()
   private lockedSeen: string | null = null
+  /** The last reading or writing of each folder. The next one waits for it. */
+  private readonly turns = new Map<string, Promise<unknown>>()
 
   constructor(private readonly tools: EditTools) {
     this.history = tools.history ?? new History()
@@ -44,6 +46,24 @@ export class Edits {
   /** Waits until no program writes into this folder. */
   async settled(folder: string) {
     await this.writing.get(resolve(folder))
+  }
+
+  /**
+   * Reading and changing one project happen one after another, so that no view is made between the two files of an
+   * edit, and no older view comes after a newer one. A program that outlived its time limit is not waited for: then
+   * the call is refused.
+   */
+  reading<T>(folder: string, work: () => Promise<T>): Promise<T> {
+    const at = resolve(folder)
+    const next = (this.turns.get(at) ?? Promise.resolve()).then(() => {
+      if (this.writing.has(at)) throw new Error('The mechmesh program is still working on the last change of this project. Try again when it has ended.')
+      return work()
+    })
+    this.turns.set(
+      at,
+      next.catch(() => undefined),
+    )
+    return next
   }
 
   state(): EditState {
@@ -87,10 +107,19 @@ export class Edits {
     return this.change({ take_back: patch }, direction)
   }
 
-  private async change(body: { ops: unknown[] } | { take_back: Patch }, direction?: Direction): Promise<Outcome> {
+  private change(body: { ops: unknown[] } | { take_back: Patch }, direction?: Direction): Promise<Outcome> {
+    let folder: string
+    try {
+      folder = this.project().folder
+    } catch (e) {
+      return Promise.reject(e as Error)
+    }
+    return this.reading(folder, () => this.changeNow(folder, body, direction))
+  }
+
+  private async changeNow(folder: string, body: { ops: unknown[] } | { take_back: Patch }, direction?: Direction): Promise<Outcome> {
     const project = this.project()
-    const { folder } = project
-    if (this.writing.has(folder)) throw new Error('The mechmesh program is still working on the last change of this project.')
+    if (project.folder !== folder) return { kind: 'stale', undo: null, redo: null }
     this.sync(project)
     const request = { form: 'edit-1', made_for: project.files.files, ...body }
     const ran = await this.run(['edit'], [folder, '--request', '-'], { input: JSON.stringify(request), writes: true })
@@ -113,11 +142,16 @@ export class Edits {
   /** Looks whether somebody else changed the files. null: nobody did, or a program of ours is writing them now. */
   async outside(): Promise<Outside | null> {
     if (this.tools.shows() !== 'project') return null
+    const open = this.tools.program.project()
+    if (!open || this.writing.has(open.folder)) return null
+    return this.reading(open.folder, () => this.outsideNow(open.folder))
+  }
+
+  private async outsideNow(folder: string): Promise<Outside | null> {
     const project = this.tools.program.project()
-    if (!project?.files || this.writing.has(project.folder)) return null
+    if (!project?.files || project.folder !== folder) return null
     const now = await Promise.all(Object.entries(project.files.files).map(async ([name, was]) => (await fingerprint(join(project.folder, name))) === was))
-    // An edit may have started while the files were read: then what differs is our own.
-    if (now.every(Boolean) || this.writing.has(project.folder) || this.tools.program.project() !== project) return null
+    if (now.every(Boolean) || this.tools.program.project() !== project) return null
     const result = await this.reread(project.folder)
     return { result, message: CHANGED, ...this.history.titles() }
   }
@@ -125,7 +159,7 @@ export class Edits {
   async breakLock(): Promise<string> {
     const { folder } = this.project()
     if (this.lockedSeen !== folder) throw new Error('A lock can only be removed after a change was refused because of it.')
-    const ran = await this.run(['edit'], [folder, '--break-lock'], { writes: true })
+    const ran = await this.reading(folder, () => this.run(['edit'], [folder, '--break-lock'], { writes: true }))
     if (ran.code !== 0) throw new Error(said(ran))
     this.lockedSeen = null
     return ran.stdout.toString('utf8').trim().slice(0, 600)

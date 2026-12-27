@@ -16,15 +16,15 @@ afterAll(g.remove)
 /** What the page asked for, in the order of start and end. */
 let seen: string[] = []
 /** Holds back the answer of one channel, to let a later one come first. */
-let hold: Partial<Record<string, Promise<void>>> = {}
+let hold = new Map<string, Promise<void>>()
 let chosen: string | null = null
 
 function page(options: Parameters<typeof shell>[0] = {}) {
   const s = shell({ choose: () => chosen, ...options })
   const ask = async <T>(channel: string, call: () => unknown): Promise<Answer<T>> => {
     seen.push(`${channel}>`)
-    const held = hold[channel]
-    delete hold[channel]
+    const held = hold.get(channel)
+    hold.delete(channel)
     try {
       const value = (await call()) as T
       await held
@@ -79,7 +79,7 @@ const sent = (folder: string) =>
 
 beforeEach(() => {
   main().close()
-  hold = {}
+  hold = new Map()
   chosen = null
 })
 
@@ -218,14 +218,14 @@ describe('the store for editing', () => {
   it('an answer to a drag that is over is thrown away', async () => {
     await opened('drag')
     let release: () => void = () => undefined
-    hold['fits'] = new Promise((done) => (release = done))
+    hold.set('fits', new Promise((done) => (release = done)))
     const first = store().dragStart('old.uart')
     const second = store().dragStart('new.uart')
     await second
     release()
     await first
     expect(store().drag).toMatchObject({ port: 'new.uart', answer: { from: { path: 'new.uart' } } })
-    hold['fits'] = new Promise((done) => (release = done))
+    hold.set('fits', new Promise((done) => (release = done)))
     const third = store().dragStart('third.uart')
     store().dragEnd()
     release()

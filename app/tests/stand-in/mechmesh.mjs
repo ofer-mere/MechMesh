@@ -15,6 +15,7 @@
 //
 // The modes of view: ok, slow (no answer), not-json, not-utf8, wrong-shape, other-version, extra-key,
 // with-values-files-extra (one member more), old (only view and findings, as a program that cannot edit),
+// wrong-values, wrong-files, values-only, files-only,
 // huge (a very large answer), fail (exit code 2 and a sentence).
 // The modes of edit: ok, slow (answers after a while), never (no answer), refused, has-uses (a removal without
 // with_uses is refused), changed-since, busy, garbage, wrong-form. `refuseAt` refuses the n-th request.
@@ -92,6 +93,10 @@ function view(folder, how) {
     delete all.values
     delete all.files
   }
+  if (how.mode === 'wrong-values') delete all.values.complete
+  if (how.mode === 'wrong-files') all.files.files = {}
+  if (how.mode === 'values-only') delete all.files
+  if (how.mode === 'files-only') delete all.values
   if (how.mode === 'wrong-shape') all.view.parts = 'many'
   if (how.mode === 'other-version') all.view.form = 'system-view-2'
   if (how.mode === 'extra-key' || how.mode === 'with-values-files-extra') all.extra = true

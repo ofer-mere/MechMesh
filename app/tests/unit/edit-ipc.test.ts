@@ -62,7 +62,7 @@ describe('editing in the shell', () => {
     [null],
   ])('refuses the request %j of the page', async (request) => {
     const { channels, folder } = await opened('not-allowed')
-    await expect(async () => channels.get('edit')?.(request)).rejects.toThrow('This request is not allowed')
+    await expect(channels.get('edit')?.(request) as Promise<unknown>).rejects.toThrow('This request is not allowed')
     expect(calls(folder).filter((c) => c.argv[0] === 'edit')).toEqual([])
   })
 
@@ -126,10 +126,10 @@ describe('editing in the shell', () => {
     await expect(edits.apply({ ops: [op] })).rejects.toThrow(words)
   })
 
-  it('never ends a running edit: not after the time limit, not when the project is closed', async () => {
+  it('never ends a running edit after the time limit, and starts no other one', async () => {
     const { edits, folder, program } = await opened('slow', { edit: 'slow', delay: 1500 }, { milliseconds: 100 })
     await expect(edits.apply({ ops: [op] })).rejects.toThrow('did not answer within')
-    program.stop() // what the app does when it quits
+    program.stop() // ends a view, never an edit
     await expect(edits.apply({ ops: [op] })).rejects.toThrow('still working on the last change')
     expect(await edits.outside()).toBeNull()
     expect(existsSync(join(folder, 'stand-in-ended'))).toBe(false)
@@ -148,8 +148,31 @@ describe('editing in the shell', () => {
     await edits.settled(folder)
   })
 
+  it('reads and changes a project one after another', async () => {
+    const { edits, folder } = await opened('turns', { edit: 'slow', delay: 1000 })
+    const ended = () => existsSync(join(folder, 'stand-in-ended'))
+    let release: () => void = () => undefined
+    const reading = edits.reading(folder, () => new Promise<void>((done) => (release = done)))
+    const change = edits.apply({ ops: [op] })
+    await new Promise((done) => setTimeout(done, 1500))
+    expect(ended()).toBe(false) // the edit waits for the reading
+    release()
+    await reading
+    const after = edits.reading(folder, () => Promise.resolve(ended()))
+    expect(await after).toBe(true) // and the next reading waits for the edit
+    await change
+  })
+
+  it('refuses to read or unlock while a program is over its time, and does not wait for it', async () => {
+    const { edits, folder } = await opened('late', { edit: 'slow', delay: 3000 }, { milliseconds: 200 })
+    await expect(edits.apply({ ops: [op] })).rejects.toThrow('did not answer')
+    await expect(edits.reading(folder, () => Promise.resolve(1))).rejects.toThrow('Try again when it has ended')
+    await edits.settled(folder)
+    expect(await edits.reading(folder, () => Promise.resolve(1))).toBe(1)
+  })
+
   it('an answer for a project that is not open any more is stale', async () => {
-    const { edits, open } = await opened('stale', { edit: 'slow' })
+    const { edits, open } = await opened('stale', { edit: 'slow', delay: 4000 })
     const answer = edits.apply({ ops: [op] })
     await open(g.project('other'))
     expect(await answer).toMatchObject({ kind: 'stale' })

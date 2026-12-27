@@ -48,8 +48,8 @@ async function open(folder: string) {
   const isExample = prepared.has(folder)
   if (!isExample && !projects.has(folder)) throw new Error('This folder was not chosen by you, so it is not opened.')
   const source = isExample ? examples : program
-  if (!isExample) await edits.settled(folder) // never read between the two files of an edit
-  const view = await source.open(folder)
+  // In turn with the edits of this project, so that a view is never made between the two files of one.
+  const view = await (isExample ? source.open(folder) : edits.reading(folder, () => source.open(folder)))
   current = source
   await runs.opened(isExample ? null : folder)
   if (!isExample) await remember(recentFile(), folder).catch(() => undefined) // a list that cannot be written is no reason to fail
