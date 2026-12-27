@@ -29,6 +29,7 @@ pub mod quotes;
 mod registers;
 pub mod report;
 mod scenarios;
+pub mod system;
 #[cfg(test)]
 mod testing;
 pub mod values;

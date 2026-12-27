@@ -1,5 +1,9 @@
 //! The MechMesh command line.
 
+mod compare;
+mod part_host;
+mod run;
+
 use clap::{Args, Parser, Subcommand};
 use mm_check::{Checker, Places, Report, View, resolve};
 use std::io::{self, BufWriter, ErrorKind, Write};
@@ -30,6 +34,17 @@ enum Command {
         #[command(flatten)]
         folders: Folders,
     },
+    /// Run a project from its start to its end, as fast as possible.
+    ///
+    /// Exit code 0: the run passed. 1: it failed, or it did not finish. 2: it could not start.
+    Run(run::Args),
+    /// Compare two recordings of runs.
+    ///
+    /// Exit code 0: they are equal. 1: they differ. 2: they cannot be compared, also because a run did not finish.
+    Compare(compare::Args),
+    /// One built-in part in a process of its own. Only the engine starts this.
+    #[command(hide = true)]
+    PartHost(part_host::Args),
 }
 
 #[derive(Args)]
@@ -74,6 +89,9 @@ fn main() -> ExitCode {
             },
             Err(why) => fail(&why),
         },
+        Command::Run(args) => run::run(args),
+        Command::Compare(args) => compare::compare(&args),
+        Command::PartHost(args) => part_host::part_host(&args),
     }
 }
 
