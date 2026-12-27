@@ -1,0 +1,22 @@
+# A MechMesh project. Change it in the app or here.
+format: 1
+kind: project
+name: my-robot
+
+libraries:
+  lib: core
+
+world:
+  start: "2026-06-01T10:00:00Z"
+  seed: 1
+  origin: { latitude: 52deg, longitude: 5deg }
+
+bodies:
+  robot: { motion: fixed }
+
+components:
+  computer: { type: lib/linux-computer, body: robot }
+  gps: { type: lib/gps-receiver, body: robot }
+  battery: { type: lib/battery, body: robot }
+
+links: {}

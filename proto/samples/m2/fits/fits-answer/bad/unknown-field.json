@@ -1,0 +1,37 @@
+{
+  "ok": {
+    "form": "fits-1",
+    "from": {
+      "kind": "port",
+      "path": "gps.uart"
+    },
+    "files": {
+      "form": "files-1",
+      "files": {
+        "project.yaml": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "project.layout.yaml": null
+      }
+    },
+    "link_types": [
+      {
+        "type": "lib/serial-cable",
+        "name": "Serial cable",
+        "shape": "cable"
+      }
+    ],
+    "ends": [
+      {
+        "on": {
+          "kind": "port",
+          "path": "computer.uart0"
+        },
+        "verdict": "fits",
+        "types": [
+          "lib/serial-cable"
+        ],
+        "text": null,
+        "why": "x"
+      }
+    ]
+  }
+}

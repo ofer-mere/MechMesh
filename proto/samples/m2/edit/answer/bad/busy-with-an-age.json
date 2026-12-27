@@ -1,0 +1,8 @@
+{
+  "error": {
+    "code": "busy",
+    "text": "busy",
+    "lock": "project.yaml.mechmesh-new",
+    "lock_age_s": 3
+  }
+}

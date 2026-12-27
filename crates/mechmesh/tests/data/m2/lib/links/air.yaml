@@ -1,0 +1,16 @@
+format: 1
+kind: link
+id: air
+name: Air
+summary: Between the antennas of radios
+placeholder_values: true
+shape: air
+joins: [rf]
+smallest_delay: 1us
+keeps_order: true
+ports_notice_cut: false
+settings:
+  range: { type: length, default: 1km, min: 0m }
+default_way: model
+ways:
+  model: { kind: model, behaviour: distance-and-airtime, modelled: placeholder, checked: not-checked }

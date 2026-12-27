@@ -1,0 +1,17 @@
+{
+  "form": "edit-1",
+  "made_for": {
+    "project.yaml": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "project.layout.yaml": null
+  },
+  "ops": [
+    {
+      "explode": {
+        "on": {
+          "kind": "part",
+          "path": "gps"
+        }
+      }
+    }
+  ]
+}

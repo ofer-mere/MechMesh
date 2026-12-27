@@ -1,0 +1,14 @@
+format: 1
+kind: assembly
+id: buoy
+name: Buoy
+summary: A radio that swims
+placeholder_values: true
+settings:
+  number: { type: whole, min: 1, max: 9 }
+ports:
+  antenna: radio.antenna
+bodies:
+  float: { motion: free, mass: 4kg }
+components:
+  radio: { type: this/radio, body: float, label: Radio $(number) }

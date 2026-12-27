@@ -1,0 +1,6 @@
+{
+  "error": {
+    "code": "name-taken",
+    "text": "the name 'gps' is in use"
+  }
+}

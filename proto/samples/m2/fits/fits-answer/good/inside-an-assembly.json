@@ -1,0 +1,6 @@
+{
+  "error": {
+    "code": "inside-an-assembly",
+    "text": "buoy/radio.uart is inside buoy, which does not hand it on"
+  }
+}

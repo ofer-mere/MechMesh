@@ -180,10 +180,9 @@ impl Checker {
         let mut layout = None;
         for kind in ["layout", "lock", "local"] {
             let helper = path.with_file_name(format!("{name}.{kind}.yaml"));
-            // Not `exists`, because a link that leads nowhere is no missing file.
-            let Ok(facts) = helper.symlink_metadata() else { continue };
+            let Some(is_link) = self.look(&helper) else { continue };
             let shown = At::file(&self.show(&helper));
-            if facts.is_symlink() {
+            if is_link {
                 let folder = path.parent().unwrap_or(path);
                 let why = match contained(folder, helper.file_name().unwrap_or_default()) {
                     Ok(_) => None,

@@ -1,0 +1,19 @@
+{
+  "form": "edit-1",
+  "made_for": {
+    "project.yaml": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "project.layout.yaml": null
+  },
+  "ops": [
+    {
+      "rename": {
+        "on": {
+          "kind": "part",
+          "path": "gps"
+        },
+        "name": "a",
+        "force": true
+      }
+    }
+  ]
+}

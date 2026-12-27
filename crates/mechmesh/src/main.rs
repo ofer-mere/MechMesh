@@ -1,6 +1,10 @@
 //! The MechMesh command line.
 
 mod compare;
+mod edit;
+mod fits;
+mod library;
+mod new;
 mod part_host;
 mod run;
 
@@ -27,7 +31,7 @@ enum Command {
         #[command(flatten)]
         folders: Folders,
     },
-    /// Print one project for a program that draws it, as JSON: the system written out, and the findings. The form is described in proto/.
+    /// Print one project for a program that draws it, as JSON: the system written out, the findings, the values of every thing, and the fingerprints of its files. The form is described in proto/.
     View {
         /// A project file, or a folder with a project.yaml.
         target: PathBuf,
@@ -45,6 +49,38 @@ enum Command {
     /// One built-in part in a process of its own. Only the engine starts this.
     #[command(hide = true)]
     PartHost(part_host::Args),
+    /// Print where a link from one port may end, and why not elsewhere, as JSON.
+    Fits {
+        /// A project file, or a folder with a project.yaml.
+        target: PathBuf,
+        /// The port at which the link begins, for example gps.uart.
+        from: String,
+        /// Answer as if this link was not there. For the question where its other end can go.
+        #[arg(long, value_name = "LINK")]
+        without: Option<String>,
+        #[command(flatten)]
+        folders: Folders,
+    },
+    /// Make a new project: a folder with a project.yaml.
+    New {
+        /// The new folder, or an empty one.
+        folder: PathBuf,
+        /// The name of the project. Default: made from the name of the folder.
+        #[arg(long)]
+        name: Option<String>,
+        /// Print the answer as JSON.
+        #[arg(long)]
+        json: bool,
+    },
+    /// Change a project. Only the lines that must change are changed.
+    Edit(edit::Edit),
+    /// Print everything that can be added to a project, as JSON: parts, links, and the values that each thing can have.
+    Library {
+        /// A project file, or a folder with a project.yaml.
+        target: PathBuf,
+        #[command(flatten)]
+        folders: Folders,
+    },
 }
 
 #[derive(Args)]
@@ -92,6 +128,10 @@ fn main() -> ExitCode {
         Command::Run(args) => run::run(args),
         Command::Compare(args) => compare::compare(&args),
         Command::PartHost(args) => part_host::part_host(&args),
+        Command::Fits { target, from, without, folders } => fits::run(&target, &from, without.as_deref(), &mut folders.checker()),
+        Command::Library { target, folders } => library::run(&target, &mut folders.checker()),
+        Command::New { folder, name, json } => new::run(&folder, name.as_deref(), json),
+        Command::Edit(edit) => edit::run(edit),
     }
 }
 

@@ -1,0 +1,6 @@
+{
+  "error": {
+    "code": "one-copy",
+    "text": "'wheel1' is one copy of 'wheel'. Take 'wheel' to change all copies"
+  }
+}

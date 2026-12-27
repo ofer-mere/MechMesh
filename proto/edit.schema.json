@@ -1,0 +1,191 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://mechmesh.invalid/proto/edit.schema.json",
+  "title": "Edit",
+  "description": "How a program changes a project: the request, and the answer. A new project has an answer too. The client names things and gives texts that a person typed; it never says how the file stores them. Texts may come from strangers: show them as text, never as HTML.",
+  "anyOf": [{ "$ref": "#/$defs/Request" }, { "$ref": "#/$defs/Answer" }, { "$ref": "#/$defs/NewAnswer" }, { "$ref": "#/$defs/Result" }],
+  "$defs": {
+    "Request": {
+      "description": "Either operations, or a patch to take back. All of it is done, or nothing.",
+      "oneOf": [
+        { "type": "object", "additionalProperties": false, "required": ["form", "ops"], "properties": {
+          "form": { "const": "edit-1", "description": "Name and version of this form." },
+          "made_for": { "$ref": "files.schema.json#/$defs/FileMap", "description": "The files as the client last saw them. If one is different now, nothing is written. Missing: any state will do, as for a person at the command line." },
+          "ops": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/Operation" }, "description": "Done in this order. Each one sees the project as the one before left it." } } },
+        { "type": "object", "additionalProperties": false, "required": ["form", "take_back"], "properties": {
+          "form": { "const": "edit-1" },
+          "made_for": { "$ref": "files.schema.json#/$defs/FileMap" },
+          "take_back": { "$ref": "#/$defs/Patch", "description": "The patch of an earlier answer: undo. The answer to it has the patch for redo." } } }
+      ]
+    },
+    "Thing": { "$ref": "values.schema.json#/$defs/Thing" },
+    "Key": { "$ref": "values.schema.json#/$defs/Key" },
+    "Name": { "type": "string", "minLength": 1, "description": "A new name for a thing. The program refuses one that the file format does not allow." },
+    "Operation": {
+      "oneOf": [
+        { "type": "object", "additionalProperties": false, "required": ["add-part"], "properties": { "add-part": { "$ref": "#/$defs/AddPart" } } },
+        { "type": "object", "additionalProperties": false, "required": ["add-body"], "properties": { "add-body": { "$ref": "#/$defs/AddBody" } } },
+        { "type": "object", "additionalProperties": false, "required": ["connect"], "properties": { "connect": { "$ref": "#/$defs/Connect" } } },
+        { "type": "object", "additionalProperties": false, "required": ["replug"], "properties": { "replug": { "$ref": "#/$defs/Replug" } } },
+        { "type": "object", "additionalProperties": false, "required": ["disconnect"], "properties": { "disconnect": { "$ref": "#/$defs/Disconnect" } } },
+        { "type": "object", "additionalProperties": false, "required": ["remove"], "properties": { "remove": { "$ref": "#/$defs/Remove" } } },
+        { "type": "object", "additionalProperties": false, "required": ["rename"], "properties": { "rename": { "$ref": "#/$defs/Rename" } } },
+        { "type": "object", "additionalProperties": false, "required": ["set"], "properties": { "set": { "$ref": "#/$defs/Set" } } },
+        { "type": "object", "additionalProperties": false, "required": ["unset"], "properties": { "unset": { "$ref": "#/$defs/Unset" } } },
+        { "type": "object", "additionalProperties": false, "required": ["place"], "properties": { "place": { "$ref": "#/$defs/PlaceBoxes" } } }
+      ]
+    },
+    "AddPart": {
+      "type": "object", "additionalProperties": false, "required": ["type"],
+      "properties": {
+        "type": { "$ref": "library.schema.json#/$defs/TypeName" },
+        "name": { "$ref": "#/$defs/Name", "description": "Missing: the program makes one, and the answer says which." },
+        "body": { "type": "string", "minLength": 1, "description": "The name of the body that carries the part." }
+      }
+    },
+    "AddBody": { "type": "object", "additionalProperties": false, "properties": { "name": { "$ref": "#/$defs/Name" } } },
+    "Connect": {
+      "description": "A new link between ports. Or one more port for a bus, an air or a service that is there.",
+      "oneOf": [
+        { "type": "object", "additionalProperties": false, "required": ["ports"], "properties": {
+          "ports": { "type": "array", "minItems": 2, "items": { "$ref": "#/$defs/Thing" } },
+          "type": { "$ref": "library.schema.json#/$defs/TypeName", "description": "Missing: the first type that the fits answer names." },
+          "name": { "$ref": "#/$defs/Name" },
+          "sides": { "type": "array", "minItems": 2, "items": { "type": "string", "minLength": 1 }, "description": "Only for a service: the side of each port, in the order of 'ports'. Missing: the program finds the side that joins the port." } } },
+        { "type": "object", "additionalProperties": false, "required": ["port", "link"], "properties": {
+          "port": { "$ref": "#/$defs/Thing" },
+          "link": { "$ref": "#/$defs/Thing" },
+          "side": { "type": "string", "minLength": 1, "description": "Only for a service." } } }
+      ]
+    },
+    "Replug": {
+      "type": "object", "additionalProperties": false, "required": ["link", "from", "to"],
+      "description": "One end of a link moves to another port. The link keeps everything else.",
+      "properties": { "link": { "$ref": "#/$defs/Thing" }, "from": { "$ref": "#/$defs/Thing" }, "to": { "$ref": "#/$defs/Thing" } }
+    },
+    "Disconnect": {
+      "type": "object", "additionalProperties": false, "required": ["port", "link"],
+      "properties": { "port": { "$ref": "#/$defs/Thing" }, "link": { "$ref": "#/$defs/Thing" } }
+    },
+    "Remove": {
+      "type": "object", "additionalProperties": false, "required": ["things"],
+      "properties": {
+        "things": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/Thing" } },
+        "with_uses": { "type": "boolean", "description": "true: also remove what names these things. false or missing: if something names them, nothing is done, and the error has-uses lists it." }
+      }
+    },
+    "Rename": {
+      "type": "object", "additionalProperties": false, "required": ["on", "name"],
+      "properties": { "on": { "$ref": "#/$defs/Thing" }, "name": { "$ref": "#/$defs/Name" } }
+    },
+    "Set": {
+      "type": "object", "additionalProperties": false, "required": ["on", "key", "typed"],
+      "properties": {
+        "on": { "$ref": "#/$defs/Thing" }, "key": { "$ref": "#/$defs/Key" },
+        "typed": { "type": "string", "description": "Exactly what the person typed. Always text: the program knows whether 115200 is a number here." }
+      }
+    },
+    "Unset": {
+      "type": "object", "additionalProperties": false, "required": ["on", "key"],
+      "description": "Takes the value out of the project file, so that the usual one counts again.",
+      "properties": { "on": { "$ref": "#/$defs/Thing" }, "key": { "$ref": "#/$defs/Key" } }
+    },
+    "PlaceBoxes": {
+      "description": "Where boxes sit in the drawing.",
+      "oneOf": [
+        { "type": "object", "additionalProperties": false, "required": ["places"], "properties": {
+          "places": { "type": "array", "minItems": 1, "items": {
+            "type": "object", "additionalProperties": false, "required": ["on", "at"], "properties": {
+              "on": { "$ref": "#/$defs/Thing" },
+              "at": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "number" }, "description": "x and y, as in the layout of the system view." } } } } } },
+        { "type": "object", "additionalProperties": false, "required": ["forget"], "properties": {
+          "forget": { "const": true, "description": "Forget all places, so that the drawing arranges itself." } } }
+      ]
+    },
+    "Answer": {
+      "oneOf": [
+        { "type": "object", "additionalProperties": false, "required": ["ok"], "properties": { "ok": { "$ref": "#/$defs/Done" } } },
+        { "type": "object", "additionalProperties": false, "required": ["error"], "properties": { "error": { "$ref": "#/$defs/Refusal" } } }
+      ]
+    },
+    "Done": {
+      "type": "object", "additionalProperties": false, "required": ["form", "title", "names", "notes", "gone", "patch", "result"],
+      "properties": {
+        "form": { "const": "edit-answer-1", "description": "Name and version of this form." },
+        "title": { "type": "string", "minLength": 1, "description": "A few words for the undo menu: Add gps." },
+        "names": { "type": "array", "items": { "type": "string" }, "description": "The names that new things got, in the order of the operations." },
+        "notes": { "type": "array", "items": { "type": "string" }, "description": "Sentences for the user: what the edit does that is easy to miss." },
+        "gone": { "type": "array", "items": { "$ref": "#/$defs/Line" }, "description": "What was removed, beside the things that the request names." },
+        "patch": { "$ref": "#/$defs/Patch" },
+        "result": { "oneOf": [{ "$ref": "#/$defs/Result" }, { "$ref": "#/$defs/PlacedResult" }] }
+      }
+    },
+    "Result": {
+      "type": "object", "additionalProperties": false, "required": ["view", "findings", "values", "files"],
+      "description": "The whole project after the edit. The command view prints the same.",
+      "properties": {
+        "view": { "$ref": "system-view.schema.json" }, "findings": { "$ref": "findings.schema.json" },
+        "values": { "$ref": "values.schema.json" }, "files": { "$ref": "files.schema.json" }
+      }
+    },
+    "PlacedResult": {
+      "type": "object", "additionalProperties": false, "required": ["layout", "files"],
+      "description": "For a request that only places boxes. Nothing else can have changed.",
+      "properties": { "layout": { "$ref": "system-view.schema.json#/$defs/Layout" }, "files": { "$ref": "files.schema.json" } }
+    },
+    "Line": {
+      "type": "object", "additionalProperties": false, "required": ["file", "line", "text"],
+      "properties": {
+        "file": { "type": "string", "minLength": 1, "description": "The name of the project file." },
+        "line": { "type": "integer", "minimum": 1, "description": "Its line before the edit." },
+        "text": { "type": "string", "description": "One sentence for the user: the cable gps_computer ends at gps.uart" }
+      }
+    },
+    "Refusal": {
+      "description": "Nothing was written. A program can act on three codes: has-uses, busy, and changed-since (the files are not those of made_for: read the project again). It shows the text of every other one.",
+      "oneOf": [
+        { "type": "object", "additionalProperties": false, "required": ["code", "text", "uses"], "properties": {
+          "code": { "const": "has-uses" },
+          "text": { "type": "string" },
+          "uses": { "type": "array", "minItems": 1, "items": {
+            "type": "object", "additionalProperties": false, "required": ["file", "line", "text", "goes"], "properties": {
+              "file": { "type": "string", "minLength": 1 }, "line": { "type": "integer", "minimum": 1 }, "text": { "type": "string" },
+              "goes": { "type": "boolean", "description": "true: it goes too, with with_uses. false: the user must change it, because the file belongs to one PC." } } } } } },
+        { "type": "object", "additionalProperties": false, "required": ["code", "text", "lock"], "properties": {
+          "code": { "const": "busy" },
+          "text": { "type": "string" },
+          "lock": { "type": "string", "minLength": 1, "description": "The lock file that is there. Another program may be editing this project. If none is running, the user can have the lock removed." } } },
+        { "type": "object", "additionalProperties": false, "required": ["code", "text"], "properties": {
+          "code": { "type": "string", "pattern": "^[a-z]+(-[a-z]+)*$", "not": { "enum": ["has-uses", "busy"] }, "description": "A fixed word for programs: name-taken." },
+          "text": { "type": "string", "description": "A sentence for the user." } } }
+      ]
+    },
+    "Patch": {
+      "type": "object", "additionalProperties": false, "required": ["form", "files"],
+      "description": "The bytes that an edit changed, to take it back. It is a right to write bytes: a program keeps it to itself, and never writes it into a log.",
+      "properties": {
+        "form": { "const": "patch-1", "description": "Name and version of this form." },
+        "files": { "type": "array", "minItems": 1, "items": {
+          "type": "object", "additionalProperties": false, "required": ["file", "before", "after", "splices"], "properties": {
+            "file": { "type": "string", "pattern": "^[^/\\\\]+$", "description": "The project file or its layout file. The program refuses any other." },
+            "before": { "$ref": "files.schema.json#/$defs/Fingerprint" },
+            "after": { "$ref": "files.schema.json#/$defs/Fingerprint" },
+            "splices": { "type": "array", "items": {
+              "type": "object", "additionalProperties": false, "required": ["at", "old", "new"], "properties": {
+                "at": { "type": "integer", "minimum": 0, "description": "A place in the text after the splice before, in bytes of UTF-8." },
+                "old": { "type": "string" }, "new": { "type": "string" } } } } } } }
+      }
+    },
+    "NewAnswer": {
+      "oneOf": [
+        { "type": "object", "additionalProperties": false, "required": ["ok"], "properties": { "ok": {
+          "type": "object", "additionalProperties": false, "required": ["form", "name", "notes", "files"], "properties": {
+            "form": { "const": "new-answer-1", "description": "Name and version of this form." },
+            "name": { "type": "string", "minLength": 1, "description": "The name of the project. It can differ from the name of the folder." },
+            "notes": { "type": "array", "items": { "type": "string" } },
+            "files": { "$ref": "files.schema.json" } } } } },
+        { "type": "object", "additionalProperties": false, "required": ["error"], "properties": { "error": { "$ref": "#/$defs/Refusal" } } }
+      ]
+    }
+  }
+}

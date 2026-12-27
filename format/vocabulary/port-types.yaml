@@ -18,13 +18,16 @@
 format: 1
 kind: port-types
 
+# What travels through a port. "text" says it in one sentence and "name" is for people. The other two say how a drawing
+# treats a link of this class. line: quiet for one that says little about the network. shows_realism: false where nothing
+# is simulated, so that there is no realism to show. wireless: true where no wire is needed.
 classes:
-  bytes: "A byte stream with a speed (UART, RS-232, RS-485, USB serial)"
-  frames: "Whole frames (Ethernet, CAN)"
-  transaction: "Request and reply (I2C, SPI)"
-  signal: "A level or pulse on one wire (GPIO, PWM, a switch contact)"
-  air: "A transmission through an antenna"
-  power: "Electrical supply, checked by rules"
+  bytes: { name: Bytes, text: "A byte stream with a speed (UART, RS-232, RS-485, USB serial)", line: normal, shows_realism: true }
+  frames: { name: Frames, text: "Whole frames (Ethernet, CAN)", line: normal, shows_realism: true }
+  transaction: { name: Request and reply, text: "Request and reply (I2C, SPI)", line: normal, shows_realism: true }
+  signal: { name: Signal, text: "A level or pulse on one wire (GPIO, PWM, a switch contact)", line: normal, shows_realism: true }
+  air: { name: Air, text: "A transmission through an antenna", line: normal, shows_realism: true, wireless: true }
+  power: { name: Power, text: "Electrical supply, checked by rules", line: quiet, shows_realism: false }
 
 # Values that can be set on a port. "rule" is what the checker demands of all
 # ports on one link: match (all equal) or differ (all different).

@@ -1,0 +1,15 @@
+# For the samples of the forms in proto/. crates/mechmesh/tests/samples_m2.rs makes them from it.
+format: 1
+kind: project
+name: samples
+libraries: { lib: ./lib }
+world: { start: "2026-06-01T10:00:00Z", seed: 1 }
+bodies: { mast: { motion: fixed } }
+components:
+  station: { type: lib/radio, body: mast, ports: { uart: { baud: 57600 } } }
+  relay: { type: lib/radio, body: mast, count: 2, label: Relay $(index), copies: { relay2: { settings: { channel: 24 } } } }
+  buoy: { type: lib/buoy, motion: fixed, settings: { number: 1 }, set: { radio.channel: 24 } }
+links:
+  sea: { air: lib/air, ports: [station.antenna, buoy.antenna] }
+variants:
+  other_channel: { station.channel: 24 }

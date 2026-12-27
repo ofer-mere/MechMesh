@@ -1,0 +1,25 @@
+{
+  "form": "edit-1",
+  "take_back": {
+    "form": "patch-1",
+    "files": [
+      {
+        "file": "../other.yaml",
+        "before": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "after": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "splices": [
+          {
+            "at": 177,
+            "old": " {}",
+            "new": ""
+          },
+          {
+            "at": 178,
+            "old": "",
+            "new": "  gps: { type: lib/gps }\n"
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "ok": {
+    "form": "new-answer-1",
+    "notes": [],
+    "files": {
+      "form": "files-1",
+      "files": {
+        "project.yaml": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "project.layout.yaml": null
+      }
+    }
+  }
+}

@@ -1,0 +1,32 @@
+{
+  "form": "edit-1",
+  "made_for": {
+    "project.yaml": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "project.layout.yaml": null
+  },
+  "ops": [
+    {
+      "add-part": {
+        "type": "lib/gps",
+        "name": "gps",
+        "body": "cart"
+      }
+    },
+    {
+      "place": {
+        "places": [
+          {
+            "on": {
+              "kind": "part",
+              "path": "gps"
+            },
+            "at": [
+              360,
+              120
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

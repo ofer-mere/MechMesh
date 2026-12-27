@@ -1,0 +1,6 @@
+{
+  "error": {
+    "code": "bad-patch",
+    "text": "the patch names 'other.yaml'. Only the project file and its layout can be changed"
+  }
+}

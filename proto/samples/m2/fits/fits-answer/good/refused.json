@@ -1,0 +1,6 @@
+{
+  "error": {
+    "code": "no-such-thing",
+    "text": "station has no port 'can'"
+  }
+}

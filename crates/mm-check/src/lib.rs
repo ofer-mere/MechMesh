@@ -8,9 +8,11 @@ mod air;
 mod bodies;
 pub mod checker;
 pub mod definition;
+pub mod edit;
 pub mod evidence;
 pub mod files;
 mod fit;
+mod fits;
 mod flows;
 mod folders;
 mod handed_on;
@@ -18,6 +20,7 @@ pub mod library;
 mod links;
 pub mod model;
 mod networks;
+pub mod offer;
 mod pairs;
 #[cfg(test)]
 mod pairwise;
@@ -38,6 +41,7 @@ pub mod system;
 #[cfg(test)]
 mod testing;
 pub mod values;
+mod values_out;
 pub mod view;
 mod wiring;
 pub mod wording;
@@ -46,5 +50,6 @@ mod written_units;
 
 pub use checker::{Checker, Places, resolve};
 pub use library::Library;
+pub use offer::Refused;
 pub use report::{Finding, Level, Report};
 pub use view::View;

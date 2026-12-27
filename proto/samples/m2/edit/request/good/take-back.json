@@ -1,0 +1,29 @@
+{
+  "form": "edit-1",
+  "made_for": {
+    "project.yaml": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "project.layout.yaml": null
+  },
+  "take_back": {
+    "form": "patch-1",
+    "files": [
+      {
+        "file": "project.yaml",
+        "before": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "after": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "splices": [
+          {
+            "at": 177,
+            "old": " {}",
+            "new": ""
+          },
+          {
+            "at": 178,
+            "old": "",
+            "new": "  gps: { type: lib/gps }\n"
+          }
+        ]
+      }
+    ]
+  }
+}

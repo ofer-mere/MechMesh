@@ -1,0 +1,6 @@
+{
+  "error": {
+    "code": "would-be-unreadable",
+    "text": "with this change the project could not be read: longitude is missing"
+  }
+}

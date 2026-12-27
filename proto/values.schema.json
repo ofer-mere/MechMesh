@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://mechmesh.invalid/proto/values.schema.json",
+  "title": "Values",
+  "description": "What a panel shows about each thing: every value that the thing can have, who says it, and whether an edit can change it. It describes the project as it is written, without any variant. Texts may come from strangers: show them as text, never as HTML.",
+  "type": "object", "additionalProperties": false, "required": ["form", "complete", "things"],
+  "properties": {
+    "form": { "const": "values-1", "description": "Name and version of this form. A reader refuses any other value." },
+    "complete": { "type": "boolean", "description": "false: the project could not be read, or its values are too many to send. 'things' is then empty, and nothing can be changed in a panel." },
+    "things": { "type": "array", "items": { "$ref": "#/$defs/ThingValues" }, "description": "One entry for each thing of the system view, and one for each counted name, which stands for all its copies. A port that an assembly hands on has the values of the port inside, and they are set there." }
+  },
+  "$defs": {
+    "Thing": {
+      "description": "One thing of a project. The kind is needed beside the path, because a body and a part may have the same name.",
+      "oneOf": [
+        { "type": "object", "additionalProperties": false, "required": ["kind", "path"], "properties": {
+          "kind": { "const": "project" }, "path": { "const": "", "description": "The project itself has no path." } } },
+        { "type": "object", "additionalProperties": false, "required": ["kind", "path"], "properties": {
+          "kind": { "enum": ["part", "port", "link", "body"] },
+          "path": { "type": "string", "minLength": 1, "description": "As in the system view. port: the path of its part, a dot, and the name of the port: robot1/gps.uart. A counted name (joint, joint.can) means all copies." } } }
+      ]
+    },
+    "Key": {
+      "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 },
+      "description": "Which value of a thing, as a list of names: [\"settings\", \"rate\"]. Never one text with dots, because a name can hold a dot itself."
+    },
+    "ThingValues": {
+      "type": "object", "additionalProperties": false, "required": ["on", "type", "values"],
+      "properties": {
+        "on": { "$ref": "#/$defs/Thing" },
+        "type": { "type": ["string", "null"], "description": "Which entry of the library answer has the fields of this thing; for a port, the entry of its part. Inside an assembly it can differ from the type in the system view, which is written as in the file of the assembly. null: only the general fields count." },
+        "values": { "type": "array", "items": { "$ref": "#/$defs/Value" }, "description": "Each key at most once. For each key the library answer has a field that says what can be typed." }
+      }
+    },
+    "Value": {
+      "type": "object", "additionalProperties": false, "required": ["key", "text", "from", "can_set", "why_not", "variants"],
+      "properties": {
+        "key": { "$ref": "#/$defs/Key" },
+        "text": { "type": ["string", "null"], "description": "The value as a person would type it: 5Hz, 115200, true. A list has a comma between its values, and no brackets: 0.2m, 0m, 0.35m. At a counted name a text such as j$(index) stands as it is written, and at each copy it is worked out. null: no value." },
+        "from": { "$ref": "#/$defs/From" },
+        "can_set": { "type": "boolean" },
+        "why_not": { "type": ["string", "null"], "description": "One sentence, exactly when can_set is false." },
+        "variants": { "type": "array", "items": {
+          "type": "object", "additionalProperties": false, "required": ["variant", "text"],
+          "properties": { "variant": { "type": "string", "minLength": 1 }, "text": { "type": "string" } } },
+          "description": "The variants that set this value, and to what. An edit changes the project as written, so they still win in their variant." }
+      }
+    },
+    "From": {
+      "enum": ["project", "all-copies", "assembly", "type", "setting", "nobody"],
+      "description": "Who says the value. project: the project file, at this thing. all-copies: the project file, at the counted name. assembly: the definition of the assembly around the thing. type: the definition of the part or link, as its usual value. setting: it follows from another setting, such as a frequency from a channel number. nobody: there is no value. The system view uses four of these words with the same meaning; it says project for all-copies."
+    }
+  }
+}

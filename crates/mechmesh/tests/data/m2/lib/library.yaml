@@ -1,0 +1,10 @@
+# A small library with invented parts, for the samples of the forms in proto/. Small, so that a person can read the samples.
+format: 1
+kind: library
+name: mechmesh/samples
+version: 0.1.0
+license: Apache-2.0
+behaviours:
+  distance-and-airtime: { planned: true }
+  serial-radio: { planned: true }
+  serial-wire: { planned: true }

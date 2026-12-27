@@ -1,0 +1,16 @@
+{
+  "ok": {
+    "form": "new-answer-1",
+    "name": "my-robot",
+    "notes": [
+      "The folder is called 'My Robot'. A project name has only lowercase letters, digits and '-'"
+    ],
+    "files": {
+      "form": "files-1",
+      "files": {
+        "project.yaml": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "project.layout.yaml": null
+      }
+    }
+  }
+}

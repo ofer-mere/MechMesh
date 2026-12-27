@@ -1,0 +1,78 @@
+{
+  "ok": {
+    "form": "edit-answer-1",
+    "title": "Add gps",
+    "names": [
+      "gps"
+    ],
+    "notes": [],
+    "gone": [],
+    "patch": {
+      "form": "patch-1",
+      "files": [
+        {
+          "file": "project.yaml",
+          "before": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "after": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "splices": [
+            {
+              "at": 177,
+              "old": " {}",
+              "new": ""
+            },
+            {
+              "at": 178,
+              "old": "",
+              "new": "  gps: { type: lib/gps }\n"
+            }
+          ]
+        }
+      ]
+    },
+    "result": {
+      "view": {
+        "form": "system-view-1",
+        "readable": true,
+        "project": {
+          "name": "small",
+          "description": null,
+          "file": "project.yaml"
+        },
+        "parts": [],
+        "links": [],
+        "bodies": [],
+        "variants": [],
+        "scenarios": [],
+        "layout": {
+          "parts": [],
+          "links": []
+        }
+      },
+      "findings": {
+        "form": "findings-1",
+        "file": "project.yaml",
+        "counts": {
+          "error": 0,
+          "warning": 0,
+          "not-checked": 0,
+          "placeholder": 0,
+          "notice": 0,
+          "accepted": 0
+        },
+        "findings": []
+      },
+      "values": {
+        "form": "values-1",
+        "complete": true,
+        "things": []
+      },
+      "files": {
+        "form": "files-1",
+        "files": {
+          "project.yaml": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "project.layout.yaml": null
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "form": "edit-1",
+  "made_for": {
+    "project.yaml": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "project.layout.yaml": null
+  },
+  "ops": [
+    {
+      "set": {
+        "on": {
+          "kind": "port",
+          "path": "gps.uart"
+        },
+        "key": [
+          "baud"
+        ],
+        "typed": 9600
+      }
+    }
+  ]
+}

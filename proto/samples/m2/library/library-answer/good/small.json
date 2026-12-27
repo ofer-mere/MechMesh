@@ -1,0 +1,1627 @@
+{
+  "ok": {
+    "form": "library-1",
+    "classes": [
+      {
+        "id": "bytes",
+        "name": "Bytes",
+        "text": "A byte stream with a speed (UART, RS-232, RS-485, USB serial)",
+        "line": "normal",
+        "shows_realism": true
+      },
+      {
+        "id": "frames",
+        "name": "Frames",
+        "text": "Whole frames (Ethernet, CAN)",
+        "line": "normal",
+        "shows_realism": true
+      },
+      {
+        "id": "transaction",
+        "name": "Request and reply",
+        "text": "Request and reply (I2C, SPI)",
+        "line": "normal",
+        "shows_realism": true
+      },
+      {
+        "id": "signal",
+        "name": "Signal",
+        "text": "A level or pulse on one wire (GPIO, PWM, a switch contact)",
+        "line": "normal",
+        "shows_realism": true
+      },
+      {
+        "id": "air",
+        "name": "Air",
+        "text": "A transmission through an antenna",
+        "line": "normal",
+        "shows_realism": true
+      },
+      {
+        "id": "power",
+        "name": "Power",
+        "text": "Electrical supply, checked by rules",
+        "line": "quiet",
+        "shows_realism": false
+      }
+    ],
+    "parts": [
+      {
+        "type": "lib/buoy",
+        "name": "Buoy",
+        "summary": "A radio that swims",
+        "maker": null,
+        "kind": "assembly",
+        "group": "assemblies",
+        "placeholder_values": true,
+        "realism": null,
+        "ports": [
+          {
+            "name": "antenna",
+            "count": null,
+            "type": "rf-antenna",
+            "class": "air",
+            "fields": []
+          }
+        ],
+        "fields": [
+          {
+            "key": [
+              "settings",
+              "number"
+            ],
+            "help": null,
+            "kind": "whole",
+            "unit": null,
+            "default": null,
+            "least": "1",
+            "most": "9",
+            "choices": [],
+            "needed": true
+          },
+          {
+            "key": [
+              "motion"
+            ],
+            "help": "Only for an assembly: who moves its free bodies",
+            "kind": "mover",
+            "unit": null,
+            "default": null,
+            "least": null,
+            "most": null,
+            "choices": [],
+            "needed": true
+          }
+        ]
+      },
+      {
+        "type": "lib/radio",
+        "name": "Small radio",
+        "summary": "Sends the bytes of a serial port through the air",
+        "maker": null,
+        "kind": "component",
+        "group": "radios",
+        "placeholder_values": true,
+        "realism": {
+          "lowest": "placeholder",
+          "highest": "traffic",
+          "aspects": [
+            {
+              "name": "timing",
+              "level": "traffic"
+            },
+            {
+              "name": "faults",
+              "level": "placeholder"
+            }
+          ],
+          "checked": "not-checked",
+          "not_modelled": [
+            "heat"
+          ]
+        },
+        "ports": [
+          {
+            "name": "uart",
+            "count": null,
+            "type": "uart",
+            "class": "bytes",
+            "fields": [
+              {
+                "key": [
+                  "level"
+                ],
+                "help": null,
+                "kind": "quantity",
+                "unit": "V",
+                "default": "3.3V",
+                "least": null,
+                "most": null,
+                "choices": [],
+                "needed": false
+              },
+              {
+                "key": [
+                  "baud"
+                ],
+                "help": null,
+                "kind": "quantity",
+                "unit": "bit/s",
+                "default": "9600",
+                "least": "0bit/s",
+                "most": "1Gbit/s",
+                "choices": [
+                  "9600",
+                  "57600"
+                ],
+                "needed": false
+              },
+              {
+                "key": [
+                  "protocol"
+                ],
+                "help": null,
+                "kind": "text",
+                "unit": null,
+                "default": "transparent-serial",
+                "least": null,
+                "most": null,
+                "choices": [
+                  "transparent-serial"
+                ],
+                "needed": false
+              }
+            ]
+          },
+          {
+            "name": "antenna",
+            "count": null,
+            "type": "rf-antenna",
+            "class": "air",
+            "fields": [
+              {
+                "key": [
+                  "bandwidth"
+                ],
+                "help": null,
+                "kind": "quantity",
+                "unit": "Hz",
+                "default": "1MHz",
+                "least": "0Hz",
+                "most": null,
+                "choices": [],
+                "needed": false
+              }
+            ]
+          }
+        ],
+        "fields": [
+          {
+            "key": [
+              "settings",
+              "channel"
+            ],
+            "help": "Both radios need the same",
+            "kind": "whole",
+            "unit": null,
+            "default": "23",
+            "least": "0",
+            "most": "83",
+            "choices": [],
+            "needed": false
+          },
+          {
+            "key": [
+              "way"
+            ],
+            "help": null,
+            "kind": "choice",
+            "unit": null,
+            "default": "model",
+            "least": null,
+            "most": null,
+            "choices": [
+              "model",
+              "none"
+            ],
+            "needed": false
+          }
+        ]
+      }
+    ],
+    "links": [
+      {
+        "type": "lib/air",
+        "name": "Air",
+        "summary": "Between the antennas of radios",
+        "maker": null,
+        "shape": "air",
+        "placeholder_values": true,
+        "realism": {
+          "lowest": "placeholder",
+          "highest": "placeholder",
+          "aspects": [],
+          "checked": "not-checked",
+          "not_modelled": []
+        },
+        "fields": [
+          {
+            "key": [
+              "settings",
+              "range"
+            ],
+            "help": null,
+            "kind": "quantity",
+            "unit": "m",
+            "default": "1km",
+            "least": "0m",
+            "most": null,
+            "choices": [],
+            "needed": false
+          },
+          {
+            "key": [
+              "way"
+            ],
+            "help": null,
+            "kind": "choice",
+            "unit": null,
+            "default": "model",
+            "least": null,
+            "most": null,
+            "choices": [
+              "model",
+              "none"
+            ],
+            "needed": false
+          }
+        ]
+      },
+      {
+        "type": "lib/wire",
+        "name": "Wire",
+        "summary": "Between two serial ports",
+        "maker": null,
+        "shape": "cable",
+        "placeholder_values": true,
+        "realism": {
+          "lowest": "behaviour",
+          "highest": "behaviour",
+          "aspects": [],
+          "checked": "not-checked",
+          "not_modelled": []
+        },
+        "fields": [
+          {
+            "key": [
+              "settings",
+              "length"
+            ],
+            "help": null,
+            "kind": "quantity",
+            "unit": "m",
+            "default": "1m",
+            "least": "0m",
+            "most": "100m",
+            "choices": [],
+            "needed": false
+          },
+          {
+            "key": [
+              "loss"
+            ],
+            "help": "Share of bytes that never arrive",
+            "kind": "quantity",
+            "unit": "%",
+            "default": null,
+            "least": "0%",
+            "most": "100%",
+            "choices": [],
+            "needed": false
+          },
+          {
+            "key": [
+              "from",
+              "*",
+              "loss"
+            ],
+            "help": "Share of bytes that never arrive",
+            "kind": "quantity",
+            "unit": "%",
+            "default": null,
+            "least": "0%",
+            "most": "100%",
+            "choices": [],
+            "needed": false
+          },
+          {
+            "key": [
+              "way"
+            ],
+            "help": null,
+            "kind": "choice",
+            "unit": null,
+            "default": "model",
+            "least": null,
+            "most": null,
+            "choices": [
+              "model",
+              "none"
+            ],
+            "needed": false
+          }
+        ]
+      }
+    ],
+    "fields": {
+      "project": [
+        {
+          "key": [
+            "name"
+          ],
+          "help": null,
+          "kind": "text",
+          "unit": null,
+          "default": null,
+          "least": null,
+          "most": null,
+          "choices": [],
+          "needed": true
+        },
+        {
+          "key": [
+            "description"
+          ],
+          "help": null,
+          "kind": "text",
+          "unit": null,
+          "default": null,
+          "least": null,
+          "most": null,
+          "choices": [],
+          "needed": false
+        },
+        {
+          "key": [
+            "world",
+            "start"
+          ],
+          "help": "Simulated date and time in UTC, in quotes",
+          "kind": "text",
+          "unit": null,
+          "default": null,
+          "least": null,
+          "most": null,
+          "choices": [],
+          "needed": true
+        },
+        {
+          "key": [
+            "world",
+            "seed"
+          ],
+          "help": null,
+          "kind": "whole",
+          "unit": null,
+          "default": null,
+          "least": "0",
+          "most": null,
+          "choices": [],
+          "needed": true
+        },
+        {
+          "key": [
+            "world",
+            "origin",
+            "latitude"
+          ],
+          "help": "Number and unit without a space, for example 100ms",
+          "kind": "quantity",
+          "unit": "deg",
+          "default": null,
+          "least": null,
+          "most": null,
+          "choices": [],
+          "needed": false
+        },
+        {
+          "key": [
+            "world",
+            "origin",
+            "longitude"
+          ],
+          "help": "Number and unit without a space, for example 100ms",
+          "kind": "quantity",
+          "unit": "deg",
+          "default": null,
+          "least": null,
+          "most": null,
+          "choices": [],
+          "needed": false
+        },
+        {
+          "key": [
+            "world",
+            "origin",
+            "altitude"
+          ],
+          "help": "Number and unit without a space, for example 100ms",
+          "kind": "quantity",
+          "unit": "m",
+          "default": null,
+          "least": null,
+          "most": null,
+          "choices": [],
+          "needed": false
+        },
+        {
+          "key": [
+            "world",
+            "sky",
+            "positioning"
+          ],
+          "help": "Navigation data of GPS and similar systems",
+          "kind": "file",
+          "unit": null,
+          "default": null,
+          "least": null,
+          "most": null,
+          "choices": [],
+          "needed": false
+        },
+        {
+          "key": [
+            "world",
+            "sky",
+            "communication"
+          ],
+          "help": "Orbit elements in the OMM format",
+          "kind": "file",
+          "unit": null,
+          "default": null,
+          "least": null,
+          "most": null,
+          "choices": [],
+          "needed": false
+        },
+        {
+          "key": [
+            "world",
+            "sky",
+            "leap_seconds"
+          ],
+          "help": null,
+          "kind": "file",
+          "unit": null,
+          "default": null,
+          "least": null,
+          "most": null,
+          "choices": [],
+          "needed": false
+        },
+        {
+          "key": [
+            "world",
+            "radio_region"
+          ],
+          "help": "Whose radio rules apply. For the checker",
+          "kind": "text",
+          "unit": null,
+          "default": null,
+          "least": null,
+          "most": null,
+          "choices": [],
+          "needed": false
+        },
+        {
+          "key": [
+            "world",
+            "surroundings"
+          ],
+          "help": null,
+          "kind": "text",
+          "unit": null,
+          "default": null,
+          "least": null,
+          "most": null,
+          "choices": [],
+          "needed": false
+        },
+        {
+          "key": [
+            "world",
+            "wind"
+          ],
+          "help": null,
+          "kind": "position",
+          "unit": "m/s",
+          "default": null,
+          "least": null,
+          "most": null,
+          "choices": [],
+          "needed": false
+        },
+        {
+          "key": [
+            "world",
+            "temperature"
+          ],
+          "help": "Number and unit without a space, for example 100ms",
+          "kind": "quantity",
+          "unit": "degC",
+          "default": null,
+          "least": null,
+          "most": null,
+          "choices": [],
+          "needed": false
+        },
+        {
+          "key": [
+            "world",
+            "magnetic_field"
+          ],
+          "help": "East, north, up. Without it, a model of the Earth's field gives it from the origin and the date",
+          "kind": "position",
+          "unit": "T",
+          "default": null,
+          "least": null,
+          "most": null,
+          "choices": [],
+          "needed": false
+        },
+        {
+          "key": [
+            "world",
+            "pressure"
+          ],
+          "help": "Of the air, at the origin",
+          "kind": "quantity",
+          "unit": "Pa",
+          "default": null,
+          "least": null,
+          "most": null,
+          "choices": [],
+          "needed": false
+        },
+        {
+          "key": [
+            "time",
+            "mode"
+          ],
+          "help": null,
+          "kind": "choice",
+          "unit": null,
+          "default": "fast",
+          "least": null,
+          "most": null,
+          "choices": [
+            "fast",
+            "paced",
+            "real"
+          ],
+          "needed": false
+        },
+        {
+          "key": [
+            "time",
+            "pace"
+          ],
+          "help": "Mode paced: 1 is real time, 2 is twice as fast",
+          "kind": "number",
+          "unit": null,
+          "default": null,
+          "least": null,
+          "most": null,
+          "choices": [],
+          "needed": false
+        },
+        {
+          "key": [
+            "time",
+            "max_lag"
+          ],
+          "help": "Mode real: further behind than this makes the run invalid",
+          "kind": "quantity",
+          "unit": "s",
+          "default": null,
+          "least": null,
+          "most": null,
+          "choices": [],
+          "needed": false
+        },
+        {
+          "key": [
+            "time",
+            "start_offset"
+          ],
+          "help": "For every part without its own start_offset. 0ms: all start together",
+          "kind": "quantity",
+          "unit": "s",
+          "default": null,
+          "least": null,
+          "most": null,
+          "choices": [],
+          "needed": false
+        },
+        {
+          "key": [
+            "time",
+            "freeze_limit"
+          ],
+          "help": "Stop the run when a part gives no answer for this long, in real time",
+          "kind": "quantity",
+          "unit": "s",
+          "default": null,
+          "least": null,
+          "most": null,
+          "choices": [],
+          "needed": false
+        }
+      ],
+      "body": [
+        {
+          "key": [
+            "motion"
+          ],
+          "help": "fixed, or the component that moves this body. free: only in an assembly, the project then says who moves it",
+          "kind": "mover",
+          "unit": null,
+          "default": null,
+          "least": null,
+          "most": null,
+          "choices": [],
+          "needed": true
+        },
+        {
+          "key": [
+            "at"
+          ],
+          "help": "Forward/east, left/north, up. Each with a unit",
+          "kind": "position",
+          "unit": "m",
+          "default": null,
+          "least": null,
+          "most": null,
+          "choices": [],
+          "needed": false
+        },
+        {
+          "key": [
+            "facing",
+            "yaw"
+          ],
+          "help": "Number and unit without a space, for example 100ms",
+          "kind": "quantity",
+          "unit": "deg",
+          "default": null,
+          "least": null,
+          "most": null,
+          "choices": [],
+          "needed": false
+        },
+        {
+          "key": [
+            "facing",
+            "pitch"
+          ],
+          "help": "Number and unit without a space, for example 100ms",
+          "kind": "quantity",
+          "unit": "deg",
+          "default": null,
+          "least": null,
+          "most": null,
+          "choices": [],
+          "needed": false
+        },
+        {
+          "key": [
+            "facing",
+            "roll"
+          ],
+          "help": "Number and unit without a space, for example 100ms",
+          "kind": "quantity",
+          "unit": "deg",
+          "default": null,
+          "least": null,
+          "most": null,
+          "choices": [],
+          "needed": false
+        },
+        {
+          "key": [
+            "attached_to"
+          ],
+          "help": "Another body that carries this one. at and facing are then relative to it",
+          "kind": "body",
+          "unit": null,
+          "default": null,
+          "least": null,
+          "most": null,
+          "choices": [],
+          "needed": false
+        },
+        {
+          "key": [
+            "model"
+          ],
+          "help": "A URDF, SDF or 3D file with the shape",
+          "kind": "file",
+          "unit": null,
+          "default": null,
+          "least": null,
+          "most": null,
+          "choices": [],
+          "needed": false
+        },
+        {
+          "key": [
+            "mass"
+          ],
+          "help": "If there is no model file, or to change what it says",
+          "kind": "quantity",
+          "unit": "kg",
+          "default": null,
+          "least": null,
+          "most": null,
+          "choices": [],
+          "needed": false
+        },
+        {
+          "key": [
+            "size"
+          ],
+          "help": "Three edge lengths of a box around it, for a body without a model file",
+          "kind": "position",
+          "unit": "m",
+          "default": null,
+          "least": null,
+          "most": null,
+          "choices": [],
+          "needed": false
+        },
+        {
+          "key": [
+            "sky_blocked"
+          ],
+          "help": "No part on this body sees a satellite. A scenario can change it",
+          "kind": "switch",
+          "unit": null,
+          "default": null,
+          "least": null,
+          "most": null,
+          "choices": [],
+          "needed": false
+        }
+      ],
+      "part": [
+        {
+          "key": [
+            "label"
+          ],
+          "help": "Free text shown on the canvas",
+          "kind": "text",
+          "unit": null,
+          "default": null,
+          "least": null,
+          "most": null,
+          "choices": [],
+          "needed": false
+        },
+        {
+          "key": [
+            "body"
+          ],
+          "help": "The body that carries this component",
+          "kind": "body",
+          "unit": null,
+          "default": null,
+          "least": null,
+          "most": null,
+          "choices": [],
+          "needed": false
+        },
+        {
+          "key": [
+            "at"
+          ],
+          "help": "Forward/east, left/north, up. Each with a unit",
+          "kind": "position",
+          "unit": "m",
+          "default": null,
+          "least": null,
+          "most": null,
+          "choices": [],
+          "needed": false
+        },
+        {
+          "key": [
+            "facing",
+            "yaw"
+          ],
+          "help": "Number and unit without a space, for example 100ms",
+          "kind": "quantity",
+          "unit": "deg",
+          "default": null,
+          "least": null,
+          "most": null,
+          "choices": [],
+          "needed": false
+        },
+        {
+          "key": [
+            "facing",
+            "pitch"
+          ],
+          "help": "Number and unit without a space, for example 100ms",
+          "kind": "quantity",
+          "unit": "deg",
+          "default": null,
+          "least": null,
+          "most": null,
+          "choices": [],
+          "needed": false
+        },
+        {
+          "key": [
+            "facing",
+            "roll"
+          ],
+          "help": "Number and unit without a space, for example 100ms",
+          "kind": "quantity",
+          "unit": "deg",
+          "default": null,
+          "least": null,
+          "most": null,
+          "choices": [],
+          "needed": false
+        },
+        {
+          "key": [
+            "frame"
+          ],
+          "help": "A moving frame of the body, for example the tip of an arm",
+          "kind": "text",
+          "unit": null,
+          "default": null,
+          "least": null,
+          "most": null,
+          "choices": [],
+          "needed": false
+        },
+        {
+          "key": [
+            "joint"
+          ],
+          "help": "The joint of the body that this part drives or measures. none: it is not mounted on a joint",
+          "kind": "text",
+          "unit": null,
+          "default": null,
+          "least": null,
+          "most": null,
+          "choices": [],
+          "needed": false
+        },
+        {
+          "key": [
+            "powered"
+          ],
+          "help": "Off at the beginning of the run. A scenario switches it on",
+          "kind": "switch",
+          "unit": null,
+          "default": null,
+          "least": null,
+          "most": null,
+          "choices": [
+            "false"
+          ],
+          "needed": false
+        },
+        {
+          "key": [
+            "start_offset"
+          ],
+          "help": "Its programs or its rhythm start this long after 0. Without it, the seed gives a small one",
+          "kind": "quantity",
+          "unit": "s",
+          "default": null,
+          "least": null,
+          "most": null,
+          "choices": [],
+          "needed": false
+        },
+        {
+          "key": [
+            "count"
+          ],
+          "help": null,
+          "kind": "whole",
+          "unit": null,
+          "default": null,
+          "least": "1",
+          "most": "1000",
+          "choices": [],
+          "needed": false
+        }
+      ],
+      "port": [
+        {
+          "key": [
+            "role"
+          ],
+          "help": null,
+          "kind": "choice",
+          "unit": null,
+          "default": null,
+          "least": null,
+          "most": null,
+          "choices": [
+            "controller",
+            "target",
+            "source",
+            "sink",
+            "output",
+            "input",
+            "both"
+          ],
+          "needed": false
+        },
+        {
+          "key": [
+            "level"
+          ],
+          "help": "Number and unit without a space, for example 100ms",
+          "kind": "quantity",
+          "unit": "V",
+          "default": null,
+          "least": null,
+          "most": null,
+          "choices": [],
+          "needed": false
+        },
+        {
+          "key": [
+            "pull"
+          ],
+          "help": null,
+          "kind": "choice",
+          "unit": null,
+          "default": null,
+          "least": null,
+          "most": null,
+          "choices": [
+            "up",
+            "down"
+          ],
+          "needed": false
+        },
+        {
+          "key": [
+            "select"
+          ],
+          "help": null,
+          "kind": "whole",
+          "unit": null,
+          "default": null,
+          "least": "0",
+          "most": null,
+          "choices": [],
+          "needed": false
+        },
+        {
+          "key": [
+            "baud"
+          ],
+          "help": null,
+          "kind": "quantity",
+          "unit": "bit/s",
+          "default": null,
+          "least": "0bit/s",
+          "most": "1Gbit/s",
+          "choices": [],
+          "needed": false
+        },
+        {
+          "key": [
+            "bitrate"
+          ],
+          "help": null,
+          "kind": "quantity",
+          "unit": "bit/s",
+          "default": null,
+          "least": "0bit/s",
+          "most": null,
+          "choices": [],
+          "needed": false
+        },
+        {
+          "key": [
+            "data_bitrate"
+          ],
+          "help": null,
+          "kind": "quantity",
+          "unit": "bit/s",
+          "default": null,
+          "least": "0bit/s",
+          "most": null,
+          "choices": [],
+          "needed": false
+        },
+        {
+          "key": [
+            "speed"
+          ],
+          "help": null,
+          "kind": "quantity",
+          "unit": "bit/s",
+          "default": null,
+          "least": "0bit/s",
+          "most": null,
+          "choices": [],
+          "needed": false
+        },
+        {
+          "key": [
+            "clock"
+          ],
+          "help": null,
+          "kind": "quantity",
+          "unit": "Hz",
+          "default": null,
+          "least": "0Hz",
+          "most": null,
+          "choices": [],
+          "needed": false
+        },
+        {
+          "key": [
+            "max_clock"
+          ],
+          "help": null,
+          "kind": "quantity",
+          "unit": "Hz",
+          "default": null,
+          "least": "0Hz",
+          "most": null,
+          "choices": [],
+          "needed": false
+        },
+        {
+          "key": [
+            "frequency"
+          ],
+          "help": null,
+          "kind": "quantity",
+          "unit": "Hz",
+          "default": null,
+          "least": "0Hz",
+          "most": null,
+          "choices": [],
+          "needed": false
+        },
+        {
+          "key": [
+            "bandwidth"
+          ],
+          "help": "Number and unit without a space, for example 100ms",
+          "kind": "quantity",
+          "unit": "Hz",
+          "default": null,
+          "least": "0Hz",
+          "most": null,
+          "choices": [],
+          "needed": false
+        },
+        {
+          "key": [
+            "tx_power"
+          ],
+          "help": "Number and unit without a space, for example 100ms",
+          "kind": "quantity",
+          "unit": "dBm",
+          "default": null,
+          "least": null,
+          "most": null,
+          "choices": [],
+          "needed": false
+        },
+        {
+          "key": [
+            "sensitivity"
+          ],
+          "help": "Number and unit without a space, for example 100ms",
+          "kind": "quantity",
+          "unit": "dBm",
+          "default": null,
+          "least": null,
+          "most": null,
+          "choices": [],
+          "needed": false
+        },
+        {
+          "key": [
+            "gain"
+          ],
+          "help": "Antenna gain in its best direction",
+          "kind": "quantity",
+          "unit": "dB",
+          "default": null,
+          "least": null,
+          "most": null,
+          "choices": [],
+          "needed": false
+        },
+        {
+          "key": [
+            "protocol"
+          ],
+          "help": null,
+          "kind": "text",
+          "unit": null,
+          "default": null,
+          "least": null,
+          "most": null,
+          "choices": [],
+          "needed": false
+        },
+        {
+          "key": [
+            "gateway"
+          ],
+          "help": null,
+          "kind": "text",
+          "unit": null,
+          "default": null,
+          "least": null,
+          "most": null,
+          "choices": [],
+          "needed": false
+        },
+        {
+          "key": [
+            "mac"
+          ],
+          "help": null,
+          "kind": "text",
+          "unit": null,
+          "default": null,
+          "least": null,
+          "most": null,
+          "choices": [],
+          "needed": false
+        },
+        {
+          "key": [
+            "device"
+          ],
+          "help": null,
+          "kind": "text",
+          "unit": null,
+          "default": null,
+          "least": null,
+          "most": null,
+          "choices": [],
+          "needed": false
+        },
+        {
+          "key": [
+            "data_bits"
+          ],
+          "help": null,
+          "kind": "whole",
+          "unit": null,
+          "default": null,
+          "least": "5",
+          "most": "9",
+          "choices": [],
+          "needed": false
+        },
+        {
+          "key": [
+            "parity"
+          ],
+          "help": null,
+          "kind": "choice",
+          "unit": null,
+          "default": null,
+          "least": null,
+          "most": null,
+          "choices": [
+            "none",
+            "even",
+            "odd"
+          ],
+          "needed": false
+        },
+        {
+          "key": [
+            "stop_bits"
+          ],
+          "help": null,
+          "kind": "number",
+          "unit": null,
+          "default": null,
+          "least": "1",
+          "most": "2",
+          "choices": [],
+          "needed": false
+        },
+        {
+          "key": [
+            "flow_control"
+          ],
+          "help": null,
+          "kind": "choice",
+          "unit": null,
+          "default": null,
+          "least": null,
+          "most": null,
+          "choices": [
+            "none",
+            "rts-cts",
+            "xon-xoff"
+          ],
+          "needed": false
+        },
+        {
+          "key": [
+            "send_queue"
+          ],
+          "help": "Number and unit without a space, for example 100ms",
+          "kind": "quantity",
+          "unit": "B",
+          "default": null,
+          "least": "0B",
+          "most": null,
+          "choices": [],
+          "needed": false
+        },
+        {
+          "key": [
+            "receive_buffer"
+          ],
+          "help": "Number and unit without a space, for example 100ms",
+          "kind": "quantity",
+          "unit": "B",
+          "default": null,
+          "least": "0B",
+          "most": null,
+          "choices": [],
+          "needed": false
+        },
+        {
+          "key": [
+            "timeout"
+          ],
+          "help": "Number and unit without a space, for example 100ms",
+          "kind": "quantity",
+          "unit": "s",
+          "default": null,
+          "least": "0s",
+          "most": null,
+          "choices": [],
+          "needed": false
+        },
+        {
+          "key": [
+            "answer_delay"
+          ],
+          "help": "Number and unit without a space, for example 100ms",
+          "kind": "quantity",
+          "unit": "s",
+          "default": null,
+          "least": "0s",
+          "most": null,
+          "choices": [],
+          "needed": false
+        },
+        {
+          "key": [
+            "answer_spread"
+          ],
+          "help": "Number and unit without a space, for example 100ms",
+          "kind": "quantity",
+          "unit": "s",
+          "default": null,
+          "least": "0s",
+          "most": null,
+          "choices": [],
+          "needed": false
+        },
+        {
+          "key": [
+            "message_pause"
+          ],
+          "help": "Number and unit without a space, for example 100ms",
+          "kind": "quantity",
+          "unit": "s",
+          "default": null,
+          "least": "0s",
+          "most": null,
+          "choices": [],
+          "needed": false
+        },
+        {
+          "key": [
+            "latency_timer"
+          ],
+          "help": "Number and unit without a space, for example 100ms",
+          "kind": "quantity",
+          "unit": "s",
+          "default": null,
+          "least": "0s",
+          "most": null,
+          "choices": [],
+          "needed": false
+        },
+        {
+          "key": [
+            "max_chunk"
+          ],
+          "help": "Number and unit without a space, for example 100ms",
+          "kind": "quantity",
+          "unit": "s",
+          "default": null,
+          "least": "0s",
+          "most": null,
+          "choices": [],
+          "needed": false
+        },
+        {
+          "key": [
+            "terminator"
+          ],
+          "help": null,
+          "kind": "switch",
+          "unit": null,
+          "default": null,
+          "least": null,
+          "most": null,
+          "choices": [],
+          "needed": false
+        },
+        {
+          "key": [
+            "sends"
+          ],
+          "help": null,
+          "kind": "quantity",
+          "unit": "bit/s",
+          "default": null,
+          "least": "0bit/s",
+          "most": null,
+          "choices": [],
+          "needed": false
+        },
+        {
+          "key": [
+            "at"
+          ],
+          "help": "Forward/east, left/north, up. Each with a unit",
+          "kind": "position",
+          "unit": "m",
+          "default": null,
+          "least": null,
+          "most": null,
+          "choices": [],
+          "needed": false
+        },
+        {
+          "key": [
+            "facing",
+            "yaw"
+          ],
+          "help": "Number and unit without a space, for example 100ms",
+          "kind": "quantity",
+          "unit": "deg",
+          "default": null,
+          "least": null,
+          "most": null,
+          "choices": [],
+          "needed": false
+        },
+        {
+          "key": [
+            "facing",
+            "pitch"
+          ],
+          "help": "Number and unit without a space, for example 100ms",
+          "kind": "quantity",
+          "unit": "deg",
+          "default": null,
+          "least": null,
+          "most": null,
+          "choices": [],
+          "needed": false
+        },
+        {
+          "key": [
+            "facing",
+            "roll"
+          ],
+          "help": "Number and unit without a space, for example 100ms",
+          "kind": "quantity",
+          "unit": "deg",
+          "default": null,
+          "least": null,
+          "most": null,
+          "choices": [],
+          "needed": false
+        },
+        {
+          "key": [
+            "accepts_level"
+          ],
+          "help": null,
+          "kind": "voltages",
+          "unit": null,
+          "default": null,
+          "least": null,
+          "most": null,
+          "choices": [],
+          "needed": false
+        },
+        {
+          "key": [
+            "address"
+          ],
+          "help": null,
+          "kind": "address",
+          "unit": null,
+          "default": null,
+          "least": null,
+          "most": null,
+          "choices": [],
+          "needed": false
+        }
+      ],
+      "link": [
+        {
+          "key": [
+            "type"
+          ],
+          "help": null,
+          "kind": "choice",
+          "unit": null,
+          "default": null,
+          "least": null,
+          "most": null,
+          "choices": [
+            "lib/air",
+            "lib/wire"
+          ],
+          "needed": true
+        },
+        {
+          "key": [
+            "label"
+          ],
+          "help": null,
+          "kind": "text",
+          "unit": null,
+          "default": null,
+          "least": null,
+          "most": null,
+          "choices": [],
+          "needed": false
+        },
+        {
+          "key": [
+            "cut"
+          ],
+          "help": null,
+          "kind": "switch",
+          "unit": null,
+          "default": null,
+          "least": null,
+          "most": null,
+          "choices": [],
+          "needed": false
+        },
+        {
+          "key": [
+            "intended",
+            "baud"
+          ],
+          "help": null,
+          "kind": "quantity",
+          "unit": "bit/s",
+          "default": null,
+          "least": "0bit/s",
+          "most": "1Gbit/s",
+          "choices": [],
+          "needed": false
+        },
+        {
+          "key": [
+            "intended",
+            "bitrate"
+          ],
+          "help": null,
+          "kind": "quantity",
+          "unit": "bit/s",
+          "default": null,
+          "least": "0bit/s",
+          "most": null,
+          "choices": [],
+          "needed": false
+        },
+        {
+          "key": [
+            "intended",
+            "data_bitrate"
+          ],
+          "help": null,
+          "kind": "quantity",
+          "unit": "bit/s",
+          "default": null,
+          "least": "0bit/s",
+          "most": null,
+          "choices": [],
+          "needed": false
+        },
+        {
+          "key": [
+            "intended",
+            "parity"
+          ],
+          "help": null,
+          "kind": "choice",
+          "unit": null,
+          "default": null,
+          "least": null,
+          "most": null,
+          "choices": [
+            "none",
+            "even",
+            "odd"
+          ],
+          "needed": false
+        },
+        {
+          "key": [
+            "intended",
+            "protocol"
+          ],
+          "help": null,
+          "kind": "text",
+          "unit": null,
+          "default": null,
+          "least": null,
+          "most": null,
+          "choices": [],
+          "needed": false
+        },
+        {
+          "key": [
+            "ports_in_order"
+          ],
+          "help": "Bus only: 'ports' lists them in the order along the wire",
+          "kind": "switch",
+          "unit": null,
+          "default": null,
+          "least": null,
+          "most": null,
+          "choices": [
+            "true"
+          ],
+          "needed": false
+        },
+        {
+          "key": [
+            "from",
+            "*",
+            "cut"
+          ],
+          "help": null,
+          "kind": "switch",
+          "unit": null,
+          "default": null,
+          "least": null,
+          "most": null,
+          "choices": [],
+          "needed": false
+        }
+      ]
+    }
+  }
+}

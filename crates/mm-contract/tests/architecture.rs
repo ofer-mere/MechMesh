@@ -45,6 +45,9 @@ const RULES: [Rule; 11] = [
 /// Only these read the clock of the PC or wait: limits, pacing and the report.
 const MAY_READ_THE_CLOCK: [&str; 2] = ["mm-host", "mm-session"];
 const CLOCK_AND_WAITING: [&str; 9] = ["Instant", "SystemTime", "UNIX_EPOCH", "elapsed", "Duration", "sleep", "park_timeout", "recv_timeout", "wait_timeout"];
+/// One file more may wait, and only that. The lock of `mechmesh edit` is tried 20 times, 50 ms apart (design of milestone 2,
+/// 2.4, point 3). It counts its tries and reads no clock, and no code of a run waits there.
+const MAY_WAIT: (&str, [&str; 2]) = ("mechmesh/src/edit.rs", ["sleep", "Duration"]);
 /// Only this one starts a process.
 const MAY_START_A_PROCESS: [&str; 1] = ["mm-host"];
 /// The order of a hash map changes from run to run, so no recording may depend on one.
@@ -202,6 +205,13 @@ fn wrong_source(name: &str, source: &str, test: bool) -> Vec<String> {
     wrong
 }
 
+/// The same for one file of the crate, for example `src/main.rs`.
+fn wrong_file(name: &str, file: &str, source: &str, test: bool) -> Vec<String> {
+    let may_wait = format!("{name}/{file}") == MAY_WAIT.0;
+    let is_waiting = |wrong: &String| MAY_WAIT.1.iter().any(|word| *wrong == format!("{name} must not use {word}"));
+    wrong_source(name, source, test).into_iter().filter(|wrong| !(may_wait && is_waiting(wrong))).collect()
+}
+
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
@@ -264,7 +274,8 @@ fn clocks_processes_hash_maps_and_files_stay_in_their_places() {
         for file in files {
             read += 1;
             let test = ["tests", "examples", "benches"].iter().any(|t| file.starts_with(folder.join(t)));
-            wrong.extend(wrong_source(rule.name, &fs::read_to_string(&file).unwrap(), test).into_iter().map(|w| format!("{}: {w}", file.display())));
+            let inside = file.strip_prefix(&folder).unwrap().to_string_lossy();
+            wrong.extend(wrong_file(rule.name, &inside, &fs::read_to_string(&file).unwrap(), test).into_iter().map(|w| format!("{}: {w}", file.display())));
         }
     }
     assert!(read > 60, "only {read} files were read");
@@ -330,4 +341,16 @@ fn forbidden_source_is_found() {
     // A test may read files, start processes and print. It may not wait or hang on the order of a hash map
     assert_eq!(wrong_source("mm-links", "use std::{fs, process::Command}; println!(\"x\");", true), [""; 0]);
     assert_eq!(wrong_source("mm-links", "std::thread::sleep(pause); HashSet::new()", true), ["mm-links must not use sleep", "mm-links must not use HashSet"]);
+}
+
+/// The one exception holds for one file and two words.
+#[test]
+fn only_the_lock_of_edit_may_wait() {
+    let waits = "std::thread::sleep(std::time::Duration::from_millis(50))";
+    let both = |name: &str| ["Duration", "sleep"].map(|word| format!("{name} must not use {word}")).to_vec();
+    assert_eq!(wrong_file("mechmesh", "src/edit.rs", waits, false), [""; 0]);
+    assert_eq!(wrong_file("mechmesh", "src/new.rs", waits, false), both("mechmesh"));
+    assert_eq!(wrong_file("mechmesh", "src/edit/more.rs", waits, false), both("mechmesh"));
+    assert_eq!(wrong_file("mm-check", "src/edit.rs", waits, false), both("mm-check"));
+    assert_eq!(wrong_file("mechmesh", "src/edit.rs", "std::time::Instant::now()", false), ["mechmesh must not use Instant"]);
 }
