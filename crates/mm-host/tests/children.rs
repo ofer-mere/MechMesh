@@ -527,7 +527,21 @@ fn programs_that_break_the_contract() {
     assert_eq!(done(say(&mut host, advance(5, b""))).next, Next::Wake(t(6)));
     drop(host);
 
-    // Two answers to one message are found at the next message. A flood of them does not block
+    // An error has the time of its turn, also when the part was allowed to look further ahead
+    let wide = || ToPart::Advance(Advance::new(ME, t(5), vec![], t(100), BTreeMap::new()));
+    for (at, expected) in [(5, "panic"), (6, "broke-contract")] {
+        let mut host = host_of(raw(&format!("say(done(error={{'at_ns': {at}, 'kind': 'panic', 'text': 'x'}}))")));
+        done(say(&mut host, start()));
+        let got = match say(&mut host, wide()) {
+            ReplyKind::Done(done) => done.error().unwrap().kind.to_string(),
+            other => crash(other).0,
+        };
+        assert_eq!(got, expected, "an error at {at} ns");
+    }
+
+    // Two answers to one message are found at the next message. A flood of them does not block and takes no memory
+    let memory = || fs::read_to_string("/proc/self/statm").unwrap().split(' ').nth(1).unwrap().parse::<usize>().unwrap() * 4096;
+    let before = memory();
     let seen = scratch("raw-seen").join("second");
     for code in ["say(done())", "while True: say(done(notes=[{'at_ns': 5, 'text': 'x' * 100000}]))"] {
         let _ = fs::remove_file(&seen);
@@ -536,7 +550,8 @@ fn programs_that_break_the_contract() {
         done(say(&mut host, start()));
         done(say(&mut host, advance(5, b"")));
         assert!(within(60, || seen.exists()));
-        thread::sleep(Duration::from_millis(100)); // from the pipe to the queue
+        thread::sleep(Duration::from_millis(1000)); // from the pipe to the queue, and time for the flood
+        assert!(memory() < before + (100 << 20), "{} bytes more", memory() - before);
         let (kind, text) = crash(say(&mut host, advance(6, b"")));
         assert!(kind == "broke-contract" && text.contains("more than one answer"), "{text}");
     }

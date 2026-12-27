@@ -1,7 +1,9 @@
 """What a part can do, without an engine."""
 
+import ast
 import unittest
 from decimal import Decimal
+from pathlib import Path
 
 from mechmesh import MS, SECOND, _wire
 from mechmesh._part import Part
@@ -17,6 +19,16 @@ def part(name="gps", offset=0, serial=SERIAL, **settings):
     }  # fmt: skip
     _wire.check_to_part({"start": start})
     return Part(start)
+
+
+class OnlySimulatedTime(unittest.TestCase):
+    def test_no_clock_and_no_unseeded_luck_in_the_package(self):
+        files = list((Path(__file__).parents[1] / "mechmesh").glob("*.py"))
+        self.assertGreater(len(files), 3)
+        for file in files:
+            for node in ast.walk(ast.parse(file.read_bytes())):
+                names = [n.name for n in node.names] if isinstance(node, ast.Import) else [node.module] if isinstance(node, ast.ImportFrom) else []
+                self.assertFalse({"time", "random", "secrets", "uuid", "datetime"} & set(names), file.name)
 
 
 def piece(data, run_ns, first, baud=9600, next_by=None):

@@ -406,7 +406,11 @@ impl Store {
         json.push(b'\n');
         let new = self.folder.join(format!("{FILE}.{}.new", std::process::id()));
         let _ = fs::remove_file(&new); // left by an earlier program with the same number
-        let written = File::create_new(&new).and_then(|mut f| f.write_all(&json).and_then(|()| f.sync_all())).and_then(|()| fs::rename(&new, self.folder.join(FILE)));
+        let mut open = File::options();
+        open.write(true).create_new(true);
+        #[cfg(unix)]
+        std::os::unix::fs::OpenOptionsExt::mode(&mut open, 0o600);
+        let written = open.open(&new).and_then(|mut f| f.write_all(&json).and_then(|()| f.sync_all())).and_then(|()| fs::rename(&new, self.folder.join(FILE)));
         written.map_err(|e| {
             let _ = fs::remove_file(&new);
             failed(e)
