@@ -1,13 +1,15 @@
 # expect: shared-pins
-# Broken on purpose: two ports of this board are one pin. It can be an output or an input, but not both at once.
+# Broken on purpose: this pin of the Pixhawk 6X is S.Bus out or RSSI in. It cannot be both at once.
 format: 1
 kind: project
 name: broken
-libraries: { lib: ../../library, stand-in: ./stand-in }
+libraries: { lib: ../../library }
 world: { start: "2026-06-01T10:00:00Z", seed: 1 }
 components:
-  board: { type: stand-in/board-with-shared-pins }
-  other: { type: unknown, has_ports: { lamp: { type: gpio, level: 3.3V, role: input, pull: down }, key: { type: gpio, level: 3.3V, role: output } } }
+  fc: { type: lib/holybro-pixhawk-6x, way: none }
+  servo:
+    type: unknown
+    has_ports: { sbus: { type: rc-signal, level: 3.3V, role: input }, level: { type: analog, level: 3.3V, role: output } }
 links:
-  lamp: { cable: lib/signal-wire, ports: [board.lamp_out, other.lamp] }
-  key: { cable: lib/signal-wire, ports: [other.key, board.key_in] }
+  sbus: { cable: lib/signal-wire, ports: [fc.sbus_out, servo.sbus] }
+  rssi: { cable: lib/signal-wire, ports: [servo.level, fc.rssi_in] }

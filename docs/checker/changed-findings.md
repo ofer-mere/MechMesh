@@ -6,7 +6,7 @@ A test (`the_list_of_changes_is_complete` in `reference_findings.rs`) takes thes
 
 The files are written again with `cargo test -p mm-check --test reference_findings -- --ignored`.
 
-**Entries: 129.** They come from these decisions of December 2026:
+**Entries: 126.** They come from these decisions of December 2026:
 
 - **A link whose code does not exist yet counts** in the notice `cannot-run-yet`, as a part does (27 December). Since milestone 1 the library lists `serial-wire` as built in, so the serial cable is not counted there any more; where a line is the prototype's again because of that, it has no entry. The other decisions about rules of that day changed nothing in these files.
 - **MechMesh simulates no motion** (26 December). So `wheeled-physics`, `multibody-physics` and `multirotor-physics` left the library with their code names (`differential-drive`, `rigid-body-thrust`, and the adapters `mujoco` and `gazebo`). In the examples a body now stands still or follows a written path. A broken example whose rule is about an outside simulator uses a stand-in from `examples/broken/stand-in`.
@@ -14,7 +14,7 @@ The files are written again with `cargo test -p mm-check --test reference_findin
 - **Three more files have a name that fits their content** (27 December): `21-one-body-physics` is `21-one-path-two-bodies`, `117-assembly-with-its-own-physics` is `117-assembly-with-its-own-simulator`, and `119-switching-off-the-physics` is `119-switching-off-the-simulator`.
 - **One thing that is missing gives one finding for one part** (27 December, decision 27). A part that needs `world.origin` for two reasons has one finding that names both.
 - **The word physics left the sentences that are also true for a written path** (27 December). They say "the part that moves it" or "moves a body" now.
-- **Milestone 3** (27 December). What is not built is an error with the rule `cannot-run-yet`, so `examples/arm` has one until its event `corrupt` is replaced. An assembly can bring the part that moves it, unless that part can move many bodies. Example 55 has a board of its own. The examples 46, 138, 152 and 155 were changed so that they still have one mistake only; their expected lines are the same.
+- **Milestone 3** (27 December). What is not built is an error with the rule `cannot-run-yet`, so `examples/arm` has one until its event `corrupt` is replaced. An assembly can bring the part that moves it, unless that part can move many bodies. In example 55 the autopilot is switched off. The examples 46, 138, 152 and 155 were changed so that they still have one mistake only; their expected lines are the same.
 
 ### examples/outside-library
 
@@ -312,29 +312,20 @@ The files are written again with `cargo test -p mm-check --test reference_findin
 
 ### examples/broken/55-shared-pins.yaml
 
-- old: `placeholder[invented-values] examples/broken/55-shared-pins.yaml fc: holybro-pixhawk-6x is a real part, but these values are invented: settings.step_rate, settings.step_rate.min, settings.steps_per_exchange, settings.steps_per_exchange.min, settings.node_id, settings.node_id.min, settings.node_id.max, settings.frame`
-  - new: `placeholder[generic-parts] examples/broken/55-shared-pins.yaml: 1 parts are generic. All their values are invented: board`
-  - why: the example uses a stand-in board with two `gpio` ports on one pin now, because wires for `rc-signal` and `analog` are not built and would be two more mistakes
-- old: `error[shared-pins] examples/broken/55-shared-pins.yaml fc: sbus_out and rssi_in cannot be used together: One pin with two roles`
-  - new: `error[shared-pins] examples/broken/55-shared-pins.yaml board: lamp_out and key_in cannot be used together: One pin with two roles`
-  - why: the example uses a stand-in board with two `gpio` ports on one pin now, because wires for `rc-signal` and `analog` are not built and would be two more mistakes
-- old: `warning[silent] examples/broken/55-shared-pins.yaml servo: has no way to run yet. It will be silent in a run`
-  - new: `warning[silent] examples/broken/55-shared-pins.yaml board: has no way to run yet. It will be silent in a run`
-  - why: the example uses a stand-in board with two `gpio` ports on one pin now, because wires for `rc-signal` and `analog` are not built and would be two more mistakes
 - old: `warning[built-in-physics] examples/broken/55-shared-pins.yaml fc: moves its body with physics inside its own program. A fault in a motor, battery or bus on the canvas will not change the motion`
-  - new: `warning[silent] examples/broken/55-shared-pins.yaml other: has no way to run yet. It will be silent in a run`
-  - why: the example uses a stand-in board with two `gpio` ports on one pin now, because wires for `rc-signal` and `analog` are not built and would be two more mistakes
+  - new: nothing, it stood before `notice[cannot-run-yet] examples/broken/55-shared-pins.yaml: can be checked, but not run: the code of 2 links does not exist yet (signal-wire)`
+  - why: the autopilot is switched off in the example now, because a wire for `rc-signal` or `analog` to a part that runs is not built and would be two more mistakes
 - old: `not-checked[world-value] examples/broken/55-shared-pins.yaml fc: measures the magnetic field, but neither world.origin nor world.magnetic_field is given`
   - new: nothing, it stood before `notice[cannot-run-yet] examples/broken/55-shared-pins.yaml: can be checked, but not run: the code of 2 links does not exist yet (signal-wire)`
-  - why: the example uses a stand-in board with two `gpio` ports on one pin now, because wires for `rc-signal` and `analog` are not built and would be two more mistakes
+  - why: the autopilot is switched off in the example now, because a wire for `rc-signal` or `analog` to a part that runs is not built and would be two more mistakes
 - old: `not-checked[world-value] examples/broken/55-shared-pins.yaml fc: measures pressure of the air, but world.pressure is not given`
   - new: nothing, it stood before `notice[cannot-run-yet] examples/broken/55-shared-pins.yaml: can be checked, but not run: the code of 2 links does not exist yet (signal-wire)`
-  - why: the example uses a stand-in board with two `gpio` ports on one pin now, because wires for `rc-signal` and `analog` are not built and would be two more mistakes
+  - why: the autopilot is switched off in the example now, because a wire for `rc-signal` or `analog` to a part that runs is not built and would be two more mistakes
 - old: `notice[cannot-run-yet] examples/broken/55-shared-pins.yaml: can be checked, but not run: the code of 1 parts does not exist yet (ardupilot-sitl)`
   - new: `notice[cannot-run-yet] examples/broken/55-shared-pins.yaml: can be checked, but not run: the code of 2 links does not exist yet (signal-wire)`
-  - why: the example uses a stand-in board with two `gpio` ports on one pin now, because wires for `rc-signal` and `analog` are not built and would be two more mistakes; a link whose code does not exist yet counts too
+  - why: the autopilot is switched off in the example now, because a wire for `rc-signal` or `analog` to a part that runs is not built and would be two more mistakes; a link whose code does not exist yet counts too
 - old: `1 errors, 2 warnings, 2 not checked, 1 about invented values, 1 to know`
-  - new: `1 errors, 2 warnings, 0 not checked, 1 about invented values, 1 to know`
+  - new: `1 errors, 1 warnings, 0 not checked, 1 about invented values, 1 to know`
   - why: the lines above this one change the sum
 
 ### examples/broken/60-parity-not-written.yaml

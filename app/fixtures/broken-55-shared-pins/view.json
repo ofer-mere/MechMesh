@@ -8,24 +8,361 @@
  },
  "parts": [
   {
-   "path": "board",
+   "path": "fc",
    "label": null,
    "kind": "component",
-   "type": "stand-in/board-with-shared-pins",
-   "type_name": "Board with shared pins (stand-in)",
-   "summary": "Stands in for a board on which one pin can be an output or an input",
+   "type": "lib/holybro-pixhawk-6x",
+   "type_name": "Holybro Pixhawk 6X on Pixhawk Baseboard v1",
+   "summary": "Autopilot module on its first standard baseboard",
    "inside": null,
    "body": null,
    "copy_of": null,
-   "way": null,
+   "way": {
+    "name": "none",
+    "kind": "left-out"
+   },
    "realism": null,
-   "invented": true,
-   "settings": [],
+   "invented": false,
+   "settings": [
+    {
+     "name": "step_rate",
+     "text": "400Hz",
+     "from": "type",
+     "invented": true
+    },
+    {
+     "name": "steps_per_exchange",
+     "text": "1",
+     "from": "type",
+     "invented": true
+    },
+    {
+     "name": "node_id",
+     "text": "10",
+     "from": "type",
+     "invented": true
+    },
+    {
+     "name": "frame",
+     "text": "quad",
+     "from": "type",
+     "invented": true
+    }
+   ],
    "ports": [
     {
-     "name": "lamp_out",
-     "label": "Pin 1",
-     "type": "gpio",
+     "name": "telem1",
+     "label": "TELEM1",
+     "type": "uart",
+     "class": "bytes",
+     "medium": "uart",
+     "role": null,
+     "values": [
+      {
+       "name": "level",
+       "text": "3.3V",
+       "from": "type",
+       "invented": false
+      },
+      {
+       "name": "names",
+       "text": "{ ardupilot: SERIAL1, px4: /dev/ttyS6 }",
+       "from": "type",
+       "invented": false
+      }
+     ],
+     "not_known": [
+      "baud",
+      "speeds"
+     ],
+     "stands_for": null
+    },
+    {
+     "name": "telem2",
+     "label": "TELEM2",
+     "type": "uart",
+     "class": "bytes",
+     "medium": "uart",
+     "role": null,
+     "values": [
+      {
+       "name": "level",
+       "text": "3.3V",
+       "from": "type",
+       "invented": false
+      },
+      {
+       "name": "names",
+       "text": "{ ardupilot: SERIAL2, px4: /dev/ttyS4 }",
+       "from": "type",
+       "invented": false
+      }
+     ],
+     "not_known": [
+      "baud",
+      "speeds"
+     ],
+     "stands_for": null
+    },
+    {
+     "name": "telem3",
+     "label": "TELEM3",
+     "type": "uart",
+     "class": "bytes",
+     "medium": "uart",
+     "role": null,
+     "values": [
+      {
+       "name": "level",
+       "text": "3.3V",
+       "from": "type",
+       "invented": false
+      },
+      {
+       "name": "names",
+       "text": "{ ardupilot: SERIAL5, px4: /dev/ttyS1 }",
+       "from": "type",
+       "invented": false
+      }
+     ],
+     "not_known": [
+      "baud",
+      "speeds"
+     ],
+     "stands_for": null
+    },
+    {
+     "name": "gps1",
+     "label": "GPS 1",
+     "type": "uart",
+     "class": "bytes",
+     "medium": "uart",
+     "role": null,
+     "values": [
+      {
+       "name": "level",
+       "text": "3.3V",
+       "from": "type",
+       "invented": false
+      },
+      {
+       "name": "names",
+       "text": "{ ardupilot: SERIAL3, px4: /dev/ttyS0 }",
+       "from": "type",
+       "invented": false
+      }
+     ],
+     "not_known": [
+      "baud",
+      "speeds"
+     ],
+     "stands_for": null
+    },
+    {
+     "name": "gps2",
+     "label": "GPS 2",
+     "type": "uart",
+     "class": "bytes",
+     "medium": "uart",
+     "role": null,
+     "values": [
+      {
+       "name": "level",
+       "text": "3.3V",
+       "from": "type",
+       "invented": false
+      },
+      {
+       "name": "names",
+       "text": "{ ardupilot: SERIAL4, px4: /dev/ttyS7 }",
+       "from": "type",
+       "invented": false
+      }
+     ],
+     "not_known": [
+      "baud",
+      "speeds"
+     ],
+     "stands_for": null
+    },
+    {
+     "name": "uart4",
+     "label": "UART4 & I2C",
+     "type": "uart",
+     "class": "bytes",
+     "medium": "uart",
+     "role": null,
+     "values": [
+      {
+       "name": "level",
+       "text": "3.3V",
+       "from": "type",
+       "invented": false
+      },
+      {
+       "name": "names",
+       "text": "{ ardupilot: SERIAL6, px4: /dev/ttyS3 }",
+       "from": "type",
+       "invented": false
+      }
+     ],
+     "not_known": [
+      "baud",
+      "speeds"
+     ],
+     "stands_for": null
+    },
+    {
+     "name": "debug",
+     "label": "FMU Debug",
+     "type": "uart",
+     "class": "bytes",
+     "medium": "uart",
+     "role": null,
+     "values": [
+      {
+       "name": "level",
+       "text": "3.3V",
+       "from": "type",
+       "invented": false
+      },
+      {
+       "name": "names",
+       "text": "{ ardupilot: SERIAL7, px4: /dev/ttyS2 }",
+       "from": "type",
+       "invented": false
+      }
+     ],
+     "not_known": [
+      "baud",
+      "speeds"
+     ],
+     "stands_for": null
+    },
+    {
+     "name": "i2c1",
+     "label": "GPS 1",
+     "type": "i2c",
+     "class": "transaction",
+     "medium": "i2c",
+     "role": "controller",
+     "values": [
+      {
+       "name": "level",
+       "text": "3.3V",
+       "from": "type",
+       "invented": false
+      }
+     ],
+     "not_known": [
+      "clock"
+     ],
+     "stands_for": null
+    },
+    {
+     "name": "i2c2",
+     "label": "GPS 2",
+     "type": "i2c",
+     "class": "transaction",
+     "medium": "i2c",
+     "role": "controller",
+     "values": [
+      {
+       "name": "level",
+       "text": "3.3V",
+       "from": "type",
+       "invented": false
+      }
+     ],
+     "not_known": [
+      "clock"
+     ],
+     "stands_for": null
+    },
+    {
+     "name": "i2c3",
+     "label": "I2C",
+     "type": "i2c",
+     "class": "transaction",
+     "medium": "i2c",
+     "role": "controller",
+     "values": [
+      {
+       "name": "level",
+       "text": "3.3V",
+       "from": "type",
+       "invented": false
+      }
+     ],
+     "not_known": [
+      "clock"
+     ],
+     "stands_for": null
+    },
+    {
+     "name": "can1",
+     "label": "CAN1",
+     "type": "can",
+     "class": "frames",
+     "medium": "can",
+     "role": null,
+     "values": [
+      {
+       "name": "protocols",
+       "text": "[dronecan]",
+       "from": "type",
+       "invented": false
+      }
+     ],
+     "not_known": [
+      "bitrate",
+      "terminator"
+     ],
+     "stands_for": null
+    },
+    {
+     "name": "can2",
+     "label": "CAN2",
+     "type": "can",
+     "class": "frames",
+     "medium": "can",
+     "role": null,
+     "values": [
+      {
+       "name": "protocols",
+       "text": "[dronecan]",
+       "from": "type",
+       "invented": false
+      }
+     ],
+     "not_known": [
+      "bitrate",
+      "terminator"
+     ],
+     "stands_for": null
+    },
+    {
+     "name": "eth",
+     "label": "ETH",
+     "type": "100base-tx",
+     "class": "frames",
+     "medium": "ethernet",
+     "role": null,
+     "values": [
+      {
+       "name": "connector",
+       "text": "JST GH 1.25 mm, 4-pin",
+       "from": "type",
+       "invented": false
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "aux1",
+     "label": "FMU PWM OUT",
+     "type": "pwm",
      "class": "signal",
      "medium": "signal",
      "role": "output",
@@ -34,40 +371,422 @@
        "name": "level",
        "text": "3.3V",
        "from": "type",
-       "invented": true
+       "invented": false
       }
      ],
      "not_known": [],
      "stands_for": null
     },
     {
-     "name": "key_in",
-     "label": "Pin 1",
-     "type": "gpio",
+     "name": "aux2",
+     "label": "FMU PWM OUT",
+     "type": "pwm",
      "class": "signal",
      "medium": "signal",
+     "role": "output",
+     "values": [
+      {
+       "name": "level",
+       "text": "3.3V",
+       "from": "type",
+       "invented": false
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "aux3",
+     "label": "FMU PWM OUT",
+     "type": "pwm",
+     "class": "signal",
+     "medium": "signal",
+     "role": "output",
+     "values": [
+      {
+       "name": "level",
+       "text": "3.3V",
+       "from": "type",
+       "invented": false
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "aux4",
+     "label": "FMU PWM OUT",
+     "type": "pwm",
+     "class": "signal",
+     "medium": "signal",
+     "role": "output",
+     "values": [
+      {
+       "name": "level",
+       "text": "3.3V",
+       "from": "type",
+       "invented": false
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "aux5",
+     "label": "FMU PWM OUT",
+     "type": "pwm",
+     "class": "signal",
+     "medium": "signal",
+     "role": "output",
+     "values": [
+      {
+       "name": "level",
+       "text": "3.3V",
+       "from": "type",
+       "invented": false
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "aux6",
+     "label": "FMU PWM OUT",
+     "type": "pwm",
+     "class": "signal",
+     "medium": "signal",
+     "role": "output",
+     "values": [
+      {
+       "name": "level",
+       "text": "3.3V",
+       "from": "type",
+       "invented": false
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "aux7",
+     "label": "FMU PWM OUT",
+     "type": "pwm",
+     "class": "signal",
+     "medium": "signal",
+     "role": "output",
+     "values": [
+      {
+       "name": "level",
+       "text": "3.3V",
+       "from": "type",
+       "invented": false
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "aux8",
+     "label": "FMU PWM OUT",
+     "type": "pwm",
+     "class": "signal",
+     "medium": "signal",
+     "role": "output",
+     "values": [
+      {
+       "name": "level",
+       "text": "3.3V",
+       "from": "type",
+       "invented": false
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "main1",
+     "label": "I/O PWM OUT",
+     "type": "pwm",
+     "class": "signal",
+     "medium": "signal",
+     "role": "output",
+     "values": [
+      {
+       "name": "level",
+       "text": "3.3V",
+       "from": "type",
+       "invented": false
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "main2",
+     "label": "I/O PWM OUT",
+     "type": "pwm",
+     "class": "signal",
+     "medium": "signal",
+     "role": "output",
+     "values": [
+      {
+       "name": "level",
+       "text": "3.3V",
+       "from": "type",
+       "invented": false
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "main3",
+     "label": "I/O PWM OUT",
+     "type": "pwm",
+     "class": "signal",
+     "medium": "signal",
+     "role": "output",
+     "values": [
+      {
+       "name": "level",
+       "text": "3.3V",
+       "from": "type",
+       "invented": false
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "main4",
+     "label": "I/O PWM OUT",
+     "type": "pwm",
+     "class": "signal",
+     "medium": "signal",
+     "role": "output",
+     "values": [
+      {
+       "name": "level",
+       "text": "3.3V",
+       "from": "type",
+       "invented": false
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "main5",
+     "label": "I/O PWM OUT",
+     "type": "pwm",
+     "class": "signal",
+     "medium": "signal",
+     "role": "output",
+     "values": [
+      {
+       "name": "level",
+       "text": "3.3V",
+       "from": "type",
+       "invented": false
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "main6",
+     "label": "I/O PWM OUT",
+     "type": "pwm",
+     "class": "signal",
+     "medium": "signal",
+     "role": "output",
+     "values": [
+      {
+       "name": "level",
+       "text": "3.3V",
+       "from": "type",
+       "invented": false
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "main7",
+     "label": "I/O PWM OUT",
+     "type": "pwm",
+     "class": "signal",
+     "medium": "signal",
+     "role": "output",
+     "values": [
+      {
+       "name": "level",
+       "text": "3.3V",
+       "from": "type",
+       "invented": false
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "main8",
+     "label": "I/O PWM OUT",
+     "type": "pwm",
+     "class": "signal",
+     "medium": "signal",
+     "role": "output",
+     "values": [
+      {
+       "name": "level",
+       "text": "3.3V",
+       "from": "type",
+       "invented": false
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "rc_in",
+     "label": "RC IN",
+     "type": "rc-signal",
+     "class": "signal",
+     "medium": "rc-signal",
      "role": "input",
      "values": [
       {
        "name": "level",
        "text": "3.3V",
        "from": "type",
-       "invented": true
+       "invented": false
       },
       {
-       "name": "pull",
-       "text": "down",
+       "name": "protocols",
+       "text": "[sbus, ppm]",
        "from": "type",
-       "invented": true
+       "invented": false
       }
      ],
      "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "dsm",
+     "label": "DSM RC",
+     "type": "rc-signal",
+     "class": "signal",
+     "medium": "rc-signal",
+     "role": "input",
+     "values": [
+      {
+       "name": "level",
+       "text": "3.3V",
+       "from": "type",
+       "invented": false
+      },
+      {
+       "name": "protocols",
+       "text": "[dsm]",
+       "from": "type",
+       "invented": false
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "sbus_out",
+     "label": "RSSI",
+     "type": "rc-signal",
+     "class": "signal",
+     "medium": "rc-signal",
+     "role": "output",
+     "values": [
+      {
+       "name": "level",
+       "text": "3.3V",
+       "from": "type",
+       "invented": false
+      },
+      {
+       "name": "protocols",
+       "text": "[sbus]",
+       "from": "type",
+       "invented": false
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "rssi_in",
+     "label": "RSSI",
+     "type": "analog",
+     "class": "signal",
+     "medium": "analog",
+     "role": "input",
+     "values": [
+      {
+       "name": "level",
+       "text": "3.3V",
+       "from": "type",
+       "invented": false
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "usb",
+     "label": "USB",
+     "type": "usb-serial",
+     "class": "bytes",
+     "medium": "usb",
+     "role": null,
+     "values": [
+      {
+       "name": "names",
+       "text": "{ ardupilot: SERIAL0 }",
+       "from": "type",
+       "invented": false
+      }
+     ],
+     "not_known": [],
+     "stands_for": null
+    },
+    {
+     "name": "power1",
+     "label": "POWER1, POWER2",
+     "type": "power-dc",
+     "class": "power",
+     "medium": "power",
+     "role": "sink",
+     "values": [],
+     "not_known": [
+      "voltage",
+      "current"
+     ],
+     "stands_for": null
+    },
+    {
+     "name": "power2",
+     "label": "POWER1, POWER2",
+     "type": "power-dc",
+     "class": "power",
+     "medium": "power",
+     "role": "sink",
+     "values": [],
+     "not_known": [
+      "voltage",
+      "current"
+     ],
      "stands_for": null
     }
    ]
   },
   {
-   "path": "other",
+   "path": "servo",
    "label": null,
    "kind": "unknown",
    "type": "unknown",
@@ -82,22 +801,16 @@
    "settings": [],
    "ports": [
     {
-     "name": "lamp",
+     "name": "sbus",
      "label": null,
-     "type": "gpio",
+     "type": "rc-signal",
      "class": "signal",
-     "medium": "signal",
+     "medium": "rc-signal",
      "role": "input",
      "values": [
       {
        "name": "level",
        "text": "3.3V",
-       "from": "project",
-       "invented": false
-      },
-      {
-       "name": "pull",
-       "text": "down",
        "from": "project",
        "invented": false
       }
@@ -106,11 +819,11 @@
      "stands_for": null
     },
     {
-     "name": "key",
+     "name": "level",
      "label": null,
-     "type": "gpio",
+     "type": "analog",
      "class": "signal",
-     "medium": "signal",
+     "medium": "analog",
      "role": "output",
      "values": [
       {
@@ -128,7 +841,7 @@
  ],
  "links": [
   {
-   "path": "lamp",
+   "path": "sbus",
    "label": null,
    "shape": "cable",
    "class": "signal",
@@ -151,14 +864,14 @@
    "settings": [],
    "ends": [
     {
-     "part": "board",
-     "port": "lamp_out",
+     "part": "fc",
+     "port": "sbus_out",
      "side": null,
      "fits": true
     },
     {
-     "part": "other",
-     "port": "lamp",
+     "part": "servo",
+     "port": "sbus",
      "side": null,
      "fits": true
     }
@@ -166,7 +879,7 @@
    "lost_ends": []
   },
   {
-   "path": "key",
+   "path": "rssi",
    "label": null,
    "shape": "cable",
    "class": "signal",
@@ -189,14 +902,14 @@
    "settings": [],
    "ends": [
     {
-     "part": "other",
-     "port": "key",
+     "part": "servo",
+     "port": "level",
      "side": null,
      "fits": true
     },
     {
-     "part": "board",
-     "port": "key_in",
+     "part": "fc",
+     "port": "rssi_in",
      "side": null,
      "fits": true
     }

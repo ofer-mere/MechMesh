@@ -94,7 +94,8 @@ impl Model<'_> {
     /// What the format can say about a link, and no run can do yet. And a limit that nothing can pass.
     fn check_not_built(&self, path: &str, link: &Link, ends: &[Joined], report: &mut Report) {
         let kinds: IndexSet<&str> = ends.iter().map(|end| end.port.text("type")).filter(|type_| NOT_BUILT_SIGNALS.contains(type_)).collect();
-        if !kinds.is_empty() {
+        // Where no part runs, nothing is sent.
+        if !kinds.is_empty() && ends.iter().any(|end| end.part.way.is_some() && !end.part.is_off()) {
             let message = format!("{} on a wire is not built yet. A wire of this version carries only high and low", names(kinds));
             self.error(report, "cannot-run-yet", Thing::Link(path), message);
         }

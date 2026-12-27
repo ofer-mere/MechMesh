@@ -8,6 +8,7 @@ use crate::model::{Model, Part};
 use crate::place::Thing;
 use crate::report::Report;
 use mm_world::LONGEST_LINE;
+use std::collections::BTreeMap;
 use std::path::Path;
 
 /// The behaviour that moves a body along such a file, and the name of the file in `run.files`.
@@ -16,6 +17,10 @@ const FILE: &str = "path";
 
 /// The largest file with a path. A limit of ours.
 const MAX_PATH_FILE: u64 = 16 * 1024 * 1024;
+
+/// The most points of all written paths of a project, each file as often as parts follow it. A limit of ours: all of them
+/// stand in one line of the recording.
+const MOST_POINTS: usize = 200_000;
 
 /// The text of a path file that a project names. The error is a sentence for the user.
 fn text_of_path(folder: &Path, name: &str) -> Result<String, String> {
@@ -49,11 +54,25 @@ impl Model<'_> {
 
     /// All path files of the project, without a variant. `folder` is that of the project.
     pub(crate) fn check_path_files(&self, folder: &Path, report: &mut Report) {
+        // Many copies can follow one file, and it is read once.
+        let mut files: BTreeMap<&str, (Result<usize, String>, usize)> = BTreeMap::new();
         for (path, part) in &self.parts {
             let Some(name) = self.path_file(part) else { continue };
-            if let Err(why) = text_of_path(folder, name) {
-                self.error(report, "path-file", Thing::Part(path), why);
+            // A line that is not empty is one point.
+            let count = || text_of_path(folder, name).map(|text| text.lines().filter(|line| !line.trim().is_empty()).count());
+            let (points, parts) = files.entry(name).or_insert_with(|| (count(), 0));
+            *parts += 1;
+            if let Err(why) = points {
+                self.error(report, "path-file", Thing::Part(path), why.clone());
             }
+        }
+        let known = || files.iter().filter_map(|(name, (points, parts))| Some((*points.as_ref().ok()?, *parts, *name)));
+        let all: usize = known().map(|(points, parts, _)| points.saturating_mul(parts)).fold(0, usize::saturating_add);
+        if let Some((points, _, name)) = known().max_by_key(|(points, ..)| *points).filter(|_| all > MOST_POINTS) {
+            let message = format!(
+                "the written paths have {all} points, a file counted once for each part that follows it, and {MOST_POINTS} is the limit. The largest file is {name} with {points} points"
+            );
+            report.error("path-file", &self.at, message);
         }
     }
 }

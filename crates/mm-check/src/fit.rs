@@ -163,8 +163,8 @@ impl Model<'_> {
             // The missing code is told below, and that is reason enough.
             let missing = part.def.get("registers").filter(|_| code.is_empty() && !part.is_off()).map(not_built).unwrap_or_default();
             if !missing.is_empty() {
-                let message = format!("can be checked, but not run: its registers need what is not built yet ({})", names(&missing));
-                self.add_finding(report, Level::Notice, "cannot-run-yet", Thing::Part(path), message);
+                let message = format!("its registers need what is not built yet, so it cannot run: {}", names(&missing));
+                self.error(report, "cannot-run-yet", Thing::Part(path), message);
             }
             let asks = part.def.strings("permissions");
             if !asks.is_empty() {

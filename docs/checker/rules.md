@@ -351,9 +351,9 @@ The lead of the project decided some points where a document and the program did
 - The links of the project count like its parts: a link whose way names a planned behaviour, such as `serial-wire`, is counted. **[chosen for the repair of 27 December 2026]**
 - A link type without a way to run, such as power wiring, is not counted. **[chosen for the repair of 27 December 2026]**
 - What the format can say and no run can do yet is an `error` at its place, never left out without a word. **[decided 27 December 2026]**
-- That is: a restart that is not cold, `corrupt` of a link, a CAN identifier of 29 bits in `stand_in`, a `data_bitrate` that the project asks for, and the signals `pwm`, `analog`, `rc-signal` and `encoder` on a wire. **[decided 27 December 2026]**
+- That is: a restart that is not cold, `corrupt` of a link, a CAN identifier of 29 bits in `stand_in`, a `data_bitrate` that the project asks for, and the signals `pwm`, `analog`, `rc-signal` and `encoder` on a wire to a part that runs. **[decided 27 December 2026]**
 - A `data_bitrate` that only the definition of the part gives is a fact about the part and no error. **[decided 27 December 2026]**
-- A register map with something that is not built yet can be drawn and checked, with a `notice` at the part, and only a run refuses it. **[decided 27 December 2026]**
+- A register map with something that is not built yet is an `error` at a part of a project whose other code is there; the definition alone has no finding, and code that is only planned is told once, as above. **[decided 27 December 2026]**
 
 ## `no-file`
 
@@ -465,6 +465,7 @@ The lead of the project decided some points where a document and the program did
 
 - The file of a written path is not inside the project, is no normal file, is larger than 16 MiB, or has a line of more than 1,024 bytes. **[decided 27 December 2026]**
 - The place is the part that follows the path, and the message names the file and the line. **[decided 27 December 2026]**
+- All written paths of a project have at most 200,000 points, a file counted once for each part that follows it; more is an error at the project that names the number and the largest file. **[decided 27 December 2026]**
 - The files are looked at for the project without its variants. **[code only]**
 
 ## `power-source-off`
