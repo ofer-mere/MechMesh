@@ -1,0 +1,2 @@
+errors
+error | yaml | project.yaml:5 | "'0x10'" "16"

@@ -123,6 +123,13 @@ impl Lines {
         self.0.as_ref().is_some_and(|place| place.value.style == Style::Block)
     }
 
+    /// The number, switch or text without quotes at this path, as it stands in `text`, from which these lines were read.
+    pub fn written<'t>(&self, path: &[Step], text: &'t str) -> Option<&'t str> {
+        let place = path.iter().try_fold(self.0.as_ref()?, |place, step| place.step(step))?;
+        // The start is exact, and a word ends at a space at the latest.
+        text.get(place.value.from..place.value.to).filter(|_| place.value.style == Style::Plain)?.split_whitespace().next()
+    }
+
     /// The line of exactly this path.
     pub fn get(&self, path: &[Step]) -> Option<usize> {
         path.iter().try_fold(self.0.as_ref()?, |place, step| place.step(step)).map(|place| place.line)

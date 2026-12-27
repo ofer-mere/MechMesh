@@ -218,6 +218,13 @@ impl Checker {
             report.error("schema", at.line(1), format!("'kind' must be one of {}", kinds.join(", ")));
             return None;
         }
+        // Addresses and registers are usually written in hexadecimal, so the reader allows it. Nobody expects it of the seed.
+        let seed = [Step::from("world"), Step::from("seed")];
+        if let Some(written) = lines.written(&seed, text).filter(|written| kind == "project" && written.starts_with("0x")) {
+            let number = data.get("world").and_then(|world| world.get("seed")).map(Value::show).unwrap_or_default();
+            let message = format!("'{written}' is read as the number {number}. Write the seed as a plain whole number: {number}, or another one");
+            report.error("yaml", at.clone().line(lines.nearest(&seed)), message);
+        }
         self.check_schema(&data, kind, report, &at, Some(&lines)).then_some((data, lines))
     }
 

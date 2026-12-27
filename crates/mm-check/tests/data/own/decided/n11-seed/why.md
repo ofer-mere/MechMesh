@@ -1,0 +1,1 @@
+Review note N11 of milestone 1: `seed: 0x10` ran with the seed 16 without a word. The other ways of writing a number that readers take differently (007, 0o17, +5, 1_000) are refused in the whole file; hexadecimal is allowed for addresses and registers, but not for the seed.

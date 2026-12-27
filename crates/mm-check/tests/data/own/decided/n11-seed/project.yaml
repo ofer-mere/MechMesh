@@ -1,0 +1,6 @@
+format: 1
+kind: project
+name: p
+libraries: { core: core }
+world: { start: "2026-06-01T10:00:00Z", seed: 0x10 }
+components: { a: { type: unknown, has_ports: { p: { type: can } } } }
