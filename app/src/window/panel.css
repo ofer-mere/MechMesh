@@ -19,7 +19,9 @@
 .field .in-variant { color: var(--ink); }
 .together { font-size: 12px; color: var(--soft); }
 .more-values { justify-self: start; }
-.card h2 .rename { margin-left: 10px; font-size: 12px; font-weight: 400; }
+.card .title { display: flex; align-items: baseline; gap: 10px; padding-right: 28px; }
+.card .title h2 { min-width: 0; padding-right: 0; }
+.card .rename { flex: none; font-size: 12px; }
 .card .name { width: calc(100% - 28px); font-size: 17px; font-weight: 650; }
 .card .delete { margin-top: 8px; font-size: 12px; color: var(--error); }
 .card .look-only { padding: 6px 9px; border: 1px solid var(--hair); border-radius: 4px; color: var(--soft); }

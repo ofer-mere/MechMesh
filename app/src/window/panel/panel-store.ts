@@ -17,6 +17,8 @@ export const usePanel = create<PanelStore>()(() => ({ renaming: false, allOf: nu
 
 useStore.subscribe((now, before) => {
   if (now.chosen?.path !== before.chosen?.path || now.chosen?.kind !== before.chosen?.kind) usePanel.setState({ renaming: false })
+  // While a project cannot be read, the program refuses everything about it. Once it can be read, that is old news.
+  if (before.view?.readable === false && now.view?.readable) useEditStore.getState().dismiss()
 })
 
 /** What the title of the card names: a port belongs to its part, and one copy can stand for all of them. */

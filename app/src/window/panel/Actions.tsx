@@ -11,12 +11,12 @@ export function Title({ on, shown }: { on: Thing; shown: string }) {
   if (!editable) return <h2>{shown}</h2>
   if (renaming) return <NameInput key={name} name={name} />
   return (
-    <h2>
-      {shown}
+    <div className="title">
+      <h2>{shown}</h2>
       <button type="button" className="go rename" title="Give it another name (F2)" onClick={startRenaming}>
         Rename
       </button>
-    </h2>
+    </div>
   )
 }
 

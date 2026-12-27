@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { useEditStore } from '../edit-store'
 import { Question } from '../Question'
+import { useStore } from '../store'
 import { onKey } from './panel-store'
 
 /** What belongs to changing a project and to no single thing: the keys, the questions and the messages. */
@@ -22,6 +23,8 @@ export function Editing() {
 /** Why something was not done, and what a change does that is easy to miss. */
 function Messages() {
   const { message, notes, question, dismiss } = useEditStore()
+  const readable = useStore((s) => s.view?.readable ?? true)
+  if (!readable) return null // the findings say what is wrong with the file
   if (question !== null || (message === null && notes.length === 0)) return null // the question says it already
   return (
     <div className={`messages${message === null ? '' : ' refused'}`} role={message === null ? 'status' : 'alert'}>

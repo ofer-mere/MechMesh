@@ -143,12 +143,12 @@ export function Card({ view, findings }: { view: SystemView; findings: readonly 
               <p>
                 {chosen.kind === 'project' && f.place && <strong>{f.place} </strong>}
                 <Long text={f.text} />
-                <Named finding={f} name={chosen.kind === 'project' ? null : namedKey(f.text, ofProject)} />
                 <small>
                   {f.rule}
                   {f.variant !== null && `, with variant ${f.variant}`}
                   {f.line !== null && `, line ${f.line}`}
                 </small>
+                <Named finding={f} name={chosen.kind === 'project' ? null : namedKey(f.text, ofProject)} />
               </p>
             </div>
           ))}
@@ -245,12 +245,7 @@ function Settings(props: React.ComponentProps<typeof Fields>) {
 /** A finding here can name a value of the whole project. Then a click leads to that value. */
 function Named({ finding, name }: { finding: Finding; name: string | null }) {
   if (name === null || finding.on.kind === 'project') return null
-  return (
-    <>
-      {' '}
-      <Go to={PROJECT}>Set {name}</Go>
-    </>
-  )
+  return <Go to={PROJECT}>Set {name}</Go>
 }
 
 /** Some findings name every part of a project. They start short. */
