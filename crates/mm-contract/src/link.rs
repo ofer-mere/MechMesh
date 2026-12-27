@@ -98,7 +98,13 @@ pub trait Link: Send {
     /// part begins with its own pull and with `Up`.
     ///
     /// `Power { on: false }`: what waits in this port is dropped with [`Why::NoPower`], its pins are open, and a request to it ends as
-    /// `DeviceSilent`. What arrives there from now on is lost. The same state twice (a second `Cut`) is allowed and changes nothing.
+    /// `DeviceSilent`. What arrives there from now on is lost.
+    ///
+    /// `Power { on: true }` at `t`: **until the end of the instant `t` the port still counts as one without power.** What arrives there at `t` is
+    /// lost and counted as lost: a [`Delivery`] without items. From `t` + 1 ns on it takes what arrives. A sending of the part at `t`, in the
+    /// answer to its `start`, is taken as from every port with power.
+    ///
+    /// The same state twice (a second `Cut`, a plug that is inside already) is allowed, changes nothing, and nobody is told anything.
     ///
     /// **It never refuses what [`can_change`](Link::can_change) accepted.** A refusal here is a fault in MechMesh and ends the run.
     ///

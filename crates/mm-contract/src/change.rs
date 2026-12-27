@@ -258,6 +258,9 @@ pub enum Phase {
 /// | `Restart` | first all of `Power` off, then all of `Power` on | as after `Power` on. Also for a part that has crashed |
 /// | `Note` | nothing, only the record | |
 ///
+/// **A port that gets its power at `t` takes nothing that arrives at `t`,** after `Power` on and after `Restart`. A `start` cannot carry an
+/// arrival, and nobody acts twice in one instant. The link sees to it: see [`Link::change`](crate::Link::change). The engine relies on it.
+///
 /// A part that is off, has crashed or has no behaviour gets no change. If it starts again, [`Start::changes`](crate::Start::changes) tells it what holds now.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
