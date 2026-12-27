@@ -1,0 +1,5 @@
+errors
+watch unknown-type
+watch unknown-component
+watch stale-layout
+error | schema | ~broken.yaml | "bogus"

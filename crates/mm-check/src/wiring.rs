@@ -2,7 +2,7 @@
 
 use crate::library::Library;
 use crate::model::{End, Libraries, Link, Model};
-use crate::place::Thing;
+use crate::place::{On, Thing};
 use crate::report::Report;
 use crate::values::map_weight;
 use crate::wording::{names, names_or_none};
@@ -24,21 +24,46 @@ impl Model<'_> {
     /// Add one link. All parts must be there already.
     pub(crate) fn add_link(&mut self, prefix: &str, name: &str, link: &Value, libraries: &Libraries, report: &mut Report) {
         let path = format!("{prefix}{name}");
-        let Some(shape) = SHAPES.into_iter().find(|s| link.has(s)) else {
+        if let Some(shape) = SHAPES.into_iter().find(|s| link.has(s)) {
+            self.draw_link(prefix, name, shape, link, libraries);
+        }
+        let Some(added) = self.build_link(prefix, name, link, libraries, report) else {
+            self.lose_link(&path);
+            self.open_links.push(self.parts_named(prefix, link));
             return;
         };
-        self.draw_link(prefix, name, shape, link, libraries);
-        let found: Option<(&Arc<Value>, &Arc<Library>)> = self.find(link.text(shape), libraries, Thing::Link(&path), report);
-        let Some((d, _)) = found else {
-            return;
+        if self.has_lost_parts() {
+            let named = self.parts_named(prefix, link);
+            if named.iter().any(|part| self.is_lost_part(part)) {
+                self.cut_links.insert(path.clone());
+                if added.def.get("simulated").is_none_or(Value::truthy) {
+                    self.open_links.push(named);
+                }
+            }
+        }
+        let names: usize = added.ends.iter().map(|end| end.part.len() + end.port.len()).sum();
+        self.charge(report, Thing::Link(&path), map_weight(&added.settings) + 2 * names + 256 * added.ends.len());
+        self.links.insert(path, added);
+    }
+
+    /// One link as the checks need it, with its ports found. It is not part of the system yet.
+    /// Nothing if it cannot be a link. The report says why.
+    pub(crate) fn build_link(&self, prefix: &str, name: &str, link: &Value, libraries: &Libraries, report: &mut Report) -> Option<Link> {
+        let path = format!("{prefix}{name}");
+        let shape = SHAPES.into_iter().find(|s| link.has(s))?;
+        let found: Option<(&Arc<Value>, &Arc<Library>)> = {
+            // An assembly has the type once, so all its copies have one finding.
+            let (counted, on) = (self.as_written(prefix, name), On::Link(path.clone()));
+            self.find(link.text(shape), libraries, Thing::Place(&counted, Some(&on)), report)
         };
+        let (d, library) = found?;
         if d.text("kind") != "link" || d.text("shape") != shape {
             self.error(report, "wrong-kind", Thing::Link(&path), format!("{} is not {}", link.text(shape), with_article(shape)));
-            return;
+            return None;
         }
         if self.count_ends(prefix, link) > MAX_ENDS {
             self.stop(report, Thing::Link(&path), format!("a link can join at most {MAX_ENDS} ports, with all counts written out"));
-            return;
+            return None;
         }
         let conditions = self.conditions(&path, link, d, report);
         let senders = self.senders(prefix, link, d, shape);
@@ -70,9 +95,7 @@ impl Model<'_> {
             self.join(&path, prefix, shape, d.text("name"), &d.strings("joins"), ports, None, &mut ends, report);
         }
         let settings = self.settings(Thing::Link(&path), link.map("settings"), d, report);
-        let names: usize = ends.iter().map(|end| end.part.len() + end.port.len()).sum();
-        self.charge(report, Thing::Link(&path), map_weight(&settings) + 2 * names + 256 * ends.len());
-        let added = Link {
+        Some(Link {
             def: Arc::clone(d),
             shape,
             ends,
@@ -83,8 +106,27 @@ impl Model<'_> {
             senders,
             intended: link.map("intended").clone(),
             in_order: link.flag("ports_in_order"),
-        };
-        self.links.insert(path, added);
+            library: Some(Arc::clone(library)),
+        })
+    }
+
+    /// The parts whose ports a link names, also those that could not be written out.
+    fn parts_named(&self, prefix: &str, link: &Value) -> Vec<String> {
+        let sides = link.map("ports").values().flat_map(|side| side.as_list().unwrap_or_default());
+        let mut named = Vec::new();
+        for reference in link.list("ports").iter().chain(sides).filter_map(Value::as_str) {
+            self.name_parts(&format!("{prefix}{reference}"), &mut named);
+        }
+        named
+    }
+
+    fn name_parts(&self, reference: &str, named: &mut Vec<String>) {
+        let (part, port) = split_port(reference);
+        match (self.groups.get(part), self.exposed.get(reference)) {
+            (Some(copies), _) => copies.iter().for_each(|copy| self.name_parts(&format!("{copy}.{port}"), named)),
+            (None, Some(inside)) => self.name_parts(inside, named),
+            (None, None) => named.push(part.to_string()),
+        }
     }
 
     /// How many ports a link joins, with all counts written out. It stops counting at the first one above the limit.
@@ -116,7 +158,7 @@ impl Model<'_> {
     }
 
     /// Find the ports of a link, or of one side of a service, and put those that this link type can join into `ends`.
-    #[allow(clippy::too_many_arguments)] // only `add_link` calls it, twice
+    #[allow(clippy::too_many_arguments)] // only `build_link` calls it, twice
     fn join(&self, path: &str, prefix: &str, shape: &str, link_name: &str, media: &[&str], ports: &Value, side: Option<&String>, ends: &mut Vec<End>, report: &mut Report) {
         for reference in ports.as_list().into_iter().flatten().filter_map(Value::as_str) {
             for (part, port) in self.ports_behind(&format!("{prefix}{reference}"), shape, path, report) {
@@ -168,6 +210,18 @@ impl Model<'_> {
         }
     }
 
+    /// Does this path of an assembly lead to a port that is there? For a name with a count its first copy stands.
+    fn has_port_behind(&self, reference: &str) -> bool {
+        let (part, port) = split_port(reference);
+        if let Some(first) = self.groups.get(part).and_then(|copies| copies.first()) {
+            return self.has_port_behind(&format!("{first}.{port}"));
+        }
+        match self.exposed.get(reference) {
+            Some(inside) => self.has_port_behind(inside),
+            None => self.parts.get(part).is_some_and(|part| part.ports.contains_key(port)),
+        }
+    }
+
     /// The ports that a port path means. A name with a count means every copy.
     pub(crate) fn ports_behind(&self, reference: &str, shape: &str, link: &str, report: &mut Report) -> Vec<(String, String)> {
         let (part, port) = split_port(reference);
@@ -182,13 +236,16 @@ impl Model<'_> {
         // A port of an assembly is a name for a port inside it, and that can be a port of an assembly again.
         // Each step leads one assembly further inside, so this ends.
         if let Some(inside) = self.exposed.get(reference) {
-            return self.ports_behind(inside, shape, link, report);
+            // The assembly was already told that this name leads nowhere, or that the name behind it does.
+            let is_told = !self.is_alone && !self.has_port_behind(inside);
+            return if is_told { Vec::new() } else { self.ports_behind(inside, shape, link, report) };
         }
         match self.parts.get(part) {
             None if self.assemblies.contains_key(part) => {
                 let has = names_or_none(&self.assemblies[part]);
                 self.error(report, "unknown-port", Thing::Link(link), format!("{part} is an assembly, and it has no port '{port}'. It has: {has}"));
             }
+            None if self.is_lost_part(part) => {}
             None => self.error(report, "unknown-component", Thing::Link(link), format!("there is no component '{part}'")),
             Some(found) if !found.ports.contains_key(port) => {
                 self.error(report, "unknown-port", Thing::Link(link), format!("{part} has no port '{port}'. It has: {}", names(found.ports.keys())));

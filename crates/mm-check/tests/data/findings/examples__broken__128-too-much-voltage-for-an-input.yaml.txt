@@ -2,5 +2,6 @@ notice[generic-links] examples/broken/128-too-much-voltage-for-an-input.yaml: 1 
 error[signal-level] examples/broken/128-too-much-voltage-for-an-input.yaml wire: one.data uses 5V, but two.data accepts 3.0V to 3.6V
 warning[silent] examples/broken/128-too-much-voltage-for-an-input.yaml one: has no way to run yet. It will be silent in a run
 warning[silent] examples/broken/128-too-much-voltage-for-an-input.yaml two: has no way to run yet. It will be silent in a run
-1 errors, 2 warnings, 0 not checked, 0 about invented values, 1 to know
+notice[cannot-run-yet] examples/broken/128-too-much-voltage-for-an-input.yaml: can be checked, but not run: the code of 1 links does not exist yet (serial-wire)
+1 errors, 2 warnings, 0 not checked, 0 about invented values, 2 to know
 exit 1

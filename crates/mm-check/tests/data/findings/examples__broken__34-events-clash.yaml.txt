@@ -1,6 +1,6 @@
 placeholder[generic-parts] examples/broken/34-events-clash.yaml: 2 parts are generic. All their values are invented: a, b
 notice[generic-links] examples/broken/34-events-clash.yaml: 1 links have a type with invented default values: wire (ethernet-cable)
 error[events-clash] examples/broken/34-events-clash.yaml scenarios.one: events 1 and 2 both change wire.loss at the same time
-notice[cannot-run-yet] examples/broken/34-events-clash.yaml: can be checked, but not run: the code of 2 parts does not exist yet (ethernet-switch)
+notice[cannot-run-yet] examples/broken/34-events-clash.yaml: can be checked, but not run: the code of 2 parts and 1 links does not exist yet (ethernet-switch, ethernet-wire)
 1 errors, 0 warnings, 0 not checked, 1 about invented values, 2 to know
 exit 1

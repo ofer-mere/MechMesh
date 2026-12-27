@@ -1,0 +1,12 @@
+format: 1
+kind: component
+id: squared
+name: A
+summary: B
+placeholder_values: false
+ports: { p: { type: rs485 } }
+settings: { x: { type: acceleration, default: 5m/s2 } }
+sources: { s: { url: "https://example.com/made-up", opened: "2026-12-27", file: s.txt, sha256: 80e59b4a4e6bbfb1a4cc07273a8e47689b5e77dafa5b198dd88a935e91f611fc } }
+evidence:
+  - { for: settings.x, source: s, line: 3, quote: "5 mm/s²" }
+  - { for: ports.p, how: guess, why: x }

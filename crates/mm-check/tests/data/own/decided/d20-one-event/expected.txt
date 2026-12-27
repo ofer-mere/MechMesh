@@ -1,0 +1,1 @@
+error | after-the-end | project.yaml scenarios.s.events[1]

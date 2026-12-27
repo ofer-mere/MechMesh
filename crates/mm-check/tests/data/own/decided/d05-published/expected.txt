@@ -1,0 +1,5 @@
+errors
+watch unknown-library
+watch unknown-type
+error | library | ~project.yaml | "fetch"
+error | unknown-way | project.yaml s

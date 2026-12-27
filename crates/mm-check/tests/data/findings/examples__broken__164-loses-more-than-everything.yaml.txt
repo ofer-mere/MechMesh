@@ -2,5 +2,6 @@ error[bad-value] examples/broken/164-loses-more-than-everything.yaml air: loss: 
 notice[generic-links] examples/broken/164-loses-more-than-everything.yaml: 1 links have a type with invented default values: air (radio-channel)
 warning[silent] examples/broken/164-loses-more-than-everything.yaml one: has no way to run yet. It will be silent in a run
 warning[silent] examples/broken/164-loses-more-than-everything.yaml two: has no way to run yet. It will be silent in a run
-1 errors, 2 warnings, 0 not checked, 0 about invented values, 1 to know
+notice[cannot-run-yet] examples/broken/164-loses-more-than-everything.yaml: can be checked, but not run: the code of 1 links does not exist yet (distance-and-airtime)
+1 errors, 2 warnings, 0 not checked, 0 about invented values, 2 to know
 exit 1

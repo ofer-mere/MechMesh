@@ -1,0 +1,8 @@
+format: 1
+kind: component
+id: broken
+name: A
+summary: B
+placeholder_values: true
+ports: { p: { type: uart, level: 3.3V, baud: 9600 } }
+bogus: 1

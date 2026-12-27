@@ -1,0 +1,1 @@
+warning | stale-layout | ~project.layout.yaml | "ghost"

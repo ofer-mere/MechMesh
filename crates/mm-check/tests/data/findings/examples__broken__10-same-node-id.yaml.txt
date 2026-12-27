@@ -3,6 +3,6 @@ notice[generic-links] examples/broken/10-same-node-id.yaml: 1 links have a type 
 error[must-differ] examples/broken/10-same-node-id.yaml drives: drive_left and drive_right both use node_id 1
 not-checked[termination] examples/broken/10-same-node-id.yaml drives: two terminators, but without 'ports_in_order' nobody knows whether they are at the ends
 not-checked[body-mass] examples/broken/10-same-node-id.yaml robot: has no 'mass' and no 'model', so physics must invent how heavy it is
-notice[cannot-run-yet] examples/broken/10-same-node-id.yaml: can be checked, but not run: the code of 3 parts does not exist yet (differential-drive, motor-drive)
+notice[cannot-run-yet] examples/broken/10-same-node-id.yaml: can be checked, but not run: the code of 3 parts and 1 links does not exist yet (can-bus, differential-drive, motor-drive)
 1 errors, 0 warnings, 2 not checked, 1 about invented values, 2 to know
 exit 1

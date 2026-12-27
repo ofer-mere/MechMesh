@@ -1,0 +1,8 @@
+format: 1
+kind: project
+name: p
+libraries: { core: core }
+world: { start: "2026-06-01T10:00:00Z", seed: 1, temperature: -40degC }
+bodies: { r: { motion: fixed, at: [-1m, -2m, -3m], mass: 1kg } }
+components: { a: { type: unknown, body: r, at: [-1m, 0m, 0m], has_ports: { p: { type: rf-antenna, tx_power: -10dBm, gain: -3dB } } } }
+scenarios: { s: { duration: 10s, events: [ { at: 0s, note: x } ] } }

@@ -1,0 +1,12 @@
+format: 1
+kind: component
+id: known
+name: A
+summary: B
+placeholder_values: false
+ports: { p: { type: rs485 } }
+settings: { x: { type: voltage, default: 5V } }
+sources: { s: { url: "https://example.com/made-up", opened: "2026-12-27", file: s.txt, sha256: 590d9509a08ae04bb2f7f2a5cc94e70a29fe1a01c67370ebf028c56b85cfc252 } }
+evidence:
+  - { for: settings.x, source: s, line: 1, quote: "5 VDC" }
+  - { for: ports.p, how: guess, why: x }

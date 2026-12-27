@@ -1,0 +1,8 @@
+format: 1
+kind: project
+name: p
+libraries: { core: core, far: some/lib@1.0 }
+world: { start: "2026-06-01T10:00:00Z", seed: 1 }
+components:
+  t: { type: far/thing }
+  s: { type: core/ethernet-switch, way: nope }

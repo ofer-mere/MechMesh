@@ -165,24 +165,25 @@ fn a_system_that_is_too_large_has_an_answer() {
 fn a_finding_names_the_right_thing() {
     let folder = Folder::new("names");
     let text = "components:\n  lost: { type: lib/none }\n  same: { type: unknown, has_ports: { a: { type: uart }, b: { type: uart } } }\n  cam: { type: unknown, has_ports: { a: { type: uart } }, count: 2, copies: { cam7: { ports: { a: { baud: 9600 } } } } }\n\
-        bodies: { same: { motion: { by: nobody } } }\nlinks: { l: { cable: lib/none, ports: [same.a, same.nothing] } }\n\
-        scenarios: { same: { duration: 3V, events: [] } }\nvariants: { v: { same.a.baud: fast, lost.x: 1, nobody.x: 1, l.x: 1 } }\n";
+        bodies: { same: { motion: { by: nobody } } }\nlinks: { l: { cable: lib/none, ports: [same.a, same.nothing] }, k: { cable: lib/serial-cable, ports: [same.a, same.b] } }\n\
+        scenarios: { same: { duration: 3V, events: [] } }\nvariants: { v: { same.a.baud: fast, lost.x: 1, nobody.x: 1, k.x: 1 } }\n";
     folder.file("project.yaml", &format!("{PROJECT}{text}"));
     let is = answer(folder.path());
     let cases = [
         ("motion-source", "same", "body", "same"),
         ("unknown-copy", "cam", "part", "cam1"),
         ("unknown-type", "l", "link", "l"),
-        ("bad-value", "same", "project", ""),
+        ("bad-value", "scenarios.same", "project", ""),
         ("bad-path", "same.a.baud", "port", "same.a"),
-        ("bad-path", "lost.x", "part", "lost"),
-        ("bad-path", "l.x", "link", "l"),
+        ("bad-path", "k.x", "link", "k"),
         ("bad-path", "nobody.x", "project", ""),
     ];
     for (rule, place, kind, path) in cases {
         let found = is["findings"]["findings"].as_array().unwrap().iter().find(|f| f["rule"] == rule && f["place"] == place);
         assert_eq!(found.map(|f| &f["on"]), Some(&serde_json::json!({ "kind": kind, "path": path })), "{rule} {place}: {}", is["findings"]);
     }
+    // The type of this part was not found. What only points at the part is no second mistake.
+    assert!(!is["findings"].to_string().contains("lost.x"));
 }
 
 /// The text of a finding goes to the program as it is. JSON itself keeps it on one line.

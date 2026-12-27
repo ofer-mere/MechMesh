@@ -1,0 +1,1 @@
+at project.yaml scenarios.s.tests

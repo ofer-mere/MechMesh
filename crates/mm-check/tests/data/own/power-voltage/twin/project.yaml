@@ -1,0 +1,9 @@
+format: 1
+kind: project
+name: p
+libraries: { core: core }
+world: { start: "2026-06-01T10:00:00Z", seed: 1 }
+components:
+  src: { type: unknown, has_ports: { p: { type: power-dc, role: source, voltage: [5V, 5V], current: 5A } } }
+  load: { type: unknown, has_ports: { p: { type: power-dc, role: sink, voltage: [4V, 6V], current: 1A } } }
+links: { w: { bus: core/power-wiring, ports: [src.p, load.p] } }

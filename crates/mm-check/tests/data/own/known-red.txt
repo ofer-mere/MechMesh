@@ -1,0 +1,2 @@
+# The cases that wait for a repair of the checker. One line for each: its name, and the decision or row that it waits for.
+# A case in this list that passes fails the test. Take it out then.

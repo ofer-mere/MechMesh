@@ -4,6 +4,6 @@ notice[generic-links] examples/broken/157-assembly-without-this-port.yaml: 4 lin
 not-checked[termination] examples/broken/157-assembly-without-this-port.yaml robot/drive_can: nobody says whether robot/computer.can0 has a terminator
 warning[silent] examples/broken/157-assembly-without-this-port.yaml box: has no way to run yet. It will be silent in a run
 not-checked[sky] examples/broken/157-assembly-without-this-port.yaml robot/gps: world.sky.positioning is not given, so nobody knows which satellites it will see
-notice[cannot-run-yet] examples/broken/157-assembly-without-this-port.yaml: can be checked, but not run: the code of 4 parts does not exist yet (gnss-receiver, ip-mesh-radio, motor-drive)
+notice[cannot-run-yet] examples/broken/157-assembly-without-this-port.yaml: can be checked, but not run: the code of 4 parts and 4 links does not exist yet (can-bus, ethernet-wire, gnss-receiver, ip-mesh-radio, motor-drive, serial-wire)
 1 errors, 1 warnings, 2 not checked, 1 about invented values, 2 to know
 exit 1

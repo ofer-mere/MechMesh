@@ -1,14 +1,17 @@
 //! A whole project: its libraries, its world, all variants, and the files beside it.
 
 use crate::checker::Checker;
+use crate::folders::{NoPath, contained};
 use crate::library::{Library, is_readable_library, not_readable};
 use crate::model::{Libraries, Model};
 use crate::place::At;
 use crate::ports::AllPortLists;
 use crate::protocols::Protocols;
-use crate::report::{Finding, Report};
+use crate::report::{Finding, Level, Report};
+use crate::values::{holds_name, unescaped};
 use crate::view::Drawing;
 use crate::wording::names;
+use crate::work::Budget;
 use mm_types::{Map, Value};
 use std::path::Path;
 use std::rc::Rc;
@@ -44,9 +47,6 @@ const ACCEPTABLE: [&str; 25] = [
     "world-value",
 ];
 
-/// All variants of a project can have so many parts and links together.
-const MAX_ALL_VARIANTS: usize = 1_000_000;
-
 impl Checker {
     /// Check a project that was read from `path`, in all its variants.
     ///
@@ -57,24 +57,40 @@ impl Checker {
         let at = At::file(&shown);
         let beside = path.parent().unwrap_or(path);
         let mut libraries = Libraries::new();
+        self.work.restart(Budget::Libraries);
         for (alias, source) in project.map("libraries") {
             let source = source.as_str().unwrap_or("");
             if !is_readable_library(alias, source) {
-                report.error("library", &at, not_readable(alias));
-                return None;
+                report.error("library", &at, not_readable(alias, source));
+                if alias == "this" {
+                    return None;
+                }
+                // The rest of the project can be checked without it.
+                libraries.insert(alias.clone(), Arc::new(Library::unread(Path::new(source))));
+                continue;
             }
             let folder = self.library_folder(source, beside);
             libraries.insert(alias.clone(), self.library(&folder, report));
         }
+        self.work.restart(Budget::Project);
         let (protocols, clashes) = self.protocols.with(None, libraries.values());
         for clash in clashes {
             report.error("name-clash", at.clone().place("libraries"), clash);
         }
         self.check_world_values(&at, project, report);
+        check_no_names(&at, project, report);
         let checker: &'c Checker = self;
         let base = checker.check_variants(&shown, project, &libraries, &protocols, draw, report)?;
         base.tell(report);
-        accept(project.list("accepted"), &shown, report);
+        checker.work.begin(|| "the list 'accepted'".to_string());
+        // Each entry is compared with every finding.
+        if checker.work.spend(project.list("accepted").len().saturating_mul(report.items().len()).saturating_mul(4)) {
+            accept(project.list("accepted"), &shown, report);
+        }
+        if let Some(message) = checker.work.too_much("this project") {
+            report.error("too-large", &at, message);
+            return None;
+        }
         let layout = checker.check_helper_files(path, project, &base, report);
         Some((base, layout))
     }
@@ -84,7 +100,6 @@ impl Checker {
         let nothing = Map::new();
         let variants = project.map("variants").iter().map(|(name, changes)| (Some(name), changes.as_map().unwrap_or(&nothing)));
         let mut base = None;
-        let mut written = 0;
         let port_lists = AllPortLists::default();
         for (variant, changes) in std::iter::once((None, &nothing)).chain(variants) {
             let file = At::file(at);
@@ -98,18 +113,31 @@ impl Checker {
             model.time = project.map("time").clone();
             model.world = project.get("world").cloned().unwrap_or_else(Value::new_map);
             model.flows = project.map("flows").clone();
+            model.set_later = changes.keys().cloned().collect();
+            self.work.begin(|| variant.map_or_else(String::new, |name| format!("the variant {name}")));
             model.add(project, "", libraries, &Map::new(), report);
             if model.is_too_large() {
                 // The report says so. Nothing true can be said about half of a system.
                 return None;
             }
-            model.override_values(changes, "", report);
+            if variant.is_some() {
+                // The system has a largest size of its own. But each variant writes it out again.
+                self.work.look(10 * model.size());
+            }
+            let changes = changes.iter().map(|(path, value)| (path.clone(), unescaped(value))).collect();
+            model.override_values(&changes, "", report);
             model.check(report);
-            model.check_scenarios(project, report);
-            written += model.size();
+            if !self.work.is_over() {
+                model.check_scenarios(project, report);
+            }
+            if let Some(message) = self.work.too_much("this project") {
+                // As above: half of the findings say nothing about the whole.
+                report.error("too-large", At::file(at), message);
+                return None;
+            }
             base.get_or_insert(model);
-            if written > MAX_ALL_VARIANTS {
-                report.error("too-large", At::file(at), format!("up to here the variants have more than {MAX_ALL_VARIANTS} parts and links together. The rest was not checked"));
+            if report.is_full() {
+                // Nothing more can be said, so the other variants are not looked at.
                 break;
             }
         }
@@ -132,7 +160,8 @@ impl Checker {
             values.extend(obstacle.map("facing").iter().map(|(k, v)| (format!("obstacles.{name}.facing.{k}"), v, "angle")));
         }
         for (name, value, type_) in values {
-            if let Err(e) = self.check_value(value, type_, None) {
+            let is_size = name.starts_with("obstacles.") && name.ends_with(".size");
+            if let Err(e) = if is_size { self.check_size(value) } else { self.check_value(value, type_, None).map(|_| ()) } {
                 report.error("bad-value", at.clone().place(format!("world.{name}")), e);
             }
         }
@@ -151,20 +180,32 @@ impl Checker {
         let mut layout = None;
         for kind in ["layout", "lock", "local"] {
             let helper = path.with_file_name(format!("{name}.{kind}.yaml"));
-            if !helper.exists() {
-                continue;
+            // Not `exists`, because a link that leads nowhere is no missing file.
+            let Ok(facts) = helper.symlink_metadata() else { continue };
+            let shown = At::file(&self.show(&helper));
+            if facts.is_symlink() {
+                let folder = path.parent().unwrap_or(path);
+                let why = match contained(folder, helper.file_name().unwrap_or_default()) {
+                    Ok(_) => None,
+                    Err(NoPath::Missing) => Some("it is a symbolic link that leads to no file".to_string()),
+                    Err(NoPath::Outside) => Some("it is a symbolic link that leads out of the folder of the project, so it was not read".to_string()),
+                    Err(NoPath::Unreadable(why)) => Some(format!("it is a symbolic link that cannot be followed: {why}")),
+                };
+                if let Some(why) = why {
+                    report.error("no-file", shown, why);
+                    continue;
+                }
             }
             let Some((data, _)) = self.read(&helper, report) else { continue };
-            let shown = At::file(&self.show(&helper));
             if data.text("kind") != kind {
                 report.error("schema", shown.line(1), format!("'kind' must be {kind} in a file with this name"));
                 continue;
             }
             match kind {
                 "layout" => {
-                    let is_part = |n: &String| base.parts.contains_key(n) || base.assemblies.contains_key(n) || base.groups.contains_key(n);
+                    let is_part = |n: &String| base.parts.contains_key(n) || base.assemblies.contains_key(n) || base.groups.contains_key(n) || base.is_lost_part(n);
                     let parts = data.map("components").keys().filter(|n| !is_part(n));
-                    for name in parts.chain(data.map("links").keys().filter(|n| !base.links.contains_key(*n))) {
+                    for name in parts.chain(data.map("links").keys().filter(|n| !base.links.contains_key(*n) && !base.is_lost_link(n))) {
                         report.warning("stale-layout", &shown, format!("'{name}' is not in the project"));
                     }
                     layout = Some(data);
@@ -174,12 +215,23 @@ impl Checker {
                     if locked.len() != used.len() || !locked.keys().all(|n| used.contains_key(n)) {
                         report.error("lock", &shown, "does not list the same libraries as the project");
                     }
+                    for (name, facts) in locked {
+                        let in_use = base.libraries.get(name).and_then(|library| library.manifest.get("version"));
+                        if let (Some(old), Some(new)) = (facts.get("version"), in_use) {
+                            if old.show() != new.show() {
+                                report.error("lock", &shown, format!("has version {} of '{name}', but the library in use is version {}", old.show(), new.show()));
+                            }
+                        }
+                    }
+                    if locked.values().chain(data.map("images").values()).any(|entry| entry.as_str().is_some() || entry.has("hash")) {
+                        report.add(Level::NotChecked, "lock", &shown, "the hashes in the lock are not compared yet");
+                    }
                 }
                 _ => {
                     for reference in data.map("real_ports").keys() {
                         let (part, port) = crate::wiring::split_port(reference);
                         let can_be_real = base.parts.get(part).is_some_and(|p| p.def.map("ways").values().any(|w| w.map("host_ports").contains_key(port)));
-                        if !can_be_real {
+                        if !can_be_real && !base.is_lost_part(part) {
                             report.error("unknown-port", &shown, format!("{reference} cannot be joined to real hardware"));
                         }
                     }
@@ -218,6 +270,53 @@ impl Checker {
             "position" => Value::List(vec![Value::from("0m"); 3]),
             "choice" => setting.list("choices").first().cloned().unwrap_or_else(|| Value::from("x")),
             _ => Value::from("x"),
+        }
+    }
+}
+
+/// `$(name)` belongs to the parts, links and bodies of a file. In the rest of a project nothing is put in its place,
+/// so it would be used as it is written.
+fn check_no_names(at: &At, project: &Value, report: &mut Report) {
+    const WHY: &str = "nothing is put in the place of $( here. Write the value itself, or $$( for a plain $(";
+    let mut tell = |at: At, value: &Value| {
+        if holds_name(value) {
+            report.error("unknown-substitution", at, WHY);
+        }
+    };
+    let mut open: Vec<(String, &Value)> = project.get("world").map(|world| ("world".to_string(), world)).into_iter().collect();
+    while let Some((path, value)) = open.pop() {
+        match value.as_map() {
+            Some(inside) => open.extend(inside.iter().rev().map(|(key, value)| (format!("{path}.{key}"), value))),
+            None => tell(at.clone().place(path), value),
+        }
+    }
+    for (name, flow) in project.map("flows") {
+        tell(at.clone().place(format!("flows.{name}")), flow);
+    }
+    for (variant, changes) in project.map("variants") {
+        for (path, value) in changes.as_map().into_iter().flatten() {
+            tell(at.clone().variant(variant).place(path), value);
+        }
+    }
+    for (name, test) in project.map("tests") {
+        tell(at.clone().place(format!("tests.{name}")), test);
+    }
+    for (name, scenario) in project.map("scenarios") {
+        let place = format!("scenarios.{name}");
+        for (key, value) in scenario.as_map().into_iter().flatten() {
+            match key.as_str() {
+                "events" => {
+                    for (i, event) in value.as_list().unwrap_or_default().iter().enumerate() {
+                        tell(at.clone().place(format!("{place}.events[{}]", i + 1)), event);
+                    }
+                }
+                "tests" => {
+                    for (test, facts) in value.as_map().into_iter().flatten() {
+                        tell(at.clone().place(format!("{place}.tests.{test}")), facts);
+                    }
+                }
+                _ => tell(at.clone().place(place.clone()), value),
+            }
         }
     }
 }

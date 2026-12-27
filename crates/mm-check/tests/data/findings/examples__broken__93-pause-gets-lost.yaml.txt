@@ -2,5 +2,6 @@ placeholder[generic-parts] examples/broken/93-pause-gets-lost.yaml: 1 parts are 
 notice[generic-links] examples/broken/93-pause-gets-lost.yaml: 1 links have a type with invented default values: bus (rs485-bus)
 error[max-chunk] examples/broken/93-pause-gets-lost.yaml bus: computer.rs485: max_chunk 3ms is longer than 1 ms. A receiver could join two messages. Leave it out, and the engine takes a fitting one
 warning[silent] examples/broken/93-pause-gets-lost.yaml sensor: has no way to run yet. It will be silent in a run
-1 errors, 1 warnings, 0 not checked, 1 about invented values, 1 to know
+notice[cannot-run-yet] examples/broken/93-pause-gets-lost.yaml: can be checked, but not run: the code of 1 links does not exist yet (rs485-bus)
+1 errors, 1 warnings, 0 not checked, 1 about invented values, 2 to know
 exit 1

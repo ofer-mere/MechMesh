@@ -1,0 +1,1 @@
+error | unknown-component | project.yaml w | "ghost"

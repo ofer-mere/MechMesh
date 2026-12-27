@@ -1,0 +1,10 @@
+format: 1
+kind: component
+id: base-part
+name: A
+summary: B
+placeholder_values: false
+base_only: true
+settings: { x: { type: data-rate } }
+evidence:
+  - { for: settings.x, how: choice, why: x }

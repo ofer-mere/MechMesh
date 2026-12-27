@@ -1,0 +1,13 @@
+format: 1
+kind: component
+id: child
+name: A
+summary: B
+placeholder_values: false
+based_on: this/base-part
+ports: { p: { type: rs485 } }
+settings: { x: { default: 9600 } }
+sources: { s: { url: "https://example.com/made-up", opened: "2026-12-27", file: s.txt, sha256: ac125961725a38df6c0275c45f0d80f4481625c260c97fe9dd8d4e231ee5cdb0 } }
+evidence:
+  - { for: settings.x, source: s, line: 1, quote: "9600 kbit/s" }
+  - { for: ports.p, how: guess, why: x }

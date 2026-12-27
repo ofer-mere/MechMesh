@@ -1,0 +1,8 @@
+format: 1
+kind: assembly
+id: unit
+name: A
+summary: B
+placeholder_values: true
+settings: { tag: { type: text, optional: true } }
+components: { c: { type: core/linux-computer, run: { image: "debian:12", env: { X: "$(tag)" } } } }

@@ -2,6 +2,6 @@ placeholder[generic-parts] examples/broken/132-how-far-does-it-hear.yaml: 2 part
 notice[generic-links] examples/broken/132-how-far-does-it-hear.yaml: 1 links have a type with invented default values: air (radio-channel)
 not-checked[radio-range] examples/broken/132-how-far-does-it-hear.yaml air: one.antenna has no sensitivity, so nobody knows how far it hears. It will hear everything
 not-checked[radio-range] examples/broken/132-how-far-does-it-hear.yaml air: two.antenna has no sensitivity, so nobody knows how far it hears. It will hear everything
-notice[cannot-run-yet] examples/broken/132-how-far-does-it-hear.yaml: can be checked, but not run: the code of 2 parts does not exist yet (framed-telemetry-radio)
+notice[cannot-run-yet] examples/broken/132-how-far-does-it-hear.yaml: can be checked, but not run: the code of 2 parts and 1 links does not exist yet (distance-and-airtime, framed-telemetry-radio)
 0 errors, 0 warnings, 2 not checked, 1 about invented values, 2 to know
 exit 0

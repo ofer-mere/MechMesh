@@ -1,0 +1,7 @@
+format: 1
+kind: component
+id: x
+name: A
+summary: B
+placeholder_values: true
+ports: { p: { type: can } }

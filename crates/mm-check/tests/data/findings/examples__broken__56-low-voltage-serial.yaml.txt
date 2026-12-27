@@ -2,6 +2,6 @@ placeholder[generic-parts] examples/broken/56-low-voltage-serial.yaml: 1 parts a
 notice[generic-links] examples/broken/56-low-voltage-serial.yaml: 1 links have a type with invented default values: wire (serial-cable)
 error[signal-level] examples/broken/56-low-voltage-serial.yaml wire: radio.data uses 1.8V, board.uart0 uses 3.3V. A 1.8 V input can be damaged by 3.3 V. Placeholder rule.
 warning[silent] examples/broken/56-low-voltage-serial.yaml radio: has no way to run yet. It will be silent in a run
-notice[cannot-run-yet] examples/broken/56-low-voltage-serial.yaml: can be checked, but not run: the code of 1 parts does not exist yet (renode)
+notice[cannot-run-yet] examples/broken/56-low-voltage-serial.yaml: can be checked, but not run: the code of 1 parts and 1 links does not exist yet (renode, serial-wire)
 1 errors, 1 warnings, 0 not checked, 1 about invented values, 2 to know
 exit 1

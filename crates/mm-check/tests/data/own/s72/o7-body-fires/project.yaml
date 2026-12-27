@@ -1,0 +1,7 @@
+format: 1
+kind: project
+name: p
+libraries: { core: core }
+world: { start: "2026-06-01T10:00:00Z", seed: 1 }
+bodies: { r: { motion: fixed, mass: -1kg, size: [-2m, 1m, 1m], joints: { j: { at: [0m, 0m, 0m], axis: up, radius: -3mm } } } }
+components: { a: { type: unknown, has_ports: { p: { type: power-dc, role: sink, voltage: [5V, 5V], current: -4A } } } }

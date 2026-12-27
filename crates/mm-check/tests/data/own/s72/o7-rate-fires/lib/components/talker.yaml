@@ -1,0 +1,8 @@
+format: 1
+kind: component
+id: talker
+name: A
+summary: B
+placeholder_values: true
+ports: { p: { type: can } }
+messages: { m: { protocol: x-any, over: [p], sends: { beat: -6Hz } } }
