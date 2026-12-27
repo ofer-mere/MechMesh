@@ -1,0 +1,16 @@
+format: 1
+kind: link
+id: pair
+name: pair
+summary: Made up for a test
+placeholder_values: true
+shape: cable
+joins: [uart]
+conditions:
+  delay: { help: Every byte arrives later }
+  corrupt: { help: Bytes change }
+smallest_delay: 1us
+ports_notice_cut: false
+default_way: model
+ways:
+  model: { kind: model, behaviour: pair, modelled: behaviour, checked: not-checked }

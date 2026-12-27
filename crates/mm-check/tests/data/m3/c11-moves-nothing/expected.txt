@@ -1,0 +1,2 @@
+# C11: the part neither reads nor writes a joint.
+notice | * | ~m | "moves nothing"

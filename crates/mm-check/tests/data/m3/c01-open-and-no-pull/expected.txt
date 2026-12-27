@@ -1,0 +1,2 @@
+# C1: no pull is not the level that stops, so nothing can stop it.
+warning | * | ~m.halt | "nothing can stop"

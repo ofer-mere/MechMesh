@@ -1,0 +1,24 @@
+format: 1
+kind: component
+id: axle
+name: axle
+summary: Made up for a test
+placeholder_values: true
+ports:
+  bus: { type: can, bitrate: 500000 }
+  halt: { type: gpio, level: 3.3V, role: input, pull: down, stops_at: low }
+settings:
+  node: { type: whole, min: 1, max: 127 }
+  colour: { type: text, default: red }
+  limit: { type: angular-speed, default: 10deg/s }
+  strict: { type: switch, default: false }
+  teeth: { type: whole, default: 12, fixed_in_run: true }
+faults:
+  silent: { type: switch, help: Sends nothing }
+outputs:
+  speed: { type: angular-speed }
+  held: { type: switch }
+starts: [cold, warm]
+default_way: model
+ways:
+  model: { kind: model, behaviour: axle, modelled: behaviour, checked: not-checked }

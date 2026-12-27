@@ -1,0 +1,18 @@
+format: 1
+kind: project
+name: p
+libraries: { lib: core }
+world: { start: "2026-06-01T10:00:00Z", seed: 1 }
+components:
+  m: { type: lib/axle, settings: { node: 1 } }
+  b: { type: lib/button }
+links:
+  w: { cable: lib/strand, ports: [b.out, m.halt] }
+tests:
+  b: { check: m.speed, above: 1deg/s, must: eventually, needs: [c] }
+  c: { check: m.speed, above: 1deg/s, must: eventually }
+scenarios:
+  s:
+    duration: 10s
+    tests:
+      a: { check: m.speed, above: 1deg/s, must: eventually }

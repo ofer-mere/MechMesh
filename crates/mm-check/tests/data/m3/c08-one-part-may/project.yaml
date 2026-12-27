@@ -1,0 +1,10 @@
+format: 1
+kind: project
+name: p
+libraries: { lib: core }
+world: { start: "2026-06-01T10:00:00Z", seed: 1 }
+components:
+  b: { type: lib/board, stand_in: { go: { port: c0, every: 10ms, until: 6s, can: { id: 513, data: "01" } }, stop: { port: c0, every: 10ms, from: 6s, can: { id: 513, data: "00" } } } }
+  d: { type: lib/board }
+links:
+  t: { bus: lib/trunk, ports: [b.c0, d.c0] }

@@ -1,0 +1,2 @@
+# C7, the other side: high stops it, and a cut wire reads as high. That is right.
+none

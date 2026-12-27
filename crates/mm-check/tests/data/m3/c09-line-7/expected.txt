@@ -1,0 +1,2 @@
+# C9: the time of line 7 does not rise. The number of the line is said.
+error | * | * | "7"

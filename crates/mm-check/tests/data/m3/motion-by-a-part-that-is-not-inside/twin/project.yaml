@@ -1,0 +1,10 @@
+format: 1
+kind: project
+name: p
+libraries: { lib: core }
+world: { start: "2026-06-01T10:00:00Z", seed: 1 }
+bodies:
+  g: { motion: { by: legs } }
+components:
+  legs: { type: lib/crowd }
+  r: { type: lib/own-path, settings: { route: ./path.csv } }

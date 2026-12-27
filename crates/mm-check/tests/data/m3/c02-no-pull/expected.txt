@@ -1,0 +1,2 @@
+# C2: the button opens, and nothing says what the open wire then reads as.
+warning | * | ~l.in | "pull"

@@ -1,0 +1,2 @@
+# C1: nothing is at the stop input, and its pull is the level that stops: it never runs.
+warning | * | ~m.halt | "never run"

@@ -1,0 +1,2 @@
+# C1: nothing is at the stop input, and its pull is the other level: nothing can stop it. One mistake gives one finding, so C7 does not speak too.
+warning | * | ~m.halt | "nothing can stop"

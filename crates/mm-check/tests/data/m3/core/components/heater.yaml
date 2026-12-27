@@ -1,0 +1,11 @@
+format: 1
+kind: component
+id: heater
+name: heater
+summary: Made up for a test
+placeholder_values: true
+ports:
+  in: { type: power-dc, role: sink, voltage: [10V, 14V], current: 1A }
+default_way: model
+ways:
+  model: { kind: model, behaviour: push, modelled: behaviour, checked: not-checked }

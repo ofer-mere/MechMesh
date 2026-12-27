@@ -1,0 +1,19 @@
+format: 1
+kind: component
+id: board
+name: board
+summary: Made up for a test
+placeholder_values: true
+ports:
+  c0: { type: can, bitrate: 500000 }
+  s0: { type: uart, level: 3.3V, baud: 115200 }
+  s1: { type: uart, level: 3.3V, baud: 115200 }
+  q0: { type: i2c, level: 3.3V, role: controller, clock: 400kHz }
+  e0: { type: 1000base-t }
+  e1: { type: 1000base-t }
+  o0: { type: gpio, level: 3.3V, role: output }
+  i0: { type: gpio, level: 3.3V, role: input, pull: down }
+default_way: list
+ways:
+  list: { kind: model, behaviour: stand-in, modelled: traffic, checked: not-checked }
+  own: { kind: model, behaviour: own-code, modelled: behaviour, checked: not-checked }

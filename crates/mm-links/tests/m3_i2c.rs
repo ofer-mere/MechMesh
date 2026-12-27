@@ -1,0 +1,679 @@
+//! Rule tests of the I2C bus: design parts 2.4 and 10.4, rules 4, 8 and 12, and the documentation of `Link`, `Response` and `Line::unanswered`.
+//! The numbers that rules 4 and 12 use themselves (0.2, 0.3 and 0.5 ms) fit no count of bytes: `mm-engine/tests/m3_links.rs` has them.
+//!
+//! 400 kHz, so one period is 2,500 ns. START 1, STOP 1, a repeated START 0, each byte and each address byte 9:
+//!
+//! | Request | Understood after | Ends after, without holding |
+//! |---|---|---|
+//! | write 1, read 14 (`w1r14`) | 1 + 9 + 9 + 9 = 28 periods, 70,000 | 28 + 126 + 1 = 155 periods, 387,500 |
+//! | write 2 | 1 + 9 + 18 = 28, 70,000 | 29, 72,500 |
+//! | read 14 | 1 + 9 = 10, 25,000 | 10 + 126 + 1 = 137, 342,500 |
+//! | nobody there | | 11, 27,500 |
+
+mod m3_kit;
+use m3_kit as kit;
+
+use kit::*;
+use mm_contract::*;
+use mm_types::{BitRate, Count, Seed, Time, span};
+
+const S: u64 = 1_000_000_000;
+const MS: u64 = 1_000_000;
+
+fn asks(id: u64, address: u16, write: &[u8], read: u32) -> Offer {
+    Offer::Request(OfferedRequest::new(count(id), address, write, read))
+}
+fn w1r14(id: u64, address: u16) -> Offer {
+    asks(id, address, &[7], 14)
+}
+fn answers(id: Count, status: Status, data: &[u8], hold: u64) -> Offer {
+    let mut answer = OfferedResponse::new(id, status, data);
+    answer.hold_ns = count(hold);
+    Offer::Response(answer)
+}
+/// A device that answers everything with zeros at once.
+fn willing(_: u64, d: &Delivery) -> Option<Offer> {
+    let Item::Request(r) = &d.items[0] else { return None };
+    Some(answers(r.id, Status::Ok, &vec![0; r.read as usize], 0))
+}
+const ZEROS: &str = "0000000000000000000000000000";
+
+fn controller(name: &str, clock: u64) -> (PortName, PortSpec) {
+    (port(name), PortSpec::new("i2c", true, Some(Line::I2c(I2cLine::controller(BitRate::new(clock).unwrap())))))
+}
+fn device(name: &str, address: u16) -> (PortName, PortSpec) {
+    (port(name), PortSpec::new("i2c", true, Some(Line::I2c(I2cLine::target(address)))))
+}
+
+/// Askers `a`, `b`, `c`; devices `low` at 0x40 and `up` at 0x50.
+fn bus(make: Make) -> Plan {
+    let ends = vec![controller("a.i2c", 400_000), controller("b.i2c", 400_000), controller("c.i2c", 400_000), device("low.i2c", 0x40), device("up.i2c", 0x50)];
+    let spec = LinkSpec::new("bus", "core/i2c-bus", "i2c-bus", count(1000), ends.iter().map(|(name, _)| name.clone()).collect());
+    Plan { make, spec, ends, seed: 1 }
+}
+fn moments(said: &Traffic, name: &str) -> Vec<u64> {
+    said.heard(name).iter().map(|line| line.split(' ').next().unwrap().parse().unwrap()).collect()
+}
+
+/// The one function beside the line forms: 11 periods, at least 1 ns, and 1 us. 11 periods of 300 kHz are 36,666.67 ns.
+#[test]
+fn nobody_answers_after_eleven_periods() {
+    let ends = |clock| Line::I2c(I2cLine::controller(BitRate::new(clock).unwrap())).unanswered().map(|u| (u.no_address.ns(), u.queue_full.ns()));
+    assert_eq!([400_000, 300_000, 100_000_000_000].map(ends), [Some((27_500, 1000)), Some((36_666, 1000)), Some((1, 1000))]);
+    assert_eq!(Line::I2c(I2cLine::target(0x40)).unanswered(), None);
+}
+
+fn what_a_bus_is(make: Make) {
+    let facts = bus(make).link().facts();
+    assert_eq!((facts.smallest_delay_ns, facts.keeps_order, facts.ports_notice_cut, facts.sends_again), (1000, true, false, false));
+    let refused = |change: &dyn Fn(&mut Plan)| {
+        let mut plan = bus(make);
+        change(&mut plan);
+        assert!(plan.made().is_err_and(|sentence| !sentence.is_empty()));
+    };
+    refused(&|plan| plan.spec.sends_again = true);
+    refused(&|plan| drop(plan.spec.conditions.insert("loss".into(), share("0.1"))));
+    refused(&|plan| drop(plan.spec.settings.insert("colour".into(), whole(1))));
+    refused(&|plan| plan.ends[0].1 = PortSpec::new("gpio", true, Some(Line::Signal(SignalLine::new(PinRole::Input)))));
+}
+
+fn what_can_change(make: Make) {
+    let plan = bus(make);
+    takes_the_common_changes(&plan, "low.i2c");
+    let stuck = |value| plan.takes(&LinkChange::Set { key: "stuck".into(), value, from: None });
+    assert!(stuck(Value::Switch(true)) && stuck(Value::Switch(false)) && !stuck(share("0.5")));
+    let delay = |value| plan.takes(&LinkChange::PortValue { port: port("low.i2c"), key: "answer_delay".into(), value });
+    assert!(delay(whole(0)) && delay(whole(2_000_000)) && !delay(whole(-1)) && !delay(Value::Switch(true)));
+}
+
+/// Table 10.4, with every time that the records hold. The device takes its value, which rises by 1 each ms, when it has understood: at 10.07 ms it
+/// is 10. A device that is asked at the end of the exchange gives 12.
+fn a_late_answer(make: Make) {
+    let sensor = |now: u64, d: &Delivery| {
+        let Item::Request(r) = &d.items[0] else { return None };
+        let mut data = vec![0; 14];
+        data[0] = (now / MS) as u8;
+        Some(answers(r.id, Status::Ok, &data, 2 * MS))
+    };
+    let said = bus(make).run_with(&[offer(10 * MS, "a.i2c", w1r14(5, 0x40)), look(11 * MS, &["count"]), look(S, &["count", "up"])], &sensor, S);
+    let request = Item::Request(Request::new(OfferedRequest::new(count(5), 0x40, [7], 14), t(10_000_000), t(10_070_000)));
+    let (at, sent) = &said.tx[0];
+    assert_eq!((*at, &sent.from, &sent.item, &sent.legs), (10 * MS, &port("a.i2c"), &request, &vec![Leg::new(port("low.i2c"), t(10_070_000))]));
+    // No smallest delay is added, so the times at the receiver are those at the sender
+    let (at, asked) = &said.rx[0];
+    assert_eq!((*at, asked), (10_070_000, &Delivery::new(count(0), port("a.i2c"), port("low.i2c"), t(10 * MS), vec![request], vec![])));
+    let mut data = vec![0; 14];
+    data[0] = 10;
+    let (at, answer) = &said.rx[1];
+    assert_eq!((*at, &answer.from, &answer.to, answer.sent_at.ns()), (12_387_500, &port("low.i2c"), &port("a.i2c"), 10_070_000));
+    let ended = Response::new(OfferedResponse::new(count(5), Status::Ok, data), t(10_000_000), t(12_387_500));
+    assert_eq!((&answer.items, said.rx.len()), (&vec![Item::Response(ended)], 2));
+    assert_eq!(said.only(&["shows"]), ["11000000 shows count=0/0/1", "1000000000 shows count=1/0/0 up=true"]);
+}
+
+/// The table at the head of this file, and one division for each time: at 300 kHz 28 periods are 93,333.3 ns and 155 are 516,666.7 (adding up
+/// rounded periods gives 93,324 and 516,615).
+fn how_long_a_request_takes(make: Make) {
+    let rows: [(u64, &[u8], u32, u64, u64); 6] = [
+        (400_000, &[7], 14, 70_000, 387_500),
+        (400_000, &[7, 8], 0, 70_000, 72_500),
+        (400_000, &[], 14, 25_000, 342_500),
+        (400_000, &[], 0, 25_000, 27_500),
+        (300_000, &[7], 14, 93_333, 516_666),
+        (100_000, &[7], 2, 280_000, 470_000),
+    ];
+    for (clock, write, read, understood, ends) in rows {
+        let mut plan = bus(make);
+        plan.ends[0] = controller("a.i2c", clock);
+        let said = plan.run_with(&[offer(MS, "a.i2c", asks(1, 0x40, write, read))], &willing, S);
+        assert_eq!((moments(&said, "low.i2c"), moments(&said, "a.i2c")), (vec![MS + understood], vec![MS + ends]), "{write:?} {read} at {clock}");
+    }
+}
+
+/// "`hold_ns` of its response plus the port value `answer_delay`", which the port can have from the beginning or by an event.
+fn how_long_a_device_holds(make: Make) {
+    let holds = |_: u64, d: &Delivery| {
+        let Item::Request(r) = &d.items[0] else { return None };
+        Some(answers(r.id, Status::Ok, &vec![0; r.read as usize], 300))
+    };
+    let mut plan = bus(make);
+    let Some(Line::I2c(line)) = &mut plan.ends[3].1.line else { unreachable!() };
+    line.answer_delay_ns = count(20_000);
+    let delay = LinkChange::PortValue { port: port("low.i2c"), key: "answer_delay".into(), value: whole(50_000) };
+    let said = plan.run_with(&[offer(0, "a.i2c", w1r14(1, 0x40)), change(MS, delay), offer(MS, "a.i2c", w1r14(2, 0x40)), offer(2 * MS, "a.i2c", w1r14(3, 0x50))], &holds, S);
+    assert_eq!(moments(&said, "a.i2c"), [387_500 + 300 + 20_000, MS + 387_500 + 300 + 50_000, 2 * MS + 387_500 + 300]);
+}
+
+/// "No such device": 11 periods, the time of `Line::unanswered`. Then the next question can start (rule 12.4): that of `b` starts at 27,500.
+fn no_such_device(make: Make) {
+    let said = bus(make).run_with(&[offer(0, "a.i2c", w1r14(1, 0x33)), offer(1, "b.i2c", w1r14(2, 0x40))], &willing, S);
+    assert_eq!(said.heard("a.i2c"), ["27500 says answers 1 no_address"]);
+    assert_eq!((moments(&said, "low.i2c"), moments(&said, "b.i2c")), (vec![97_500], vec![415_000]));
+    assert_eq!(said.end(), (1, 1, 0));
+}
+
+/// Rule 12: the device counts how often it was asked. `a` and `b` ask in one instant: `a` gets 1 and `b` gets 2, one exchange later. Only the name
+/// decided, and `tx` says so.
+fn two_askers_in_one_instant(make: Make) {
+    let asked = std::cell::Cell::new(0);
+    let counts = |_: u64, d: &Delivery| {
+        let Item::Request(r) = &d.items[0] else { return None };
+        // `run_with` runs twice, and each run has two questions
+        asked.set(asked.get() % 2 + 1);
+        Some(answers(r.id, Status::Ok, &[asked.get()], 0))
+    };
+    let said = bus(make).run_with(&[offer(S, "b.i2c", asks(2, 0x40, &[], 1)), offer(S, "a.i2c", asks(1, 0x40, &[], 1))], &counts, 2 * S);
+    // Read 1: 1 + 9 + 9 + 1 = 20 periods
+    assert_eq!(said.heard("a.i2c"), ["1000050000 answers 1 ok:01"]);
+    assert_eq!(said.heard("b.i2c"), ["1000100000 answers 2 ok:02"]);
+    assert_eq!(said.tx[0].1.tied_with, [port("b.i2c")]);
+}
+
+/// "Lowest device address, then who asked first, then the asker's name", among all that wait when the bus gets free, and not one after the
+/// other as they came (rule 12.2). `a` holds the bus until 387,500.
+fn who_goes_next(make: Make) {
+    let plan = bus(make);
+    let order = |list: &[(u64, Do)]| {
+        let said = plan.run_with(list, &willing, S);
+        said.tx.iter().filter(|(_, s)| matches!(s.item, Item::Request(_))).map(|(at, s)| (*at, s.from.part().to_string())).collect::<Vec<_>>()
+    };
+    let expect = |names: [&str; 3]| [(0, names[0].to_string()), (387_500, names[1].to_string()), (775_000, names[2].to_string())];
+    // The address before the moment
+    assert_eq!(order(&[offer(0, "a.i2c", w1r14(1, 0x40)), offer(1, "b.i2c", w1r14(1, 0x50)), offer(2, "c.i2c", w1r14(1, 0x40))]), expect(["a", "c", "b"]));
+    // The moment before the name
+    assert_eq!(order(&[offer(0, "a.i2c", w1r14(1, 0x40)), offer(1, "c.i2c", w1r14(1, 0x40)), offer(2, "b.i2c", w1r14(1, 0x40))]), expect(["a", "c", "b"]));
+    // The address before the name, on a free bus
+    assert_eq!(order(&[offer(0, "a.i2c", w1r14(1, 0x50)), offer(0, "b.i2c", w1r14(1, 0x40)), offer(2, "c.i2c", w1r14(1, 0x50))]), expect(["b", "a", "c"]));
+    // Who asks in the very instant in which the bus gets free takes part
+    assert_eq!(order(&[offer(0, "a.i2c", w1r14(1, 0x40)), offer(1, "b.i2c", w1r14(1, 0x50)), offer(387_500, "c.i2c", w1r14(1, 0x40))]), expect(["a", "c", "b"]));
+}
+
+/// "One request may wait or run for each asking port": the second one is dropped at `t`, and the report comes 1 us later. Both cases: the first
+/// one runs (`a`), the first one waits (`b`). In the instant in which its answer arrives a port can ask again.
+fn a_second_request_of_one_port(make: Make) {
+    let list = [
+        offer(0, "a.i2c", w1r14(1, 0x40)),
+        offer(5, "a.i2c", w1r14(2, 0x40)),
+        offer(6, "b.i2c", w1r14(3, 0x40)),
+        offer(7, "b.i2c", w1r14(4, 0x50)),
+        offer(387_500, "a.i2c", w1r14(5, 0x40)),
+    ];
+    let said = bus(make).run_with(&list, &willing, S);
+    assert_eq!(said.only(&["drop"]), ["5 drop 1 a.i2c queue_full", "7 drop 3 b.i2c queue_full"]);
+    assert_eq!(said.heard("a.i2c"), ["1005 says answers 2 queue_full".into(), format!("387500 answers 1 ok:{ZEROS}"), format!("1162500 answers 5 ok:{ZEROS}")]);
+    assert_eq!(said.heard("b.i2c"), ["1007 says answers 4 queue_full".into(), format!("775000 answers 3 ok:{ZEROS}")]);
+    assert_eq!(said.end(), (3, 2, 0));
+}
+
+/// Rule 12.6, "No answer": `DeviceSilent` when the answer would have ended without holding, 387,500 after the question, whatever `answer_delay` is.
+/// The device has no power from before, loses it before it has understood, or after it has answered, or says nothing.
+fn a_silent_device(make: Make) {
+    let delay = LinkChange::PortValue { port: port("low.i2c"), key: "answer_delay".into(), value: whole(MS as i64) };
+    let cases: [(Vec<(u64, Do)>, Device); 4] = [
+        (vec![power(0, "low.i2c", false)], &willing),
+        (vec![power(MS + 50_000, "low.i2c", false)], &willing),
+        (vec![power(MS + 100_000, "low.i2c", false)], &willing),
+        (vec![change(0, delay)], &nobody),
+    ];
+    for (mut list, device) in cases {
+        list.extend([offer(MS, "a.i2c", w1r14(1, 0x40)), offer(MS + 1, "b.i2c", w1r14(2, 0x50))]);
+        let said = bus(make).run_with(&list, &|now, d| if d.to == port("up.i2c") { willing(now, d) } else { device(now, d) }, S);
+        assert_eq!(said.heard("a.i2c"), ["1387500 says answers 1 device_silent"]);
+        // Nobody waits for ever: the bus is free then
+        assert_eq!((moments(&said, "b.i2c"), said.end()), (vec![MS + 775_000], (1, 1, 0)));
+    }
+}
+
+/// `Link::change`, `Power { on: true }` at `t`: what arrives there at `t` is lost. A device that gets its power in the instant in which it would have
+/// understood hears nothing, and the request ends as `DeviceSilent`.
+fn a_device_gets_its_power_in_the_instant_of_the_question(make: Make) {
+    let list = [offer(0, "a.i2c", w1r14(1, 0x40)), power(0, "low.i2c", false), power(70_000, "low.i2c", true), offer(MS, "a.i2c", w1r14(2, 0x40))];
+    let said = bus(make).run_with(&list, &willing, S);
+    assert_eq!(said.heard("a.i2c"), ["387500 says answers 1 device_silent".into(), format!("1387500 answers 2 ok:{ZEROS}")]);
+    assert_eq!(moments(&said, "low.i2c"), [MS + 70_000]);
+}
+
+/// `RefusedByte` comes from the device, so it counts as delivered. Write 2: the end is after 29 periods.
+fn a_device_refuses_a_byte(make: Make) {
+    let refuses = |_: u64, d: &Delivery| {
+        let Item::Request(r) = &d.items[0] else { return None };
+        Some(answers(r.id, Status::RefusedByte, &[], 0))
+    };
+    let said = bus(make).run_with(&[offer(0, "a.i2c", asks(1, 0x40, &[1, 2], 0))], &refuses, S);
+    assert_eq!((said.heard("a.i2c"), said.end()), (vec!["72500 answers 1 refused_byte:".to_string()], (1, 0, 0)));
+}
+
+/// A device that says a word of the link, sends data beside `RefusedByte`, or not exactly as many bytes as were asked for is at fault, and so is one
+/// that answers what nobody asked. Its asker hears `DeviceSilent`. A device cannot ask, a controller cannot answer, and nobody sends a level.
+fn who_is_at_fault(make: Make) {
+    let bad: [(u64, Status, &[u8]); 6] =
+        [(1, Status::NoAddress, &[]), (1, Status::QueueFull, &[]), (1, Status::RefusedByte, &[0]), (1, Status::Ok, &[0]), (1, Status::Ok, &[0; 3]), (9, Status::Ok, &[0; 2])];
+    for (id, status, data) in bad {
+        let says = |_: u64, d: &Delivery| matches!(d.items[0], Item::Request(_)).then(|| answers(count(id), status, data, 0));
+        // Read 2: understood after 25,000, the end after 1 + 9 + 18 + 1 = 29 periods
+        let said = bus(make).run_with(&[offer(0, "a.i2c", asks(1, 0x40, &[], 2))], &says, S);
+        assert_eq!((said.only(&["fault"]), said.heard("a.i2c")), (vec!["25000 fault low.i2c"], vec!["72500 says answers 1 device_silent".to_string()]), "{status:?} {data:?}");
+    }
+    let list = [offer(1, "low.i2c", w1r14(1, 0x50)), offer(2, "a.i2c", answers(count(1), Status::Ok, &[], 0)), offer(3, "a.i2c", Offer::level(Level::Low))];
+    let said = bus(make).run(&list, S);
+    assert_eq!((said.only(&["fault"]), said.end()), (vec!["1 fault low.i2c", "2 fault a.i2c", "3 fault a.i2c"], (0, 0, 0)));
+}
+
+/// "Fault `stuck`, or a cut bus: every request ends with `BusStuck` after 11 periods. `up` is false."
+fn a_stuck_or_cut_bus(make: Make) {
+    let stuck = |at, is| set(at, "stuck", Value::Switch(is));
+    for (begins, ends) in [(cut(MS), restore(3 * MS)), (stuck(MS, true), stuck(3 * MS, false))] {
+        let list = [begins, offer(2 * MS, "a.i2c", w1r14(1, 0x40)), look(2 * MS, &["up"]), ends, offer(3 * MS, "a.i2c", w1r14(2, 0x40)), look(4 * MS, &["up", "count"])];
+        let said = bus(make).run_with(&list, &willing, S);
+        assert_eq!(said.heard("a.i2c"), ["2027500 says answers 1 bus_stuck".into(), format!("3387500 answers 2 ok:{ZEROS}")]);
+        assert_eq!(said.only(&["shows"]), ["2000000 shows up=false", "4000000 shows up=true count=1/1/0"]);
+    }
+}
+
+/// Table 2.4, "No answer (.., cut in the middle)": a request that runs ends as `DeviceSilent` when the answer would have ended, not after 11
+/// periods. Before the device has understood, and after.
+fn a_cut_in_the_middle_of_a_request(make: Make) {
+    for at in [50_000, 100_000] {
+        let said = bus(make).run_with(&[offer(0, "a.i2c", w1r14(1, 0x40)), cut(at)], &willing, S);
+        assert_eq!((said.heard("a.i2c"), said.end()), (vec!["387500 says answers 1 device_silent".to_string()], (0, 1, 0)));
+    }
+}
+
+/// `Link::change` and `Link::drops`, the third kind: the asker is unplugged (`cut`) or loses its power (`no_power`). A request that waits has no
+/// `tx`. One on the bus has one, and an `rx` only if the device had it already. All count as lost at once, and the link says nothing, now or later:
+/// the side of the part ends them. What an unplugged port asks is dropped too.
+fn the_asker_goes_away(make: Make) {
+    for (gone, why) in [(plug as fn(u64, &str, bool) -> (u64, Do), "cut"), (power, "no_power")] {
+        for (at, understood) in [(50_000, 0), (100_000, 1)] {
+            let list = [offer(0, "a.i2c", w1r14(1, 0x40)), offer(1, "b.i2c", w1r14(2, 0x40)), gone(at, "a.i2c", false), gone(at, "b.i2c", false), look(at + 1, &["count"])];
+            let said = bus(make).run_with(&list, &willing, S);
+            assert_eq!(said.only(&["drop"]), [format!("{at} drop 0 a.i2c {why}"), format!("{at} drop 1 b.i2c {why}")]);
+            assert_eq!((moments(&said, "low.i2c").len(), said.heard("a.i2c").len(), said.heard("b.i2c").len()), (understood, 0, 0));
+            let asked: Vec<_> = said.tx.iter().filter(|(_, s)| matches!(s.item, Item::Request(_))).map(|(_, s)| s.n.get()).collect();
+            assert_eq!((asked, said.only(&["shows"])), (vec![0], vec![format!("{} shows count=0/2/0", at + 1).as_str()]));
+        }
+    }
+    let said = bus(make).run_with(&[plug(0, "a.i2c", false), offer(5, "a.i2c", w1r14(1, 0x40))], &willing, S);
+    assert_eq!((said.lines.clone(), said.end()), (vec!["5 drop 0 a.i2c cut".to_string()], (0, 1, 0)));
+}
+
+/// "Only the `QueueFull` of a request that was refused before still comes, at its time", also if the plug was pulled in between.
+fn what_the_link_owes_comes(make: Make) {
+    let said = bus(make).run_with(&[offer(0, "a.i2c", w1r14(1, 0x40)), offer(100, "a.i2c", w1r14(2, 0x40)), plug(500, "a.i2c", false)], &willing, S);
+    assert_eq!(said.only(&["drop"]), ["100 drop 1 a.i2c queue_full", "500 drop 0 a.i2c cut"]);
+    assert_eq!(said.heard("a.i2c"), ["1100 says answers 2 queue_full"]);
+}
+
+checks![
+    what_a_bus_is,
+    what_can_change,
+    a_late_answer,
+    how_long_a_request_takes,
+    how_long_a_device_holds,
+    no_such_device,
+    two_askers_in_one_instant,
+    who_goes_next,
+    a_second_request_of_one_port,
+    a_silent_device,
+    a_device_gets_its_power_in_the_instant_of_the_question,
+    a_device_refuses_a_byte,
+    who_is_at_fault,
+    a_stuck_or_cut_bus,
+    a_cut_in_the_middle_of_a_request,
+    the_asker_goes_away,
+    what_the_link_owes_comes,
+];
+
+// ---- A small bus of our own, right and wrong -------------------------------------------------------------------------------------------
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Wrong {
+    Nothing,
+    AskedAtTheEnd,
+    Queue,
+    NameFirst,
+    RepeatedStartCounts,
+    AddedPeriods,
+    AddsTheDelay,
+    NeverEnds,
+    SilentAtOnce,
+    SilentWithHold,
+    NoAddressForSilent,
+    HoldOnly,
+    TakesTwo,
+    SecondAtOnce,
+    BadAnswerPasses,
+    RefusedIsLost,
+    DeadCut,
+    CutIsStuck,
+    TellsTheUnplugged,
+    ForgetsWhatItOwes,
+    PowerAtOnce,
+    TakesAnyChange,
+    MadeOfAnything,
+}
+
+struct End {
+    name: PortName,
+    line: I2cLine,
+    plugged: bool,
+    power: Option<u64>,
+}
+
+#[derive(Clone)]
+struct Ask {
+    n: u64,
+    from: usize,
+    at: u64,
+    ask: OfferedRequest,
+}
+
+struct Runs {
+    ask: Ask,
+    starts: u64,
+    understood: u64,
+    /// The end without holding
+    ends: u64,
+    device: Option<usize>,
+    heard: bool,
+    answer: Option<(u64, OfferedResponse)>,
+    silent: bool,
+    stuck: bool,
+}
+
+struct Bus {
+    wrong: Wrong,
+    ends: Vec<End>,
+    waiting: Vec<Ask>,
+    runs: Option<Runs>,
+    cut: bool,
+    stuck: bool,
+    offered: u64,
+    delivered: u64,
+    lost: u64,
+    drops: Vec<Dropped>,
+    reports: Vec<(u64, Report)>,
+}
+
+fn wrong_bus(wrong: Wrong, spec: &LinkSpec, ends: &[(PortName, PortSpec)]) -> Made {
+    if wrong != Wrong::MadeOfAnything && (spec.sends_again || !spec.conditions.is_empty() || !spec.settings.is_empty()) {
+        return Err("refused".into());
+    }
+    let end = |(name, facts): &(PortName, PortSpec)| match &facts.line {
+        Some(Line::I2c(line)) => Ok(End { name: name.clone(), line: line.clone(), plugged: true, power: Some(0) }),
+        _ => Err("no I2C port".to_string()),
+    };
+    let ends = ends.iter().map(end).collect::<Result<_, _>>()?;
+    Ok(Box::new(Bus { wrong, ends, waiting: vec![], runs: None, cut: false, stuck: false, offered: 0, delivered: 0, lost: 0, drops: vec![], reports: vec![] }))
+}
+
+impl Bus {
+    fn is(&self, name: &PortName) -> Option<usize> {
+        self.ends.iter().position(|e| e.name == *name)
+    }
+    fn periods(&self, asker: usize, n: u64) -> u64 {
+        let clock = self.ends[asker].line.clock.unwrap();
+        if self.wrong == Wrong::AddedPeriods { n * span(1, clock).unwrap() } else { span(n, clock).unwrap() }
+    }
+    fn give_up(&mut self, ask: &Ask, why: Why) {
+        self.lost += 1;
+        self.drops.push(Dropped::new(count(ask.n), self.ends[ask.from].name.clone(), why));
+    }
+    fn say(&mut self, at: u64, ask: &Ask, status: Status) {
+        self.reports.push((at, Report::new(self.ends[ask.from].name.clone(), What::Response { id: ask.ask.id, status })));
+    }
+    fn hold(&self, runs: &Runs) -> u64 {
+        let delay = runs.device.map_or(0, |d| self.ends[d].line.answer_delay_ns.get());
+        match &runs.answer {
+            Some((_, answer)) if self.wrong == Wrong::HoldOnly => answer.hold_ns.get(),
+            Some((_, answer)) => answer.hold_ns.get() + delay,
+            None if self.wrong == Wrong::SilentWithHold => delay,
+            None => 0,
+        }
+    }
+    /// The next moment of the request that runs.
+    fn moment(&self) -> Option<u64> {
+        let runs = self.runs.as_ref()?;
+        if !runs.heard {
+            return Some(runs.understood);
+        }
+        let ends = runs.ends + if runs.silent { 0 } else { self.hold(runs) };
+        (runs.answer.is_some() || self.wrong != Wrong::NeverEnds).then_some(ends)
+    }
+}
+
+impl Link for Bus {
+    fn facts(&self) -> LinkFacts {
+        LinkFacts::new(1000)
+    }
+    fn offer(&mut self, at: Time, from: &PortName, item: &Offer) -> Result<(), LinkError> {
+        let i = self.is(from).ok_or_else(|| LinkError::NotMyPort(from.clone()))?;
+        let fault = || Err(LinkError::AtFault { port: from.clone(), why: "sent what this bus cannot carry".into() });
+        match item {
+            Offer::Request(ask) if self.ends[i].line.clock.is_some() => {
+                let ask = Ask { n: self.offered, from: i, at: at.ns(), ask: ask.clone() };
+                self.offered += 1;
+                let mine = self.waiting.iter().chain(self.runs.as_ref().map(|r| &r.ask)).any(|a| a.from == i);
+                if !self.ends[i].plugged {
+                    self.give_up(&ask, Why::Cut);
+                } else if mine && self.wrong != Wrong::TakesTwo {
+                    self.give_up(&ask, Why::QueueFull);
+                    self.say(at.ns() + if self.wrong == Wrong::SecondAtOnce { 1 } else { 1000 }, &ask, Status::QueueFull);
+                } else {
+                    self.waiting.push(ask);
+                }
+                Ok(())
+            }
+            Offer::Response(answer) => {
+                let good = self.wrong == Wrong::BadAnswerPasses;
+                let Some(runs) = self.runs.as_mut().filter(|r| r.device == Some(i) && r.heard && r.answer.is_none()) else { return fault() };
+                let bytes = answer.data.data.len();
+                let right = match answer.status {
+                    Status::Ok => bytes == runs.ask.ask.read as usize,
+                    Status::RefusedByte => bytes == 0,
+                    _ => false,
+                };
+                if !good && (!right || answer.id != runs.ask.ask.id) {
+                    return fault();
+                }
+                runs.answer = Some((at.ns(), answer.clone()));
+                Ok(())
+            }
+            _ => fault(),
+        }
+    }
+    fn decide(&mut self, t: Time, out: &mut Vec<Sent>) {
+        if self.runs.is_some() {
+            return;
+        }
+        let name = |a: &Ask| self.ends[a.from].name.to_string();
+        let key = |a: &Ask| match self.wrong {
+            Wrong::Queue => (0, a.at, name(a)),
+            Wrong::NameFirst => (0, 0, name(a)),
+            _ => (a.ask.address, a.at, name(a)),
+        };
+        let Some(first) = (0..self.waiting.len()).min_by_key(|i| key(&self.waiting[*i])) else { return };
+        let ask = self.waiting.remove(first);
+        let now = t.ns();
+        let tied = self.waiting.iter().filter(|a| (a.ask.address, a.at) == (ask.ask.address, ask.at)).map(|a| self.ends[a.from].name.clone()).collect();
+        let device = self.ends.iter().position(|e| e.line.address == Some(ask.ask.address));
+        let (write, read) = (ask.ask.write.data.len() as u64, u64::from(ask.ask.read));
+        let again = if self.wrong == Wrong::RepeatedStartCounts { 10 } else { 9 };
+        let understood = 1 + 9 + 9 * write + if write > 0 && read > 0 { again } else { 0 };
+        let stuck = (self.cut && self.wrong != Wrong::DeadCut) || self.stuck;
+        let extra = if self.wrong == Wrong::AddsTheDelay { 1000 } else { 0 };
+        let mut runs = Runs {
+            starts: now,
+            understood: now + self.periods(ask.from, understood) + extra,
+            ends: now + self.periods(ask.from, understood + 9 * read + 1) + extra,
+            device,
+            heard: false,
+            answer: None,
+            silent: false,
+            stuck,
+            ask,
+        };
+        if self.wrong == Wrong::AskedAtTheEnd {
+            runs.understood = runs.ends - 1;
+        }
+        if stuck || device.is_none() {
+            runs.heard = true;
+            runs.ends = now + self.periods(runs.ask.from, 11);
+        }
+        let item = Item::Request(Request::new(runs.ask.ask.clone(), t, kit::t(runs.understood)));
+        let legs = device.map(|d| Leg::new(self.ends[d].name.clone(), kit::t(runs.understood))).into_iter().collect();
+        let mut sent = Sent::new(count(runs.ask.n), self.ends[runs.ask.from].name.clone(), item, legs);
+        sent.tied_with = tied;
+        out.push(sent);
+        self.runs = Some(runs);
+    }
+    fn next(&self) -> Option<Time> {
+        self.moment().into_iter().chain(self.reports.iter().map(|r| r.0)).min().map(kit::t)
+    }
+    fn deliver(&mut self, t: Time, out: &mut Vec<Delivery>) {
+        if self.moment() != Some(t.ns()) {
+            return;
+        }
+        let powered = |e: &End| e.power.is_some_and(|from| from <= t.ns() || self.wrong == Wrong::PowerAtOnce);
+        let runs = self.runs.as_mut().unwrap();
+        let (n, asker) = (count(runs.ask.n), self.ends[runs.ask.from].name.clone());
+        if !runs.heard {
+            runs.heard = true;
+            let device = &self.ends[runs.device.unwrap()];
+            if powered(device) && device.plugged && !runs.silent {
+                let item = Item::Request(Request::new(runs.ask.ask.clone(), kit::t(runs.starts), t));
+                out.push(Delivery::new(n, asker, device.name.clone(), kit::t(runs.ask.at), vec![item], vec![]));
+            } else {
+                runs.silent = true;
+                if self.wrong == Wrong::SilentAtOnce {
+                    runs.ends = t.ns() + 1;
+                }
+            }
+            return;
+        }
+        let runs = self.runs.take().unwrap();
+        if let (Some((at, answer)), false) = (&runs.answer, runs.silent) {
+            *(if answer.status == Status::RefusedByte && self.wrong == Wrong::RefusedIsLost { &mut self.lost } else { &mut self.delivered }) += 1;
+            let item = Item::Response(Response::new(answer.clone(), kit::t(runs.starts), t));
+            out.push(Delivery::new(n, self.ends[runs.device.unwrap()].name.clone(), asker, kit::t(*at), vec![item], vec![]));
+            return;
+        }
+        self.lost += 1;
+        let status = match (runs.stuck, runs.device) {
+            (true, _) => Status::BusStuck,
+            (_, None) => Status::NoAddress,
+            _ if self.wrong == Wrong::NoAddressForSilent => Status::NoAddress,
+            _ => Status::DeviceSilent,
+        };
+        self.say(t.ns(), &runs.ask, status);
+    }
+    fn counters(&self) -> Counters {
+        Counters::new(count(self.delivered), count(self.lost), count(self.offered - self.delivered - self.lost)).unwrap()
+    }
+    fn change(&mut self, t: Time, change: &LinkChange) -> Result<(), ChangeError> {
+        self.can_change(change)?;
+        let gone = match change {
+            LinkChange::Cut => {
+                self.cut = true;
+                if let Some(runs) = self.runs.as_mut().filter(|_| self.wrong != Wrong::DeadCut) {
+                    (runs.silent, runs.stuck) = (true, self.wrong == Wrong::CutIsStuck);
+                }
+                None
+            }
+            LinkChange::Restore => {
+                self.cut = false;
+                None
+            }
+            LinkChange::Set { value: Value::Switch(stuck), .. } => {
+                self.stuck = *stuck;
+                None
+            }
+            LinkChange::PortValue { port, value: Value::Whole(ns), .. } => {
+                let i = self.is(port).unwrap();
+                self.ends[i].line.answer_delay_ns = count(ns.get() as u64);
+                None
+            }
+            LinkChange::Plug { port, inside } => {
+                let i = self.is(port).unwrap();
+                self.ends[i].plugged = *inside;
+                (!inside).then_some((i, Why::Cut))
+            }
+            LinkChange::Power { port, on } => {
+                let i = self.is(port).unwrap();
+                self.ends[i].power = on.then(|| self.ends[i].power.unwrap_or(t.ns() + 1));
+                (!on).then_some((i, Why::NoPower))
+            }
+            _ => unreachable!(),
+        };
+        let Some((i, why)) = gone else { return Ok(()) };
+        if let Some(runs) = self.runs.as_mut().filter(|r| r.device == Some(i)) {
+            runs.silent = true;
+        }
+        if self.wrong == Wrong::ForgetsWhatItOwes {
+            self.reports.retain(|r| r.1.to != self.ends[i].name);
+        }
+        let mut gone: Vec<Ask> = take_if(&mut self.waiting, |a| a.from == i);
+        gone.extend(self.runs.take_if(|r| r.ask.from == i).map(|r| r.ask));
+        for ask in gone {
+            self.give_up(&ask, why);
+            if self.wrong == Wrong::TellsTheUnplugged {
+                self.say(t.ns() + 27_500, &ask, Status::NoAddress);
+            }
+        }
+        Ok(())
+    }
+    fn can_change(&self, change: &LinkChange) -> Result<(), ChangeError> {
+        let good = match change {
+            LinkChange::Cut | LinkChange::Restore => true,
+            LinkChange::Plug { port, .. } | LinkChange::Power { port, .. } => self.is(port).is_some(),
+            LinkChange::Set { key, value, from: None } => key == "stuck" && matches!(value, Value::Switch(_)),
+            LinkChange::PortValue { port, key, value: Value::Whole(ns) } => self.is(port).is_some() && key == "answer_delay" && ns.get() >= 0,
+            _ => false,
+        };
+        if good || self.wrong == Wrong::TakesAnyChange { Ok(()) } else { Err(ChangeError::new("no")) }
+    }
+    fn report(&mut self, t: Time, out: &mut Vec<Report>) {
+        out.extend(take_if(&mut self.reports, |r| r.0 == t.ns()).into_iter().map(|r| r.1));
+    }
+    fn drops(&mut self, _: Time, out: &mut Vec<Dropped>) {
+        self.drops.sort_by_key(|d| d.n);
+        out.append(&mut self.drops);
+    }
+    fn outputs(&self, _: Time, out: &mut std::collections::BTreeMap<String, Value>) {
+        out.insert("up".into(), Value::Switch(!self.cut && !self.stuck));
+    }
+}
+
+#[test]
+fn every_check_can_be_passed_and_finds_its_wrong_bus() {
+    macro_rules! wrong {
+        ($($what:ident: $($check:ident),*;)*) => {
+            &[$((stringify!($what), &|s: &LinkSpec, e: &[(PortName, PortSpec)], _: &Seed| wrong_bus(Wrong::$what, s, e), &[$(stringify!($check)),*])),*]
+        };
+    }
+    let wrong: &[(&str, Make, &[&str])] = wrong![
+        AskedAtTheEnd: a_late_answer, how_long_a_request_takes;
+        Queue: who_goes_next;
+        NameFirst: who_goes_next;
+        RepeatedStartCounts: a_late_answer, how_long_a_request_takes;
+        AddedPeriods: how_long_a_request_takes;
+        AddsTheDelay: a_late_answer, how_long_a_request_takes;
+        NeverEnds: a_silent_device, no_such_device;
+        SilentAtOnce: a_silent_device;
+        SilentWithHold: a_silent_device;
+        NoAddressForSilent: a_silent_device;
+        HoldOnly: how_long_a_device_holds;
+        TakesTwo: a_second_request_of_one_port, what_the_link_owes_comes;
+        SecondAtOnce: a_second_request_of_one_port;
+        BadAnswerPasses: who_is_at_fault;
+        RefusedIsLost: a_device_refuses_a_byte;
+        DeadCut: a_stuck_or_cut_bus, a_cut_in_the_middle_of_a_request;
+        CutIsStuck: a_cut_in_the_middle_of_a_request;
+        TellsTheUnplugged: the_asker_goes_away;
+        ForgetsWhatItOwes: what_the_link_owes_comes;
+        PowerAtOnce: a_device_gets_its_power_in_the_instant_of_the_question;
+        TakesAnyChange: what_can_change;
+        MadeOfAnything: what_a_bus_is;
+    ];
+    try_checks(CHECKS, &|s, e, _| wrong_bus(Wrong::Nothing, s, e), wrong);
+}

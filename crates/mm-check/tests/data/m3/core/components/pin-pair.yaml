@@ -1,0 +1,12 @@
+format: 1
+kind: component
+id: pin-pair
+name: pin-pair
+summary: Made up for a test
+placeholder_values: true
+ports:
+  out: { type: gpio, level: 3.3V, role: output }
+  in: { type: gpio, level: 3.3V, role: input, pull: down }
+default_way: model
+ways:
+  model: { kind: model, behaviour: push, modelled: behaviour, checked: not-checked }

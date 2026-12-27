@@ -1,0 +1,2 @@
+# C5: only numbers have a difference.
+error | * | ~tests.a |

@@ -1,0 +1,2 @@
+# C5: never below 10 us, whatever the port is.
+error | * | ~b |

@@ -1,0 +1,2 @@
+# C14: the definition says that it is fixed in a run.
+error | * | ~scenarios.s.events[1] | "teeth"
