@@ -200,7 +200,6 @@ fn some(n: usize) -> Vec<u8> {
 /// Rule 5, test, and rule 5.2 for the half stop bit; `expected.md` 5a; the numbers with 1.5 stop bits from the design's review. An
 /// engine that adds up a rounded byte time gets 86,805,000 or 86,806,000.
 #[test]
-#[ignore = "W2"]
 fn a_thousand_bytes_end_at_the_exact_moment() {
     let formats = [
         (PLAIN, 20, 86_805_555),
@@ -230,7 +229,6 @@ fn a_thousand_bytes_end_at_the_exact_moment() {
 /// Rule 5.3 and 5.4; `expected.md` 5b: "next byte 0 ns after the end: same run and same chunk; 1 ns after: a new chunk". Three
 /// bytes at 115200 end at 260,416 ns.
 #[test]
-#[ignore = "W2"]
 fn a_pause_is_more_than_0_ns() {
     let two_writes = |second: u64| wire(PLAIN).run(&[(0, "a.uart", b"abc"), (second, "a.uart", b"def")]);
     let together = two_writes(260_416);
@@ -243,7 +241,6 @@ fn a_pause_is_more_than_0_ns() {
 /// Rule 5.3: "The end of a write does not end a chunk"; design section 3, the cable, point 1: a byte starts "when the byte before it
 /// ends". So it does not matter how the bytes were written, as long as the wire never falls quiet.
 #[test]
-#[ignore = "W2"]
 fn the_end_of_a_write_does_not_end_a_piece() {
     let data = some(25);
     let at_once = wire(TEN).run(&[(0, "a.uart", &data)]);
@@ -264,7 +261,6 @@ fn the_end_of_a_write_does_not_end_a_piece() {
 
 /// Rule 5.5; `expected.md` 5c; design 2b: `max(1, floor(longest_piece_ns * 2 * baud / (half_bits * 10^9)))`.
 #[test]
-#[ignore = "W2"]
 fn the_longest_piece() {
     let longest = |plug: Plug| wire(plug).run(&[(0, "a.uart", &some(40))]).lengths("a.uart")[0];
     assert_eq!(longest(SLOW), 1, "9600 bit/s: one byte needs more than 1 ms, and a piece has at least one");
@@ -278,7 +274,6 @@ fn the_longest_piece() {
 
 /// `SerialLine::longest_piece_ns`: "On a cable the smaller one of the two ends counts, for both directions." A choice.
 #[test]
-#[ignore = "W2"]
 fn the_smaller_limit_of_both_ends_counts() {
     for plugs in [[TEN, PLAIN], [PLAIN, TEN]] {
         let cable = Wire { plugs, ..wire(PLAIN) };
@@ -290,7 +285,6 @@ fn the_smaller_limit_of_both_ends_counts() {
 /// Design 2.3, "for the tests": 25 bytes at 115200 in pieces of 10 over 1 us. In a `Sent` "the times are those at the sender".
 /// `Delivery::sent_at`: when the first bit of the first byte started. `Leg::planned`: when the cable expects it to arrive.
 #[test]
-#[ignore = "W2"]
 fn when_the_next_piece_can_arrive() {
     let traffic = wire(TEN).run(&[(0, "a.uart", &some(25))]);
     let arrived = [(869_055, 10, 1000, 0, Some(1_737_111)), (1_737_111, 10, 1000, 10, Some(2_605_166)), (2_171_138, 5, 1000, 20, None)];
@@ -305,7 +299,6 @@ fn when_the_next_piece_can_arrive() {
 
 /// Design 2.3: "the first byte of a line at 9600 bit/s, offered at time 0, as the receiver gets it over a cable with 1 us of delay".
 #[test]
-#[ignore = "W2"]
 fn the_example_of_the_design() {
     let traffic = wire(SLOW).run(&[(0, "a.uart", b"data")]);
     let run = Run { start: t(1000), half_bits: NonZeroU32::new(20).unwrap(), baud: Baud::new(9600).unwrap() };
@@ -317,7 +310,6 @@ fn the_example_of_the_design() {
 /// `Bytes::next_by`: "there exactly when more bytes wait behind this piece without a pause". Ten bytes fill a longest piece, which
 /// ends at 868,055 ns; only in that instant is it known whether more follow (design section 3, the cable, point 2).
 #[test]
-#[ignore = "W2"]
 fn next_by_only_when_bytes_wait() {
     let ten = some(10);
     assert_eq!(wire(TEN).run(&[(0, "a.uart", &ten)]).sent_by("a.uart"), [(868_055, 10, 0, 0, None)]);
@@ -335,7 +327,6 @@ fn next_by_only_when_bytes_wait() {
 /// The documentation of `Link`: "When both directions of a cable close a piece in one instant, `n` is given in the order of the names
 /// of the sending ports", and "the result does not depend on the order of offers from different ports".
 #[test]
-#[ignore = "W2"]
 fn pieces_of_both_directions_are_numbered_by_name() {
     let (a, b) = ((0, "a.uart", &b"from a"[..]), (0, "b.uart", &b"from b"[..]));
     let traffic = wire(PLAIN).run(&[b, a]);
@@ -349,7 +340,6 @@ fn pieces_of_both_directions_are_numbered_by_name() {
 
 /// Design section 3, the cable: "one queue of bytes per direction". Traffic of one side changes nothing for the other.
 #[test]
-#[ignore = "W2"]
 fn the_two_directions_do_not_disturb_each_other() {
     let lossy = || wire(TEN).with("loss", share("0.3"));
     let (long, late) = (some(37), some(23));
@@ -368,7 +358,6 @@ fn the_two_directions_do_not_disturb_each_other() {
 /// Design section 3, the cable, point 5: the smallest delay of the link type plus the condition `delay`. Several pieces can be on
 /// their way at once. `LinkFacts`: "the shortest time from offer to arrival that the delay alone gives".
 #[test]
-#[ignore = "W2"]
 fn the_delay_moves_every_arrival() {
     let slow = wire(TEN).with("delay", Value::from(100_000_000));
     assert_eq!(slow.make().unwrap().facts(), LinkFacts::new(100_001_000));
@@ -383,7 +372,6 @@ fn the_delay_moves_every_arrival() {
 /// Rule 10.7 and design section 3, the cable, point 6: in bytes; what has not arrived, "also one that still waits for the wire", is in
 /// flight; "that is also so for an item that is already drawn as lost".
 #[test]
-#[ignore = "W2"]
 fn the_counters_at_every_stage() {
     let count = |n: u32| Count::from(n);
     for (loss, delivered, lost) in [("0", 1, 0), ("1", 0, 1)] {
@@ -399,7 +387,6 @@ fn the_counters_at_every_stage() {
 
 /// `Link::offer`: "An item without bytes is accepted and leaves nothing behind."
 #[test]
-#[ignore = "W2"]
 fn an_offer_without_bytes_leaves_nothing_behind() {
     let traffic = wire(PLAIN).run(&[(5, "a.uart", b"")]);
     assert_eq!((traffic.tx.len(), traffic.rx.len(), traffic.counters), (0, 0, Counters::default()));
@@ -445,7 +432,6 @@ fn the_numbers_of_rule_1() {
 /// Rule 1.5, "the count is per byte, not per chunk"; `expected.md` 1c: the same bytes are lost with pieces of 1, 7 and 11 bytes. And rule
 /// 1.3: the port that sends is part of the luck.
 #[test]
-#[ignore = "W2"]
 fn the_same_bytes_are_lost_however_they_are_cut() {
     // 7 bytes need 607,638.9 ns
     for (longest_piece_ns, length) in [(1, 1), (607_639, 7), (1_000_000, 11)] {
@@ -460,7 +446,6 @@ fn the_same_bytes_are_lost_however_they_are_cut() {
 
 /// Rule 1.4 and 1.5: the count belongs to the sender and goes on over pauses and writes.
 #[test]
-#[ignore = "W2"]
 fn the_count_goes_on_after_a_pause() {
     let data = some(1000);
     let traffic = wire(PLAIN).with("loss", share("0.05")).run(&[(0, "a.uart", &data[..40]), (10_000_000, "a.uart", &data[40..41]), (20_000_000, "a.uart", &data[41..])]);
@@ -469,7 +454,6 @@ fn the_count_goes_on_after_a_pause() {
 
 /// Rule 1.3: seed and name of the link are part of the luck. **Control** for the tests above: another seed or name loses other bytes.
 #[test]
-#[ignore = "W2"]
 fn another_seed_and_another_name_lose_other_bytes() {
     let first_five = |cable: Wire| cable.with("loss", share("0.05")).run(&[(0, "a.uart", &some(1000))]).lost_from("a.uart")[..5].to_vec();
     assert_eq!(first_five(wire(PLAIN)), LOST_FROM_A[..5]);
@@ -479,7 +463,6 @@ fn another_seed_and_another_name_lose_other_bytes() {
 
 /// `expected.md` 1d: "Loss 0: nothing lost; loss 1: all lost, 100,000 draws each". Without the condition nothing is lost.
 #[test]
-#[ignore = "W2"]
 fn loss_0_loses_nothing_and_loss_1_loses_all() {
     let data = some(100_000);
     let counters = |cable: Wire| {
@@ -495,7 +478,6 @@ fn loss_0_loses_nothing_and_loss_1_loses_all() {
 /// arrival time of the piece". Every byte keeps its time (rule 5.6). A `Sent` still holds all bytes. `Bytes::next_by`: "If losses cut a
 /// piece into groups, it stands only on the last group that is left."
 #[test]
-#[ignore = "W2"]
 fn what_is_left_of_a_piece_with_losses() {
     // At 30 % seed 1 loses the bytes 1, 8, 12, 15, 22 and 23 of the first 25 from `a.uart`
     let data = some(25);
@@ -532,7 +514,6 @@ fn what_is_left_of_a_piece_with_losses() {
 /// `Delivery::sent_at`: "when the first bit of the first byte started on the wire, also if that byte was lost". `Delivery::items`:
 /// "Empty: all was lost." `next_by_ns`: the piece behind it is announced also then, in the `Sent`.
 #[test]
-#[ignore = "W2"]
 fn a_lost_first_byte_does_not_move_the_piece() {
     // At 30 % seed 1 loses the byte 0 from `b.uart`, and not the byte 1
     let traffic = wire(PLAIN).with("loss", share("0.3")).run(&[(700, "b.uart", b"xy")]);
@@ -551,7 +532,6 @@ fn a_lost_first_byte_does_not_move_the_piece() {
 
 /// `LinkError::NotMyPort`: "the port does not belong to this link".
 #[test]
-#[ignore = "W2"]
 fn a_port_that_is_not_on_the_cable_is_refused() {
     for name in ["c.uart", "a.usb"] {
         let mut link = wire(PLAIN).make().unwrap();
@@ -562,7 +542,6 @@ fn a_port_that_is_not_on_the_cable_is_refused() {
 /// `Link::offer`: it "already checks that everything it will say about this item has a time that can be written, so that `decide` cannot
 /// fail". That is the arrival, and also `next_by`, which lies a longest piece later.
 #[test]
-#[ignore = "W2"]
 fn what_would_come_after_the_last_moment_is_refused() {
     let last = Time::MAX.ns();
     let offer = |at: u64, n: usize| {
@@ -586,7 +565,6 @@ fn what_would_come_after_the_last_moment_is_refused() {
 /// ignored": the condition `corrupt`, and "two different speeds or line formats on one cable". A share is 0 to 1 (`mm_types::Share`).
 /// Of the six conditions of the format this cable knows `delay` and `loss`. Any other one is refused, also one that nobody knows.
 #[test]
-#[ignore = "W2"]
 fn a_cable_that_cannot_be_simulated_is_not_made() {
     let refused = |cable: Wire, what: &str| match cable.make() {
         Ok(_) => panic!("{what} was accepted"),
