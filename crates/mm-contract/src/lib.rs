@@ -70,7 +70,7 @@ pub use record::{
 pub use script::{FromScript, RefusedEvent, ScriptDone, ScriptEnd, ScriptError, ScriptLook, ScriptRefused, ScriptStart, ToScript, WrittenEvent};
 pub use system::{
     BadLine, BehaviourRef, BreakTest, BusRole, CanLine, Code, EthernetLine, I2cLine, LARGEST_START_OFFSET_NS, Line, LinkSpec, MessageSpec, Parity, PartSpec, PinRole, PortSpec,
-    Pull, Rises, SerialLine, SignalLine, Slow, StopsAt, System, Unanswered,
+    Pull, Rises, SCRIPT_REACTION_NS, SerialLine, SignalLine, Slow, StopsAt, System, Unanswered,
 };
 pub use test::{Compare, How, Looked, Must, TestRecord, TestResult, TestSpec, Unit};
 pub use value::{BadNumber, BadWhole, Number, Value, Whole};

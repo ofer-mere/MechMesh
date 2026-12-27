@@ -31,16 +31,18 @@ impl std::error::Error for BadSchedule {}
 /// 5. An event whose moment lies after the end does nothing: see [`Schedule::too_late`].
 /// 6. **An event that is added** is accepted exactly if [`overlap`](mm_contract::overlap) finds nothing in the list of all events, past and
 ///    future, with this one in it, and if the rest of it makes sense. Else the sentence says what is in the way: "can.disturbed is changed until 70 s
-///    by the event at 60 s".
+///    by the event at 60 s". An event of a script takes effect the reaction time after the instant of which it was told, or later if it says so.
 pub struct Schedule {
     present: Present,
     asked: Vec<Asked>,
     end: Time,
+    script_reaction: Time,
 }
 
 impl Schedule {
     /// `events`: [`System::events`](mm_contract::System::events), each with a moment. `end`: the last moment of the run.
-    pub fn new(events: Vec<Asked>, present: Present, end: Time) -> Result<Schedule, BadSchedule> {
+    /// `script_reaction`: [`System::script_reaction`](mm_contract::System::script_reaction).
+    pub fn new(events: Vec<Asked>, present: Present, end: Time, script_reaction: Time) -> Result<Schedule, BadSchedule> {
         todo!("milestone 3, the package of the schedule")
     }
 

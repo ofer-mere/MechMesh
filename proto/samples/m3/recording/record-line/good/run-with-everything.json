@@ -15,4 +15,4 @@
   "parts": [{"kind": "core/computer", "link_settings": {"radio": ["computer.can"]}, "messages": {}, "name": "computer",
     "payload": {"stand_in": {"entries": {"hello": {"port": "can", "does": {"can": {"id": 1, "extended": false, "remote": false, "data": {"data": "01"}, "replace": false}}}}}},
     "ports": {"can": {"class": "can", "connected": true, "line": {"can": {"bitrate": 1000000, "longest_queue": 16}}}}, "powered": false, "settings": {}, "start_offset": 0}],
-  "project": "p", "scenario": "cut", "seed": "1"}}}
+  "project": "p", "scenario": "cut", "script_reaction_ns": 1, "seed": "1"}}}

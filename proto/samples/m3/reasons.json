@@ -70,6 +70,8 @@
   "recording/record-line/bad/run-that-slows-no-port.json": ["/run/system/links/0/break_test/slow/each_port must have required property 'ports'", "missing field `ports`"],
   "recording/record-line/bad/run-with-a-body-that-flies.json": ["/run/system/bodies/0/moves must be equal to constant fixed", "unknown variant `flies`"],
   "recording/record-line/bad/run-with-a-body-without-a-place.json": ["/run/system/bodies/0 must have required property 'place'", "missing field `place`"],
+  "recording/record-line/bad/run-with-a-script-that-acts-at-once.json": ["/run/system/script_reaction_ns must be >= 1", "this time must be at least 1 ns"],
+  "recording/record-line/bad/run-with-a-script-that-acts-before.json": ["/run/system/script_reaction_ns must be >= 1", "invalid value"],
   "recording/record-line/bad/test-value-is-null.json": ["/test/value must be object", "expected value"],
   "recording/record-line/bad/test-with-another-result.json": ["/test/result must be equal to one of the allowed values", "unknown variant `skipped`"],
   "recording/record-line/bad/tx-attempt-below-zero.json": ["/tx/attempt must be >= 0", "invalid value: integer `-1`, expected u32"],

@@ -10,6 +10,9 @@ use std::num::NonZeroU32;
 /// The largest start offset in milestone 1: 10 ms. It is a choice, not a fact about devices.
 pub const LARGEST_START_OFFSET_NS: u32 = 10_000_000;
 
+/// How long a script takes to act if the project does not say it: 1 ms. It is a choice, not a fact about people or programs.
+pub const SCRIPT_REACTION_NS: u64 = 1_000_000;
+
 /// The project as it runs. Plain data: the session builds it, the engine reads it, and it stands in the `run` record.
 ///
 /// It holds no folder of the user and nothing about the PC, so that equal projects give equal recordings.
@@ -43,11 +46,24 @@ pub struct System {
     pub project: String,
     #[serde(default, deserialize_with = "strict::given", skip_serializing_if = "Option::is_none")]
     pub scenario: Option<String>,
+    /// `time.script_reaction` of the project, at least 1 ns: what a script asks for takes effect this long after the instant of which it was
+    /// told, see [`EventSource::add`](crate::EventSource::add). Left out if it is [`SCRIPT_REACTION_NS`]. A hand action does not wait for it.
+    #[serde(rename = "script_reaction_ns", default = "script_reaction", deserialize_with = "strict::above_zero", skip_serializing_if = "is_script_reaction")]
+    pub script_reaction: Time,
     pub seed: Seed,
 }
 
+fn script_reaction() -> Time {
+    Time::new(SCRIPT_REACTION_NS).unwrap_or(Time::MAX)
+}
+
+fn is_script_reaction(t: &Time) -> bool {
+    *t == script_reaction()
+}
+
 impl System {
-    /// A system without parts, links and expected crashes, with the largest start offset of [`LARGEST_START_OFFSET_NS`].
+    /// A system without parts, links and expected crashes, with the largest start offset of [`LARGEST_START_OFFSET_NS`] and the script reaction
+    /// of [`SCRIPT_REACTION_NS`].
     pub fn new(project: impl Into<String>, seed: Seed, end: Time) -> System {
         System {
             bodies: vec![],
@@ -59,6 +75,7 @@ impl System {
             parts: vec![],
             project: project.into(),
             scenario: None,
+            script_reaction: script_reaction(),
             seed,
         }
     }

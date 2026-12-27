@@ -8,6 +8,28 @@ fn does(verb: Json) -> Json {
     serde_json::to_value(serde_json::from_value::<Verb>(verb).unwrap().does()).unwrap()
 }
 
+/// The value of nearly every project is left out, so a recording without it says 1 ms. 0 would let a script act in the instant that it saw.
+#[test]
+fn a_script_never_acts_at_once() {
+    let mut system = System::new("p", Seed::from(1u64), Time::new(10).unwrap());
+    let written = |system: &System| serde_json::to_value(system).unwrap();
+    assert_eq!((system.script_reaction.ns(), written(&system).get("script_reaction_ns")), (1_000_000, None));
+    assert_eq!(serde_json::from_value::<System>(written(&system)).unwrap(), system);
+    system.script_reaction = Time::new(1).unwrap();
+    let mut other = written(&system);
+    assert_eq!(other["script_reaction_ns"], json!(1));
+    assert_eq!(serde_json::from_value::<System>(other.clone()).unwrap(), system);
+    let start = serde_json::to_value(ScriptStart::new("s", Time::new(10).unwrap(), Time::new(1_000_000).unwrap())).unwrap();
+    assert_eq!(start, json!({"contract": 1, "scenario": "s", "end_ns": 10, "script_reaction_ns": 1_000_000}));
+    for wrong in [json!(0), json!(-1), json!(null), json!(1.5)] {
+        other["script_reaction_ns"] = wrong.clone();
+        assert!(serde_json::from_value::<System>(other.clone()).is_err(), "{wrong}");
+        let mut start = start.clone();
+        start["script_reaction_ns"] = wrong.clone();
+        assert!(serde_json::from_value::<ScriptStart>(start).is_err(), "{wrong}");
+    }
+}
+
 /// One row for each verb and each thing that `set` works on. An event by hand, of a script and of the file go the same way.
 #[test]
 fn what_each_verb_does() {

@@ -1,8 +1,8 @@
 //! The messages between the engine's side and a script: a program of the project that asks for events while the run goes on.
 //!
 //! They travel in the same way as the messages of a part, each in a [`Numbered`](crate::Numbered) envelope, and one message gets exactly one
-//! answer. A script is no part: it has no ports, it sees only what a test sees, and nothing that it does takes effect inside the instant that it
-//! looked at.
+//! answer. A script is no part: it has no ports, it sees only what a test sees, and nothing that it does takes effect before the reaction time of the
+//! project has passed: see [`ScriptStart::script_reaction`].
 
 use crate::{CONTRACT, CrashKind, Value, strict};
 use mm_types::Time;
@@ -55,11 +55,14 @@ pub struct ScriptStart {
     /// The last moment of the run.
     #[serde(rename = "end_ns")]
     pub end: Time,
+    /// [`System::script_reaction`](crate::System::script_reaction). Here it is always written: a script has no other place to read it.
+    #[serde(rename = "script_reaction_ns", deserialize_with = "strict::above_zero")]
+    pub script_reaction: Time,
 }
 
 impl ScriptStart {
-    pub fn new(scenario: impl Into<String>, end: Time) -> ScriptStart {
-        ScriptStart { contract: CONTRACT, scenario: scenario.into(), end }
+    pub fn new(scenario: impl Into<String>, end: Time, script_reaction: Time) -> ScriptStart {
+        ScriptStart { contract: CONTRACT, scenario: scenario.into(), end, script_reaction }
     }
 }
 
@@ -137,8 +140,9 @@ pub struct ScriptDone {
     /// It wants to look after this moment too, also if nothing changed. Later than now.
     #[serde(rename = "wake_ns", default, deserialize_with = "strict::given", skip_serializing_if = "Option::is_none")]
     pub wake: Option<Time>,
-    /// In the order in which the script asked. Without `at` they take effect 1 ns after the instant of
-    /// which it was told: a script is the hand of a person, and no device with a reaction time. At most 1,000.
+    /// In the order in which the script asked. Without `at` they take effect [`ScriptStart::script_reaction`] after the instant of which it was
+    /// told; an `at` that is earlier than that is refused. What it asks for in the answer to `start` can take effect from 0 on: it has
+    /// seen nothing yet. At most 1,000.
     pub events: Vec<WrittenEvent>,
     /// What it printed.
     pub text: Vec<String>,

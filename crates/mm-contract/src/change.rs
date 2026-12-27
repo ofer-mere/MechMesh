@@ -425,6 +425,11 @@ pub trait EventSource: Send {
     /// instant `after` is None, and then the moment can be 0. Two events without `at` on one thing: the second takes effect 1 ns after
     /// the first.
     ///
+    /// **For [`By::Script`] the earliest moment is `after` + [`System::script_reaction`](crate::System::script_reaction),** 1 ms if the project does
+    /// not say it, where `after` is the instant of which the script was told. Without `asked.at` the event takes effect then, and an
+    /// earlier `asked.at` is refused. So the recording is the same also if a part runs ahead of the script. If `after` is None, the script has
+    /// seen nothing, and the earliest moment is 0. **For [`By::Hand`] there is no such time:** the earliest moment is the first one after `after`.
+    ///
     /// **For [`By::Hand`] a given `asked.at` is the earliest moment:** if another event is in the way at just that moment, the source moves this
     /// one later in steps of 1 ns until nothing clashes at one moment. So two quick clicks with the same simulated time both count. What lasts
     /// longer than a moment (`for`, `over`) is still in the way, and then it is refused. **For [`By::Script`] a given `asked.at` is exact,** and

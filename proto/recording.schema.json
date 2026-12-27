@@ -277,6 +277,7 @@
         "parts": { "type": "array", "items": { "$ref": "#/$defs/SystemPart" }, "description": "Sorted by name." },
         "project": { "type": "string" },
         "scenario": { "type": "string" },
+        "script_reaction_ns": { "type": "integer", "minimum": 1, "maximum": 9007199254740992, "description": "What a script asks for takes effect this long after the instant of which it was told (time.script_reaction of the project). Missing: 1000000, which is 1 ms." },
         "seed": { "$ref": "contract.schema.json#/$defs/SeedText" }
       }
     },

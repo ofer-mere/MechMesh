@@ -22,7 +22,8 @@ pub const LONGEST_ANSWER: usize = 1 << 20;
 
 /// A program that asks for events while the run goes on. It is a process of its own for the whole run.
 ///
-/// Every call waits for the answer, at most as long as [`Limits`] allows. An error ends the script: nothing more may be called but
+/// What the script asks for takes effect after [`ScriptStart::script_reaction`], in simulated time. How long the program really takes changes
+/// nothing: every call waits for the answer, at most as long as [`Limits`] allows. An error ends the script: nothing more may be called but
 /// [`Script::end`], and the run fails.
 ///
 /// The order of the calls: [`start`](Script::start) before the first instant; after an instant that the script waits for [`look`](Script::look);

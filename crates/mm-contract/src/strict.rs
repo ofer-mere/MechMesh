@@ -51,6 +51,12 @@ pub fn end<'de, D: Deserializer<'de>>(d: D) -> Result<Time, D::Error> {
     if end <= LONGEST_RUN { Ok(end) } else { Err(D::Error::custom("a run can last at most 104 days")) }
 }
 
+/// A length of time that may not be 0.
+pub fn above_zero<'de, D: Deserializer<'de>>(d: D) -> Result<Time, D::Error> {
+    let time = Time::deserialize(d)?;
+    if time > Time::ZERO { Ok(time) } else { Err(D::Error::custom("this time must be at least 1 ns")) }
+}
+
 /// A field that may be missing, but not `null`: there is one way to say "not given". Use it with `default`.
 pub fn given<'de, T: Deserialize<'de>, D: Deserializer<'de>>(d: D) -> Result<Option<T>, D::Error> {
     T::deserialize(d).map(Some)
