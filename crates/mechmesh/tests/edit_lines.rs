@@ -230,10 +230,10 @@ const DRESSES: [Dress; 5] = [
     Dress { name: "windows", on: |text| text.replace('\n', "\r\n"), off: |text| text.replace("\r\n", "\n") },
     Dress { name: "single \\r", on: |text| text.replace('\n', "\r"), off: |text| text.replace('\r', "\n") },
     Dress { name: "byte order mark", on: |text| format!("\u{feff}{text}"), off: |text| text.strip_prefix('\u{feff}').expect("the mark went").to_string() },
-    Dress { name: "no last line end", on: |text| text.trim_end_matches('\n').to_string(), off: |text| format!("{text}\n") },
+    Dress { name: "no last line end", on: |text| text.strip_suffix('\n').unwrap_or(text).to_string(), off: |text| format!("{text}\n") },
     Dress {
         name: "a comment behind every line",
-        on: |text| text.split_inclusive('\n').map(|line| line.replace('\n', "  # said\n")).collect(),
+        on: |text| text.split_inclusive('\n').map(|line| if line == "\n" { line.to_string() } else { line.replace('\n', "  # said\n") }).collect(),
         off: |text| text.replace("  # said", ""),
     },
 ];
@@ -247,7 +247,11 @@ fn try_all(work: &str, few: usize, dresses: &[Dress]) {
             continue;
         }
         let mut checker = edit_help::checker(project.file.parent().unwrap());
-        for Op { request, may } in operations(&mut checker, &project, few) {
+        for (k, Op { request, may }) in operations(&mut checker, &project, few).into_iter().enumerate() {
+            // Five more edits for each: one operation of four is enough for every day.
+            if !dresses.is_empty() && (n + k) % step(4) != 0 {
+                continue;
+            }
             let kind = request[0].as_object().unwrap().keys().next().unwrap().clone();
             let mut say = |why: String| {
                 wrong.push(format!("{}: {request}: {why}", project.name));

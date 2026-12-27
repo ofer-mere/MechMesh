@@ -57,8 +57,8 @@ The tests are in `crates/mechmesh/tests/edit_*.rs`. Each compares files with cod
 | Claim | Tested with |
 |---|---|
 | Only the intended lines change; undo and redo give the same bytes | Every operation, on every thing of every readable project under `examples/` and one sample of the app |
-| The same for Windows line ends, single `\r`, a byte order mark, no last line end, a comment behind every line | The same projects, with one of nine of the small wrong ones |
-| Long chains of edits, undone and done again | Chains of 20 edits by chance. `MECHMESH_CHAINS=1000` tries as many as the design asks for |
+| The same for Windows line ends, single `\r`, a byte order mark, no last line end, a comment behind every line | The same projects, with one of nine of the small wrong ones and one of four operations |
+| Long chains of edits, undone and done again | Chains of 20 edits by chance, 40 at a time. `MECHMESH_CHAINS=1000` tries 1,000; that was done once, with 20,000 edits |
 | A rename and a removal find every place | A table of places of the test's own, and one project that has every place |
 | `connect`, `replug` and `set` agree with what `fits` and `can_set` say | Pairs of ports and values of the same projects |
 | Nothing is lost when two programs edit at once | 200 edits each |
