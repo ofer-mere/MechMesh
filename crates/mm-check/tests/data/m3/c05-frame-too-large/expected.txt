@@ -1,0 +1,2 @@
+# C5: 1500 bytes at most.
+error | * | ~b | "1500"

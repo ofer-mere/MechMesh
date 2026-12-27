@@ -1,0 +1,2 @@
+# C5: a frame bus carries no text.
+error | * | ~b |

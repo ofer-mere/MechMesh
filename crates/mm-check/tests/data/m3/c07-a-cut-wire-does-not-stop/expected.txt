@@ -1,0 +1,2 @@
+# C7: low stops it, and a cut wire reads as high.
+warning | * | ~m.halt | "cut"

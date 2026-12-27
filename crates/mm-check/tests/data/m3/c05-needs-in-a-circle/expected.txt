@@ -1,0 +1,2 @@
+# C5: a needs b, and b needs a. It may be said once, or at each of the two.
+error+ | * | ~tests. |

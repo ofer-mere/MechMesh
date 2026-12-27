@@ -1,0 +1,9 @@
+format: 1
+kind: assembly
+id: moved-from-elsewhere
+name: moved-from-elsewhere
+summary: Made up for a test
+placeholder_values: true
+bodies: { frame: { motion: { by: legs }, mass: 2kg } }
+components:
+  other: { type: this/bell }

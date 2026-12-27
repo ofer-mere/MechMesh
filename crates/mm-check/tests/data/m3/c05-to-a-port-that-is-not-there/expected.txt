@@ -1,0 +1,2 @@
+# C5: a frame to nobody.
+error | * | ~b | "x.e9"

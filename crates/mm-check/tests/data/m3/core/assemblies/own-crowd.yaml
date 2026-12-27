@@ -1,0 +1,9 @@
+format: 1
+kind: assembly
+id: own-crowd
+name: own-crowd
+summary: Made up for a test
+placeholder_values: true
+bodies: { frame: { motion: { by: legs }, mass: 2kg } }
+components:
+  legs: { type: this/crowd }

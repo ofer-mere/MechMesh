@@ -1,0 +1,2 @@
+# C5: something to send needs `every` or `at`.
+error | * | ~b |

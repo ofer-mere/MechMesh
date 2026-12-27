@@ -1,0 +1,2 @@
+# C4, the other side: b has two sockets and passes nothing on, so this is no circle. Nothing may be said that the open chain does not get.
+none

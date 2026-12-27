@@ -1,0 +1,9 @@
+format: 1
+kind: link
+id: rail
+name: rail
+summary: Made up for a test
+placeholder_values: true
+shape: bus
+joins: [power]
+simulated: false

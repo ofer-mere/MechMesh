@@ -1,0 +1,21 @@
+# The library of the cases for milestone 3. All names are invented, so that no rule can know a part or a link by its name.
+format: 1
+kind: library
+name: mechmesh/core
+version: 0.1.0
+license: Apache-2.0
+behaviours:
+  axle: { builtin: true }
+  crate-of-frames: { builtin: true }
+  cord: { builtin: true }
+  follow: { builtin: true }
+  own-code: { builtin: true }
+  pair: { builtin: true }
+  path-from-file: { builtin: true }
+  push: { builtin: true }
+  shared-pair: { builtin: true }
+  stand-in: { builtin: true }
+  strand: { builtin: true }
+  trunk: { builtin: true }
+adapters:
+  crowd: { planned: true }

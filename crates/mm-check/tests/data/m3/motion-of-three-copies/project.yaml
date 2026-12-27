@@ -1,0 +1,7 @@
+format: 1
+kind: project
+name: p
+libraries: { lib: core }
+world: { start: "2026-06-01T10:00:00Z", seed: 1 }
+components:
+  r: { type: lib/own-path, settings: { route: ./path.csv }, count: 3, copies: { r2: { settings: { route: ./two.csv } } } }

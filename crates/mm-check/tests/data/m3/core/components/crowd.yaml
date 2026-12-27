@@ -1,0 +1,14 @@
+format: 1
+kind: component
+id: crowd
+name: crowd
+summary: Made up for a test
+placeholder_values: true
+# Stands for an outside program that moves many bodies.
+ports: {}
+settings:
+  step_rate: { type: frequency, default: 1kHz, min: 1Hz, fixed_in_run: true }
+  steps_per_exchange: { type: whole, default: 10, min: 1, fixed_in_run: true }
+default_way: model
+ways:
+  model: { kind: stepped, adapter: crowd, moves: many-bodies, modelled: behaviour, checked: not-checked }

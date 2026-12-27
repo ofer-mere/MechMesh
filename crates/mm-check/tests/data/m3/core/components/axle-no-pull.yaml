@@ -1,0 +1,11 @@
+format: 1
+kind: component
+id: axle-no-pull
+name: axle-no-pull
+summary: Made up for a test
+placeholder_values: true
+ports:
+  halt: { type: gpio, level: 3.3V, role: input, stops_at: low }
+default_way: model
+ways:
+  model: { kind: model, behaviour: axle, modelled: behaviour, checked: not-checked }

@@ -1,0 +1,12 @@
+format: 1
+kind: component
+id: pwm-pair
+name: pwm-pair
+summary: Made up for a test
+placeholder_values: true
+ports:
+  out: { type: pwm, level: 3.3V, role: output }
+  in: { type: pwm, level: 3.3V, role: input }
+default_way: model
+ways:
+  model: { kind: model, behaviour: push, modelled: behaviour, checked: not-checked }

@@ -1,0 +1,12 @@
+format: 1
+kind: component
+id: rc-signal-pair
+name: rc-signal-pair
+summary: Made up for a test
+placeholder_values: true
+ports:
+  out: { type: rc-signal, level: 3.3V, role: output }
+  in: { type: rc-signal, level: 3.3V, role: input }
+default_way: model
+ways:
+  model: { kind: model, behaviour: push, modelled: behaviour, checked: not-checked }

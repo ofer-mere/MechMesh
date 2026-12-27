@@ -1,0 +1,2 @@
+# C12: the same, by an event.
+notice | * | * | "11"

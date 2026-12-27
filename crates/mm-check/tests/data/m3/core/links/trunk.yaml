@@ -1,0 +1,16 @@
+format: 1
+kind: link
+id: trunk
+name: trunk
+summary: Made up for a test
+placeholder_values: true
+shape: bus
+joins: [can]
+who_sends: lowest-identifier
+faults:
+  disturbed: { type: ratio, help: Share of frames that are damaged and sent again }
+smallest_delay: 1us
+ports_notice_cut: false
+default_way: model
+ways:
+  model: { kind: model, behaviour: trunk, modelled: behaviour, checked: not-checked }

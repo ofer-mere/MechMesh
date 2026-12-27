@@ -1,0 +1,11 @@
+format: 1
+kind: component
+id: cell
+name: cell
+summary: Made up for a test
+placeholder_values: true
+ports:
+  out: { type: power-dc, role: source, voltage: [12V, 12.6V], current: 10A }
+default_way: model
+ways:
+  model: { kind: model, behaviour: push, modelled: behaviour, checked: not-checked }

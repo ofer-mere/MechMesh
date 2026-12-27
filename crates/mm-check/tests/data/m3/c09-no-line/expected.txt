@@ -1,0 +1,2 @@
+# C9: a path without a point.
+error | * | * | "path.csv"

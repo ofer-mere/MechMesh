@@ -1,0 +1,14 @@
+format: 1
+kind: link
+id: shared-pair
+name: shared-pair
+summary: Made up for a test
+placeholder_values: true
+shape: bus
+joins: [i2c]
+who_sends: controller-asks
+smallest_delay: 1us
+ports_notice_cut: false
+default_way: model
+ways:
+  model: { kind: model, behaviour: shared-pair, modelled: behaviour, checked: not-checked }

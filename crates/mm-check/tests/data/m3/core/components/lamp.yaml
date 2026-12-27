@@ -1,0 +1,11 @@
+format: 1
+kind: component
+id: lamp
+name: lamp
+summary: Made up for a test
+placeholder_values: true
+ports:
+  in: { type: gpio, level: 3.3V, role: input }
+default_way: model
+ways:
+  model: { kind: model, behaviour: push, modelled: behaviour, checked: not-checked }

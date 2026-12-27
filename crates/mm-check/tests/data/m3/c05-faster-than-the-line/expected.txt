@@ -1,0 +1,2 @@
+# C5: ten bytes of ten bits at 115200 bit/s take 868 us.
+error | * | ~b |

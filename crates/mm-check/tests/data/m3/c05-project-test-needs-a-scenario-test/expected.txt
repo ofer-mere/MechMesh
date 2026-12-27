@@ -1,0 +1,2 @@
+# C5: a test of the project counts in every scenario, and this one is only in s.
+error | * | ~tests.b | "a"
