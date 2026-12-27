@@ -22,15 +22,14 @@ export interface Typed {
   /** Why it was not written. null: there is no answer yet. */
   why: string | null
   /** The news that stood there when it was sent. */
-  news: unknown
+  news: readonly string[]
 }
 
 export const useTyped = create<{ typed: readonly Typed[] }>()(() => ({ typed: [] }))
 
 export const at = (on: Thing, row?: string) => (t: Typed) => t.on.kind === on.kind && t.on.path === on.path && (row === undefined || t.row === row)
 const put = (typed: readonly Typed[]) => { useTyped.setState({ typed }) }
-/** Nothing to look for in an older store. */
-const newsOf = () => (useEditStore.getState() as { lost?: readonly string[] }).lost
+const newsOf = () => useEditStore.getState().lost
 
 /** Sends a request and remembers what was typed for it. */
 export function send(on: Thing, texts: Readonly<Record<string, string>>, ops: Operation[]) {
@@ -83,7 +82,7 @@ function settle() {
     typed.flatMap((t) => {
       if (isWritten(t)) return []
       if (t.why !== null) return [t]
-      const why = question?.refusal.text ?? message ?? (news !== t.news ? news?.at(-1) : undefined)
+      const why = question?.refusal.text ?? message ?? (news !== t.news ? news.at(-1) : undefined)
       return why === undefined ? [] : [{ ...t, why }]
     }),
   )

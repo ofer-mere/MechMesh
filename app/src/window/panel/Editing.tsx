@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 import { useEditStore } from '../edit-store'
 import { Question } from '../Question'
-import { onKey, seen, useNews } from './panel-store'
+import { onKey } from './panel-store'
 
 /** What belongs to changing a project and to no single thing: the keys, the questions and the messages. */
 export function Editing() {
@@ -21,7 +21,7 @@ export function Editing() {
 
 /** Why something was not done, and what a change does that is easy to miss. All of it is text of others: never HTML. */
 export function Messages() {
-  const { message, notes, question, dismiss, lost = [], details = null, closing = null } = useNews()
+  const { message, notes, question, dismiss, dismissLost, lost, details, closing } = useEditStore()
   // The question says the message itself, so it waits until the question is answered. It is not taken away.
   const now = question === null && (message !== null || notes.length > 0)
   if (!now && lost.length === 0 && closing === null) return null
@@ -35,7 +35,7 @@ export function Messages() {
       {lost.map((text, i) => (
         <div key={i} className="lost refused" role="alert">
           <p>{text}</p>
-          <button type="button" className="button" aria-label={`Close: ${text}`} onClick={() => { seen(i) }}>
+          <button type="button" className="button" aria-label={`Close: ${text}`} onClick={() => { dismissLost(i) }}>
             Close
           </button>
         </div>

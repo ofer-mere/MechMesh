@@ -25,30 +25,6 @@ useEditStore.subscribe((now, before) => {
   if (before.running && !now.running) useStore.setState({ follow: null })
 })
 
-/**
- * News that stays until the person has seen it: what was not made and why, and what the program wrote beside its answer.
- * The store gets these two with the repair of the editing shell; until then they are missing here.
- */
-export interface News {
-  lost?: readonly string[]
-  details?: string | null
-  dismissLost?: (entry?: number) => void
-  /** How many changes the window still waits for before it closes. */
-  closing?: number | null
-}
-export const useNews = () => useEditStore() as ReturnType<typeof useEditStore.getState> & News
-
-/** Only a person takes news away, one by one. */
-export function seen(entry: number) {
-  const { lost = [], dismissLost } = useEditStore.getState() as News
-  if (dismissLost) {
-    dismissLost(entry)
-    return
-  }
-  const left: News = { lost: lost.filter((_, i) => i !== entry) }
-  useEditStore.setState(left as Partial<ReturnType<typeof useEditStore.getState>>)
-}
-
 /** What the title of the card names: a port belongs to its part, and one copy can stand for all of them. */
 export function subject(view: SystemView, chosen: Thing, allOf: string | null): Thing {
   if (chosen.kind !== 'part' && chosen.kind !== 'port') return chosen

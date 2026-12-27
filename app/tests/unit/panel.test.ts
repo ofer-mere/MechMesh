@@ -177,7 +177,7 @@ describe('drawn', () => {
       expect(html).not.toContain('<img')
     }
   })
-  it('news stays beside a question and is text; the person takes it away one by one', async () => {
+  it('news stays beside a question and is text; the person takes it away one by one', () => {
     const news = { lost: ['2 further actions were not done.', EVIL], details: `C:/x ${EVIL}` }
     put({ message: 'It failed.', notes: [], question: null, ...news })
     const html = draw(createElement(Messages))
@@ -186,14 +186,13 @@ describe('drawn', () => {
     expect(html).not.toContain('<img')
     put({ message: null, question: { kind: 'busy', refusal: { code: 'busy', text: 'busy', lock: 'x' }, ops: [] } })
     expect(draw(createElement(Messages))).toContain('2 further actions were not done.')
-    const { seen } = await import('../../src/window/panel/panel-store')
-    store.setState(news as never)
-    seen(0)
-    expect((store.getState() as unknown as typeof news).lost).toEqual([EVIL])
-    put({ question: null, lost: undefined, details: undefined, closing: 2 } as never)
+    store.setState(news)
+    store.getState().dismissLost(0)
+    expect(store.getState().lost).toEqual([EVIL])
+    put({ question: null, lost: [], details: null, closing: 2 })
     expect(draw(createElement(Messages))).toContain('2 changes are still being saved. The window closes by itself.')
-    put({ closing: undefined } as never)
-    expect(draw(createElement(Messages))).toBe('') // a store without them
+    put({ closing: null })
+    expect(draw(createElement(Messages))).toBe('')
   })
   it('a removal names every use with its file and line; the lock has "No" as the usual button', () => {
     const uses = [
