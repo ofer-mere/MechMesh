@@ -7,6 +7,10 @@ import { visible } from '../../map/visible'
 
 const count = (n: number, one: string, many = `${one}s`) => visible(`${n.toLocaleString('en')} ${n === 1 ? one : many}`)
 
+const Way = ({ row }: { row: Extract<Row, { arrivals: Arrival[] }> }) => (
+  <td>{visible(row.from)}{row.arrivals.map((a) => <span key={a.to}> → {visible(a.to)}</span>)}</td>
+)
+
 /** Neighbours with the same fate are one piece of text. */
 function Bytes({ row, write, between }: { row: Extract<Row, { kind: 'sent' }>; write: (byte: number) => string; between: string }) {
   const parts: { lost: boolean; text: string }[] = []
@@ -17,6 +21,23 @@ function Bytes({ row, write, between }: { row: Extract<Row, { kind: 'sent' }>; w
     else parts.push({ lost, text: (i > 0 ? between : '') + write(b) })
   })
   return parts.map((p, i) => (p.lost ? <del key={i} title="Lost on the way">{visible(p.text)}</del> : <span key={i}>{visible(p.text)}</span>))
+}
+
+/** An item that is not bytes: the name of its kind, and all that it holds. */
+function Item({ row }: { row: Extract<Row, { kind: 'item' }> }) {
+  return (
+    <>
+      <strong>{visible(row.what)}</strong>
+      <dl className="fields">
+        {row.fields.map((f) => <div key={f.name}>{f.name !== '' && <dt>{visible(f.name)}</dt>}<dd>{visible(f.value)}</dd></div>)}
+      </dl>
+    </>
+  )
+}
+
+/** An item that is not bytes arrives as a whole, or it is lost as a whole. */
+function fateOfItem(a: Arrival, now: number) {
+  return a.open === 0 && a.lost > 0 ? `lost, it would have arrived ${moment(a.last_ns)}` : fate(a, now)
 }
 
 function fate(a: Arrival, now: number) {
@@ -73,11 +94,18 @@ function Traffic() {
                 r.kind === 'gap' ? (
                   <tr key={r.key} className="gap"><td colSpan={5}>{count(r.count, 'record')} left out here</td></tr>
                 ) : r.kind === 'arrived' ? (
-                  <tr key={r.key} data-row="arrived"><td /><td>→ {visible(r.to)}</td><td colSpan={2} className="hint">what was sent is not shown</td><td>{r.lost > 0 ? `${count(r.lost, 'byte')} lost, ` : ''}arrived {moment(r.time_ns)}</td></tr>
+                  <tr key={r.key} data-row="arrived"><td /><td>→ {visible(r.to)}</td><td colSpan={2} className="hint">what was sent is not shown</td><td>{r.lost > 0 ? `${r.lost} lost, due ` : 'arrived '}{moment(r.time_ns)}</td></tr>
+                ) : r.kind === 'item' ? (
+                  <tr key={r.key} data-row="item" data-from={r.from}>
+                    <td>{moment(r.time_ns)}</td>
+                    <Way row={r} />
+                    <td colSpan={2}><Item row={r} /></td>
+                    <td>{r.arrivals.map((a) => <div key={a.to}>{r.arrivals.length > 1 && `${visible(a.to)}: `}{visible(fateOfItem(a, now))}</div>)}</td>
+                  </tr>
                 ) : (
                   <tr key={r.key} data-row="sent" data-from={r.from}>
                     <td>{moment(r.time_ns)}</td>
-                    <td>{visible(r.from)}{r.arrivals.map((a) => <span key={a.to}> → {visible(a.to)}</span>)}</td>
+                    <Way row={r} />
                     <td className="text"><Bytes row={r} write={sign} between="" /></td>
                     <td className="hex"><Bytes row={r} write={(b) => b.toString(16).padStart(2, '0')} between=" " /></td>
                     <td>{r.arrivals.map((a) => <div key={a.to}>{r.arrivals.length > 1 && `${visible(a.to)}: `}{visible(fate(a, now))}</div>)}</td>

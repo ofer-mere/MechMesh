@@ -1,5 +1,5 @@
 import { visible, type Visible } from '../../map/visible'
-import type { Speed, State } from '../../shared/run'
+import type { LifeEvent, Speed, State } from '../../shared/run'
 
 /** 1041666 -> "0.001 041 666 s". All nine places, so that no two moments look the same. */
 export function moment(ns: number): Visible {
@@ -32,7 +32,12 @@ export function verdictWords({ verdict, text, reason }: State): string {
   return `Failed: ${text ?? reason ?? 'the engine gave no reason'}`
 }
 
-export const LIFE = { crashed: 'crashed', refused: 'cannot run like this', 'no-answer': 'gave no answer' } as const
+export const LIFE = {
+  crashed: 'crashed',
+  refused: 'cannot run like this',
+  'no-answer': 'gave no answer',
+  'message-too-long': 'had to be told more than one message can hold',
+} as const satisfies Record<LifeEvent['what'], string>
 
 /** A value of an output, as text. */
 export const valueText = (value: State['outputs'][string][string]): string => {

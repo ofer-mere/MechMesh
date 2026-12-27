@@ -199,14 +199,14 @@ export class Runs implements RunSource {
       news.traffic = { link, entries: newest(entries, WAITING.records, WAITING.letters) }
     } else if ('life' in event) {
       if (news.lives.length < WAITING.lives) news.lives.push({ ...event.life, text: short(event.life.text) })
-    } else {
+    } else if ('text' in event) {
       news.texts.push({ ...event.text, text: short(event.text.text) })
       news.texts_left_out += event.text.skipped
       if (news.texts.length > WAITING.texts) {
         news.texts.shift()
         news.texts_left_out += 1
       }
-    }
+    } else return // the page does not show this kind of news yet
     this.tell()
   }
 

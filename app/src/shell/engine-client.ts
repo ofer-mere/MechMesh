@@ -1,6 +1,6 @@
 import { spawn, type ChildProcess } from 'node:child_process'
 import { dirname } from 'node:path'
-import type { Answer, Call, Event, HelloAnswer, Nothing, State, Watched } from '../shared/control.gen'
+import type { Acted, Actions, Answer, Call, Event, HelloAnswer, Nothing, Report, Started, State, Watched } from '../shared/control.gen'
 import type { Check } from './answer-check.cjs'
 import * as made from './answer-check.cjs'
 import { findCore, type Program, type Where } from './find-program'
@@ -15,6 +15,17 @@ const call_ = form('control_Call')
 const answer_ = form('control_Answer')
 const event_ = form('control_Event')
 const state_ = form('control_State')
+const nothing_ = form('control_Nothing')
+
+/** An answer that has one of two forms. */
+function either(a: Check, b: Check): Check {
+  const check: Check = (data): data is unknown => {
+    const ok = a(data) || b(data)
+    check.errors = ok ? null : (b.errors ?? null)
+    return ok
+  }
+  return check
+}
 
 type Union<T> = T extends unknown ? keyof T : never
 type CallName = Union<Call['call']>
@@ -24,7 +35,8 @@ type Parameters<K extends CallName> = Extract<Call['call'], Record<K, unknown>>[
 interface Answers {
   hello: HelloAnswer
   trust: Nothing
-  start: Nothing
+  /** With places only if a body follows a written path. */
+  start: Nothing | Started
   pause: State
   resume: State
   stop: State
@@ -33,11 +45,14 @@ interface Answers {
   state: State
   watch_link: Watched
   unwatch_link: Nothing
+  act: Acted
+  actions: Actions
+  report: Report
 }
 const FORMS: Record<CallName, Check> = {
   hello: form('control_HelloAnswer'),
-  trust: form('control_Nothing'),
-  start: form('control_Nothing'),
+  trust: nothing_,
+  start: either(nothing_, form('control_Started')),
   pause: state_,
   resume: state_,
   stop: state_,
@@ -45,7 +60,10 @@ const FORMS: Record<CallName, Check> = {
   speed: state_,
   state: state_,
   watch_link: form('control_Watched'),
-  unwatch_link: form('control_Nothing'),
+  unwatch_link: nothing_,
+  act: form('control_Acted'),
+  actions: form('actions'),
+  report: form('report'),
 }
 
 export interface EngineLimits {
@@ -87,7 +105,7 @@ interface Waiting {
 }
 
 /**
- * One running engine: a program that speaks the control interface, version 0, one JSON object on each line.
+ * One running engine: a program that speaks the control interface, version 0 in the forms of contract number 1, one JSON object on each line.
  * It is started without a shell. Nothing that it says is used before its form was checked.
  */
 export class EngineClient {

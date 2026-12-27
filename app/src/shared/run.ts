@@ -1,4 +1,4 @@
-import type { Counters, LifeEvent, Speed, State, TextEvent, Traffic } from './control.gen'
+import type { LifeEvent, Speed, State, TextEvent, Traffic } from './control.gen'
 import type { Answer } from './source'
 
 /** What the page wants of a run. The folder of the project and the folder of the recording are the shell's own. */
@@ -95,4 +95,4 @@ export interface RunSource {
 /** The same functions on their way through the wall between shell and page. */
 export type RunBridge = { [K in keyof RunSource]: (...args: Parameters<RunSource[K]>) => Promise<Answer<Awaited<ReturnType<RunSource[K]>>>> }
 
-export type { Counters, LifeEvent, Speed, State, TextEvent }
+export type { LifeEvent, Speed, State, TextEvent }
