@@ -7,6 +7,10 @@ use std::collections::BTreeMap;
 
 /// It reaches the part in [`Start::payload`](crate::Start::payload). A behaviour that needs a payload refuses to start without it, and one that
 /// has no use for the payload it gets refuses too.
+///
+/// **These types accept more than makes sense:** a period of 0, falling moments, a register of 0 bytes or of more than 8, an entry for a port of
+/// another kind. The checker finds all of these. A behaviour that gets one all the same refuses to start, with a sentence
+/// ([`Refuse`](crate::Refuse)): it never loops and never panics.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 #[non_exhaustive]
@@ -45,8 +49,8 @@ impl StandInEntry {
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 #[non_exhaustive]
 pub enum When {
-    /// First at `from`, then each `period` later, as long as the moment is before `until`. So with `until` not later than `from` never.
-    /// `period` is more than 0: the checker sees to it, this type does not.
+    /// First at `from`, then each `period` later, as long as the moment is before `until`. **With `until` not later than `from` this entry
+    /// sends nothing.** That is no fault of the part; the checker reports it to the user as an error. `period` is more than 0: see [`Payload`].
     Every {
         #[serde(rename = "period_ns")]
         period: Time,
