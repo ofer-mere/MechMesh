@@ -4,8 +4,8 @@
 //! language; no code of this repository took part. Each rule runs on the product (not built yet), on a small right record of this file, and on wrong
 //! ones, of which each must be caught.
 //!
-//! **A reading (progress file of M3-W3, "For the lead"):** the design does not say into which circle the yaw and the roll of an *attached* body fall,
-//! so -20 and 340 degrees are both right here. The angles of a body with a path of its own stay the numbers of the file.
+//! The yaw and the roll of an *attached* body are above -180 and up to 180 degrees, its pitch from -90 to 90 (ruling P8 in `M3-open-readings.md`):
+//! -20 and never 340, 180 and never -180. The angles of a body with a path of its own stay the numbers of the file, also above 360.
 
 use mm_contract::{BodySpec, Moves, PathPoint, Pose, Value, Whole};
 use mm_types::{ExactDecimal, Time};
@@ -142,10 +142,8 @@ fn the_examples_of_the_design(make: Make) {
 
 #[track_caller]
 fn same(seen: Pose, place: [&str; 3], turned: [&str; 3]) {
-    let around = |n: i64| n.rem_euclid(360 * S as i64);
     assert_eq!([seen.east, seen.north, seen.up].map(i64::from), place.map(nano), "the place");
-    let [yaw, pitch, roll] = turned.map(nano);
-    assert_eq!([around(seen.yaw.into()), seen.pitch.into(), around(seen.roll.into())], [around(yaw), pitch, around(roll)], "the direction");
+    assert_eq!([seen.yaw, seen.pitch, seen.roll].map(i64::from), turned.map(nano), "the direction");
 }
 
 /// All three angles of both, worked out with 60 digits (`turn.mjs` of the hand calculations: a product of three turns, yaw · pitch · roll):
@@ -254,7 +252,8 @@ fn bad_bodies(make: Make) {
 
 // ---- a source that does not know yet: the trait alone -----------------------------------------------------------------------------------
 
-/// Knows only what it was told so far, as the source of milestone 10. `Bodies` has no way yet to take one (progress file of M3-W3, "For the lead").
+/// Knows only what it was told so far, as the source of milestone 10. `Bodies` cannot take one yet: that constructor comes with
+/// milestone 10, its first user (ruling W3-2 in `M3-open-readings.md`).
 struct Told(Vec<(Time, Pose)>);
 
 impl PositionSource for Told {
@@ -286,6 +285,24 @@ fn a_path_file(read: Read) {
     assert_eq!(read(text.trim_end()), read(text), "the last line may end without a line end");
 }
 
+/// Ruling N-10, what is allowed: spaces and tabs around a number, a line end of Windows, and empty lines. An empty line counts for the number of the
+/// line and not for the limit.
+fn a_path_file_as_it_is_written(read: Read) {
+    let plain = read("0,0,0,0,0,0,0\n1,2.5,-3,0,90,0,0\n");
+    assert!(plain.is_ok());
+    for (what, text) in [
+        ("spaces and tabs", " 0, 0,0\t,0,0,0,0 \n1 ,\t2.5, -3 ,0,90,0,0\n"),
+        ("the line end of Windows", "0,0,0,0,0,0,0\r\n1,2.5,-3,0,90,0,0\r\n"),
+        ("empty lines", "\n0,0,0,0,0,0,0\n\n\r\n1,2.5,-3,0,90,0,0\n\n"),
+    ] {
+        assert_eq!(read(text), plain, "{what}");
+    }
+    assert_eq!(read("\n0,0,0,0,0,0,0\n\nnorth\n").map(|_| ()), Err(Some(4)));
+    assert_eq!(read("\n\n").map(|_| ()), Err(None), "no point at all");
+    let many: String = (0..100_000).map(|k| format!("{k},0,0,0,0,0,0\n\n")).collect();
+    assert_eq!(read(&many).map(|p| p.len()), Ok(100_000));
+}
+
 /// Refused, with the number of the line, counted from 1.
 fn a_bad_path_file(read: Read) {
     let good = "0,0,0,0,0,0,0\n1,0,0,0,0,0,0\n";
@@ -297,6 +314,13 @@ fn a_bad_path_file(read: Read) {
         ("six columns", "2,0,0,0,0,0"),
         ("eight columns", "2,0,0,0,0,0,0,0"),
         ("a word", "2,0,north,0,0,0,0"),
+        ("a comment", "# the second part"),
+        ("a comment behind the numbers", "2,0,0,0,0,0,0 # here"),
+        ("an exponent", "2,1e3,0,0,0,0,0"),
+        ("ten digits after the point", "2,0.0000000001,0,0,0,0,0"),
+        ("ten digits after the point, the last one 0", "2,0.1000000000,0,0,0,0,0"),
+        ("a space inside a number", "2,1 000,0,0,0,0,0"),
+        ("semicolons", "2;0;0;0;0;0;0"),
         ("no number", "2,0,,0,0,0,0"),
         ("not a number", "2,nan,0,0,0,0,0"),
         ("no end", "2,inf,0,0,0,0,0"),
@@ -309,6 +333,7 @@ fn a_bad_path_file(read: Read) {
         assert_eq!(said.map(|_| ()), Err(Some(3)), "{what}");
     }
     assert_eq!(read("").map(|_| ()), Err(None), "no point at all");
+    assert_eq!(read(&format!("t,east,north,up,yaw,pitch,roll\n{good}")).map(|_| ()), Err(Some(1)), "a header line");
 }
 
 /// At most 100,000 lines.
@@ -427,6 +452,18 @@ mod product {
     }
     #[test]
     #[ignore = "waits for W6"]
+    fn a_path_file_as_it_is_written() {
+        super::a_path_file_as_it_is_written(read);
+    }
+    /// Whoever writes a header line is told what is wrong.
+    #[test]
+    #[ignore = "waits for W6"]
+    fn the_sentence_about_a_header_line() {
+        let bad = read_path("t,east,north,up,yaw,pitch,roll\n0,0,0,0,0,0,0\n").unwrap_err();
+        assert!(bad.why.contains("the file has no header line; begin with the first point"), "{bad}");
+    }
+    #[test]
+    #[ignore = "waits for W6"]
     fn the_longest_path() {
         super::the_longest_path(read);
     }
@@ -456,6 +493,8 @@ enum Wrong {
     OwnSpeed,
     CornersOfEachBody,
     TakesEveryBody,
+    AnglesFromZero,
+    HalfATurnBelowZero,
 }
 
 /// A small record for the tests. The turned places go through floating numbers of 64 bits, which is good enough for these cases and not for the
@@ -550,7 +589,16 @@ impl Model {
             (true, true) => ((c[3] as f64 / 1e9).to_radians(), (c[5] as f64 / 1e9).to_radians()),
         };
         let pitch = (-d[2][0]).atan2(d[0][0].hypot(d[1][0]));
-        raw(turned, [yaw, pitch, roll].map(|r| (r.to_degrees() * 1e9).round() as i64))
+        let half = 180 * S as i64;
+        let turn = |n: i64| match self.wrong {
+            Wrong::AnglesFromZero => n.rem_euclid(2 * half),
+            Wrong::HalfATurnBelowZero if n == half => -half,
+            // A hair below 180 may come out as -180
+            _ if n == -half => half,
+            _ => n,
+        };
+        let [yaw, pitch, roll] = [yaw, pitch, roll].map(|r| (r.to_degrees() * 1e9).round() as i64);
+        raw(turned, [turn(yaw), pitch, turn(roll)])
     }
 
     fn body(&self, name: &str) -> Result<&BodySpec, String> {
@@ -651,7 +699,7 @@ fn a_right_record_passes() {
 
 #[test]
 fn every_wrong_record_is_caught() {
-    let cases: [(Wrong, Rule); 20] = [
+    let cases: [(Wrong, Rule); 22] = [
         (Wrong::CutsTheDifference, rounded_down),
         (Wrong::CutsTheSum, rounded_down),
         (Wrong::RoundsToTheNearest, rounded_down),
@@ -672,6 +720,8 @@ fn every_wrong_record_is_caught() {
         (Wrong::OwnSpeed, values),
         (Wrong::CornersOfEachBody, corners),
         (Wrong::TakesEveryBody, bad_bodies),
+        (Wrong::AnglesFromZero, all_three_angles),
+        (Wrong::HalfATurnBelowZero, carried_by_one_that_is_carried),
     ];
     for (wrong, rule) in cases {
         let caught = std::panic::catch_unwind(|| rule(&model(wrong))).is_err();
@@ -680,12 +730,16 @@ fn every_wrong_record_is_caught() {
 }
 
 /// A reader for the tests. `count`: from which number it counts the lines.
-fn read_as<const COUNT: usize, const FLOATS: bool, const LAX: bool>(text: &str) -> Result<Vec<PathPoint>, Option<usize>> {
+fn read_as<const COUNT: usize, const FLOATS: bool, const LAX: bool, const STRICT: bool>(text: &str) -> Result<Vec<PathPoint>, Option<usize>> {
     let mut points: Vec<PathPoint> = vec![];
-    for (i, line) in text.lines().enumerate() {
+    for (i, line) in text.lines().enumerate().filter(|(_, line)| STRICT || !line.is_empty()) {
         let bad = Some(i + COUNT);
         let read = |word: &str| {
-            let good = word.len() < 30 && word.starts_with(|c: char| c.is_ascii_digit() || c == '-') && word.split_once('.').is_none_or(|(_, d)| d.len() <= 9);
+            let word = if STRICT { word } else { word.trim_matches([' ', '\t']) };
+            let good = word.len() < 30
+                && word.starts_with(|c: char| c.is_ascii_digit() || c == '-')
+                && word.split_once('.').is_none_or(|(_, d)| d.len() <= 9 || LAX)
+                && (LAX || word.chars().all(|c| c.is_ascii_digit() || c == '-' || c == '.'));
             let n =
                 if FLOATS { (word.parse::<f64>().ok()? as f32 * 1e9) as i64 } else { good.then(|| word.parse::<f64>().ok())?.filter(|n| n.abs() < 1e10).map(|_| nano(word))? };
             (good && n.unsigned_abs() <= 1 << 53).then_some(n)
@@ -703,12 +757,13 @@ fn read_as<const COUNT: usize, const FLOATS: bool, const LAX: bool>(text: &str) 
 
 #[test]
 fn a_right_reader_passes_and_every_wrong_one_is_caught() {
-    for rule in [a_path_file, a_bad_path_file, the_longest_path] {
-        rule(read_as::<1, false, false>);
+    for rule in [a_path_file, a_path_file_as_it_is_written, a_bad_path_file, the_longest_path] {
+        rule(read_as::<1, false, false, false>);
     }
     let caught = |rule: fn(Read), read: Read| std::panic::catch_unwind(|| rule(read)).is_err();
-    assert!(caught(a_path_file, read_as::<1, true, false>), "through floating numbers");
-    assert!(caught(a_bad_path_file, read_as::<0, false, false>), "counts from 0");
-    assert!(caught(a_bad_path_file, read_as::<1, false, true>), "takes every time");
-    assert!(caught(the_longest_path, read_as::<1, false, true>), "has no limit");
+    assert!(caught(a_path_file, read_as::<1, true, false, false>), "through floating numbers");
+    assert!(caught(a_bad_path_file, read_as::<0, false, false, false>), "counts from 0");
+    assert!(caught(a_bad_path_file, read_as::<1, false, true, false>), "takes every time");
+    assert!(caught(a_path_file_as_it_is_written, read_as::<1, false, false, true>), "refuses spaces and empty lines");
+    assert!(caught(the_longest_path, read_as::<1, false, true, false>), "has no limit");
 }

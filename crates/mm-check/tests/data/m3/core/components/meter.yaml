@@ -1,0 +1,18 @@
+format: 1
+kind: component
+id: meter
+name: meter
+summary: Made up for a test
+placeholder_values: true
+ports:
+  q: { type: rs485, baud: 115200, address: 9, protocols: [modbus-rtu] }
+registers:
+  over: [q]
+  style: modbus
+  byte_order: high-byte-first
+  functions: [3]
+  map:
+    one: { address: 1, table: holding, access: read, reset: 5 }
+default_way: model
+ways:
+  model: { kind: model, behaviour: chip, modelled: behaviour, checked: not-checked }

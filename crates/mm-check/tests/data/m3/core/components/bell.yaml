@@ -6,6 +6,8 @@ summary: Made up for a test
 placeholder_values: true
 ports:
   in: { type: dry-contact, role: input }
+settings:
+  tone: { type: whole, default: 1 }
 default_way: model
 ways:
   model: { kind: model, behaviour: push, modelled: behaviour, checked: not-checked }

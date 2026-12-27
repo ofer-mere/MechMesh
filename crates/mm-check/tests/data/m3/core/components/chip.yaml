@@ -1,0 +1,17 @@
+format: 1
+kind: component
+id: chip
+name: chip
+summary: Made up for a test
+placeholder_values: true
+ports:
+  q: { type: i2c, level: 3.3V, role: target, address: 0x40, max_clock: 400kHz }
+registers:
+  over: [q]
+  style: chip
+  byte_order: high-byte-first
+  map:
+    one: { address: 0xFE, size: 2, access: read-write, reset: 5 }
+default_way: model
+ways:
+  model: { kind: model, behaviour: chip, modelled: behaviour, checked: not-checked }
