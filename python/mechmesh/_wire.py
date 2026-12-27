@@ -179,7 +179,7 @@ _OFFER = _one_of(
 _LINE = _one_of(
     serial=_object(baud=_BAUD, data_bits=_whole(5, 9), parity=_word("none", "even", "odd"), half_stop_bits=_whole(2, 4), longest_piece_ns=_COUNT),
     can=_object(bitrate=_BITS, longest_queue=_COUNT),
-    ethernet=_object(("queue_bytes", "address", "prefix", "gateway"), rate=_BITS, queue_bytes=_COUNT, mac=_ANY, address=_ANY, prefix=_U8, gateway=_ANY),
+    ethernet=_object(("queue_bytes", "address", "prefix", "gateway"), rate=_BITS, queue_bytes=_COUNT, mac=_ANY, address=_ANY, prefix=_whole(0, 32), gateway=_ANY),
     i2c=_object(("address", "clock"), role=_word("controller", "target"), address=_U16, clock=_BITS, answer_delay_ns=_COUNT),
     signal=_object(("pull", "stops_at"), role=_word("output", "input"), pull=_word("up", "down"), stops_at=_word("high", "low")),
 )  # fmt: skip

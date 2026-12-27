@@ -48,7 +48,7 @@ All times are whole nanoseconds of simulated time. `mechmesh.US`, `mechmesh.MS` 
 | `part.send_can(port, id, data, extended, remote, replace)`, `part.on_can(port, fn)` | Send a CAN frame; call `fn(frame)` for each that arrives, with `frame.id`, `frame.data` and more |
 | `part.send_ethernet(port, frame)`, `part.on_ethernet(port, fn)` | The same for Ethernet frames, as bytes without the checksum |
 | `part.set_level(port, level)`, `part.on_level(port, fn)` | Drive a pin; call `fn(level)` when the pin sees something new: `"high"`, `"low"` or `"open"` |
-| `part.request(port, address, fn, write, read)` | Ask a device on an I2C bus. `fn(response)` is called once, with `response.status` and `response.data`, also if nobody answers |
+| `part.request(port, address, fn, write, read)` | Ask a device on an I2C bus. `fn(response)` is called once, with `response.status` and `response.data`, also if nobody answers or the port is not connected |
 | `part.on_request(port, fn)` | Be such a device: call `request.answer(data)` or `request.refuse()` before `fn` returns |
 | `part.on_link(port, fn)`, `part.on_queue_full(port, fn)` | What the plug itself notices: the cable works or not, frames that the port did not take |
 | `part.on_change(fn)` | Call `fn(what, name, value)` when an event changed a setting, a fault, a plug or a value of a port |
@@ -62,10 +62,13 @@ All times are whole nanoseconds of simulated time. `mechmesh.US`, `mechmesh.MS` 
 
 ## Good to know
 
+- **A test that is a program reads the recording,** and knows what it holds: the outputs of the parts, what went over each link, and the counters at the end. An output of a link, such as the load of a bus, is not in it: look at that with a test in the project file.
 - **Only `print` and `part.note` reach the recording.** What goes to standard error (`logging`, `warnings`) is kept only for the report of a crash.
 - A set of texts has the same order in every run. A set of your own objects has not: sort it before you use it. The part's folder, `id()` and `os.getpid()` differ from run to run too.
 - **Bytes arrive in pieces of any size.** The end of a piece is not the end of a message. Collect them until your message is complete.
 - At one moment, changes come first, then arrivals, then timers in the order in which they were made.
+- **One port can have one request at a time.** Ask again when `fn(response)` was called.
+- **A CAN frame can arrive a little before its own `ends_ns`:** a receiver takes it as valid one bit before its last bit is over.
 - **An event can change a setting.** Read `part.settings` when you need a value, and keep no copy of it.
 - **A part that lost its power or was restarted begins anew**, in a new process, and remembers nothing. `part.now_ns` is then not 0.
 - An exception ends the run, and the report shows where it was. Catch what you can handle.

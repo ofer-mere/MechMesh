@@ -9,6 +9,10 @@ from . import _wire
 
 _SECOND = 1_000_000_000
 
+# How a request ends that no link carries: `Line::unanswered` in crates/mm-contract/src/system.rs, with the same numbers
+_NOBODY_ANSWERS_PERIODS = 11
+_REFUSED_AFTER_NS = 1000
+
 
 class Refuse(Exception):
     """Raise it in `build` with a sentence for the user: this part cannot run like this. No run starts then."""
@@ -20,7 +24,8 @@ class CanFrame:
     id, extended            the identifier, and whether it has 29 bits in place of 11
     remote                  it asks for data and carries none
     data                    bytes, at most 8
-    starts_ns, ends_ns      when it was on the wire, as this port saw it
+    starts_ns, ends_ns      its first bit and the end of its last bit on the wire, as this port saw them. A receiver takes a frame one bit
+                            before it ends, so `ends_ns` can be a little later than now
     """
 
     def __init__(self, item):
@@ -132,6 +137,7 @@ class Part:
         self._turns = 0
         self._asked = 0
         self._waiting = {}  # (port, number of the request) to the function that gets its end
+        self._alone = {}  # port to the moment at which the last of its requests that no link ends is over
         self._timers = []  # a heap of (time, number of the timer, timer): at one moment the older timer goes first
         self._made = 0
         self._draws = {}
@@ -197,7 +203,7 @@ class Part:
         """Calls `fn(level)` once whenever the pin sees something new: "high", "low" or "open" (nothing drives it).
 
         It makes no difference why: another device drives the wire, or the wire was cut. After a plug was put back or the power came
-        back, the level is told again, also if it is the same as before. At the start of the run nobody tells it: begin with what your pin sees by itself.
+        back, the level is told again, also if it is the same as before, and so is a level that the other device set again. At the start of the run nobody tells it: begin with what your pin sees by itself.
         """
         self._read(port, fn, "level")
 
@@ -231,14 +237,14 @@ class Part:
     def send(self, port, data):
         """Sends bytes. On a port that is not connected they are lost, as with a real device."""
         data = _bytes(data)
-        self._port(port)
+        self._port(port, "serial")
         if data:
             self._give(port, {"bytes": {"data": data.hex()}})
 
     def send_can(self, port, id, data=b"", extended=False, remote=False, replace=False):
         """Sends one CAN frame. `replace`: throw away what still waits in this port with the same identifier."""
         data = _bytes(data)
-        self._port(port)
+        self._port(port, "can")
         extended, remote, replace = bool(extended), bool(remote), bool(replace)
         if isinstance(id, bool) or not isinstance(id, int) or not 0 <= id < (2**29 if extended else 2**11):
             raise ValueError(f"{id!r} is no identifier of {29 if extended else 11} bits")
@@ -249,29 +255,41 @@ class Part:
     def send_ethernet(self, port, frame):
         """Sends one Ethernet frame, from the destination to the end of what it carries, without the checksum."""
         frame = _bytes(frame)
-        self._port(port)
+        self._port(port, "ethernet")
         if len(frame) > 1514:
             raise ValueError(f"an Ethernet frame has at most 1514 bytes here, not {len(frame)}")
         self._give(port, {"ethernet": {"frame": {"data": frame.hex()}}})
 
     def set_level(self, port, level):
-        """Drives a pin: "high", "low", or "open" for nothing."""
-        self._port(port)
+        """Drives a pin: "high", "low", or "open" for nothing. The same level again is sent again. Of two levels at one moment only the last one
+        is seen."""
+        self._port(port, "signal")
         if level not in ("high", "low", "open"):
             raise ValueError(f'a level is "high", "low" or "open", not {level!r}')
         self._give(port, {"level": level})
 
     def request(self, port, address, fn, write=b"", read=0):
         """Asks the device with this address: writes these bytes, then reads so many. Calls `fn(response)` exactly once, with a `Response`, also if
-        no device answers. If the port is not connected, nothing answers, and `fn` is never called."""
+        no device answers.
+
+        A port that is not connected, or whose plug is out, is like a bus without devices: the status is "no_address", and it comes after the time
+        that such a request takes on the wire. A request that waits when the plug is pulled ends so too. One port can have one request at a time:
+        a second one ends with "queue_full" after 1 us.
+        """
         write = _bytes(write)
-        self._port(port)
-        for name, x, limit in [("an address", address, 2**16), ("a number of bytes to read", read, 2**32)]:
+        self._port(port, "i2c")
+        if not self._clock(port):
+            raise ValueError(f"the port {port!r} cannot ask: only a controller with a clock can")
+        for name, x, limit in [("an address of 7 bits", address, 2**7), ("a number of bytes to read", read, 2**32)]:
             if isinstance(x, bool) or not isinstance(x, int) or not 0 <= x < limit:
                 raise ValueError(f"{x!r} is not {name}")
         number, self._asked = self._asked, self._asked + 1
-        if self.ports[port]["connected"]:
-            self._waiting[port, number] = fn
+        self._waiting[port, number] = fn
+        if not self.ports[port]["connected"] or not self.ports[port].get("plugged", True):
+            if self._alone.get(port, 0) > self.now_ns:
+                self._end_alone(port, number, "queue_full", self.now_ns + _REFUSED_AFTER_NS)
+            else:
+                self._nobody_answers(port, number)
         self._give(port, {"request": {"id": number, "address": address, "write": {"data": write.hex()}, "read": read}})
 
     def output(self, name, value):
@@ -311,12 +329,32 @@ class Part:
             raise ValueError(f"{what} cannot be below 0, and {x} is")
         return x
 
-    def _port(self, port):
+    def _port(self, port, line=None):
+        """`line`: the kind of line that this needs, if the port says what it has."""
         if port not in self.ports:
             raise ValueError(f"this part has no port {port!r}. Its ports are: {', '.join(sorted(self.ports)) or 'none'}")
+        has = self.ports[port].get("line")
+        if line and has and line not in has:
+            raise ValueError(f"the port {port!r} is of the kind {self.ports[port]['class']!r} and cannot do this")
+
+    def _clock(self, port):
+        return self.ports[port].get("line", {}).get("i2c", {}).get("clock")
+
+    def _nobody_answers(self, port, number):
+        """No link ends this request: this part does it, when a bus without devices would."""
+        self._alone[port] = self.now_ns + _NOBODY_ANSWERS_PERIODS * _SECOND // self._clock(port)
+        self._end_alone(port, number, "no_address", self._alone[port])
+
+    def _end_alone(self, port, number, status, at):
+        self.at(at, lambda: self._ended(port, number, Response(status)))
+
+    def _ended(self, port, number, response):
+        fn = self._waiting.pop((port, number), None)
+        if fn:
+            fn(response)
 
     def _read(self, port, fn, kind="bytes"):
-        self._port(port)
+        self._port(port, {"bytes": "serial", "can": "can", "ethernet": "ethernet", "level": "signal", "request": "i2c"}.get(kind))
         if (port, kind) in self._readers:
             raise ValueError(f"the port {port!r} already has a function that reads it")
         self._readers[port, kind] = fn
@@ -335,6 +373,10 @@ class Part:
         port = self.ports.setdefault(change["port"], {})
         ((what, one),) = change["change"].items()
         if what == "plug":
+            if port.get("plugged", True) and not one["inside"] and port.get("connected"):
+                # The link has given up what waits here, and says nothing about it
+                for name, number in [key for key in self._waiting if key[0] == change["port"]]:
+                    self._nobody_answers(name, number)
             port["plugged"] = one["inside"]
             return "plug", change["port"], one["inside"]
         value = _wire.from_value(one["value"])
@@ -347,9 +389,7 @@ class Part:
         if kind == "report":
             ((kind, one),) = one.items()
         if kind == "response":
-            fn = self._waiting.pop((port, one["id"]), None)
-            if fn:
-                fn(Response(one["status"], bytes.fromhex(one["data"]["data"]) if "data" in one else b""))
+            self._ended(port, one["id"], Response(one["status"], bytes.fromhex(one["data"]["data"]) if "data" in one else b""))
             return
         reader = self._readers.get((port, kind))
         if reader:

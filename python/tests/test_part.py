@@ -247,7 +247,7 @@ BUS = {
     "i2c": {"class": "i2c", "connected": True, "line": {"i2c": {"role": "controller", "clock": 400000, "answer_delay_ns": 0}}},
     "i2c_in": {"class": "i2c", "connected": True, "line": {"i2c": {"role": "target", "address": 118, "answer_delay_ns": 0}}},
     "pin": {"class": "gpio", "connected": True, "line": {"signal": {"role": "input", "pull": "up"}}},
-    "off": {"class": "i2c", "connected": False},
+    "off": {"class": "i2c", "connected": False, "line": {"i2c": {"role": "controller", "clock": 300000, "answer_delay_ns": 0}}},
 }
 TIMES = {"starts_ns": 3, "ends_ns": 7}
 
@@ -257,12 +257,14 @@ class Buses(unittest.TestCase):
         self.part = part(ports={name: dict(port) for name, port in BUS.items()})
         self.seen = []
 
-    def turn(self, *arrivals, changes=()):
-        """One turn at 7 ns with these (port, item), checked as the engine writes them. Gives what the part sent."""
-        message = {"part": 0, "time_ns": 7, "arrivals": [{"port": port, "item": item} for port, item in arrivals], "until_ns": 8, "echo": {}, "changes": list(changes)}
+    def turn(self, *arrivals, changes=(), now=7):
+        """One turn with these (port, item), checked as the engine writes them. Gives what the part sent."""
+        message = {"part": 0, "time_ns": now, "arrivals": [{"port": port, "item": item} for port, item in arrivals], "until_ns": now + 1, "echo": {}, "changes": list(changes)}
         _wire.check_to_part({"advance": message})
-        self.part._turn(7, message["arrivals"], message["changes"])
-        return [(one["port"], one["item"]) for one in answer(self.part)["sent"]]
+        self.part._turn(now, message["arrivals"], message["changes"])
+        said = answer(self.part)
+        self.wake = said["next"]
+        return [(one["port"], one["item"]) for one in said["sent"]]
 
     def test_frames(self):
         p = self.part
@@ -308,9 +310,56 @@ class Buses(unittest.TestCase):
         self.turn(("i2c", end), ("i2c", {"response": {"id": 2, "status": "refused_byte", "data": {"data": ""}, **TIMES}}))
         self.assertEqual(self.seen[2:], [("c", "refused_byte", False, b"")], "what has ended does not end again")
 
-    def test_a_port_without_a_bus_never_answers_and_keeps_nothing(self):
-        self.part.request("off", 1, self.seen.append)
-        self.assertEqual((len(self.turn()), self.part._waiting), (1, {}))
+    def ends(self, port, name):
+        """Asks, and keeps the name, the moment and the status of the end."""
+        self.part.request(port, 1, lambda r: self.seen.append((name, self.part.now_ns, r.status, r.data)))
+
+    def run_to(self, now):
+        """Turns at every moment at which the part wants to wake, up to `now`."""
+        while "wake_ns" in self.wake and self.wake["wake_ns"] <= now:
+            self.turn(now=self.wake["wake_ns"])
+
+    def test_a_port_without_a_bus_is_like_a_bus_without_devices(self):
+        """11 periods of 300 kHz are 36,666.7 ns: the same numbers as in `without_a_link` of mm-contract."""
+        self.turn()
+        self.ends("off", "a")
+        self.assertEqual(self.seen, [], "never at once: a part that asks again would never leave this moment")
+        self.ends("off", "b")
+        self.assertEqual(len(self.turn()), 2, "both are sent, so that the recording has them")
+        self.run_to(2000)
+        self.assertEqual(self.seen, [("b", 1007, "queue_full", b"")])
+        self.run_to(10**6)
+        self.assertEqual(self.seen[1:], [("a", 36673, "no_address", b"")])
+        self.assertEqual((self.part._waiting, self.wake), ({}, "only_on_arrival"), "nothing is kept")
+        self.turn(now=2 * 10**6)
+        self.ends("off", "c")
+        self.turn(now=2 * 10**6)
+        self.run_to(3 * 10**6)
+        self.assertEqual(self.seen[2:], [("c", 2036666, "no_address", b"")])
+
+    def test_a_request_whose_plug_is_pulled(self):
+        """At 400 kHz 11 periods are 27,500 ns. What waited ends so long after the pull, and what is asked later so long after it was asked."""
+        plug = lambda inside: [{"port": {"port": "i2c", "change": {"plug": {"inside": inside}}}}]  # noqa: E731
+        self.turn()
+        self.ends("i2c", "waited")
+        self.turn()
+        self.turn(now=1000, changes=plug(False))
+        self.turn(now=2000, changes=plug(False))
+        self.ends("i2c", "refused")
+        self.turn(now=2000)
+        self.run_to(50000)
+        self.assertEqual(self.seen, [("refused", 3000, "queue_full", b""), ("waited", 28500, "no_address", b"")])
+        self.turn(now=60000)
+        self.ends("i2c", "out")
+        self.turn(now=60000)
+        self.run_to(100000)
+        self.assertEqual(self.seen[2:], [("out", 87500, "no_address", b"")])
+        self.turn(now=100000, changes=plug(True))
+        self.ends("i2c", "in")
+        self.turn(now=100000)
+        self.assertEqual(self.wake, "only_on_arrival", "the link ends this one")
+        self.turn(("i2c", {"report": {"response": {"id": 3, "status": "no_address"}}}), now=127500)
+        self.assertEqual(self.seen[3:], [("in", 127500, "no_address", b"")])
 
     def ask(self, number, read=2):
         return "i2c_in", {"request": {"id": number, "address": 118, "write": {"data": "00"}, "read": read, **TIMES}}
@@ -392,7 +441,11 @@ class Buses(unittest.TestCase):
             (ValueError, lambda: p.send_can("cam", 1)),
             (ValueError, lambda: p.send_ethernet("eth", bytes(1515))),
             (ValueError, lambda: p.set_level("pin", True)),
-            (ValueError, lambda: p.request("i2c", 2**16, print)),
+            (ValueError, lambda: p.request("i2c", 2**7, print)),
+            (ValueError, lambda: p.request("i2c_in", 1, print)),
+            (ValueError, lambda: p.send("can", b"a")),
+            (ValueError, lambda: p.set_level("can", "high")),
+            (ValueError, lambda: p.on_can("eth", print)),
             (ValueError, lambda: p.request("i2c", 1, print, read=-1)),
             (ValueError, lambda: p.on_level("pen", print)),
         ]:
