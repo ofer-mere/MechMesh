@@ -144,6 +144,15 @@ describe('what the page alone must not be trusted with', () => {
     for (const c of started) expect(() => process.kill(c.pid, 0)).toThrow() // none is left behind
   })
 
+  it('opening B does not end the reading that an edit of A needs; a newer opening ends the older one', async () => {
+    const { program } = await opened('read-a', {})
+    const [a, b, c] = ['read-a', 'read-b', 'read-c'].map((name) => g.project(name)) as [string, string, string]
+    const again = program.read(a, 'again')
+    const older = program.read(b)
+    const ended = Promise.allSettled([again, older, program.read(c)])
+    expect((await ended).map((r) => r.status)).toEqual(['fulfilled', 'rejected', 'fulfilled'])
+  })
+
   it('at most 100 calls wait for one folder', async () => {
     const { edits, folder } = await opened('turns', {})
     let release: () => void = () => undefined
@@ -207,6 +216,22 @@ describe('the store', () => {
     expect(store()).toMatchObject({ message: null, undoTitle: null, details: expect.stringContaining('zebra') as string })
     expect(store().lost).toEqual([`${LOST} The mechmesh program could not do its work. 1 further action was not done.`])
     expect(store().values?.things[0]?.values[0]?.text).toBe('1')
+  })
+
+  it('the answer is garbage and nothing was written: the reason, and what else was not done', async () => {
+    const folder = await inStore('store-garbage', { edit: 'garbage' })
+    for (const name of ['a', 'b', 'c']) store().apply([set(name)])
+    await idle()
+    expect(requests(folder)).toHaveLength(1)
+    expect(store().message).toMatch(/^The change was not made\. /)
+    expect(store().lost).toEqual([expect.stringMatching(/^2 further actions were not done, because of this: The change was not made\. /) as string])
+  })
+
+  it('many questions one after another while a line is drawn: the last is answered, and no old one shows an error', async () => {
+    await inStore('store-drags', { fits: 'slow', delay: 700 })
+    const drags = Array.from({ length: 6 }, (_, i) => store().dragStart(`gps${i}.uart`))
+    await Promise.all(drags)
+    expect(store()).toMatchObject({ message: null, details: null, lost: [], drag: { port: 'gps5.uart', answer: expect.anything() as unknown } })
   })
 
   it('over the time limit nothing that waits is lost', async () => {

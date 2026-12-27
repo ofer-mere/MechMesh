@@ -70,8 +70,6 @@ The call to the program is `mechmesh view --core <library> <folder>`. It must pr
 
 **What can be changed.** The page never names a folder and never writes a file: it asks for operations on the project that is open, with the number of that opening, and `mechmesh edit` makes them. A project that lies in the `examples` folder beside the program, or in `examples/` of this repository, can be run and looked at but not changed. To change something, make a new project or open a copy of its folder.
 
-**Remembered projects stay editable.** The last five projects can be opened from the first page, and then changed, without a new act of the person outside the page. This is accepted, not solved: a page that went wrong could change one of these five projects, within what the `mechmesh` program accepts. Against that stand the strict rules of the window (see **Safety**), and that the page shows everything from files as text.
-
 **Closing the window.** While changes are not saved, the window waits and says how many. It closes by itself when they are. After 10 seconds, or when the program is over its time limit, it asks whether to close anyway. It never ends a program that is writing. If a change could not be made meanwhile, the window stays open.
 
 **Places.** Positions from `project.layout.yaml` are used where they exist. The app finds places for everything else.
@@ -121,6 +119,7 @@ Not proven:
 
 Known and open:
 
+- **Remembered projects stay editable.** The last five projects can be opened from the first page, and then changed, without a new act of the person outside the page. This is accepted, not solved: a page that went wrong could change one of these five projects, within what the `mechmesh` program accepts. Against that stand the strict rules of the window (see **Safety**), and that the page shows everything from files as text.
 - **Names of parts can be seen for a moment by other users of the same computer.** The question "what fits this port?" gives the names as words of a command (`mechmesh fits`), and systems show the words of running commands to other users. Values that you type do not go this way.
 - **Two apps at once on one project.** The program refuses to write over a change that it has not seen, and a lock keeps two writers apart. Two windows of the app working on one project at the same time were not tested.
 - **Changing projects on Linux.** The review of this part ran on Windows only.

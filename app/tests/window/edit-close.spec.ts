@@ -47,6 +47,27 @@ for (const how of ['close', 'quit'] as const) {
   })
 }
 
+test('what only the page knows counts too: its number goes through the real bridge, and the window closes when it is 0', async () => {
+  const { app, page, main } = await opened('edit-close-page', 100)
+  // No part of the window sends edits yet, so this test takes the place of the store: the first answer counts.
+  await page.addInitScript('window.count = { unfinished: 2, notMade: 0 }; window.asked = []; window.mechmesh.edit.onClosing((saving) => { window.asked.push(saving); return window.count })')
+  await page.reload()
+  await page.waitForSelector('.start li, .app')
+  await close(app, 'close')
+  await expect.poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.getTitle())).toBe('MechMesh: 2 changes are still being saved')
+  expect(alive(main)).toBe(true)
+  // One change was not made: the window stays, and the page is told.
+  await page.evaluate('window.count = { unfinished: 0, notMade: 1 }; void window.mechmesh.edit.report(window.count)')
+  await expect.poll(() => page.evaluate('window.asked.at(-1)')).toBe(null)
+  expect(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.getTitle())).toBe('MechMesh')
+  await page.evaluate('window.count = { unfinished: 1, notMade: 1 }')
+  await close(app, 'close')
+  await expect.poll(() => page.evaluate('window.asked.length')).toBeGreaterThan(2)
+  expect(alive(main)).toBe(true)
+  await page.evaluate('window.count = { unfinished: 0, notMade: 1 }; void window.mechmesh.edit.report(window.count)').catch(() => undefined)
+  await expect.poll(() => alive(main), { timeout: 10_000 }).toBe(false)
+})
+
 test('"Close anyway" closes, says what is lost, and does not end the edit that runs', async () => {
   const { folder, app, page, main } = await opened('edit-close-anyway', 20_000)
   // The person's answers: first Wait, then Close anyway. The question of the system cannot be clicked by a test.
