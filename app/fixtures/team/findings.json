@@ -182,7 +182,7 @@
   {
    "level": "notice",
    "rule": "cannot-run-yet",
-   "text": "can be checked, but not run: the code of 23 parts does not exist yet (differential-drive, gnss-receiver, ip-mesh-radio, motor-drive, noise-source)",
+   "text": "can be checked, but not run: the code of 23 parts and 12 links does not exist yet (can-bus, differential-drive, distance-and-airtime, ethernet-wire, gnss-receiver, ip-mesh-radio, motor-drive, noise-source)",
    "file": "examples/team/project.yaml",
    "line": null,
    "variant": null,

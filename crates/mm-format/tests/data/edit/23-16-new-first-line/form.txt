@@ -1,0 +1,2 @@
+before-ends crlf lf lf
+after-ends crlf crlf lf lf

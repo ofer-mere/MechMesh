@@ -1,0 +1,1 @@
+{"changes": [{"put": ["links","a_b"], "value": {"cable": "lib/serial-cable", "ports": ["a.uart","b.uart"]}}], "covers": ["first-entry"], "takes": [" {}"]}

@@ -1,0 +1,6 @@
+errors
+error | * | * | "-1s"
+error | * | * | "-2s"
+error | * | * | "-3s"
+error | * | * | "-4s"
+error | * | * | "-5s"

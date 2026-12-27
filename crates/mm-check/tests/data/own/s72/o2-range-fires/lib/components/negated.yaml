@@ -1,0 +1,12 @@
+format: 1
+kind: component
+id: negated
+name: A
+summary: B
+placeholder_values: false
+ports: { p: { type: rs485 } }
+settings: { x: { type: voltage, default: -3.6V } }
+sources: { s: { url: "https://example.com/made-up", opened: "2026-12-27", file: s.txt, sha256: 966cf185172f1a560828adb809e2e85315df9f6a56f75a7aadd3c10d95858f3f } }
+evidence:
+  - { for: settings.x, source: s, line: 1, quote: "3.0-3.6 V" }
+  - { for: ports.p, how: guess, why: x }

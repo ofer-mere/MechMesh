@@ -1,0 +1,12 @@
+format: 1
+kind: component
+id: middle
+name: A
+summary: B
+placeholder_values: false
+ports: { p: { type: rs485 } }
+settings: { x: { type: current, default: 200mA } }
+sources: { s: { url: "https://example.com/made-up", opened: "2026-12-27", file: s.txt, sha256: f38faa09ce4fa93c9776f09a90159e61457eedad3c3fd68119ed6ed809170328 } }
+evidence:
+  - { for: settings.x, source: s, line: 2, quote: "100, 200, 300 mA" }
+  - { for: ports.p, how: guess, why: x }

@@ -136,6 +136,21 @@ impl fmt::Display for At {
 }
 
 impl At {
+    /// How many bytes the text has.
+    pub(crate) fn length(&self) -> usize {
+        struct Count(usize);
+        impl fmt::Write for Count {
+            fn write_str(&mut self, text: &str) -> fmt::Result {
+                self.0 += text.len();
+                Ok(())
+            }
+        }
+        let mut count = Count(0);
+        // Counting cannot fail.
+        let _ = fmt::write(&mut count, format_args!("{self}"));
+        count.0
+    }
+
     /// Everything that the text shows.
     fn text(&self) -> impl Eq + Hash {
         (&self.file, self.line, &self.variant, &self.place)

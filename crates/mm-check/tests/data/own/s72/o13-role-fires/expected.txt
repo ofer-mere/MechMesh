@@ -1,0 +1,2 @@
+errors
+error | bad-value,port-role,schema | * | "banana"

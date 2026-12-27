@@ -1,0 +1,9 @@
+format: 1
+kind: project
+name: t
+components: {}
+scenarios:
+  s:
+    events:
+      - {}
+      - { at: 2s, note: b }

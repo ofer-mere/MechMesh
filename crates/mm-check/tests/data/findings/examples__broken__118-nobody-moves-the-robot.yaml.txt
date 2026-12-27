@@ -3,6 +3,6 @@ notice[generic-links] examples/broken/118-nobody-moves-the-robot.yaml: 3 links h
 not-checked[termination] examples/broken/118-nobody-moves-the-robot.yaml robot/drive_can: nobody says whether robot/computer.can0 has a terminator
 error[motion-source] examples/broken/118-nobody-moves-the-robot.yaml robot: nobody says who moves its body 'robot/base'. Write motion: { by: <the physics part> } on this assembly, or motion: fixed
 not-checked[sky] examples/broken/118-nobody-moves-the-robot.yaml robot/gps: world.sky.positioning is not given, so nobody knows which satellites it will see
-notice[cannot-run-yet] examples/broken/118-nobody-moves-the-robot.yaml: can be checked, but not run: the code of 4 parts does not exist yet (gnss-receiver, ip-mesh-radio, motor-drive)
+notice[cannot-run-yet] examples/broken/118-nobody-moves-the-robot.yaml: can be checked, but not run: the code of 4 parts and 2 links does not exist yet (can-bus, ethernet-wire, gnss-receiver, ip-mesh-radio, motor-drive)
 1 errors, 0 warnings, 2 not checked, 1 about invented values, 2 to know
 exit 1

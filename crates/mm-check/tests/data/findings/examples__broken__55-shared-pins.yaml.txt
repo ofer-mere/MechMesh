@@ -4,6 +4,6 @@ warning[silent] examples/broken/55-shared-pins.yaml servo: has no way to run yet
 warning[built-in-physics] examples/broken/55-shared-pins.yaml fc: moves its body with physics inside its own program. A fault in a motor, battery or bus on the canvas will not change the motion
 not-checked[world-value] examples/broken/55-shared-pins.yaml fc: measures the magnetic field, but neither world.origin nor world.magnetic_field is given
 not-checked[world-value] examples/broken/55-shared-pins.yaml fc: measures pressure of the air, but world.pressure is not given
-notice[cannot-run-yet] examples/broken/55-shared-pins.yaml: can be checked, but not run: the code of 1 parts does not exist yet (ardupilot-sitl)
+notice[cannot-run-yet] examples/broken/55-shared-pins.yaml: can be checked, but not run: the code of 1 parts and 2 links does not exist yet (ardupilot-sitl, signal-wire)
 1 errors, 2 warnings, 2 not checked, 1 about invented values, 1 to know
 exit 1

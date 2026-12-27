@@ -1,0 +1,6 @@
+format: 1
+kind: project
+name: t
+components: {}
+links:
+  c: { cable: lib/serial-cable, ports: [gps.uart, pc.uart0], from: { "gps2.uart": { loss: 5% } } }

@@ -1,0 +1,1 @@
+{"changes": [{"rename": ["components","gps"], "name": "front_gps"}, {"put": ["links","net","ports",0], "value": "front_gps.uart"}], "covers": ["rename","put-value"], "takes": ["gps", "gps.uart"]}

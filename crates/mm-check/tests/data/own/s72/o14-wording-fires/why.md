@@ -1,0 +1,1 @@
+O14: "is a voltages" becomes "is a list of voltages". Which input gives that message is not described; a single voltage where two are needed is the guess. The runner also refuses "is a voltages" in every case.

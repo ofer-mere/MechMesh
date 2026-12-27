@@ -3,6 +3,6 @@ placeholder[invented-values] examples/outside-library/project.yaml barometer: bo
 placeholder[generic-parts] examples/outside-library/project.yaml: 4 parts are generic. All their values are invented: gripper, board, word_sensor, computer
 notice[generic-links] examples/outside-library/project.yaml: 2 links have a type with invented default values: tool_bus (rs485-bus), status (serial-cable)
 not-checked[termination] examples/outside-library/project.yaml tool_bus: nobody says whether computer.rs485, gripper.bus has a terminator
-notice[cannot-run-yet] examples/outside-library/project.yaml: can be checked, but not run: the code of 4 parts does not exist yet (gripper, register-device, renode)
+notice[cannot-run-yet] examples/outside-library/project.yaml: can be checked, but not run: the code of 4 parts and 2 links does not exist yet (gripper, i2c-bus, register-device, renode, rs485-bus)
 0 errors, 0 warnings, 2 not checked, 2 about invented values, 2 to know
 exit 0

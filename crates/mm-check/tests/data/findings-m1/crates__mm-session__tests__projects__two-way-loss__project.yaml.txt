@@ -1,0 +1,4 @@
+placeholder[generic-parts] crates/mm-session/tests/projects/two-way-loss/project.yaml: 2 parts are generic. All their values are invented: left, right
+notice[generic-links] crates/mm-session/tests/projects/two-way-loss/project.yaml: 1 links have a type with invented default values: cable (serial-cable)
+0 errors, 0 warnings, 0 not checked, 1 about invented values, 1 to know
+exit 0

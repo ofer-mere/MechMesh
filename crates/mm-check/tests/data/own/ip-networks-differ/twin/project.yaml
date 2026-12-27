@@ -1,0 +1,9 @@
+format: 1
+kind: project
+name: p
+libraries: { core: core }
+world: { start: "2026-06-01T10:00:00Z", seed: 1 }
+components:
+  a: { type: unknown, has_ports: { eth: { type: 100base-tx, address: 10.0.0.1/24 } } }
+  b: { type: unknown, has_ports: { eth: { type: 100base-tx, address: 10.0.0.2/24 } } }
+links: { w: { cable: core/ethernet-cable, ports: [a.eth, b.eth] } }

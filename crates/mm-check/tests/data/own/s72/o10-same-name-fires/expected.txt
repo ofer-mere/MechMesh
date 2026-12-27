@@ -1,0 +1,2 @@
+errors
+error | name-clash | * | "in t/a (./one) and in t/a (./two)"

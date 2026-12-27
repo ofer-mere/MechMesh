@@ -1,0 +1,9 @@
+# Where the boxes sit in the app. Nothing else depends on this file.
+format: 1
+kind: layout
+
+components:
+  a: { at: [360, 120] }
+
+links:
+  a_b: { at: [300, 200] }

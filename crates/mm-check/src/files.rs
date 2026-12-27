@@ -1,9 +1,10 @@
 //! Where a check starts: any one file or folder.
 
 use crate::checker::{Checker, resolve};
-use crate::library::{PARTS, check_files};
+use crate::library::{PARTS, check_files, check_id};
 use crate::place::At;
 use crate::report::Report;
+use crate::work::Budget;
 use mm_types::Value;
 use std::path::{Path, PathBuf};
 
@@ -59,6 +60,7 @@ impl Checker {
     /// The whole library, with every remark. A project only hears about its errors and warnings.
     fn check_library_file(&mut self, path: &Path, report: &mut Report) {
         let folder = resolve(&folder_of(path));
+        self.work.restart(Budget::Libraries);
         self.library(&folder, report);
         for item in self.library_report(&folder).into_iter().flat_map(Report::items) {
             report.push(item.clone());
@@ -71,22 +73,37 @@ impl Checker {
         let above = folder_of(&beside);
         let folder = if above.join("library.yaml").exists() { resolve(&above) } else { self.places.core.clone() };
         // The findings about other definitions of the library do not belong here. A mistake in library.yaml does.
+        self.work.restart(Budget::Libraries);
         let library = self.library(&folder, &mut Report::new());
+        self.work.restart(Budget::Project);
         for item in self.library_report(&folder).into_iter().flat_map(Report::errors).filter(|i| i.at.to_string().contains("library.yaml")) {
             report.push(item.clone());
         }
-        self.check_evidence(&mut data, report, if is_in_part_folder(path) { &above } else { &beside }, &library.protocols);
+        check_id(&data, path, &At::file(&self.show(path)), report);
+        let base = self.base_types(&data, &library);
+        self.check_evidence(&mut data, &base, report, if is_in_part_folder(path) { &above } else { &beside }, &library.protocols);
         check_files(&data, &folder, report);
         if data.has("based_on") {
+            let before = report.items().len();
             match self.extend(&data, &library, report) {
                 Some(whole) => data = whole,
-                None => return,
+                None => {
+                    // The findings about the other file are not shown here, so the reason would be missing.
+                    if report.items().len() == before {
+                        let message = format!("{} could not be read, so this definition was not checked. Check the library to see why", data.text("based_on"));
+                        report.error("based-on", data.text("id"), message);
+                    }
+                    return;
+                }
             }
         }
         self.check_definition(&data, report, &library);
         self.marks(&data, report, &library.protocols);
         if data.text("kind") == "assembly" {
             self.check_assembly_inside(At::file(&self.show(path)), &data, &library, report);
+        }
+        if let Some(message) = self.work.too_much("this definition") {
+            report.error("too-large", data.text("id"), message);
         }
     }
 }

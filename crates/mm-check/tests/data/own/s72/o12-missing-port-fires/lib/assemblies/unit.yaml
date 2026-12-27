@@ -1,0 +1,8 @@
+format: 1
+kind: assembly
+id: unit
+name: A
+summary: B
+placeholder_values: true
+ports: { out: one.nope }
+components: { one: { type: this/thing } }

@@ -13,13 +13,13 @@ use crate::placing::part_of_unknown_type;
 use crate::ports::AllPortLists;
 use crate::protocols::Protocols;
 use crate::report::{Level, Report};
-use crate::values::{SUB, map_weight, merge, weight};
+use crate::values::{Piece, map_weight, merge, pieces, weight};
 use crate::view::Drawing;
 use crate::wording::names_or_none;
 use indexmap::{IndexMap, IndexSet};
 use mm_types::{Decimal, Map, Value};
 use std::cell::Cell;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::{Arc, LazyLock};
@@ -137,6 +137,8 @@ pub struct Link {
     pub intended: Map,
     /// Do the ends stand in the order along the wire?
     pub in_order: bool,
+    /// The library of its definition.
+    pub library: Option<Arc<Library>>,
 }
 
 /// One body of the flat system.
@@ -174,6 +176,21 @@ pub struct Model<'a> {
     pub assemblies: IndexMap<String, Vec<String>>,
     /// The port of an assembly to the port inside it.
     pub(crate) exposed: IndexMap<String, String>,
+    /// The parts and assemblies that are in the file, but could not be written out. The report says why.
+    /// Nothing that only points at one of them is a second mistake.
+    lost_parts: HashSet<String>,
+    /// The links that could not be written out.
+    lost_links: HashSet<String>,
+    /// The links that name a port of something in `lost_parts`.
+    pub(crate) cut_links: HashSet<String>,
+    /// For each lost or cut link: the parts that it names. Data could pass there.
+    pub(crate) open_links: Vec<Vec<String>>,
+    /// The parts that a lost assembly names as what moves it.
+    pub(crate) lost_movers: HashSet<String>,
+    /// The prefix of each copy of a counted assembly, with the prefix as the file writes it: `robot1/` and `robot/`.
+    written: HashMap<String, String>,
+    /// The paths of values that `set` or a variant gives after the parts are written out.
+    pub(crate) set_later: HashSet<String>,
     /// The settings of the clock.
     pub time: Map,
     /// The surroundings: place on Earth, sky, wind.
@@ -209,6 +226,14 @@ struct Scope<'s> {
     is_assembly: bool,
 }
 
+/// The names that `$(name)` can use in one definition.
+#[derive(Clone, Copy)]
+struct Known<'k> {
+    values: &'k Map,
+    /// The settings of the assembly. One without a value is known, but it has nothing to put in.
+    settings: &'k Map,
+}
+
 impl<'a> Model<'a> {
     /// An empty system. `at` is the place for findings, and `libraries` are those of the project.
     pub fn new(checker: &'a Checker, at: At, libraries: Libraries, protocols: Protocols) -> Model<'a> {
@@ -224,6 +249,13 @@ impl<'a> Model<'a> {
             groups: IndexMap::new(),
             assemblies: IndexMap::new(),
             exposed: IndexMap::new(),
+            lost_parts: HashSet::new(),
+            lost_links: HashSet::new(),
+            cut_links: HashSet::new(),
+            open_links: Vec::new(),
+            lost_movers: HashSet::new(),
+            written: HashMap::new(),
+            set_later: HashSet::new(),
             time: Map::new(),
             world: Value::new_map(),
             flows: Map::new(),
@@ -259,6 +291,58 @@ impl<'a> Model<'a> {
     /// Something could not be checked, because a fact is missing. Never counted as passed.
     pub(crate) fn note(&self, report: &mut Report, rule: &str, at: Thing, message: impl Into<String>) {
         self.add_finding(report, Level::NotChecked, rule, at, message);
+    }
+
+    // ---- what could not be written out
+
+    /// Remember that this part or assembly is missing because of a mistake that was reported.
+    fn lose_part(&mut self, prefix: &str, path: &str, written: &Value) {
+        self.lost_parts.insert(path.to_string());
+        let by = match written.get("motion").and_then(Motion::read) {
+            Some(Motion::By(by)) => Some(format!("{prefix}{by}")),
+            Some(Motion::Free) => match self.moved_by.get(prefix) {
+                Some(Some(Motion::By(by))) => Some(by.clone()),
+                _ => None,
+            },
+            _ => None,
+        };
+        self.lost_movers.extend(by);
+    }
+
+    /// Remember that this link is missing because of a mistake that was reported.
+    pub(crate) fn lose_link(&mut self, path: &str) {
+        self.lost_links.insert(path.to_string());
+    }
+
+    /// Is this the name of a part or assembly that is missing because of a mistake that was reported, or of something inside it?
+    pub(crate) fn is_lost_part(&self, name: &str) -> bool {
+        !self.lost_parts.is_empty() && (self.lost_parts.contains(name) || self.is_in_lost(name))
+    }
+
+    /// The same for a link.
+    pub(crate) fn is_lost_link(&self, name: &str) -> bool {
+        self.lost_links.contains(name) || !self.lost_parts.is_empty() && self.is_in_lost(name)
+    }
+
+    fn is_in_lost(&self, name: &str) -> bool {
+        name.match_indices('/').any(|(end, _)| self.lost_parts.contains(&name[..end]))
+    }
+
+    /// Is a part or an assembly missing because of a mistake that was reported?
+    pub(crate) fn has_lost_parts(&self) -> bool {
+        !self.lost_parts.is_empty()
+    }
+
+    /// The name as the file writes it, for what stands there once: `robot/gps` for `robot1/gps`.
+    pub(crate) fn as_written(&self, prefix: &str, name: &str) -> String {
+        format!("{}{name}", self.written.get(prefix).map_or(prefix, String::as_str))
+    }
+
+    /// Does a path such as `robot/gps.uart.baud` lead to something that is missing because of a mistake that was reported?
+    pub(crate) fn leads_to_lost(&self, path: &str) -> bool {
+        let start = path.rfind('/').map_or(0, |slash| slash + 1);
+        let name = path[start..].split_once('.').map_or(path, |(head, _)| &path[..start + head.len()]);
+        self.is_lost_part(name) || self.is_lost_link(name)
     }
 
     // ---- limits
@@ -330,11 +414,19 @@ impl<'a> Model<'a> {
     pub(crate) fn find<'l>(&self, reference: &str, libraries: &'l Libraries, at: Thing, report: &mut Report) -> Option<(&'l Arc<Value>, &'l Arc<Library>)> {
         let (alias, id) = reference.split_once('/').unwrap_or((reference, ""));
         let Some(library) = libraries.get(alias) else {
-            self.error(report, "unknown-library", at, format!("'{alias}' is not in libraries"));
+            // Without its `library.yaml`, nobody knows which libraries an assembly can use.
+            if !libraries.get("this").is_some_and(|library| library.gaps.manifest) {
+                self.error(report, "unknown-library", at, format!("'{alias}' is not in libraries"));
+            }
             return None;
         };
         let Some(d) = library.defs.get(id) else {
-            self.error(report, "unknown-type", at, format!("library '{alias}' has no '{id}'"));
+            if !library.has_lost(id) {
+                self.error(report, "unknown-type", at, format!("library '{alias}' has no '{id}'"));
+            } else if self.is_alone {
+                // Nobody sees the findings about the other file here.
+                self.error(report, "unknown-type", at, format!("'{id}' of library '{alias}' could not be read. Check the library to see why"));
+            }
             return None;
         };
         Some((d, library))
@@ -344,30 +436,49 @@ impl<'a> Model<'a> {
     ///
     /// A short text can ask for a long value many times. So the memory is counted before each value is copied,
     /// and the result is empty once there is too much.
-    fn substitute(&self, value: &Value, values: &Map, at: Thing, report: &mut Report) -> Value {
+    fn substitute(&self, value: &Value, known: Known, at: Thing, report: &mut Report) -> Value {
         self.charge(report, at, weight(&Value::Bool(true)) + value.as_str().map_or(0, str::len));
         if self.is_too_large() {
             return Value::from("");
         }
         match value {
-            Value::Map(m) => Value::Map(m.iter().map(|(k, v)| (k.clone(), self.substitute(v, values, at, report))).collect()),
-            Value::List(l) => Value::List(l.iter().map(|v| self.substitute(v, values, at, report)).collect()),
+            Value::Map(m) => Value::Map(m.iter().map(|(k, v)| (k.clone(), self.substitute(v, known, at, report))).collect()),
+            Value::List(l) => Value::List(l.iter().map(|v| self.substitute(v, known, at, report)).collect()),
             Value::Text(text) if text.contains("$(") => {
                 let mut get = |wanted: &str| {
-                    if let Some(value) = values.get(wanted) {
+                    if let Some(value) = known.values.get(wanted) {
                         self.charge(report, at, weight(value));
                     }
                     if self.is_too_large() {
                         return Value::from("");
                     }
-                    values.get(wanted).cloned().unwrap_or_else(|| {
-                        self.error(report, "unknown-substitution", at, format!("$({wanted}) is not known here. Known: {}", names_or_none(values.keys())));
+                    known.values.get(wanted).cloned().unwrap_or_else(|| {
+                        let plain = "To write a plain $(, write $$(";
+                        let message = match known.settings.get(wanted) {
+                            Some(spec) if spec.flag("optional") || spec.flag("unknown") => Some(format!("$({wanted}): the setting has no value. {plain}")),
+                            // The assembly was already told that it needs a value.
+                            Some(_) => None,
+                            None => Some(format!("$({wanted}) is not known here. Known: {}. {plain}", names_or_none(known.values.keys()))),
+                        };
+                        if let Some(message) = message {
+                            self.error(report, "unknown-substitution", at, message);
+                        }
                         Value::from("")
                     })
                 };
-                match SUB.captures(text) {
-                    Some(whole) if whole[0].len() == text.len() => get(&whole[1]),
-                    _ => Value::Text(SUB.replace_all(text, |m: &regex::Captures| get(&m[1]).show()).into_owned()),
+                match &pieces(text)[..] {
+                    [Piece::Name(name)] => get(name),
+                    pieces => {
+                        let mut out = String::new();
+                        for piece in pieces {
+                            match piece {
+                                Piece::Plain(text) => out.push_str(text),
+                                Piece::Escaped => out.push_str("$("),
+                                Piece::Name(name) => out.push_str(&get(name).show()),
+                            }
+                        }
+                        Value::Text(out)
+                    }
                 }
             }
             _ => value.clone(),
@@ -390,11 +501,13 @@ impl<'a> Model<'a> {
         }
         let owners = self.claim_names(definition, prefix, report);
         self.add_bodies(definition, scope, values, report);
+        let settings = definition.map("settings");
         for (name, c) in definition.map("components") {
             let count = c.get("count").and_then(Value::as_int);
             let copies: Vec<(String, Option<i128>)> = count.map_or_else(|| vec![(name.clone(), None)], |n| (1..=n).map(|i| (format!("{name}{i}"), Some(i))).collect());
             let changes = c.map("copies");
-            for unknown in changes.keys().filter(|k| !copies.iter().any(|(copy, _)| copy == *k)) {
+            let made: HashSet<&str> = if changes.is_empty() { HashSet::new() } else { copies.iter().map(|(copy, _)| copy.as_str()).collect() };
+            for unknown in changes.keys().filter(|k| !made.contains(k.as_str())) {
                 let (first, last) = (&copies[0].0, &copies[copies.len() - 1].0);
                 self.error(
                     report,
@@ -420,16 +533,20 @@ impl<'a> Model<'a> {
                 if let Some(index) = index {
                     known.insert("index".to_string(), Value::Int(*index));
                 }
-                let one = self.substitute(&Value::Map(one), &known, Thing::Part(&format!("{prefix}{copy}")), report);
+                let one = self.substitute(&Value::Map(one), Known { values: &known, settings }, Thing::Part(&format!("{prefix}{copy}")), report);
                 self.draw_part(prefix, copy, index.map(|index| (name.as_str(), index)), &one, libraries);
-                self.add_component(scope, copy, &one, report);
+                self.add_component(scope, copy, name, &one, report);
+                let path = format!("{prefix}{copy}");
+                if !self.parts.contains_key(&path) && !self.assemblies.contains_key(&path) {
+                    self.lose_part(prefix, &path, &one);
+                }
             }
         }
         for (name, link) in definition.map("links") {
             if self.is_too_large() {
                 return;
             }
-            let link = self.substitute(link, values, Thing::Link(&format!("{prefix}{name}")), report);
+            let link = self.substitute(link, Known { values, settings }, Thing::Link(&format!("{prefix}{name}")), report);
             self.add_link(prefix, name, &link, libraries, report);
         }
     }
@@ -508,12 +625,13 @@ impl<'a> Model<'a> {
                 let message = "an assembly cannot bring its own physics: two robots could then never push each other. Write motion: free. The project names the physics";
                 self.error(report, "assembly-motion", Thing::Body(&path), message);
             }
-            let facts = self.substitute(body, values, Thing::Body(&path), report);
+            let facts = self.substitute(body, Known { values, settings: definition.map("settings") }, Thing::Body(&path), report);
             self.bodies.insert(path, Body { facts, motion, prefix: scope.prefix.to_string() });
         }
     }
 
-    fn add_component(&mut self, scope: Scope, name: &str, c: &Value, report: &mut Report) {
+    /// `written` is the name in the file. For a part with a count it is not `name`.
+    fn add_component(&mut self, scope: Scope, name: &str, written: &str, c: &Value, report: &mut Report) {
         let path = format!("{}{name}", scope.prefix);
         let type_ = c.text("type");
         let is_unknown = type_ == "unknown";
@@ -523,7 +641,9 @@ impl<'a> Model<'a> {
             }
             (Arc::new(part_of_unknown_type(c)), None)
         } else {
-            let Some((d, home)) = self.find(type_, scope.libraries, Thing::Part(&path), report) else {
+            // The file has the type once, so all copies have one finding: the report never holds the same one twice.
+            let (counted, on) = (self.as_written(scope.prefix, written), On::Part(path.clone()));
+            let Some((d, home)) = self.find(type_, scope.libraries, Thing::Place(&counted, Some(&on)), report) else {
                 return;
             };
             (Arc::clone(d), Some(home.clone()))
@@ -565,6 +685,10 @@ impl<'a> Model<'a> {
             return;
         }
         if let (true, Some(home)) = (kind == "assembly", &home) {
+            let counted = self.as_written(scope.prefix, written);
+            if counted != path {
+                self.written.insert(format!("{path}/"), format!("{counted}/"));
+            }
             self.add_assembly(scope, &path, c, &d, home, &settings, motion, report);
             return;
         }
@@ -632,6 +756,7 @@ impl<'a> Model<'a> {
         self.assemblies.insert(path.to_string(), d.map("ports").keys().cloned().collect());
         let mut libraries = home.others.clone();
         libraries.insert("this".to_string(), home.clone());
+        self.set_later.extend(c.map("set").keys().map(|key| format!("{inside}{key}")));
         self.open.push(me);
         self.add(d, &inside, &libraries, settings, report);
         self.open.pop();
@@ -698,7 +823,10 @@ links: { l: { cable: lib/patch, ports: [one.net, two.net] } }",
     fn substitution_that_is_not_known() {
         assert_eq!(
             project("components: { s: { type: lib/switch, ports: { p1: { address: 10.0.$(x).1 } } } }"),
-            ["error[unknown-substitution] p s: $(x) is not known here. Known: name", "error[bad-value] p s.p1: address: '10.0..1' does not appear to be an IPv4 or IPv6 interface",]
+            [
+                "error[unknown-substitution] p s: $(x) is not known here. Known: name. To write a plain $(, write $$(",
+                "error[bad-value] p s.p1: address: '10.0..1' does not appear to be an IPv4 or IPv6 interface",
+            ]
         );
     }
 

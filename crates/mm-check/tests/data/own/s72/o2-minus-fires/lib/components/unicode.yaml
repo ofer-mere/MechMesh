@@ -1,0 +1,12 @@
+format: 1
+kind: component
+id: unicode
+name: A
+summary: B
+placeholder_values: false
+ports: { p: { type: rs485 } }
+settings: { x: { type: temperature, default: 40degC } }
+sources: { s: { url: "https://example.com/made-up", opened: "2026-12-27", file: s.txt, sha256: c63765efa28f74ba2f6346f1269667fdc83c64db67b346e5fb802ff0e7afb30e } }
+evidence:
+  - { for: settings.x, source: s, line: 2, quote: "−40 °C" }
+  - { for: ports.p, how: guess, why: x }

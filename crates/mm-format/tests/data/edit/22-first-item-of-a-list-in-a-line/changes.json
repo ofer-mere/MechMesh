@@ -1,0 +1,1 @@
+{"changes": [{"remove": ["links","net","ports",0]}], "covers": ["remove-inline"], "takes": ["a.can, "]}

@@ -18,6 +18,9 @@ pub mod library;
 mod links;
 pub mod model;
 mod networks;
+mod pairs;
+#[cfg(test)]
+mod pairwise;
 mod paths;
 pub mod place;
 mod placing;
@@ -28,6 +31,8 @@ pub mod protocols;
 pub mod quotes;
 mod registers;
 pub mod report;
+pub mod rules;
+mod same;
 mod scenarios;
 pub mod system;
 #[cfg(test)]
@@ -36,6 +41,7 @@ pub mod values;
 pub mod view;
 mod wiring;
 pub mod wording;
+pub mod work;
 mod written_units;
 
 pub use checker::{Checker, Places, resolve};

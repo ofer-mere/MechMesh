@@ -1,0 +1,5 @@
+errors
+error | * | * | "-1kg"
+error | * | * | "-2m"
+error | * | * | "-3mm"
+error | * | * | "-4A"

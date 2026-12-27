@@ -1,0 +1,1 @@
+{"changes": [{"remove": ["scenarios","s","events",0,"note"]}], "covers": ["remove-dash","remove-only"], "takes": ["note: a"]}

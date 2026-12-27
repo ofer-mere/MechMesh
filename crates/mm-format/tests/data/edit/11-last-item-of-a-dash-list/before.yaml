@@ -1,0 +1,6 @@
+format: 1
+kind: project
+name: t
+components: {}
+accepted:
+  - { rule: silent, at: a, reason: not used }

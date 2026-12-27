@@ -1,0 +1,1 @@
+{"changes": [{"put": ["components","gps","settings","rate"], "value": "10Hz"}], "covers": ["put-value"], "takes": ["5Hz"]}

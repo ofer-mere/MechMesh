@@ -1,16 +1,17 @@
-// Writes src/shared/*.gen.ts from the schemas in proto/. With --check it only compares.
-import { readFileSync, writeFileSync } from 'node:fs'
+// Writes src/shared/<name>.gen.ts for every schema in proto/. With --check it only compares.
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { compileFromFile } from 'json-schema-to-typescript'
+import { PROTO, schemas } from './schemas.mjs'
 
-const root = new URL('../', import.meta.url)
 let old = false
-for (const name of ['system-view', 'findings']) {
-  const text = await compileFromFile(decodeURIComponent(new URL(`../proto/${name}.schema.json`, root).pathname.replace(/^\/([A-Za-z]:)/, '$1')), {
-    bannerComment: `/* Made by scripts/make-types.mjs from proto/${name}.schema.json. Do not edit. */`,
+for (const { name, file: from } of schemas) {
+  const text = await compileFromFile(PROTO + from, {
+    bannerComment: `/* Made by scripts/make-types.mjs from proto/${from}. Do not edit. */`,
     style: { singleQuote: true, semi: false },
+    cwd: PROTO, // a schema may name a form of the file beside it
   })
-  const file = new URL(`src/shared/${name}.gen.ts`, root)
-  if (process.argv.includes('--check')) old ||= readFileSync(file, 'utf8').replaceAll('\r\n', '\n') !== text
+  const file = new URL(`../src/shared/${name}.gen.ts`, import.meta.url)
+  if (process.argv.includes('--check')) old ||= !existsSync(file) || readFileSync(file, 'utf8').replaceAll('\r\n', '\n') !== text
   else writeFileSync(file, text)
 }
 if (old) {

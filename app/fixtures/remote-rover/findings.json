@@ -221,7 +221,7 @@
   {
    "level": "notice",
    "rule": "cannot-run-yet",
-   "text": "can be checked, but not run: the code of 8 parts does not exist yet (battery, differential-drive, ethernet-switch, ip-gateway, leo-terminal, motor-drive, nat-router)",
+   "text": "can be checked, but not run: the code of 8 parts and 7 links does not exist yet (battery, can-bus, differential-drive, ethernet-switch, ethernet-wire, ip-cloud, ip-gateway, leo-broadband, leo-terminal, motor-drive, nat-router)",
    "file": "app/samples/remote-rover/project.yaml",
    "line": null,
    "variant": null,

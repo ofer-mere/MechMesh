@@ -50,8 +50,17 @@ impl Model<'_> {
     /// Is each body moved by one part that can do it, and is every place that a body names there?
     pub(crate) fn check_bodies(&self, report: &mut Report) {
         let mut moved = Moved::new();
+        let work = &self.checker.work;
         for (name, body) in &self.bodies {
+            work.begin(|| format!("the body {name}"));
+            let places = body.facts.map("joints").len() + body.facts.map("frames").len();
+            if !work.look(1 + places) {
+                return;
+            }
             self.check_body(name, body, &mut moved, report);
+            if work.is_over() {
+                return;
+            }
         }
         for (path, part) in &self.parts {
             self.check_place(path, part, &moved, report);
@@ -67,6 +76,7 @@ impl Model<'_> {
         self.check_body_values(name, &body.facts, report);
         if let Some(by) = self.motion(body) {
             match self.parts.get(&by) {
+                None if self.is_lost_part(&by) => {}
                 None => self.error(report, "motion-source", Thing::Body(name), format!("is moved by '{by}', which does not exist")),
                 Some(part) if part.moves() == "nothing" => {
                     let message = format!("is moved by {by}, but {} with way '{}' does not compute motion", part.def.text("id"), way_name(&part.way));
@@ -92,6 +102,10 @@ impl Model<'_> {
         let mut seen: HashSet<String> = [name.to_string()].into_iter().collect();
         let mut carrier = body.facts.str("attached_to");
         while let Some(up) = carrier {
+            // A name is written out and looked up for each step of the way (measured: about 0.3 millionths of a second).
+            if !self.checker.work.spend(20) {
+                return;
+            }
             let up = format!("{}{up}", body.prefix);
             let Some(next) = self.bodies.get(&up).filter(|_| !seen.contains(&up)) else {
                 self.error(report, "attached-to", Thing::Body(name), format!("'{up}' does not exist or is a circle"));
@@ -104,18 +118,19 @@ impl Model<'_> {
 
     /// Mass, size, joints and frames: units, and names that belong together.
     fn check_body_values(&self, name: &str, facts: &Value, report: &mut Report) {
-        for (key, type_) in [("mass", "mass"), ("size", "position")] {
-            if let Some(value) = facts.get(key) {
-                self.check_quantity(report, Thing::Body(name), key, value, type_, None);
-            }
+        if let Some(value) = facts.get("mass") {
+            self.check_quantity(report, Thing::Body(name), "mass", value, "mass", None);
+        }
+        if let Some(Err(e)) = facts.get("size").map(|size| self.checker.check_size(size)) {
+            self.error(report, "bad-value", Thing::Body(name), format!("size: {e}"));
         }
         for group in ["joints", "frames"] {
             for (entry, place) in facts.map(group) {
                 for problem in self.checker.place_problems(place) {
                     self.error(report, "bad-value", Thing::Body(name), format!("{group}.{entry}.{problem}"));
                 }
-                if let Some(value) = place.get("radius") {
-                    self.check_quantity(report, Thing::Body(name), &format!("{group}.{entry}.radius"), value, "length", None);
+                if let Some(Err(e)) = place.get("radius").map(|radius| self.checker.measure(radius, "joint-radius")) {
+                    self.error(report, "bad-value", Thing::Body(name), format!("{group}.{entry}.radius: {e}"));
                 }
             }
         }
@@ -133,7 +148,7 @@ impl Model<'_> {
     fn check_place(&self, path: &str, part: &Part, moved: &Moved, report: &mut Report) {
         let can = part.moves();
         let moves = moved.get(path).map_or(&[][..], Vec::as_slice);
-        if can != "nothing" && moves.is_empty() {
+        if can != "nothing" && moves.is_empty() && !self.lost_movers.contains(path) {
             let message = format!("computes motion with way '{}', but no body is moved by it. Name it in 'motion', or set its way to none", way_name(&part.way));
             self.error(report, "motion-source", Thing::Part(path), message);
         }
@@ -150,10 +165,16 @@ impl Model<'_> {
         }
         let writes: BTreeSet<&str> = part.def.strings("writes").into_iter().chain(part.way_facts().strings("writes")).collect();
         let mut needs = writes.clone();
-        needs.extend(part.def.strings("reads"));
+        needs.extend(part.def.strings("reads").into_iter().chain(part.way_facts().strings("reads")));
         if part.body.is_none() && !needs.is_empty() && can == "nothing" && !part.is_off() {
             let needs: Vec<&str> = needs.into_iter().collect();
             self.error(report, "needs-body", Thing::Part(path), format!("uses {} from the world, so it must be on a body", needs.join(", ")));
+        } else if part.body.is_none() {
+            for (word, name) in [("joint", &part.joint), ("frame", &part.frame)] {
+                if let Some(name) = name.as_ref().filter(|name| *name != "none") {
+                    self.warning(report, "needs-body", Thing::Part(path), format!("{word} '{name}' has no meaning, because the part is on no body"));
+                }
+            }
         }
         for (word, name) in [("joint", &part.joint), ("frame", &part.frame)] {
             let (Some(name), Some(on), Some(body)) = (name, &part.body, body) else { continue };

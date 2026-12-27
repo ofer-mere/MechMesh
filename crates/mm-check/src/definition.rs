@@ -7,7 +7,7 @@ use crate::evidence::paths_of;
 use crate::library::Library;
 use crate::place::At;
 use crate::ports::expand_ports;
-use crate::report::Report;
+use crate::report::{Level, Report};
 use crate::values::{compare, overlay, weight};
 use crate::wording::{names, show_or_none};
 use indexmap::IndexMap;
@@ -15,11 +15,30 @@ use mm_types::{Map, Value, with_article};
 use std::cmp::Ordering;
 use std::collections::{BTreeSet, HashSet};
 
-/// Names that every component has already, so that a definition cannot use them for a port or a setting.
-pub const RESERVED_IN_COMPONENT: [&str; 3] = ["run", "way", "powered"];
+/// Names that have a meaning of their own in a path, so that no definition can use them for a port, a setting and so on.
+pub const RESERVED: [&str; 6] = ["world", "bodies", "time", "run", "way", "powered"];
 
 /// All versions of one definition can take so many bytes when they are written out.
 const MAX_VERSIONS_WEIGHT: usize = 512 * 1024 * 1024;
+
+/// The names in one group of a definition.
+fn keys(group: &Map) -> Vec<&str> {
+    group.keys().map(String::as_str).collect()
+}
+
+/// A path such as `gps.rate` must mean one thing, so a name can stand only once in all groups of a definition.
+fn check_names<const N: usize>(at: &str, groups: [(&'static str, Vec<&str>); N], report: &mut Report) {
+    let mut seen: IndexMap<&str, &str> = IndexMap::new();
+    for (group, names) in groups {
+        for name in names {
+            if seen.contains_key(name) || RESERVED.contains(&name) {
+                let first = seen.get(name).unwrap_or(&"the built-in names");
+                report.error("name-clash", at, format!("'{name}' in {group} is already used in {first}"));
+            }
+            seen.insert(name, group);
+        }
+    }
+}
 
 impl Checker {
     /// Check a definition that was read, and written out if it is based on another one.
@@ -44,8 +63,14 @@ impl Checker {
                 self.check_definition(&one, report, library);
             }
         }
+        self.work.begin(|| format!("the definition {at}"));
+        // The size of the data stands for the comparisons, because most rules look at each value once.
+        if !self.work.spend(weight(d) / 8) {
+            return;
+        }
         match d.text("kind") {
             "assembly" => {
+                check_names(at, [("ports", keys(d.map("ports"))), ("settings", keys(d.map("settings")))], report);
                 self.check_settings(d, report);
                 self.check_handed_on(d, library, report);
                 return;
@@ -75,16 +100,7 @@ impl Checker {
                 return;
             }
         };
-        let mut seen: IndexMap<&str, &str> = IndexMap::new();
-        for group in ["ports", "settings", "faults", "outputs"] {
-            for name in if group == "ports" { ports.keys() } else { d.map(group).keys() } {
-                if seen.contains_key(name.as_str()) || RESERVED_IN_COMPONENT.contains(&name.as_str()) {
-                    let first = seen.get(name.as_str()).unwrap_or(&"the built-in names");
-                    report.error("name-clash", at, format!("'{name}' in {group} is already used in {first}"));
-                }
-                seen.insert(name, group);
-            }
-        }
+        check_names(at, [("ports", keys(&ports)), ("settings", keys(d.map("settings"))), ("faults", keys(d.map("faults"))), ("outputs", keys(d.map("outputs")))], report);
         for (name, port) in d.map("ports") {
             let place = At::from(format!("{at}.{name}"));
             self.check_port(&place, port, &library.protocols, report);
@@ -108,8 +124,8 @@ impl Checker {
         self.check_setup(d, &ports, report, library);
         let ways = d.map("ways");
         for (slot, file) in d.get("payload").map(|p| p.map("files")).into_iter().flatten() {
-            if let Some(importer) = file.str("importer").filter(|i| library.code("importers", i).is_none()) {
-                report.error("unknown-behaviour", at, format!("file '{slot}': importer '{importer}' is not listed in library.yaml under importers"));
+            if let Some((importer, level)) = file.str("importer").and_then(|i| Some((i, library.lacks_code("importers", i)?))) {
+                report.add(level, "unknown-behaviour", at, format!("file '{slot}': importer '{importer}' is not listed in library.yaml under importers{}", or_unread(level)));
             }
             for way in file.strings("needed_by") {
                 if !ways.contains_key(way) {
@@ -117,18 +133,25 @@ impl Checker {
                 }
             }
         }
+        self.check_world_items(d, report);
         for place in std::iter::once(d).chain(ways.values()) {
+            for port in place.map("host_ports").keys() {
+                if !d.map("ports").contains_key(port) {
+                    report.error("unknown-port", at, format!("host_ports names '{port}', which is not a port"));
+                }
+            }
+        }
+    }
+
+    /// What a definition and its ways read from the world and write to it.
+    fn check_world_items(&self, d: &Value, report: &mut Report) {
+        for place in std::iter::once(d).chain(d.map("ways").values()) {
             for word in ["reads", "writes"] {
                 let known = self.vocab.get("world").map(|w| w.map(word));
                 for item in place.strings(word) {
                     if !known.is_some_and(|k| k.contains_key(item)) {
-                        report.error("unknown-world-item", at, format!("{word}: '{item}' is not known"));
+                        report.error("unknown-world-item", d.text("id"), format!("{word}: '{item}' is not known"));
                     }
-                }
-            }
-            for port in place.map("host_ports").keys() {
-                if !d.map("ports").contains_key(port) {
-                    report.error("unknown-port", at, format!("host_ports names '{port}', which is not a port"));
                 }
             }
         }
@@ -156,6 +179,9 @@ impl Checker {
     /// The rules that only a link type has.
     fn check_link_type(&self, d: &Value, report: &mut Report) {
         let at = d.text("id");
+        let groups = ["conditions", "settings", "faults", "outputs"].map(|group| (group, keys(d.map(group))));
+        check_names(at, groups, report);
+        self.check_world_items(d, report);
         let direct = d.strings("joins");
         let joined: Vec<&str> = d.map("sides").values().flat_map(|s| s.strings("joins")).collect();
         for medium in direct.iter().chain(&joined) {
@@ -279,8 +305,8 @@ impl Checker {
                 }
             }
             for (key, table) in [("behaviour", "behaviours"), ("adapter", "adapters")] {
-                if let Some(code) = way.str(key).filter(|c| library.code(table, c).is_none()) {
-                    report.error("unknown-behaviour", at, format!("way '{name}': {key} '{code}' is not listed in library.yaml under {table}"));
+                if let Some((code, level)) = way.str(key).and_then(|c| Some((c, library.lacks_code(table, c)?))) {
+                    report.add(level, "unknown-behaviour", at, format!("way '{name}': {key} '{code}' is not listed in library.yaml under {table}{}", or_unread(level)));
                 }
             }
             if way.text("kind") == "stepped" && d.text("kind") == "component" {
@@ -378,6 +404,11 @@ fn check_sharing(d: &Value, ports: &Map, report: &mut Report) {
             }
         }
     }
+}
+
+/// What a message adds if the answer is not sure.
+fn or_unread(level: Level) -> &'static str {
+    if level == Level::NotChecked { ". A library that could not be read may list it" } else { "" }
 }
 
 #[cfg(test)]

@@ -1,0 +1,1 @@
+{"changes": [{"remove": ["components","gps"]}], "covers": ["remove-block"], "takes": ["  gps:\n    type: lib/gps-receiver\n    # facing up\n    label: Front GPS   # the good one\n"]}

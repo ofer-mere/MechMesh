@@ -1,0 +1,2 @@
+5 Vdc
+5 milliseconds

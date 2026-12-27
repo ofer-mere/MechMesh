@@ -1,0 +1,7 @@
+format: 1
+kind: component
+id: file-name
+name: A
+summary: B
+placeholder_values: true
+ports: { p: { type: can } }

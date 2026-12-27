@@ -1,6 +1,6 @@
 placeholder[generic-parts] examples/broken/44-three-terminators.yaml: 3 parts are generic. All their values are invented: one, two, three
 notice[generic-links] examples/broken/44-three-terminators.yaml: 1 links have a type with invented default values: bus (can-bus)
 error[termination] examples/broken/44-three-terminators.yaml bus: 3 terminators (one.can, two.can, three.can). A bus needs two, one at each end
-notice[cannot-run-yet] examples/broken/44-three-terminators.yaml: can be checked, but not run: the code of 3 parts does not exist yet (renode)
+notice[cannot-run-yet] examples/broken/44-three-terminators.yaml: can be checked, but not run: the code of 3 parts and 1 links does not exist yet (can-bus, renode)
 1 errors, 0 warnings, 0 not checked, 1 about invented values, 2 to know
 exit 1

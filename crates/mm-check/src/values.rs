@@ -4,13 +4,64 @@ use crate::addresses::InterfaceAddress;
 use crate::checker::Checker;
 use crate::wording::joined;
 use mm_types::value::quote;
-use mm_types::{Map, Value};
-use regex::Regex;
+use mm_types::{Decimal, Map, Value};
 use std::cmp::Ordering;
-use std::sync::LazyLock;
 
-/// `$(name)` in a text: the place where the value of an assembly setting goes.
-pub static SUB: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\$\(([^)]*)\)").expect("the pattern is right"));
+/// A piece of a text that can hold `$(name)`, the place where the value of an assembly setting goes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Piece<'t> {
+    Plain(&'t str),
+    /// `$$(`, which stands for a plain `$(`. Nothing is put in its place.
+    Escaped,
+    /// The name between `$(` and `)`. Without a `)` it is no name, but plain text.
+    Name(&'t str),
+}
+
+/// The pieces of a text, in its order.
+pub(crate) fn pieces<'t>(text: &'t str) -> Vec<Piece<'t>> {
+    let mut out = Vec::new();
+    let plain = |text: &'t str| (!text.is_empty()).then_some(Piece::Plain(text));
+    let mut rest = text;
+    while let Some(start) = rest.find("$(") {
+        let (before, after) = (&rest[..start], &rest[start + 2..]);
+        if let Some(before) = before.strip_suffix('$') {
+            out.extend(plain(before));
+            out.push(Piece::Escaped);
+            rest = after;
+            continue;
+        }
+        let Some((name, behind)) = after.split_once(')') else {
+            out.extend(plain(&rest[..start + 2]));
+            rest = after;
+            continue;
+        };
+        out.extend(plain(before));
+        out.push(Piece::Name(name));
+        rest = behind;
+    }
+    out.extend(plain(rest));
+    out
+}
+
+/// Is there a `$(name)` somewhere in this value? `$$(` is a plain `$(`, and no name.
+pub(crate) fn holds_name(value: &Value) -> bool {
+    match value {
+        Value::Text(text) => text.contains("$(") && pieces(text).iter().any(|piece| matches!(piece, Piece::Name(_))),
+        Value::List(list) => list.iter().any(holds_name),
+        Value::Map(map) => map.values().any(holds_name),
+        _ => false,
+    }
+}
+
+/// The same value with `$(` in the place of each `$$(`.
+pub(crate) fn unescaped(value: &Value) -> Value {
+    match value {
+        Value::Text(text) if text.contains("$$(") => Value::Text(text.replace("$$(", "$(")),
+        Value::List(list) => Value::List(list.iter().map(unescaped).collect()),
+        Value::Map(map) => Value::Map(map.iter().map(|(key, value)| (key.clone(), unescaped(value))).collect()),
+        _ => value.clone(),
+    }
+}
 
 /// About how many bytes a value takes in memory, to stop before it is copied too often.
 pub(crate) fn weight(value: &Value) -> usize {
@@ -109,6 +160,18 @@ impl Checker {
     /// unit, and a list of quantities becomes a list of such numbers. All other values come
     /// back unchanged. The error is a plain message for the user.
     pub fn check_value(&self, value: &Value, type_: &str, spec: Option<&Value>) -> Result<Value, String> {
+        let read = self.read_value(value, type_, spec)?;
+        // What holds for each value of this quantity.
+        if let (Value::Dec(number), Some(least)) = (&read, self.least(type_)) {
+            if *number < self.units.parse(least, type_)? {
+                return Err(format!("{} is below the lowest allowed value {}", value.show(), least.show()));
+            }
+        }
+        Ok(read)
+    }
+
+    /// The same without the lowest value of the quantity: a test may ask for a value that cannot be.
+    pub(crate) fn read_value(&self, value: &Value, type_: &str, spec: Option<&Value>) -> Result<Value, String> {
         let limit = |name: &str| spec.and_then(|s| s.get(name));
         let shown = || value.show();
         if self.units.is_quantity(type_) {
@@ -185,6 +248,23 @@ impl Checker {
             _ => return Err(format!("unknown value type '{type_}'")),
         }
         Ok(value.clone())
+    }
+
+    /// The value that nothing of this quantity can be below, if there is one.
+    pub(crate) fn least(&self, quantity: &str) -> Option<&Value> {
+        self.quantities.get(quantity)?.get("least")
+    }
+
+    /// A value that `other_values` of the vocabulary describes, in the base unit.
+    pub(crate) fn measure(&self, value: &Value, name: &str) -> Result<Decimal, String> {
+        let spec = self.vocab.map("other_values").get(name).ok_or_else(|| format!("unknown value '{name}'"))?;
+        Ok(self.check_value(value, spec.text("type"), Some(spec))?.as_decimal().unwrap_or_default())
+    }
+
+    /// Three lengths, none of them below 0: the size of a body or an obstacle.
+    pub(crate) fn check_size(&self, value: &Value) -> Result<(), String> {
+        self.check_value(value, "position", None)?;
+        value.as_list().unwrap_or_default().iter().try_for_each(|length| self.measure(length, "body-size").map(|_| ()))
     }
 
     /// What is wrong with the values in `at` and `facing` of a part, a port, a body, a frame or an obstacle.
