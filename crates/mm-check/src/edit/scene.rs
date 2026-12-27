@@ -4,10 +4,10 @@
 use super::write::{self, Change as Writes};
 use super::{ANSWER, Cut, Done, Line, Operation, PATCH, Patch, PatchOfFile, Plan, Refusal, Stop};
 use crate::checker::Checker;
-use crate::folders::NotRead;
+use crate::folders::{MAX_YAML, NotRead};
 use crate::model::Model;
 use crate::offer::PROJECT;
-use crate::report::Report;
+use crate::report::{Finding, Report};
 use crate::view::Drawing;
 use mm_format::edit::{Change, Code, Splice, edit, fingerprint, take_back};
 use mm_format::{Lines, Step, load};
@@ -79,7 +79,7 @@ impl Open {
     }
 
     /// The line that this one was before the whole request.
-    fn first_line(&self, line: usize) -> usize {
+    pub(super) fn first_line(&self, line: usize) -> usize {
         let Some(text) = self.text.as_deref().filter(|_| !self.splices.is_empty()) else { return line };
         let mut at = line_starts(text).nth(line.saturating_sub(1)).unwrap_or(text.len());
         for splice in self.splices.iter().rev() {
@@ -211,7 +211,8 @@ pub(super) fn cut(data: &mut Value, at: &[Step]) {
 pub(super) struct Scene<'c> {
     pub checker: &'c mut Checker,
     pub project: Open,
-    /// A layout file that cannot be read stops only the edits that would change it.
+    /// A layout file with wrong content stops only the edits that would change it, or need to look into it. One that is a
+    /// link, or that this user may not read, stops every edit: nobody can say what it holds.
     layout: Result<Open, String>,
     layout_path: PathBuf,
     layout_bytes: Option<Vec<u8>>,
@@ -231,13 +232,14 @@ fn unreadable(name: &str, why: &str) -> Refusal {
 
 impl<'c> Scene<'c> {
     pub(super) fn open(checker: &'c mut Checker, project: &Path, layout: &Path) -> Result<Scene<'c>, Stop> {
-        let read = |path: &Path| -> Result<Option<Vec<u8>>, Stop> {
+        let read = |path: &Path, what_to_do: &str| -> Result<Option<Vec<u8>>, Stop> {
             if !write::is_normal(path)? {
                 return Ok(None);
             }
-            checker.bytes(path).map(Some).map_err(|(NotRead::TooLarge(why) | NotRead::Unreadable(why))| unreadable(&checker.show(path), &why).into())
+            checker.bytes(path).map(Some).map_err(|(NotRead::TooLarge(why) | NotRead::Unreadable(why))| unreadable(&checker.show(path), &format!("{why}{what_to_do}")).into())
         };
-        let (bytes, layout_bytes) = (read(project)?, read(layout)?);
+        let (bytes, layout_bytes) =
+            (read(project, "")?, read(layout, ". Every edit looks at this file. Make it readable, or take it away: only the places of the drawing are in it")?);
         let local_path = local_of(project);
         let is_there = matches!(write::is_normal(&local_path), Ok(true));
         let local_bytes = is_there.then(|| checker.bytes(&local_path).ok()).flatten();
@@ -376,9 +378,12 @@ impl<'c> Scene<'c> {
                 self.layout.as_mut().map_err(|why| unreadable(&layout, why))?.take_back(file)?;
             }
         }
+        let is_gone = patch.files.iter().any(|file| file.file == layout && file.before.is_none());
+        let notes =
+            is_gone.then(|| format!("{layout} is gone, and with it all places of the drawing. There was no such file before the edit that was undone.")).into_iter().collect();
         let files = patch.files.iter().map(|file| if file.file == self.project.name { Some(self.project.patch()) } else { self.layout.as_ref().ok().map(Open::patch) });
         let patch = Patch { form: PATCH.to_string(), files: files.flatten().collect() };
-        Ok(Done { form: ANSWER, title: "Undo".to_string(), names: Vec::new(), notes: Vec::new(), gone: Vec::new(), patch })
+        Ok(Done { form: ANSWER, title: "Undo".to_string(), names: Vec::new(), notes, gone: Vec::new(), patch })
     }
 
     pub(super) fn changes(&self) -> [Writes<'_>; 2] {
@@ -396,6 +401,10 @@ impl<'c> Scene<'c> {
             return Err(no(format!("{}{why}", before(at))));
         }
         match &self.layout {
+            // The next edit could not read it.
+            Ok(open) if open.is_changed() && open.now().is_some_and(|text| text.len() as u64 > MAX_YAML) => {
+                Err(no(format!("{} would be larger than {} MiB, and that is the limit for a file of this kind", open.name, MAX_YAML / 1024 / 1024)))
+            }
             Ok(open) if open.is_changed() => is_layout(self.checker, &open.data, open.text.is_some()).map_or(Ok(()), |why| Err(no(why))),
             _ => Ok(()),
         }
@@ -457,6 +466,13 @@ impl<'c> Scene<'c> {
         let mut drawing = model.drawing.take().unwrap_or_default();
         drawing.know_copies(&project);
         Ok(work(&model, &drawing, &whole))
+    }
+
+    /// What the checker says about the project with these data, in all its variants.
+    pub(super) fn findings(&mut self, project: &Value) -> Vec<Finding> {
+        let mut report = Report::new();
+        let _ = self.checker.check_project(&self.project.path, project, true, &mut report);
+        report.items().to_vec()
     }
 
     /// The project without what does not have the right shape yet: an operation before may have done one half of it.

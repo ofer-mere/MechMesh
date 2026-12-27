@@ -21,7 +21,7 @@ impl Disconnect {
         let link = self.link.path.as_str();
         let (at, port) = find_end(scene, &self.link, &self.port)?;
         let project = &scene.project.data;
-        if project.map("links")[link].has("cable") {
+        if project.map("links").get(link).is_some_and(|link| link.has("cable")) {
             return Err(Refusal::new("cable-needs-two", "a cable needs two ports. Plug this end elsewhere, or remove the cable").into());
         }
         let direction = |of: &str| [Step::from("links"), link.into(), "from".into(), of.into()].to_vec();

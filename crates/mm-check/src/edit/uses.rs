@@ -361,18 +361,43 @@ impl Scene<'_> {
         self.file(file).map_or((String::new(), 1), |open| (open.name.clone(), open.line(at)))
     }
 
-    /// The sentence that comments and scripts keep the old name, if there may be one in them.
+    /// The sentence that comments and scripts keep the old name, if there may be one in them. The lines are those of the
+    /// files before the whole request, as in the list of what is gone.
     pub(super) fn what_was_not_changed(&self, words: &[String]) -> Option<String> {
-        let project = &self.project.data;
-        let has_script = |tests: &Value| tests.as_map().into_iter().flatten().any(|(_, test)| test.has("script"));
-        let mut all = project.map("scenarios").values();
-        let scripts = all.any(|scenario| scenario.has("script") || scenario.get("tests").is_some_and(has_script)) || project.get("tests").is_some_and(has_script);
-        let texts = [self.project.text.as_deref(), self.layout().ok().and_then(|open| open.text.as_deref())];
-        // A `#` in a quoted text counts too: a sentence too many does no harm.
-        let comments = texts.into_iter().flatten().flat_map(|text| text.split(['\n', '\r'])).filter_map(|line| Some(line.split_once('#')?.1));
         let is_word = |c: char| c.is_ascii_alphanumeric() || c == '_';
-        let mut in_comments = comments.flat_map(|comment| comment.split(move |c| !is_word(c)));
-        (scripts || in_comments.any(|word| words.iter().any(|name| name == word))).then(|| "Comments and scripts were not changed.".to_string())
+        let is_named = |text: &str| text.split(|c| !is_word(c)).any(|word| words.iter().any(|name| name == word));
+        let lines = |of: &Open| -> Vec<usize> {
+            let text = of.text.as_deref().unwrap_or("").replace("\r\n", "\n");
+            // A `#` in a quoted text counts too: a line too many does no harm.
+            let numbered = text.split(['\n', '\r']).enumerate().filter(|(_, line)| line.split_once('#').is_some_and(|(_, comment)| is_named(comment)));
+            numbered.map(|(n, _)| of.first_line(n + 1)).collect()
+        };
+        let project = &self.project.data;
+        let mut scripts: Vec<usize> = Vec::new();
+        let mut script = |at: Vec<Step>| scripts.extend(value_at(project, &at).map(|_| self.project.first_line(self.project.line(&at))));
+        let of_tests = |tests: &Value| tests.as_map().into_iter().flatten().map(|(name, _)| name.clone()).collect::<Vec<_>>();
+        project.get("tests").map(of_tests).into_iter().flatten().for_each(|test| script(steps(&["tests", &test, "script"])));
+        for (name, scenario) in project.map("scenarios") {
+            script(steps(&["scenarios", name, "script"]));
+            scenario.get("tests").map(of_tests).into_iter().flatten().for_each(|test| script(steps(&["scenarios", name, "tests", &test, "script"])));
+        }
+        let numbers = |mut all: Vec<usize>| {
+            all.sort_unstable();
+            all.dedup();
+            let word = if all.len() == 1 { "line" } else { "lines" };
+            format!("{word} {}", all.iter().map(usize::to_string).collect::<Vec<_>>().join(", "))
+        };
+        let mut places = Vec::new();
+        for open in [Some(&self.project), self.layout().ok()].into_iter().flatten() {
+            let found = lines(open);
+            if !found.is_empty() {
+                places.push(format!("a comment has the name in {} of {}", numbers(found), open.name));
+            }
+        }
+        if !scripts.is_empty() {
+            places.push(format!("a script may have it, see {} of {}", numbers(scripts), self.project.name));
+        }
+        (!places.is_empty()).then(|| format!("Comments and scripts were not changed: {}.", places.join("; ")))
     }
 }
 
