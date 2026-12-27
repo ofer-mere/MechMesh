@@ -220,7 +220,7 @@ impl Keeper {
     fn kill(&mut self, q: &Question, out: &mut Out) -> Reply {
         let (to, signal) = (q.arguments[0] as i32, q.arguments[1] as i32);
         let Some(line) = &self.questions else { return Reply::Error(Errno::PERM.raw_os_error()) };
-        if to == q.process {
+        if to == q.process && to > 0 {
             // A signal to itself, perhaps "stop": that must come from the call itself, or the call is broken off and made again
             self.seen.sent += 1;
             return Reply::CarryOut;

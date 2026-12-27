@@ -594,6 +594,9 @@ mod linux {
     }
 
     fn descriptors_stand_at_their_numbers_and_nothing_else_is_open(place: &Place) {
+        // Somebody has left one open for every program that we start
+        let leaked = File::open(place.user.join("secret")).unwrap();
+        rustix::io::fcntl_setfd(&leaked, rustix::io::FdFlags::empty()).unwrap();
         let ours = env::current_exe().unwrap();
         let said = File::create(&place.said).unwrap();
         let (mut far, near) = UnixStream::pair().unwrap();
