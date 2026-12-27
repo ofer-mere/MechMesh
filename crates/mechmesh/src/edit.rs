@@ -256,7 +256,8 @@ pub fn show(answer: Result<(String, bool), String>, is_json: bool, removes: bool
     });
     let hint = match error["code"].as_str() {
         Some("has-uses") if removes => "\nWith --with-uses these go too.",
-        Some("busy") => "\nmechmesh edit <project> --break-lock removes it.",
+        // Not for a link or a folder with the name of the lock: nobody removes that but a person.
+        Some("busy") if !words(&error["text"]).ends_with("by hand") => "\nmechmesh edit PROJECT --break-lock removes it.",
         _ => "",
     };
     let _ = writeln!(io::stderr(), "mechmesh: {}{uses}{hint}", words(&error["text"]));
@@ -279,8 +280,7 @@ fn done(ok: &Json, is_dry: bool) -> String {
 fn broken(target: &Path, is_json: bool) -> ExitCode {
     let file = if target.is_dir() { target.join("project.yaml") } else { target.to_path_buf() };
     match break_lock(&file) {
-        Ok(gone) if gone.is_empty() => print_answer("There was no lock", true),
-        Ok(gone) => print_answer(&format!("Removed {}", gone.join(", ")), true),
+        Ok(what) => print_answer(&what, true),
         Err(stop) => show(answer_of(stop), is_json, false, |_| String::new()),
     }
 }

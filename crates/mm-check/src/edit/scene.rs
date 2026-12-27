@@ -211,7 +211,8 @@ pub(super) fn cut(data: &mut Value, at: &[Step]) {
 pub(super) struct Scene<'c> {
     pub checker: &'c mut Checker,
     pub project: Open,
-    /// A layout file that cannot be read stops only the edits that would change it.
+    /// A layout file with wrong content stops only the edits that would change it, or need to look into it. One that is a
+    /// link, or that this user may not read, stops every edit: nobody can say what it holds.
     layout: Result<Open, String>,
     layout_path: PathBuf,
     layout_bytes: Option<Vec<u8>>,
