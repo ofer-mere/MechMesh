@@ -3,6 +3,7 @@
 //! The checker answers "does it all fit together?" before anything runs.
 //! It reads files. It never starts code.
 
+pub mod actions;
 pub mod addresses;
 mod air;
 mod bodies;
@@ -29,6 +30,7 @@ pub mod place;
 mod placing;
 pub mod ports;
 mod power;
+mod prepared;
 mod project;
 pub mod protocols;
 pub mod quotes;
@@ -51,5 +53,6 @@ mod written_units;
 pub use checker::{Checker, Places, resolve};
 pub use library::Library;
 pub use offer::Refused;
+pub use prepared::Prepared;
 pub use report::{Finding, Level, Report};
 pub use view::View;

@@ -5,8 +5,8 @@
     {"name": "gps", "attached_to": "base", "place": {"east_nm": 0, "north_nm": 0, "up_nm": 350000000, "yaw_ndeg": 0, "pitch_ndeg": 0, "roll_ndeg": 0}, "moves": "fixed"}],
   "end": 10000000000,
   "events": [
-    {"at_ns": 5000000000, "by": "scenario", "verb": {"cut": {"link": "can"}}, "for_ns": 1000000000},
-    {"at_ns": 7000000000, "by": "scenario", "verb": {"set": {"on": {"link": {"link": "can", "key": "delay"}}, "to": {"whole": 1000000}}}, "over_ns": 2000000000}],
+    {"at_ns": 5000000000, "by": "scenario", "verb": {"cut": {"link": "can"}}, "written": {"cut": "can", "for": "1s"}, "for_ns": 1000000000},
+    {"at_ns": 7000000000, "by": "scenario", "verb": {"set": {"on": {"link": {"link": "can", "key": "delay"}}, "to": {"whole": 1000000}}}, "written": {"set": "can.delay", "to": "1ms", "over": "2s"}, "over_ns": 2000000000}],
   "expect_crash": [], "largest_start_offset_ns": 10000000,
   "links": [{"behaviour": "can-bus", "break_test": {"slow": {"set": {"key": "disturbed", "to": {"decimal": "0.2"}, "written": "20%"}}, "shows": "delivered", "rises": "while_working"},
     "conditions": {}, "ends": ["computer.can", "drive.can"], "kind": "core/can-bus", "name": "can", "sends_again": true, "settings": {}, "smallest_delay_ns": 1},

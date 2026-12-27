@@ -56,7 +56,7 @@ fn what_is_not_used_is_not_written() {
 /// `at` of what somebody asks for is a wish. The record has the moment at which it really happened.
 #[test]
 fn an_asked_record_has_the_real_moment() {
-    let asked = Asked::new(Some(Time::new(5).unwrap()), By::Hand, Verb::Note { text: "t".into() });
+    let asked = Asked::new(Some(Time::new(5).unwrap()), By::Hand, Verb::Note { text: "t".into() }, WrittenEvent::from([("note".into(), "t".into())]));
     let record = AskedRecord::new(Time::new(9).unwrap(), Count::ZERO, asked);
-    assert_eq!(serde_json::to_value(record).unwrap(), json!({"time_ns": 9, "by": "hand", "number": 0, "verb": {"note": {"text": "t"}}}));
+    assert_eq!(serde_json::to_value(record).unwrap(), json!({"time_ns": 9, "by": "hand", "number": 0, "verb": {"note": {"text": "t"}}, "written": {"note": "t"}}));
 }

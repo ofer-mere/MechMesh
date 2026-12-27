@@ -8,7 +8,7 @@
   "tests": [
     {"name": "turned", "result": "passed", "text": "left.position was above 90deg.", "looks": 3, "needs": []},
     {"name": "stopped", "result": "failed", "text": "left.velocity was 0.1 deg/s, and had to be 0 deg/s.", "looks": 480, "first_ns": 5200000000, "value": {"decimal": "0.1"}, "needs": ["turned"]}],
-  "events": [{"time_ns": 5000000001, "by": "hand", "number": 0, "verb": {"cut": {"link": "can"}}, "for_ns": 2000000000}],
+  "events": [{"time_ns": 5000000001, "by": "hand", "number": 0, "verb": {"cut": {"link": "can"}}, "written": {"cut": "can", "for": "2s"}, "for_ns": 2000000000}],
   "by_hand": ["- { at: 5000000001ns, cut: can, for: 2s }"],
   "links": {"can": {"delivered": 5, "in_flight": 0, "lost": 0, "sent": 5, "outputs": {"load": {"number": "0.25"}}}},
   "lives": [{"part": "computer", "time_ns": 9, "what": "crashed", "kind": "ValueError", "text": "Traceback"}],

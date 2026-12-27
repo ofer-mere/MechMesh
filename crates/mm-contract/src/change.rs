@@ -11,10 +11,10 @@
 //! **A new fault of a link type is a new key in its definition and one branch in its own code.** Nothing in this file changes, and
 //! neither does the engine.
 
-use crate::{PortName, Value, strict};
+use crate::{PortName, Value, WrittenEvent, strict};
 use mm_types::{Count, Time};
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 /// What a link is told: see [`Link::change`](crate::Link::change).
@@ -119,6 +119,14 @@ pub struct Asked {
     pub at: Option<Time>,
     pub by: By,
     pub verb: Verb,
+    /// The same event as a person writes it in the project file, with units, `for`, `over` and `from`, and **without `at`:**
+    /// `{"set": "can.disturbed", "to": "5%", "for": "10s"}`. The names are full. With `at` in front it is a line for `events` of a scenario
+    /// that does the same. So a recording alone is enough to write these lines: a [`Value`] says neither percent nor milliseconds.
+    ///
+    /// Whoever makes the event gives it: the checker from the file and from what a script or a person asks (it takes `at` out),
+    /// `mm-scenario` for the generated scenario. Nobody computes with it: `verb`, `lasts` and `over` count. Never empty.
+    #[serde(deserialize_with = "strict::words")]
+    pub written: WrittenEvent,
     /// `for`: after this long the thing goes back to what it was when the event was applied. Longer than `over`.
     #[serde(rename = "for_ns", default, deserialize_with = "strict::given", skip_serializing_if = "Option::is_none")]
     pub lasts: Option<Time>,
@@ -129,8 +137,8 @@ pub struct Asked {
 
 impl Asked {
     /// Without `for` and `over`.
-    pub fn new(at: Option<Time>, by: By, verb: Verb) -> Asked {
-        Asked { at, by, verb, lasts: None, over: None }
+    pub fn new(at: Option<Time>, by: By, verb: Verb, written: WrittenEvent) -> Asked {
+        Asked { at, by, verb, written, lasts: None, over: None }
     }
 }
 
@@ -310,6 +318,9 @@ pub struct AskedRecord {
     /// has the same number.
     pub number: Count,
     pub verb: Verb,
+    /// As in [`Asked::written`]. The line for the project file is this and `at` with [`time`](AskedRecord::time) in whole nanoseconds.
+    #[serde(deserialize_with = "strict::words")]
+    pub written: WrittenEvent,
     #[serde(rename = "for_ns", default, deserialize_with = "strict::given", skip_serializing_if = "Option::is_none")]
     pub lasts: Option<Time>,
     #[serde(rename = "over_ns", default, deserialize_with = "strict::given", skip_serializing_if = "Option::is_none")]
@@ -319,7 +330,28 @@ pub struct AskedRecord {
 impl AskedRecord {
     /// `asked` at its moment. What `asked.at` says does not count.
     pub fn new(time: Time, number: Count, asked: Asked) -> AskedRecord {
-        AskedRecord { time, by: asked.by, number, verb: asked.verb, lasts: asked.lasts, over: asked.over }
+        AskedRecord { time, by: asked.by, number, verb: asked.verb, written: asked.written, lasts: asked.lasts, over: asked.over }
+    }
+}
+
+/// What everything that can be changed is at the beginning of the run. Plain data without a written form: the checker makes it, the session
+/// hands it to the source of the events.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct Present {
+    /// The start value of **every** key that an event may change: settings and faults of parts, conditions and faults of links, port values.
+    /// Whether an event of the file names the key or not, because a person or a script may ask for it later. **Also where the project does not
+    /// set it:** then it is the default of the definition. With `from: None` for the keys of links. `for` needs it to know what to go back to,
+    /// and `over` where to begin.
+    pub values: Vec<(Target, Value)>,
+    /// The full names of the parts that have no power at the beginning.
+    pub off: BTreeSet<String>,
+}
+
+impl Present {
+    /// Every part has power.
+    pub fn new(values: Vec<(Target, Value)>) -> Present {
+        Present { values, off: BTreeSet::new() }
     }
 }
 

@@ -6,7 +6,8 @@
 //! **No `untagged` and no `flatten` for reading.** With the features of `serde_json` in this workspace they fail as soon as a number is not
 //! whole. Where the interface allows two forms, this file looks at the data itself.
 
-use crate::forms::{Actions, ReportFile};
+use crate::forms::ReportFile;
+use mm_check::actions::Actions;
 use mm_contract::{Counters, CrashKind, EndReason, EventRecord, LifeKind, RxRecord, TxRecord, Value, Verdict, WrittenEvent};
 use mm_types::{Count, LONGEST_RUN, Time};
 use serde::de::Error as _;

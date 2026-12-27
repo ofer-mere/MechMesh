@@ -14,12 +14,15 @@ pub struct TestSpec {
     /// This test counts only if the tests of these names passed; else it is invalid.
     pub needs: Vec<String>,
     pub how: How,
+    /// The unit in which the user wrote the value that is compared with, `deg/s`. The sentence of the result gives both values in it. None:
+    /// no unit was written, or the value has none.
+    pub unit: Option<String>,
 }
 
 impl TestSpec {
-    /// A test that needs no other.
+    /// A test that needs no other, without a unit.
     pub fn new(name: impl Into<String>, how: How) -> TestSpec {
-        TestSpec { name: name.into(), needs: vec![], how }
+        TestSpec { name: name.into(), needs: vec![], how, unit: None }
     }
 }
 

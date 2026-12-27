@@ -1,19 +1,6 @@
-use mm_contract::{Asked, AskedRecord, ChangeError, Event, EventSource, PortName, Target, Value};
+use mm_contract::{Asked, AskedRecord, ChangeError, Event, EventSource, PortName, Present, Value};
 use mm_types::Time;
-use std::collections::BTreeSet;
 use std::fmt;
-
-/// What everything that can be changed is at the beginning of the run. From the checker, which has the definitions with their defaults: every
-/// condition, setting and fault that may change in a run, whether an event of the file names it or not. `for` needs it to know what to go
-/// back to, and `over` where to begin.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-#[non_exhaustive]
-pub struct Present {
-    /// With `from: None` for the keys of links.
-    pub values: Vec<(Target, Value)>,
-    /// The full names of the parts that have no power at the beginning.
-    pub off: BTreeSet<String>,
-}
 
 /// The list of events of the project makes no sense: two that change one thing at once, `over` on something that is no number, `for` that is not
 /// longer than `over`, a target that [`Present`] does not have, an event without a moment. The checker finds all of these before, with the

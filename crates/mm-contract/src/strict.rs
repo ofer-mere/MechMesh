@@ -35,6 +35,16 @@ pub fn names<'de, D: Deserializer<'de>>(d: D) -> Result<BTreeSet<String>, D::Err
     if list.is_sorted_by(|a, b| a < b) { Ok(list.into_iter().collect()) } else { Err(D::Error::custom("these names must be sorted, and each may stand there once")) }
 }
 
+/// The words of an event, as [`Asked::written`](crate::Asked::written) has them.
+pub fn words<'de, D: Deserializer<'de>>(d: D) -> Result<BTreeMap<String, String>, D::Error> {
+    let words: BTreeMap<String, String> = map(d)?;
+    match (words.is_empty(), words.contains_key("at")) {
+        (true, _) => Err(D::Error::custom("the words of an event are empty")),
+        (_, true) => Err(D::Error::custom("the words of an event are given without `at`")),
+        _ => Ok(words),
+    }
+}
+
 /// The end of a run: at most [`LONGEST_RUN`].
 pub fn end<'de, D: Deserializer<'de>>(d: D) -> Result<Time, D::Error> {
     let end = Time::deserialize(d)?;

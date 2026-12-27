@@ -14,6 +14,8 @@ use std::collections::BTreeMap;
 ///
 /// The checker turns it into an [`Asked`](crate::Asked), with the same function that it uses for a scenario, so there is one place that knows the
 /// names and the units.
+///
+/// A script may add `at`: the exact moment. In [`Asked::written`](crate::Asked::written) there is never an `at`.
 pub type WrittenEvent = BTreeMap<String, String>;
 
 /// Engine's side to script.

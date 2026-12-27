@@ -1,1 +1,1 @@
-{"asked": {"time_ns": 5000000000, "by": "script", "number": 0, "verb": {"power_off": {"part": "left/drive"}}}}
+{"asked": {"time_ns": 5000000000, "by": "script", "number": 0, "verb": {"power_off": {"part": "left/drive"}}, "written": {"power_off": "left/drive"}}}

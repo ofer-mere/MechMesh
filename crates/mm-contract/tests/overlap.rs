@@ -9,7 +9,7 @@ fn ns(n: u64) -> Time {
 
 /// `for_ns` and `over_ns`: 0 is "not given".
 fn at(at: u64, verb: Verb, for_ns: u64, over_ns: u64) -> Asked {
-    let mut asked = Asked::new(Some(ns(at)), By::Scenario, verb);
+    let mut asked = Asked::new(Some(ns(at)), By::Scenario, verb, WrittenEvent::from([("a".into(), "b".into())]));
     asked.lasts = (for_ns > 0).then(|| ns(for_ns));
     asked.over = (over_ns > 0).then(|| ns(over_ns));
     asked
