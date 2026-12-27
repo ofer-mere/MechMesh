@@ -8,13 +8,12 @@ import { Mark } from './Mark'
 import { BusyLinks } from './run/BusyLinks'
 import { FirstPage } from './run/FirstPage'
 import { RunBar } from './run/RunBar'
-import { RunPanel, useHasPanel } from './run/RunPanel'
+import { RunPanel } from './run/RunPanel'
 import { Start } from './Start'
 import { useStore } from './store'
 
 export function App() {
   const { view, findings, close, choose, chosen, folder, first, busy, checkedAt, problem, checkAgain, dismiss } = useStore()
-  const hasPanel = useHasPanel() // the map is fitted again when the panel comes
   useEffect(() => {
     void useStore.getState().start()
   }, [])
@@ -87,7 +86,7 @@ export function App() {
       <FindingsPanel key={folder} findings={findings} />
       <main>
         {view.readable ? (
-          <MapView key={`${folder} ${hasPanel}`} view={view} findings={findings.findings} />
+          <MapView key={folder} view={view} findings={findings.findings} />
         ) : (
           <div className="nothing">
             <h2>There is no map yet</h2>

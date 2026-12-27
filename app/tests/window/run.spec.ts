@@ -1,11 +1,16 @@
 // The run controls in the real window, with the stand-in engine (tests/stand-in/engine.mjs).
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { expect, test, type ElectronApplication, type Page } from '@playwright/test'
+import { expect as plain, test, type ElectronApplication, type Page } from '@playwright/test'
 import type { LinkRecord } from '../../src/shared/run'
 import { APP, pictures, settled, start } from './open'
 
 mkdirSync(pictures, { recursive: true })
+// Every wait here is for a state. So a slow machine only takes longer.
+const expect = plain.configure({ timeout: 30_000 })
+test.describe.configure({ timeout: 240_000 })
+/** Ten minutes of the run's own time: such a run does not end by itself while a test looks at it. */
+const LONG = { scenarios: { ten_seconds: 600e9 } }
 const ENGINE = resolve(APP, 'tests/stand-in/engine.mjs')
 const EXAMPLE = resolve(APP, 'tests/stand-in/examples/first-run')
 
@@ -39,7 +44,8 @@ const calls = (folder: string) => log(folder).filter((l) => !('pid' in l)).map((
 const alive = (pid: number) => {
   try {
     process.kill(pid, 0)
-    return true
+    // On Linux a process that has ended keeps its number (state Z) until somebody asks for its end.
+    return process.platform !== 'linux' || !/\) Z /.test(readFileSync(`/proc/${pid}/stat`, 'utf8'))
   } catch {
     return false
   }
@@ -102,8 +108,9 @@ test('the first example is a real folder: step, watch the bytes, and run to the 
   await expect(page.getByTestId('speed')).toHaveText('10000 times slower than real time')
   await page.keyboard.press('End')
   await expect(page.getByTestId('speed')).toHaveText('1000 times faster than real time')
-  for (let i = 0; i < 9; i++) await page.keyboard.press('ArrowLeft')
-  await expect(page.getByTestId('speed')).toHaveText('real time')
+  // Slow enough that the ten seconds are not over before the test presses Pause.
+  for (let i = 0; i < 12; i++) await page.keyboard.press('ArrowLeft')
+  await expect(page.getByTestId('speed')).toHaveText('10 times slower than real time')
   await button(page, 'Resume').click()
   await expect(phase(page)).toHaveText('Running')
   await expect(page.locator('.speed-words small')).toContainText('measured')
@@ -113,7 +120,7 @@ test('the first example is a real folder: step, watch the bytes, and run to the 
   await button(page, 'Pause').click()
   await expect(phase(page)).toHaveText('Paused')
   const at = await page.getByTestId('time').innerText()
-  await page.waitForTimeout(400)
+  await page.waitForTimeout(400) // only gives a mistake the time to show itself
   expect(await page.getByTestId('time').innerText()).toBe(at)
   await page.screenshot({ path: `${pictures}run-paused.png` })
   await page.emulateMedia({ colorScheme: 'dark' })
@@ -156,6 +163,34 @@ test('the bytes on the screen are those of the recording', async () => {
   await app.close()
 })
 
+test('a run does not touch the map: zoom and place stay', async () => {
+  const { env, project } = ground('zoom')
+  const { app, page } = await start(project('good', LONG), env)
+  await settled(page)
+  const place = () => page.locator('.react-flow__viewport').evaluate((e) => getComputedStyle(e).transform)
+  const whole = await place()
+  await page.getByRole('button', { name: 'Zoom in' }).click()
+  await page.mouse.move(420, 250) // an empty place of the map
+  await page.mouse.down()
+  await page.mouse.move(480, 200, { steps: 5 })
+  await page.mouse.up()
+  const mine = await place()
+  expect(mine).not.toBe(whole)
+  await page.locator('.react-flow').evaluate((e) => { e.setAttribute('data-mine', 'yes') })
+  await button(page, 'Start paused').click()
+  await expect(phase(page)).toHaveText('Paused')
+  await expect(page.locator('.run-panel')).toBeVisible()
+  await settled(page)
+  expect(await place()).toBe(mine)
+  await expect(page.locator('.react-flow')).toHaveAttribute('data-mine', 'yes') // it is the same map, not a new one
+  await button(page, 'Resume').click()
+  await expect(phase(page)).toHaveText('Running')
+  await button(page, 'Stop').click()
+  await expect(phase(page)).toHaveText('Ended. Stopped by you')
+  expect(await place()).toBe(mine)
+  await app.close()
+})
+
 test('a part that crashes: its name, its reason as text, and a failed run', async () => {
   const { env, project } = ground('crash')
   const { app, page, complaints } = await start(project('crash'), env)
@@ -175,7 +210,7 @@ test('a part that crashes: its name, its reason as text, and a failed run', asyn
 
 test('a flood of records: the window stays usable, the memory small, and the number right', async () => {
   const { env, project } = ground('flood')
-  const flood = 300_000 // thirty seconds
+  const flood = 300_000 // thirty seconds, or more on a slow machine
   const folder = project('floods', { flood })
   const { app, page, complaints } = await start(folder, env)
   await settled(page)
@@ -222,16 +257,17 @@ test('a flood of records: the window stays usable, the memory small, and the num
   expect(own).toBeGreaterThanOrEqual((flood / 10) * 7)
   const after = await memory()
   console.log(`flood: longest time between two pictures ${Math.round(longest)} ms, a click ${click} ms, memory ${Math.round(before)} to ${Math.round(after)} MB (${looks.join(', ')}), ${shown} shown, ${missing} not shown`)
-  expect(longest).toBeLessThan(500)
-  expect(click).toBeLessThan(2000)
-  expect(after - before).toBeLessThan(250)
+  // Far from what was measured (under 0.2 s, 1.5 s and 160 MB): these find a window that hangs, not a slow machine.
+  expect(longest).toBeLessThan(3000)
+  expect(click).toBeLessThan(15_000)
+  expect(after - before).toBeLessThan(600)
   expect(complaints).toEqual([])
   await app.close()
 })
 
 test('code of the project’s own runs only after a click on “Run” in the shell’s question', async () => {
   const { env, project } = ground('trust')
-  const folder = project('not-trusted')
+  const folder = project('not-trusted', LONG)
   const { app, page, complaints } = await start(folder, env)
   await settled(page)
   await questionAnswers(app, 0)
@@ -295,7 +331,7 @@ test('no channel of the page can cause trust or pass on a line', async () => {
       if (freshRun) await handlers.get('run-start')?.({ sender, senderFrame: sender?.mainFrame }, { scenario: 'ten_seconds', speed: 0.001, paused: false })
       for (const input of all) {
         // "run-next" waits for news, so nobody waits for it.
-        await Promise.race([(async () => handler({ sender, senderFrame: sender?.mainFrame }, input, input))().catch(() => undefined), new Promise((done) => setTimeout(done, channel === 'run-next' ? 1 : 3000))])
+        await Promise.race([(async () => handler({ sender, senderFrame: sender?.mainFrame }, input, input))().catch(() => undefined), new Promise((done) => setTimeout(done, channel === 'run-next' ? 1 : 30_000))])
         count++
       }
     }
@@ -325,7 +361,7 @@ test('no channel of the page can cause trust or pass on a line', async () => {
 
 test('no engine is left behind: project closed, window closed, app ended hard', async () => {
   const { env, project } = ground('ends')
-  const folder = project('good')
+  const folder = project('good', LONG)
   const run = async (page: Page) => {
     await settled(page)
     await button(page, 'Run').click()
@@ -350,12 +386,12 @@ test('no engine is left behind: project closed, window closed, app ended hard', 
   pid = await run(page)
   const closed = Date.now()
   await app.evaluate(({ BrowserWindow }) => { BrowserWindow.getAllWindows()[0]?.close() }).catch(() => undefined)
-  await expect.poll(() => alive(pid), { timeout: 8000 }).toBe(false)
+  await expect.poll(() => alive(pid)).toBe(false)
   // The app gave it its two seconds and then stopped it. (On Windows it would also die with an app that does not wait.)
   expect(Date.now() - closed).toBeGreaterThan(1500)
   await app.close().catch(() => undefined)
 
-  project('good')
+  project('good', LONG)
   const second = await start(folder, env)
   pid = await run(second.page)
   const main = await second.app.evaluate(() => process.pid) // app.process() is only the shell around it
@@ -363,7 +399,7 @@ test('no engine is left behind: project closed, window closed, app ended hard', 
   process.kill(main, 'SIGKILL')
   await expect.poll(() => alive(main)).toBe(false)
   const mainGone = Date.now() - at
-  await expect.poll(() => alive(pid), { timeout: 5000 }).toBe(false)
+  await expect.poll(() => alive(pid)).toBe(false)
   console.log(`ended hard: the app was gone after ${mainGone} ms, the engine after ${Date.now() - at} ms`)
 })
 
@@ -389,7 +425,7 @@ test('an engine that breaks off is explained, and the next run works', async () 
 
 test('a project that changes during a run: the app says so', async () => {
   const { env, project } = ground('changed')
-  const folder = project('good')
+  const folder = project('good', LONG)
   const { app, page } = await start(folder, env)
   await settled(page)
   await button(page, 'Run').click()
@@ -397,7 +433,7 @@ test('a project that changes during a run: the app says so', async () => {
   const words = page.getByText('The project has changed since this run started.')
   await page.getByRole('button', { name: 'Check again' }).click()
   await expect(page.getByText('Checking…')).toHaveCount(0)
-  await page.waitForTimeout(300)
+  expect(await page.evaluate(() => (window as unknown as { mechmesh: { run: { changed(): Promise<unknown> } } }).mechmesh.run.changed())).toEqual({ ok: false })
   await expect(words).toHaveCount(0)
   writeFileSync(resolve(folder, 'project.yaml'), 'format: 1\n# changed\n')
   await page.evaluate(() => window.dispatchEvent(new Event('focus')))

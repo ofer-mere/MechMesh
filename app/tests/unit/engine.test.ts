@@ -73,12 +73,13 @@ const WAIT = { ...TEN, paused: true } as const
 
 describe('the stand-in engine', () => {
   /** Speaks to it without the app's own client, so that the client cannot hide a mistake of it. */
-  async function lines(folder: string, calls: object[], ms = 1200): Promise<unknown[]> {
+  async function lines(folder: string, calls: object[], events: string[]): Promise<unknown[]> {
     const child = spawn(process.execPath, [ENGINE, 'engine', '--core', 'x', folder], { stdio: ['pipe', 'pipe', 'inherit'] })
     let text = ''
     child.stdout.on('data', (d: Buffer) => { text += d.toString('utf8') })
     calls.forEach((call, i) => child.stdin.write(JSON.stringify({ id: i + 1, call }) + '\n'))
-    await new Promise((done) => setTimeout(done, ms))
+    // Until every call has its answer and the wanted events were there.
+    await expect.poll(() => (text.match(/^\{"id"/gm) ?? []).length >= calls.length && events.every((e) => text.includes(`{"event":{"${e}"`)), { timeout: 20_000 }).toBe(true)
     child.stdin.end()
     await new Promise((done) => child.once('close', done))
     return text.trim().split('\n').map((l) => JSON.parse(l) as unknown)
@@ -93,7 +94,7 @@ describe('the stand-in engine', () => {
   it.each(['good', 'not-trusted', 'trust-changed', 'crash', 'floods', 'refuses'])('in the mode %s every line has the form of the schema', async (mode) => {
     const folder = project(mode, { flood: 2000 })
     const calls = every.map((c) => ('start' in c ? { start: { ...c.start, out: join(folder, 'out') } } : c))
-    const all = await lines(folder, mode === 'not-trusted' ? [{ hello: { version: 0 } }, { trust: { ask: 'secret-5f1c' } }, ...calls] : mode === 'floods' ? [{ hello: { version: 0 } }, { start: { ...TEN } }, watch] : calls)
+    const all = await lines(folder, mode === 'not-trusted' ? [{ hello: { version: 0 } }, { trust: { ask: 'secret-5f1c' } }, ...calls] : mode === 'floods' ? [{ hello: { version: 0 } }, { start: { ...TEN } }, watch] : calls, mode === 'good' ? ['state', 'text', 'traffic'] : mode === 'crash' ? ['life'] : mode === 'floods' ? ['traffic'] : [])
     expect(all.length).toBeGreaterThan(calls.length - 5)
     for (const line of all) {
       const check = says(line)
@@ -105,7 +106,7 @@ describe('the stand-in engine', () => {
   })
 
   it('the check of the lines finds a wrong one', async () => {
-    const all = await lines(project('wrong-form'), [{ hello: { version: 0 } }, { start: { ...TEN } }], 300)
+    const all = await lines(project('wrong-form'), [{ hello: { version: 0 } }, { start: { ...TEN } }], ['state'])
     expect(all.some((l) => !says(l)(l))).toBe(true)
   })
 

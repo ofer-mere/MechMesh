@@ -130,13 +130,10 @@ function Parts() {
   )
 }
 
-/** Is there something to show under the map? */
-export const useHasPanel = () => useRun((s) => s.engine !== 'none' || s.state !== null)
-
 /** Under the map, from the first run on: the traffic of the chosen link, and what the parts say. */
 export function RunPanel() {
   const { problem, dismiss } = useRun()
-  const hasPanel = useHasPanel()
+  const hasPanel = useRun((s) => s.engine !== 'none' || s.state !== null)
   return (
     <>
       {problem !== null && (
