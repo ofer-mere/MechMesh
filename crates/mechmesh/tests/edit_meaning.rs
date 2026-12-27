@@ -148,3 +148,27 @@ fn the_sides_of_a_service() {
         "{text}"
     );
 }
+
+/// Anchors are no part of the format: the project cannot be read, and an edit leaves it alone.
+#[test]
+fn anchors_are_refused() {
+    let text = "components:\n  gps: &one { type: lib/gps-receiver }\n  other: *one\n";
+    let mut work = Work::new("meaning-anchors", text);
+    let said = work.refuses(set("part", "gps", &["label"], "Front"), "unreadable");
+    assert!(said.contains("anchors (&one) are not allowed"), "{said}");
+}
+
+/// A person may choose the side of a service. A side that the port cannot take is refused.
+#[test]
+fn a_side_that_is_chosen() {
+    let text = "components:\n  dish: { type: lib/satellite-terminal }\n  dish2: { type: lib/satellite-terminal }\n  gateway: { type: lib/satellite-gateway }\n";
+    let mut work = Work::new("meaning-side", text);
+    let ports = json!([thing("port", "dish.antenna"), thing("port", "gateway.feed")]);
+    work.refuses(json!({ "connect": { "ports": ports, "sides": ["ground", "space"] } }), "no-link-fits");
+    work.refuses(json!({ "connect": { "ports": ports, "sides": ["space", "sea"] } }), "no-link-fits");
+    let link = "links:\n  dish_gateway: { service: lib/satellite-broadband, ports: { space: [dish.antenna], ground: [gateway.feed] } }\n";
+    work.is(json!({ "connect": { "ports": ports, "sides": ["space", "ground"] } }), &format!("{text}{link}"));
+    let more = |side: &str| json!({ "connect": { "port": thing("port", "dish2.antenna"), "link": thing("link", "dish_gateway"), "side": side } });
+    work.refuses(more("ground"), "no-link-fits");
+    work.is(more("space"), &format!("{text}{}", link.replace("[dish.antenna]", "[dish.antenna, dish2.antenna]")));
+}

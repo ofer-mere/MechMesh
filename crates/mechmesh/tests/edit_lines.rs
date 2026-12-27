@@ -226,7 +226,15 @@ struct Dress {
     off: fn(&str) -> String,
 }
 
-const DRESSES: [Dress; 5] = [
+/// Another number of spaces before each line.
+fn deeper(text: &str, spaces: fn(usize) -> usize) -> String {
+    text.split_inclusive('\n').map(|line| " ".repeat(spaces(line.len() - line.trim_start_matches(' ').len())) + line.trim_start_matches(' ')).collect()
+}
+
+const DRESSES: [Dress; 6] = [
+    // The first entry of a new top-level key stands two spaces deep in every file. Beside an entry at four, two could
+    // not be read.
+    Dress { name: "four spaces deep", on: |text| deeper(text, |spaces| spaces * 2), off: |text| deeper(text, |spaces| if spaces == 2 { 2 } else { spaces / 2 }) },
     Dress { name: "windows", on: |text| text.replace('\n', "\r\n"), off: |text| text.replace("\r\n", "\n") },
     Dress { name: "single \\r", on: |text| text.replace('\n', "\r"), off: |text| text.replace('\r', "\n") },
     Dress { name: "byte order mark", on: |text| format!("\u{feff}{text}"), off: |text| text.strip_prefix('\u{feff}').expect("the mark went").to_string() },
@@ -248,7 +256,7 @@ fn try_all(work: &str, few: usize, dresses: &[Dress]) {
         }
         let mut checker = edit_help::checker(project.file.parent().unwrap());
         for (k, Op { request, may }) in operations(&mut checker, &project, few).into_iter().enumerate() {
-            // Five more edits for each: one operation of four is enough for every day.
+            // Six more edits for each: one operation of four is enough for every day.
             if !dresses.is_empty() && (n + k) % step(4) != 0 {
                 continue;
             }
