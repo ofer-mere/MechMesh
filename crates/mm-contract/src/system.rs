@@ -171,7 +171,8 @@ pub struct PortSpec {
     /// Whether a link ends here. [`LinkSpec::ends`] decides this, and the mark repeats it for the part. The engine refuses a
     /// system in which the two differ.
     pub connected: bool,
-    /// What only this kind of port has.
+    /// What only this kind of port has. It is here **whether a link ends at the port or not:** the side of the part needs the clock of a port
+    /// without a link, see [`Line::unanswered`]. None: the kind has no such facts, or the project and the definitions do not give them.
     #[serde(default, deserialize_with = "strict::given", skip_serializing_if = "Option::is_none")]
     pub line: Option<Line>,
     #[serde(default, deserialize_with = "strict::given", skip_serializing_if = "Option::is_none")]
@@ -205,20 +206,22 @@ pub enum Line {
 #[non_exhaustive]
 pub struct Unanswered {
     /// [`Status::NoAddress`](crate::Status::NoAddress) comes this long after the request, or after the plug was pulled if the request waited
-    /// then or was on the bus. Never 0: a part that asks again at once would never leave the instant.
+    /// then or was on the bus. Never 0, at least 1 ns: a part that asks again at once would never leave the instant.
     pub no_address: Time,
     /// [`Status::QueueFull`](crate::Status::QueueFull) comes this long after a second request of one port while the first one has not ended.
     pub queue_full: Time,
 }
 
 impl Line {
-    /// None: this kind of port cannot ask, or it is not the one that asks.
+    /// None: this kind of port cannot ask, it is not the one that asks, or nobody gave it a clock. A part that asks there all the same is at
+    /// fault.
     ///
     /// I2C: 11 periods of the port's clock (start, eight bits, the missing answer, stop), and 1 us.
     pub fn unanswered(&self) -> Option<Unanswered> {
         match self {
             Line::I2c(I2cLine { role: BusRole::Controller, clock: Some(clock), .. }) => {
-                let periods = span(11, *clock).and_then(Time::new);
+                // Only a clock above 11 GHz gives 0 here
+                let periods = span(11, *clock).and_then(|ns| Time::new(ns.max(1)));
                 Some(Unanswered { no_address: periods.unwrap_or(Time::MAX), queue_full: Time::new(1_000).unwrap_or(Time::MAX) })
             }
             _ => None,

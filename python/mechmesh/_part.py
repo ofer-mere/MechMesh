@@ -137,6 +137,7 @@ class Part:
         self._turns = 0
         self._asked = 0
         self._waiting = {}  # (port, number of the request) to the function that gets its end
+        self._set = set()  # those of `_waiting` whose end is set already: a plug that is pulled changes nothing for them
         self._alone = {}  # port to the moment at which the last of its requests that no link ends is over
         self._timers = []  # a heap of (time, number of the timer, timer): at one moment the older timer goes first
         self._made = 0
@@ -284,12 +285,15 @@ class Part:
             if isinstance(x, bool) or not isinstance(x, int) or not 0 <= x < limit:
                 raise ValueError(f"{x!r} is not {name}")
         number, self._asked = self._asked, self._asked + 1
+        busy = any(key[0] == port and key not in self._set for key in self._waiting)
         self._waiting[port, number] = fn
         if not self.ports[port]["connected"] or not self.ports[port].get("plugged", True):
             if self._alone.get(port, 0) > self.now_ns:
                 self._end_alone(port, number, "queue_full", self.now_ns + _REFUSED_AFTER_NS)
             else:
                 self._nobody_answers(port, number)
+        elif busy:
+            self._set.add((port, number))  # the link refuses it, and says so
         self._give(port, {"request": {"id": number, "address": address, "write": {"data": write.hex()}, "read": read}})
 
     def output(self, name, value):
@@ -342,13 +346,15 @@ class Part:
 
     def _nobody_answers(self, port, number):
         """No link ends this request: this part does it, when a bus without devices would."""
-        self._alone[port] = self.now_ns + _NOBODY_ANSWERS_PERIODS * _SECOND // self._clock(port)
+        self._alone[port] = self.now_ns + max(1, _NOBODY_ANSWERS_PERIODS * _SECOND // self._clock(port))
         self._end_alone(port, number, "no_address", self._alone[port])
 
     def _end_alone(self, port, number, status, at):
+        self._set.add((port, number))
         self.at(at, lambda: self._ended(port, number, Response(status)))
 
     def _ended(self, port, number, response):
+        self._set.discard((port, number))
         fn = self._waiting.pop((port, number), None)
         if fn:
             fn(response)
@@ -375,7 +381,7 @@ class Part:
         if what == "plug":
             if port.get("plugged", True) and not one["inside"] and port.get("connected"):
                 # The link has given up what waits here, and says nothing about it
-                for name, number in [key for key in self._waiting if key[0] == change["port"]]:
+                for name, number in [key for key in self._waiting if key[0] == change["port"] and key not in self._set]:
                     self._nobody_answers(name, number)
             port["plugged"] = one["inside"]
             return "plug", change["port"], one["inside"]

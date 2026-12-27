@@ -77,6 +77,7 @@ pub struct Start {
     pub seed: Seed,
     #[serde(deserialize_with = "strict::map")]
     pub settings: BTreeMap<String, Value>,
+    /// Every port of the part, connected or not, and [`PortSpec::line`] too for one without a link.
     #[serde(deserialize_with = "strict::map")]
     pub ports: BTreeMap<String, PortSpec>,
     #[serde(deserialize_with = "strict::map")]

@@ -337,6 +337,35 @@ class Buses(unittest.TestCase):
         self.run_to(3 * 10**6)
         self.assertEqual(self.seen[2:], [("c", 2036666, "no_address", b"")])
 
+    def test_an_end_that_is_set_stays_when_the_plug_is_pulled(self):
+        """Of two requests the link refuses the second, or on an empty port this part does. The plug adds no end and takes none away."""
+        plug = lambda inside: [{"port": {"port": "i2c", "change": {"plug": {"inside": inside}}}}]  # noqa: E731
+        self.turn()
+        self.ends("i2c", "a")
+        self.ends("i2c", "refused by the link")
+        self.turn()
+        self.turn(now=500, changes=plug(False))
+        self.turn(("i2c", {"report": {"response": {"id": 1, "status": "queue_full"}}}), now=1007)
+        self.run_to(10**6)
+        self.assertEqual(self.seen, [("refused by the link", 1007, "queue_full", b""), ("a", 28000, "no_address", b"")])
+        self.seen.clear()
+        self.turn(now=10**6)
+        self.ends("i2c", "c")
+        self.ends("i2c", "d")
+        self.turn(now=10**6)
+        self.turn(now=10**6 + 100, changes=plug(True))
+        self.turn(now=10**6 + 200, changes=plug(False))
+        self.run_to(2 * 10**6)
+        self.assertEqual(self.seen, [("d", 1001000, "queue_full", b""), ("c", 1027500, "no_address", b"")])
+        self.assertEqual((self.part._waiting, self.part._set), ({}, set()), "nothing is kept")
+
+    def test_a_request_never_ends_at_once(self):
+        """Also with a clock that no bus has: a part that asks again would never leave the instant."""
+        self.part.ports["off"]["line"] = {"i2c": {"role": "controller", "clock": 10**12, "answer_delay_ns": 0}}
+        self.ends("off", "a")
+        self.turn()
+        self.assertEqual((self.seen, self.wake), ([], {"wake_ns": 8}))
+
     def test_a_request_whose_plug_is_pulled(self):
         """At 400 kHz 11 periods are 27,500 ns. What waited ends so long after the pull, and what is asked later so long after it was asked."""
         plug = lambda inside: [{"port": {"port": "i2c", "change": {"plug": {"inside": inside}}}}]  # noqa: E731

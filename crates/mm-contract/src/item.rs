@@ -312,7 +312,12 @@ impl OfferedResponse {
 ///
 /// **For all others the side of the part ends the request itself,** as [`Status::NoAddress`] or [`Status::QueueFull`], at the times of
 /// [`Line::unanswered`](crate::Line::unanswered), with its own wake: on a port without a link; on one whose plug is out; and for a request
-/// that waited or was on the bus when the plug was pulled. The link says nothing about these. So for the author of a part a request always
+/// that waited or was on the bus when the plug was pulled. The link says nothing about these.
+///
+/// **An end that is already set stays,** whoever set it, and comes at its time also if the plug is pulled meanwhile: the `NoAddress` or
+/// `QueueFull` of the part's side, and the `QueueFull` of the link for a second request. The plug adds no second end and takes none away.
+/// The side of the part knows which request of its port the link refuses: the one that it sends while another one has not ended.
+/// So for the author of a part a request always
 /// ends exactly once, and never in the instant in which it was asked. Only a part that loses its power hears nothing.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]

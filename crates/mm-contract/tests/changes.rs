@@ -115,6 +115,8 @@ fn a_request_that_nobody_answers_ends_all_the_same() {
     let asks = |clock| Line::I2c(I2cLine::controller(BitRate::new(clock).unwrap())).unanswered().map(|u| (u.no_address.ns(), u.queue_full.ns()));
     assert_eq!([asks(400_000), asks(300_000), asks(1_000_000)], [Some((27_500, 1000)), Some((36_666, 1000)), Some((11_000, 1000))]);
     assert_eq!(asks(1), Some((11_000_000_000, 1000)));
+    // No bus has such a clock, and the end still never comes at once
+    assert_eq!([asks(11_000_000_000), asks(12_000_000_000), asks(BitRate::LARGEST)], [Some((1, 1000)); 3]);
     assert_eq!(Line::I2c(I2cLine::target(5)).unanswered(), None);
     assert_eq!(Line::Can(CanLine::new(BitRate::new(500_000).unwrap(), Count::from(1))).unanswered(), None);
 }
