@@ -103,7 +103,8 @@ fn random_net(seed: u64) -> Net {
         net = net.link(name, link);
     }
     if ahead > 1 {
-        net.window = Some(wide_window(&net.system, ahead, ahead));
+        // No echo: then these parts would have to look at what they sent before. It has a test of its own
+        net.window = Some(wide_window(&net.system, ahead, 1000));
     }
     net.sorted()
 }
@@ -393,5 +394,35 @@ fn a_delivery_at_time_0_is_an_error_of_the_link() {
         let summary = engine.finish(Finish::AtEnd).unwrap().summary;
         assert_eq!((summary.verdict, summary.links["w"]), (Verdict::Failed(EndReason::LinkFailed), Counters::default()));
         assert_eq!(tape.lines(), ["run", "0 part a v=1", "0 part b v=1", "0 end failed LinkFailed w:0=0+0+0"]);
+    }
+}
+
+/// `Advance::echo`: "After a send at `s` on that port, no later entry may have an `at` of `s + echo` or more. Later means later in
+/// time, whatever the order of the list". That holds over several answers: an answer to the send could arrive in between.
+#[test]
+fn echo_closes_the_window_of_later_answers() {
+    let first = |dos: Vec<Do>, now, then: Vec<Do>| plan(vec![(20, dos), (now, then)]);
+    let cases: [(u64, bool, &dyn Fn() -> Behaviour); 6] = [
+        // Sent for 50 and still held: 59 is the last moment
+        (30, true, &|| first(vec![send_at(50, "uart", "x")], 30, vec![out_at(59, "v", 1)])),
+        (30, false, &|| first(vec![send_at(50, "uart", "x")], 30, vec![out_at(60, "v", 1)])),
+        // On its way since 50: an answer can still come at 60
+        (55, false, &|| first(vec![send_at(50, "uart", "x"), wake_at(55)], 55, vec![out_at(60, "v", 1)])),
+        // From 60 on the part is told what arrives, so nothing is closed any more
+        (60, true, &|| first(vec![send_at(50, "uart", "x")], 60, vec![out_at(90, "v", 1)])),
+        // The other way round: it had already spoken for 70, and then sends for 40
+        (30, true, &|| first(vec![out_at(49, "v", 1)], 30, vec![send_at(40, "uart", "x")])),
+        (30, false, &|| first(vec![out_at(70, "v", 1)], 30, vec![send_at(40, "uart", "x")])),
+    ];
+    for (now, good, a) in cases {
+        let net = || {
+            let mut net = Net::new(200).part("a", &["uart"], a()).part("b", &["uart"], quiet()).link("w", pipe(&["a.uart", "b.uart"], 10));
+            net.window = Some(wide_window(&net.system, 100, 10));
+            net
+        };
+        in_every_order(net, |run| {
+            let broken = run.lines.contains(&format!("{now} life a crashed broke-contract"));
+            assert_eq!((broken, run.lines.iter().any(|l| l.contains(" part a v=1"))), (!good, good), "{now}: {:#?}", run.lines);
+        });
     }
 }

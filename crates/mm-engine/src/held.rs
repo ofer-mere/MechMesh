@@ -12,27 +12,34 @@ pub struct Held {
     outputs: BTreeMap<(Time, String), Value>,
     text: Vec<(Time, String)>,
     notes: Vec<(Time, String)>,
+    /// From these moments on an answer to something that it sent may reach it (rule 13.5). What has passed closes nothing.
+    closed: Vec<Time>,
 }
 
 impl Held {
     /// Takes the entries of an answer that [`check`] has accepted. For one output at one moment the newer answer wins.
-    pub fn add(&mut self, done: Done) {
+    pub fn add(&mut self, done: Done, now: Time, window: &Window) {
+        self.closed.retain(|at| *at > now);
+        self.closed.extend(done.sent.iter().filter_map(|s| closes(s, window)));
         self.sent.extend(done.sent.into_iter().map(|s| (s.at, s.port, s.item)));
         self.outputs.extend(done.outputs.into_iter().map(|o| ((o.at, o.name), o.value)));
         self.text.extend(done.text.into_iter().map(|t| (t.at, t.text)));
         self.notes.extend(done.notes.into_iter().map(|t| (t.at, t.text)));
     }
 
+    fn times(&self) -> impl Iterator<Item = Time> {
+        let lists = self.text.iter().chain(&self.notes).map(|(at, _)| *at);
+        lists.chain(self.sent.iter().map(|(at, ..)| *at)).chain(self.outputs.keys().map(|(at, _)| *at))
+    }
+
     /// The time of the first entry.
     pub fn next(&self) -> Option<Time> {
-        let lists = self.text.iter().chain(&self.notes).map(|(at, _)| *at);
-        lists.chain(self.sent.iter().map(|(at, ..)| *at)).chain(self.outputs.keys().map(|(at, _)| *at)).min()
+        self.times().min()
     }
 
     /// How many entries are for a later moment.
     pub fn after(&self, now: Time) -> usize {
-        let texts = self.text.iter().chain(&self.notes).filter(|(at, _)| *at > now).count();
-        texts + self.sent.iter().filter(|(at, ..)| *at > now).count() + self.outputs.keys().filter(|(at, _)| *at > now).count()
+        self.times().filter(|at| *at > now).count()
     }
 
     pub fn len(&self) -> usize {
@@ -65,8 +72,14 @@ fn take<T>(list: &mut Vec<T>, now: impl Fn(&T) -> bool) -> std::vec::IntoIter<T>
     out.into_iter()
 }
 
-/// What breaks the contract in this answer, as a sentence for the report. The answer has no error.
-pub fn check(done: &Done, part: &PartSpec, now: Time, window: &Window) -> Result<(), String> {
+/// The first moment that a send closes: `echo` after it, and never the moment of the send itself.
+fn closes(s: &Sending, window: &Window) -> Option<Time> {
+    window.echo.get(&s.port).and_then(|echo| s.at.after(echo.get().max(1)).ok())
+}
+
+/// What breaks the contract in this answer, as a sentence for the report. The answer has no error. `held` is what the part said
+/// before: a send closes the window for all entries, whatever answers they stand in.
+pub fn check(held: &Held, done: &Done, part: &PartSpec, now: Time, window: &Window) -> Result<(), String> {
     if let Next::Wake(at) = done.next {
         if at <= now {
             return Err(format!("at {} ns it asked to be woken at {} ns. A wake time must be later than now", now.ns(), at.ns()));
@@ -81,12 +94,11 @@ pub fn check(done: &Done, part: &PartSpec, now: Time, window: &Window) -> Result
     }
     let texts = done.text.iter().chain(&done.notes).map(|t| t.at);
     let moments = done.sent.iter().map(|s| s.at).chain(done.outputs.iter().map(|o| o.at)).chain(texts);
-    // The first moment that is closed by a send: `echo` after it, and never the moment of the send itself
-    let echo = |s: &Sending| window.echo.get(&s.port).and_then(|echo| s.at.after(echo.get().max(1)).ok());
-    let closed = done.sent.iter().filter_map(echo).min();
-    for at in moments {
-        check_moment(at, now, window)?;
-        if let Some(closed) = closed.filter(|closed| at >= *closed) {
+    let moments: Vec<Time> = moments.collect();
+    moments.iter().try_for_each(|at| check_moment(*at, now, window))?;
+    let before = held.closed.iter().copied().filter(|at| *at > now);
+    if let Some(closed) = done.sent.iter().filter_map(|s| closes(s, window)).chain(before).min() {
+        if let Some(at) = moments.into_iter().chain(held.times()).find(|at| *at >= closed) {
             return Err(format!("it said something for {} ns. After what it sent, an answer may reach it from {} ns on, so it had to stop before", at.ns(), closed.ns()));
         }
     }

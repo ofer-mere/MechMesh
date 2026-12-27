@@ -344,11 +344,11 @@ impl<S: Sink> Run<S> {
                         broken(format!("at {} ns it gave a crash the time {} ns. A crash has the time of the turn\n{text}", now.ns(), at.ns()))
                     });
                 }
-                held::check(&done, &part.spec, now, window).map_err(broken)?;
+                held::check(&part.held, &done, &part.spec, now, window).map_err(broken)?;
                 if let Next::Wake(at) = done.next {
                     part.wake = Some(at);
                 }
-                part.held.add(done);
+                part.held.add(done, now, window);
                 Ok(())
             }
             ReplyKind::Refuse(refuse) if now == Time::ZERO => Err(Fall::Refused(refuse.reason)),
