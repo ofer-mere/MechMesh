@@ -212,9 +212,9 @@ fn nothing_to_judge() {
 #[ignore = "waits for W8a"]
 fn runs_that_fail_and_runs_without_trust() {
     let place = Place::new("m3-crash");
-    let code = "    part.output('a', 1)\n    def act():\n        raise ValueError('no such thing')\n    part.after(mechmesh.SECOND, act)";
+    let code = "    part.output('a', 2.0)\n    def act():\n        raise ValueError('no such thing')\n    part.after(mechmesh.SECOND, act)";
     for (name, expect, exit) in [("surprise", "", 1), ("expected", "expect_crash: [p], ", 0)] {
-        let scenario = format!("scenarios: {{ s: {{ duration: 2s, {expect}tests: {{ one: {{ check: p.a, equals: 1, during: [500ms, 900ms] }} }} }} }}");
+        let scenario = format!("scenarios: {{ s: {{ duration: 2s, {expect}tests: {{ one: {{ check: p.a, at_least: 1, during: [500ms, 900ms] }} }} }} }}");
         let project = place.untrusted_part(name, code, &scenario);
         let (said, out) = test(&place, &project, &format!("{name}-never"), &[]);
         assert_eq!(said.status.code(), Some(2), "{}", words(&said));

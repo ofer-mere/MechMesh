@@ -211,7 +211,7 @@ fn c5_a_thousand_entries() {
         let from = text.find("  b: ").unwrap();
         text.truncate(from);
         text += "  b:\n    type: lib/board\n    stand_in:\n";
-        (0..entries).for_each(|k| text += &format!("      e{k}: {{ port: s0, at: [1s], text: x }}\n"));
+        (0..entries).for_each(|k| text += &format!("      e{k}: {{ port: s0, at: [{}ms], text: x }}\n", 10 * (k + 1)));
         fs::write(folder.join("project.yaml"), text).unwrap();
         findings(&resolve(&folder))
     };
@@ -277,7 +277,7 @@ fn the_twins_are_right_files() {
         let errors = report.items().iter().map(|item| parse(&item.to_string())).filter(|f| f.level == "error");
         wrong.extend(
             errors
-                .filter(|f| !((name.starts_with("motion-") || name == "prepared") && f.rule == "assembly-motion" || f.message.contains("has several copies")))
+                .filter(|f| !((name.starts_with("motion-") || name == "prepared") && f.rule == "assembly-motion" || name == "prepared" && f.message.contains("has several copies")))
                 .map(|f| format!("{name}: {f:?}")),
         );
     }
