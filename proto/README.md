@@ -30,6 +30,6 @@ The schemas (JSON Schema, draft 2020-12) describe every field. They refuse field
 
 ## Who writes this today
 
-The files in `app/fixtures/` were made from the model of the reference checker (the Python prototype), by a script that is not in this repository yet, like the reference itself. `app/scripts/make-fixtures.sh` runs it; until both are here, only the maintainers can make the fixtures again. The Rust checker prints this form with `mechmesh view` (see `docs/checker/README.md`). A test compares its output with these fixtures (`crates/mechmesh/tests/view.rs`).
+The checker prints this form with `mechmesh view` (see `docs/checker/README.md`), and `app/scripts/make-fixtures.sh` writes the files in `app/fixtures/` with it. A test compares its output with these fixtures (`crates/mechmesh/tests/view.rs`).
 
 The types in `app/src/shared/*.gen.ts` are made from the schemas with `npm run types`.

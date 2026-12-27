@@ -50,7 +50,8 @@ npx electron . fixtures/team     # opens one example at once
 
 `bash scripts/check.sh` runs every check: lint, types, unit tests, and tests in the real window. On Linux without a screen: `xvfb-run -a bash scripts/check.sh`. Most tests use a stand-in for the program, `tests/stand-in/mechmesh.mjs`, which answers from the prepared examples. `tests/window/real.spec.ts` uses the real program: the one named by `MECHMESH_REAL_BIN`, or on Windows `.cache/bin/mechmesh.exe`. Without one it is skipped.
 
-`bash scripts/make-fixtures.sh` writes the examples again. It needs the reference checker (the Python prototype), which is not in this repository yet, so today only the maintainers can run it.
+`bash scripts/make-fixtures.sh ../target/debug/mechmesh` writes the prepared examples again, with the program that you name (`cargo build -p mechmesh` builds it).
+Afterwards `git diff fixtures` shows what the program says differently now.
 
 ## How it is built
 
