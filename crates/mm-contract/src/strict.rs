@@ -56,6 +56,22 @@ pub fn given<'de, T: Deserialize<'de>, D: Deserializer<'de>>(d: D) -> Result<Opt
     T::deserialize(d).map(Some)
 }
 
+/// The length of the network part of an address: 0 to 32.
+pub fn prefix<'de, D: Deserializer<'de>>(d: D) -> Result<Option<u8>, D::Error> {
+    match u8::deserialize(d)? {
+        n @ 0..=32 => Ok(Some(n)),
+        n => Err(D::Error::custom(format!("a prefix is from 0 to 32, not {n}"))),
+    }
+}
+
+/// The number of a step of `over`: 1 to 100.
+pub fn step<'de, D: Deserializer<'de>>(d: D) -> Result<u8, D::Error> {
+    match u8::deserialize(d)? {
+        n @ 1..=100 => Ok(n),
+        n => Err(D::Error::custom(format!("a step is from 1 to 100, not {n}"))),
+    }
+}
+
 /// For a field that is left out when it is false.
 pub fn is_false(b: &bool) -> bool {
     !*b

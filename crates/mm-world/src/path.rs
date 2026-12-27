@@ -58,8 +58,8 @@ impl PositionSource for WrittenPath {
         todo!("milestone 3, the package of the positions")
     }
 
-    fn corners(&self) -> &[Time] {
-        &self.corners
+    fn corners(&self) -> Vec<Time> {
+        self.corners.clone()
     }
 }
 

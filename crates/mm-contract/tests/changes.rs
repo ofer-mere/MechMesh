@@ -1,7 +1,7 @@
 //! What an event of the project file does, and what a recording holds of the new forms.
 
 use mm_contract::*;
-use mm_types::{Count, Seed, Time};
+use mm_types::{BitRate, Count, Seed, Time};
 use serde_json::{Value as Json, json};
 
 fn does(verb: Json) -> Json {
@@ -59,4 +59,62 @@ fn an_asked_record_has_the_real_moment() {
     let asked = Asked::new(Some(Time::new(5).unwrap()), By::Hand, Verb::Note { text: "t".into() }, WrittenEvent::from([("note".into(), "t".into())]));
     let record = AskedRecord::new(Time::new(9).unwrap(), Count::ZERO, asked);
     assert_eq!(serde_json::to_value(record).unwrap(), json!({"time_ns": 9, "by": "hand", "number": 0, "verb": {"note": {"text": "t"}}, "written": {"note": "t"}}));
+}
+
+/// Part `p` has the ports `a` and `b` on one link, `c` on another one and `d` on none; `q.a` is on the first link too.
+fn two_links() -> System {
+    let mut system = System::new("p", Seed::from(1u64), Time::new(10).unwrap());
+    let ends = |names: &[&str]| names.iter().map(|n| n.split_once('.').map(|(part, port)| PortName::new(part, port).unwrap()).unwrap()).collect::<Vec<_>>();
+    // `x` gets its ends in an order that is not that of the names
+    for (name, list) in [("x", ends(&["q.a", "p.b", "p.a"])), ("y", ends(&["p.c"]))] {
+        let mut link: LinkSpec =
+            serde_json::from_value(json!({"behaviour": "b", "conditions": {}, "ends": [], "kind": "k", "name": name, "settings": {}, "smallest_delay_ns": 1})).unwrap();
+        link.ends = list;
+        system.links.push(link);
+    }
+    for (name, ports) in [("p", vec!["d", "c", "b", "a"]), ("q", vec!["a"])] {
+        let mut part = PartSpec::new(name, "k", None);
+        for port in ports {
+            part.ports.insert(port.into(), PortSpec::new("can", port != "d", None));
+        }
+        part.link_settings.insert("radio".into(), ends(&["p.c", "p.b"]));
+        system.parts.push(part);
+    }
+    system
+}
+
+/// The rows of the table of `Does` about links, with the order in which the engine applies them.
+#[test]
+fn what_an_event_means_for_the_links() {
+    let on = json!({"switch": true});
+    let power = |link: u32, port: &str, on: bool| json!([link, {"power": {"port": port, "on": on}}]);
+    let value = |link: u32, port: &str| json!([link, {"port_value": {"port": port, "key": "radio", "value": on}}]);
+    for (does, result) in [
+        (json!({"link": {"link": "y", "change": "cut"}}), json!([[1, "cut"]])),
+        (json!({"port": {"port": "p.c", "change": {"plug": {"inside": false}}}}), json!([[1, {"plug": {"port": "p.c", "inside": false}}]])),
+        (json!({"port": {"port": "p.b", "change": {"value": {"key": "radio", "value": on}}}}), json!([value(0, "p.b")])),
+        (json!({"port": {"port": "p.d", "change": {"plug": {"inside": false}}}}), json!([])),
+        (json!({"power": {"part": "p", "on": true}}), json!([power(0, "p.a", true), power(0, "p.b", true), power(1, "p.c", true)])),
+        (
+            json!({"restart": {"part": "p"}}),
+            json!([power(0, "p.a", false), power(0, "p.b", false), power(1, "p.c", false), power(0, "p.a", true), power(0, "p.b", true), power(1, "p.c", true)]),
+        ),
+        (json!({"part": {"part": "p", "change": {"setting": {"key": "radio", "value": on}}}}), json!([value(0, "p.b"), value(1, "p.c")])),
+        (json!({"part": {"part": "p", "change": {"setting": {"key": "rate", "value": on}}}}), json!([])),
+        (json!({"part": {"part": "p", "change": {"fault": {"key": "radio", "value": on}}}}), json!([])),
+        (json!({"note": {"text": "p"}}), json!([])),
+    ] {
+        let read: Does = serde_json::from_value(does.clone()).unwrap();
+        assert_eq!(serde_json::to_value(read.for_links(&two_links())).unwrap(), result, "{does}");
+    }
+}
+
+/// The same numbers stand in the tests of the Python helper: 11 periods of 300 kHz are 36,666.7 ns.
+#[test]
+fn a_request_that_nobody_answers_ends_all_the_same() {
+    let asks = |clock| Line::I2c(I2cLine::controller(BitRate::new(clock).unwrap())).unanswered().map(|u| (u.no_address.ns(), u.queue_full.ns()));
+    assert_eq!([asks(400_000), asks(300_000), asks(1_000_000)], [Some((27_500, 1000)), Some((36_666, 1000)), Some((11_000, 1000))]);
+    assert_eq!(asks(1), Some((11_000_000_000, 1000)));
+    assert_eq!(Line::I2c(I2cLine::target(5)).unanswered(), None);
+    assert_eq!(Line::Can(CanLine::new(BitRate::new(500_000).unwrap(), Count::from(1))).unanswered(), None);
 }

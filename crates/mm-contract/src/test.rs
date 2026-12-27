@@ -1,4 +1,5 @@
-//! Tests of a scenario. They are **not** part of [`System`](crate::System): a recording does not change because a test was added.
+//! Tests of a scenario. They are **not** part of [`System`](crate::System): the `run` record does not change because a test was added, and no
+//! line about a part or a link does. What changes are the `test` lines and the verdict at the end of the recording.
 //!
 //! The project's checker makes them, `mm-scenario` judges them, and the engine only writes their [`TestRecord`]s.
 
@@ -50,6 +51,8 @@ pub enum Looked {
         part: String,
         output: String,
     },
+    /// First the output `<full name of the port>.<value>` of the link that ends at this port ([`Link::outputs`](crate::Link::outputs)). If the
+    /// link has none of that name, the output `<port>.<value>` of the part, with the part's own name of the port.
     Port {
         port: PortName,
         value: String,
@@ -96,11 +99,11 @@ pub struct TestRecord {
     pub result: TestResult,
     /// How often there was a value to look at. 0 for a test that is a program.
     pub looks: Count,
-    /// Passed `eventually`: the first moment at which it was true. Failed `always`: the first at which it was false. Else missing, or the
-    /// moment of the last look.
+    /// Passed `eventually`: the first moment at which it was true. Failed `always`: the first at which it was false. Else missing: also for an
+    /// `eventually` that was never true.
     #[serde(rename = "first_ns", default, deserialize_with = "strict::given", skip_serializing_if = "Option::is_none")]
     pub first: Option<Time>,
-    /// The value at that moment.
+    /// The value at that moment. If `first` is missing, the value at the last look. Missing: nobody looked, or there was none.
     #[serde(default, deserialize_with = "strict::given", skip_serializing_if = "Option::is_none")]
     pub value: Option<Value>,
 }

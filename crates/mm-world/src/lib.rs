@@ -46,8 +46,8 @@ pub trait PositionSource: Send + Sync {
 
     /// The moments at which its speed jumps, rising. Between two of them each value goes in a straight line, so whoever looks at all of them
     /// misses no largest and no smallest value. Empty: there are none, or this source does not know them.
-    fn corners(&self) -> &[Time] {
-        &[]
+    fn corners(&self) -> Vec<Time> {
+        vec![]
     }
 }
 
@@ -141,7 +141,8 @@ impl Bodies {
         todo!("milestone 3, the package of the positions")
     }
 
-    /// One value for a test or a view: `east`, `north`, `height` in metres, `speed` in metres a second, `moved` in metres.
+    /// One value for a test or a view: `east`, `north`, `height` in metres, `speed` in metres a second, `moved` in metres. The first three are
+    /// exact, as [`Value::Decimal`]. `speed` and `moved` need a square root, so they are [`Value::Number`].
     ///
     /// `speed` is that of the piece of the path that begins at `t` or before it. For an attached body `speed` and `moved` are those of the
     /// body that carries it. Ok(None): this value is not known, because its source does not say it. A name that is none of these five gives

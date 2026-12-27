@@ -137,7 +137,8 @@ pub struct ScriptDone {
     /// It wants to look after this moment too, also if nothing changed. Later than now.
     #[serde(rename = "wake_ns", default, deserialize_with = "strict::given", skip_serializing_if = "Option::is_none")]
     pub wake: Option<Time>,
-    /// In the order in which the script asked. They take effect 1 ns after now at the earliest. At most 1,000.
+    /// In the order in which the script asked. Without `at` they take effect 1 ns after the instant of
+    /// which it was told: a script is the hand of a person, and no device with a reaction time. At most 1,000.
     pub events: Vec<WrittenEvent>,
     /// What it printed.
     pub text: Vec<String>,

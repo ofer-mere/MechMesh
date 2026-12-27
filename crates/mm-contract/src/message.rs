@@ -94,8 +94,9 @@ pub struct Start {
     #[serde(default, deserialize_with = "strict::given", skip_serializing_if = "Option::is_none")]
     pub payload: Option<Payload>,
     /// What the engine has to tell the part before it does anything, in this order: at the first start the events of time 0, because a part
-    /// gets no `advance` at 0; at a later one everything that was changed since the beginning of the run and still holds, each thing once, in
-    /// the order in which it was last changed. Left out if empty.
+    /// gets no `advance` at 0; at a later one everything that is **different now** from the beginning of the run, each thing once, in the order
+    /// in which it was last changed. A plug that was pulled and is inside again is not in it, and neither is a value that `for` has set back.
+    /// Left out if empty.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub changes: Vec<Change>,
 }

@@ -74,7 +74,9 @@ pub enum Judged {
     Invalid(String),
 }
 
-/// Runs a program of the project once over a finished recording, which it can only read. `limits` is the time for the whole program.
+/// Runs a program of the project once over a finished recording, which it can only read. **It knows what the recording holds:** the outputs of the
+/// parts, what went over each link, and the counters of the `end` record. An output of a link (`load`, `up`) is not in it: a test of the project
+/// file looks at that during the run. `limits` is the time for the whole program.
 pub fn judge(permit: &Permit, limits: Limits, above: &Path, recording: &Path) -> Judged {
     todo!("milestone 3, the package of the host")
 }

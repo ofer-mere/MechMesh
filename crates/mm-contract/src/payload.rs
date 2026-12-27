@@ -38,12 +38,15 @@ impl StandInEntry {
     }
 }
 
-/// All times count from the start of the part, also after a restart.
+/// **All times count from the moment at which the part wakes:** [`Start::at`](crate::Start::at) + [`Start::start_offset`](crate::Start::start_offset),
+/// as every other rhythm of a part, also after a restart. The times of a scenario count from 0. So with a start offset the two are
+/// different clocks.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 #[non_exhaustive]
 pub enum When {
-    /// First at `from` + `period`, then each `period` later, as long as the moment is before `until`.
+    /// First at `from`, then each `period` later, as long as the moment is before `until`. So with `until` not later than `from` never.
+    /// `period` is more than 0: the checker sees to it, this type does not.
     Every {
         #[serde(rename = "period_ns")]
         period: Time,
@@ -132,7 +135,7 @@ pub struct Register {
     pub size: u8,
     pub signed: bool,
     pub access: Access,
-    /// What it holds after a start, as the raw number.
+    /// What it holds after a start, as the raw number. At most 2^53, so a register of 8 bytes cannot have every value here.
     #[serde(default, deserialize_with = "strict::given", skip_serializing_if = "Option::is_none")]
     pub reset: Option<Count>,
     /// The value is the raw number times this.

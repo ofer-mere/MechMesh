@@ -24,7 +24,8 @@ impl std::error::Error for BadSchedule {}
 ///    is rounded to the nearest, half away from zero. Step 100 is exactly the goal. At `at` itself nothing changes yet. Of several steps in one
 ///    nanosecond only the last one counts.
 /// 3. **`for`:** at `at + for` the thing goes back in one jump. For a cut, a loss of power and a pulled plug the undo is the opposite event, and
-///    nothing if the thing was already like that before.
+///    nothing if the thing was already like that before. `power_on` of a part that has power and `power_off` of one that has none change
+///    nothing, also for a part that has crashed; they are still given as asked.
 /// 4. **Inside one instant:** first all undos, then steps and new events, each group by the full name of what it changes (the text
 ///    `can.disturbed`, `left.can.answer_delay`; for a cut the link, for power the part, for a plug the port), then by number.
 /// 5. An event whose moment lies after the end does nothing: see [`Schedule::too_late`].

@@ -8,7 +8,8 @@
 
 use mm_types::Time;
 
-/// The moments `begin + k * period` for k = 1, 2, 3 and so on, as long as they are before `until`.
+/// The moments `begin + k * period` for k = 0, 1, 2 and so on, as long as they are before `until`. **The first beat is at `begin` itself,** as for
+/// `every` of the Python helper.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Cyclic {
     begin: Time,
@@ -22,7 +23,7 @@ impl Cyclic {
     /// `begin`: for a part's own rhythm [`Start::at`](mm_contract::Start::at) + [`Start::start_offset`](mm_contract::Start::start_offset).
     /// `period` is more than 0.
     pub fn new(begin: Time, period: Time, until: Option<Time>) -> Cyclic {
-        Cyclic { begin, period, until, k: 1 }
+        Cyclic { begin, period, until, k: 0 }
     }
 
     /// The next moment, computed from the beginning and never from the last one. None: there is no further one.

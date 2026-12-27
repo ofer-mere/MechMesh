@@ -11,7 +11,7 @@
 //! **A new fault of a link type is a new key in its definition and one branch in its own code.** Nothing in this file changes, and
 //! neither does the engine.
 
-use crate::{PortName, Value, WrittenEvent, strict};
+use crate::{PortName, System, Value, WrittenEvent, strict};
 use mm_types::{Count, Time};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -249,12 +249,15 @@ pub enum Phase {
     /// The event itself.
     Do,
     /// A step of `over`, 1 to 100. Step 100 is exactly the goal.
-    Step(u8),
+    Step(#[serde(deserialize_with = "strict::step")] u8),
     /// The end of `for`.
     Undo,
 }
 
 /// What an [`Event`] does. [`Verb::does`] says which verb does what.
+///
+/// What it means for the links is computed by [`Does::for_links`]: the engine and whoever asks [`Link::can_change`](crate::Link::can_change)
+/// before the run use the same function.
 ///
 /// | Case | What the engine does in step 1 | In step 3 of the same instant |
 /// |---|---|---|
@@ -263,8 +266,14 @@ pub enum Phase {
 /// | `Part` | For each port that [`PartSpec::link_settings`](crate::PartSpec::link_settings) names for a setting: `Link::change` with `PortValue` | the part gets [`Change::Part`] |
 /// | `Power`, off | `LinkChange::Power { on: false }` for each port with a link | the part is not called, now or later, until it gets power again. The host is told nothing |
 /// | `Power`, on | `LinkChange::Power { on: true }` for each port with a link | the part gets a new [`Start`](crate::Start) with the time now and the next `life`. That is all that the host hears: see [`Host::exchange`](crate::Host::exchange) |
-/// | `Restart` | first all of `Power` off, then all of `Power` on | as after `Power` on. Also for a part that has crashed |
+/// | `Restart` | first all of `Power` off, then all of `Power` on | as after `Power` on. Also for a part that has crashed. A part without power: as `Power`, on |
 /// | `Note` | nothing, only the record | |
+///
+/// The order of the ports of a part is that of their names.
+///
+/// **`Power` on for a part that has power changes nothing, and neither does `Power` off for one that has none.** No link hears of it, and no
+/// part is started. This is also so for a part that has crashed and has power: `Restart` is the verb for that. The event is recorded all the
+/// same, as it was asked.
 ///
 /// **A port that gets its power at `t` takes nothing that arrives at `t`,** after `Power` on and after `Restart`. A `start` cannot carry an
 /// arrival, and nobody acts twice in one instant. The link sees to it: see [`Link::change`](crate::Link::change). The engine relies on it.
@@ -280,6 +289,41 @@ pub enum Does {
     Power { part: String, on: bool },
     Restart { part: String },
     Note { text: String },
+}
+
+impl Does {
+    /// The changes that the links get, in the order in which the engine applies them, each with the place of its link in
+    /// [`System::links`]. Ports without a link are not in it.
+    ///
+    /// It looks only at the system as it was at the beginning. Whether a part has power now is the engine's own knowledge: for a `Power` that
+    /// changes nothing it does not call this.
+    pub fn for_links(&self, system: &System) -> Vec<(usize, LinkChange)> {
+        let link_of = |port: &PortName| system.links.iter().position(|l| l.ends.contains(port));
+        let power = |part: &str, on: bool| {
+            let ports = system.parts.iter().find(|p| p.name == part).into_iter().flat_map(|p| p.ports.keys());
+            let ports = ports.filter_map(|port| PortName::new(part, port).ok());
+            ports.filter_map(|port| Some((link_of(&port)?, LinkChange::Power { port, on }))).collect::<Vec<_>>()
+        };
+        match self {
+            Does::Link { link, change } => system.links.iter().position(|l| l.name == *link).map(|l| (l, change.clone())).into_iter().collect(),
+            Does::Port { port, change } => {
+                let change = match change.clone() {
+                    PortChange::Plug { inside } => LinkChange::Plug { port: port.clone(), inside },
+                    PortChange::Value { key, value } => LinkChange::PortValue { port: port.clone(), key, value },
+                };
+                link_of(port).map(|l| (l, change)).into_iter().collect()
+            }
+            Does::Part { part, change: PartChange::Setting { key, value } } => {
+                let ports = system.parts.iter().find(|p| p.name == *part).and_then(|p| p.link_settings.get(key));
+                let mut ports: Vec<&PortName> = ports.into_iter().flatten().collect();
+                ports.sort_unstable();
+                ports.into_iter().filter_map(|port| Some((link_of(port)?, LinkChange::PortValue { port: port.clone(), key: key.clone(), value: value.clone() }))).collect()
+            }
+            Does::Power { part, on } => power(part, *on),
+            Does::Restart { part } => [power(part, false), power(part, true)].concat(),
+            Does::Part { change: PartChange::Fault { .. }, .. } | Does::Note { .. } => vec![],
+        }
+    }
 }
 
 impl Verb {
@@ -366,7 +410,7 @@ impl Present {
 /// The order inside one instant is the business of the source (rule 8): all undos first, then steps and new events, each group in the
 /// order of the full names of what they change. The engine takes it as given and never sorts.
 ///
-/// Events after the end of the run are never taken.
+/// Events after the end of the run are never taken. One of the file stays without effect; one that is asked for during the run is refused.
 pub trait EventSource: Send {
     /// The next moment at which something happens. No part may run ahead of it (rule 14).
     fn next(&self) -> Option<Time>;
@@ -380,6 +424,13 @@ pub trait EventSource: Send {
     /// `after`: the last instant that is over. The moment is later than that. An `asked.at` that is not later is refused. Before the first
     /// instant `after` is None, and then the moment can be 0. Two events without `at` on one thing: the second takes effect 1 ns after
     /// the first.
+    ///
+    /// **For [`By::Hand`] a given `asked.at` is the earliest moment:** if another event is in the way at just that moment, the source moves this
+    /// one later in steps of 1 ns until nothing clashes at one moment. So two quick clicks with the same simulated time both count. What lasts
+    /// longer than a moment (`for`, `over`) is still in the way, and then it is refused. **For [`By::Script`] a given `asked.at` is exact,** and
+    /// any clash is refused.
+    ///
+    /// **A moment after the end of the run is refused** with "the run is over then", and no [`AskedRecord`] is made of it.
     ///
     /// **Before this the engine has asked [`Link::can_change`](crate::Link::can_change).** The source does not know what a link can do.
     fn add(&mut self, asked: Asked, after: Option<Time>) -> Result<Time, ChangeError>;
