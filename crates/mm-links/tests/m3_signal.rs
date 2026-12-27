@@ -369,7 +369,7 @@ impl Link for Wire {
     }
     fn deliver(&mut self, t: Time, out: &mut Vec<Delivery>) {
         let now = t.ns();
-        for g in self.going.extract_if(.., |g| g.arrives == now).collect::<Vec<_>>() {
+        for g in take_if(&mut self.going, |g| g.arrives == now) {
             let mut got = 0;
             for i in (0..self.pins.len()).filter(|i| *i != self.driver) {
                 let powered = self.pins[i].power.is_some_and(|from| from <= now || self.wrong == Wrong::PowerAtOnce);
@@ -432,7 +432,7 @@ impl Link for Wire {
         if good || self.wrong == Wrong::TakesAnyChange { Ok(()) } else { Err(ChangeError::new("no")) }
     }
     fn report(&mut self, t: Time, out: &mut Vec<Report>) {
-        out.extend(self.reports.extract_if(.., |r| r.0 == t.ns()).map(|r| r.1));
+        out.extend(take_if(&mut self.reports, |r| r.0 == t.ns()).into_iter().map(|r| r.1));
     }
     fn drops(&mut self, _: Time, out: &mut Vec<Dropped>) {
         out.append(&mut self.drops);

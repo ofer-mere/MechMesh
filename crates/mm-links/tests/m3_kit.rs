@@ -28,6 +28,13 @@ pub fn t(ns: u64) -> Time {
 pub fn count(n: u64) -> Count {
     Count::new(n).unwrap()
 }
+/// Takes out what `f` says, and keeps the rest in its order.
+pub fn take_if<T>(list: &mut Vec<T>, f: impl Fn(&T) -> bool) -> Vec<T> {
+    let (out, rest) = std::mem::take(list).into_iter().partition(f);
+    *list = rest;
+    out
+}
+
 pub fn port(name: &str) -> PortName {
     PortName::try_from(name.to_string()).unwrap()
 }
@@ -262,7 +269,7 @@ fn drive(mut link: Box<dyn Link>, list: &[(u64, Do)], device: Device, end: u64, 
             offers.sort_by_key(from);
             if backwards {
                 // Two offers of one port stay in the order in which the part gave them
-                offers.sort_by(|a, b| from(b).cmp(&from(a)));
+                offers.sort_by_key(|offer| std::cmp::Reverse(from(offer)));
             }
             let offered = !offers.is_empty();
             for (from, item) in offers {

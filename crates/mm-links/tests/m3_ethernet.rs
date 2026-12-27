@@ -398,7 +398,7 @@ impl Cable {
     /// What is on its way in this direction, or both, is lost.
     fn lose(&mut self, i: usize) {
         let way = &mut self.ways[i];
-        self.lost += way.going.extract_if(.., |f| !f.lost).count() as u64;
+        self.lost += take_if(&mut way.going, |f| !f.lost).len() as u64;
         way.going.clear();
         for f in std::mem::take(&mut way.waiting) {
             self.lost += 1;
@@ -483,7 +483,7 @@ impl Link for Cable {
             let there = &self.ways[1 - i];
             let takes = there.plugged && there.power.is_some_and(|from| from <= now || self.wrong == Wrong::PowerAtOnce);
             let (to, way) = (there.name.clone(), &mut self.ways[i]);
-            for f in way.going.extract_if(.., |f| f.arrives == now) {
+            for f in take_if(&mut way.going, |f| f.arrives == now) {
                 let good = takes && !f.lost;
                 *(if good { &mut self.delivered } else { &mut self.lost }) += 1;
                 let later = now - f.ends;
@@ -585,7 +585,7 @@ impl Link for Cable {
         if good || self.wrong == Wrong::TakesAnyChange { Ok(()) } else { Err(ChangeError::new("no")) }
     }
     fn report(&mut self, t: Time, out: &mut Vec<Report>) {
-        out.extend(self.reports.extract_if(.., |r| r.0 == t.ns()).map(|r| r.1));
+        out.extend(take_if(&mut self.reports, |r| r.0 == t.ns()).into_iter().map(|r| r.1));
     }
     fn drops(&mut self, _: Time, out: &mut Vec<Dropped>) {
         self.drops.sort_by_key(|d| d.n);

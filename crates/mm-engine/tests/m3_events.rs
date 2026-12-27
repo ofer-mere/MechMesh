@@ -719,7 +719,7 @@ impl Small {
             player.puts.extend(done.outputs);
         }
         for i in 0..self.players.len() {
-            let puts: Vec<_> = self.players[i].puts.extract_if(.., |p| p.at == now).collect();
+            let puts: Vec<_> = take_if(&mut self.players[i].puts, |p| p.at == now);
             if !puts.is_empty() {
                 let mut record = PartRecord::new(now, &self.given.system.parts[i].name);
                 record.outputs = puts.into_iter().map(|p| (p.name, p.value)).collect();
@@ -746,7 +746,7 @@ impl Small {
         let mut deciding = due.clone();
         let (mut no_link, mut faults) = (vec![], vec![]);
         for i in 0..self.players.len() {
-            let mut sent: Vec<_> = self.players[i].sent.extract_if(.., |s| s.at == now).collect();
+            let mut sent: Vec<_> = take_if(&mut self.players[i].sent, |s| s.at == now);
             sent.sort_by(|a, b| a.port.cmp(&b.port));
             if self.is(Wrong::NothingOfTheTurnStands) && sent.iter().any(|s| s.item == Offer::bytes(*b"!")) {
                 faults.push((i, 0));

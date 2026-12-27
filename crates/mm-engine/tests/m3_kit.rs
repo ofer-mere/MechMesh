@@ -18,6 +18,13 @@ pub fn t(ns: u64) -> Time {
 pub fn count(n: u64) -> Count {
     Count::new(n).unwrap()
 }
+/// Takes out what `f` says, and keeps the rest in its order.
+pub fn take_if<T>(list: &mut Vec<T>, f: impl Fn(&T) -> bool) -> Vec<T> {
+    let (out, rest) = std::mem::take(list).into_iter().partition(f);
+    *list = rest;
+    out
+}
+
 pub fn port(name: &str) -> PortName {
     PortName::try_from(name.to_string()).unwrap()
 }
@@ -377,7 +384,7 @@ impl Link for Wire {
     }
     fn deliver(&mut self, now: Time, out: &mut Vec<Delivery>) {
         self.call("deliver", now);
-        for (_, mut d) in self.going.extract_if(.., |g| g.0 == now.ns()) {
+        for (_, mut d) in take_if(&mut self.going, |g| g.0 == now.ns()) {
             // A port that gets its power now takes nothing yet
             if self.off.get(&d.to).is_some_and(|on| on.is_none_or(|on| on >= now.ns())) {
                 (d.items, d.lost) = (vec![], vec![0]);
@@ -419,7 +426,7 @@ impl Link for Wire {
     }
     fn report(&mut self, now: Time, out: &mut Vec<Report>) {
         self.call("report", now);
-        out.extend(self.reports.extract_if(.., |r| r.0 == now.ns()).map(|r| r.1));
+        out.extend(take_if(&mut self.reports, |r| r.0 == now.ns()).into_iter().map(|r| r.1));
     }
     fn drops(&mut self, now: Time, out: &mut Vec<Dropped>) {
         self.call("drops", now);
@@ -489,7 +496,7 @@ impl EventSource for List {
         self.events.iter().map(|e| e.0).min().map(t)
     }
     fn take(&mut self, now: Time, asked: &mut Vec<AskedRecord>, out: &mut Vec<Event>) {
-        for (at, event) in self.events.extract_if(.., |e| e.0 == now.ns()) {
+        for (at, event) in take_if(&mut self.events, |e| e.0 == now.ns()) {
             let (number, by, does) = (count(self.taken), event.by, event.verb.does());
             self.taken += 1;
             asked.push(AskedRecord::new(t(at), number, event));

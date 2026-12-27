@@ -612,7 +612,7 @@ impl Link for Bus {
         if self.wrong == Wrong::ForgetsWhatItOwes {
             self.reports.retain(|r| r.1.to != self.ends[i].name);
         }
-        let mut gone: Vec<Ask> = self.waiting.extract_if(.., |a| a.from == i).collect();
+        let mut gone: Vec<Ask> = take_if(&mut self.waiting, |a| a.from == i);
         gone.extend(self.runs.take_if(|r| r.ask.from == i).map(|r| r.ask));
         for ask in gone {
             self.give_up(&ask, why);
@@ -633,7 +633,7 @@ impl Link for Bus {
         if good || self.wrong == Wrong::TakesAnyChange { Ok(()) } else { Err(ChangeError::new("no")) }
     }
     fn report(&mut self, t: Time, out: &mut Vec<Report>) {
-        out.extend(self.reports.extract_if(.., |r| r.0 == t.ns()).map(|r| r.1));
+        out.extend(take_if(&mut self.reports, |r| r.0 == t.ns()).into_iter().map(|r| r.1));
     }
     fn drops(&mut self, _: Time, out: &mut Vec<Dropped>) {
         self.drops.sort_by_key(|d| d.n);

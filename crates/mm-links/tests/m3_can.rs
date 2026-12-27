@@ -596,7 +596,7 @@ impl Link for Bus {
             return Ok(());
         }
         if new.frame.replace && self.wrong != Wrong::ReplacesNothing {
-            let old: Vec<Frame> = self.waiting.extract_if(.., |f| f.from == i && f.frame.id == new.frame.id).collect();
+            let old: Vec<Frame> = take_if(&mut self.waiting, |f| f.from == i && f.frame.id == new.frame.id);
             old.iter().for_each(|f| self.give_up(f, Why::Replaced));
             if self.wrong == Wrong::ReplacesOnTheWire && self.wire.as_ref().is_some_and(|w| w.frame.from == i && w.frame.frame.id == new.frame.id) {
                 self.back(at.ns());
@@ -732,7 +732,7 @@ impl Link for Bus {
                 if let Some(wire) = self.wire.as_mut().filter(|w| w.frame.from == i) {
                     wire.broken = true;
                 }
-                let gone: Vec<Frame> = self.waiting.extract_if(.., |f| f.from == i).collect();
+                let gone: Vec<Frame> = take_if(&mut self.waiting, |f| f.from == i);
                 gone.iter().for_each(|f| self.give_up(f, Why::NoPower));
             }
             LinkChange::Set { value: Value::Decimal(share), from, .. } => {
@@ -756,7 +756,7 @@ impl Link for Bus {
         if good || self.wrong == Wrong::TakesAnyChange { Ok(()) } else { Err(ChangeError::new("no")) }
     }
     fn report(&mut self, t: Time, out: &mut Vec<Report>) {
-        out.extend(self.reports.extract_if(.., |r| r.0 == t.ns()).map(|r| r.1));
+        out.extend(take_if(&mut self.reports, |r| r.0 == t.ns()).into_iter().map(|r| r.1));
     }
     fn drops(&mut self, _: Time, out: &mut Vec<Dropped>) {
         self.drops.sort_by_key(|d| d.n);

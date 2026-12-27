@@ -4,7 +4,7 @@
 #[path = "m3_kit.rs"]
 mod kit;
 
-use kit::{Act, Body, Given, Net, Runs, Shared, Tape, at, count, port, t};
+use kit::{Act, Body, Given, Net, Runs, Shared, Tape, at, count, port, t, take_if};
 use mm_contract::*;
 use mm_engine::*;
 use mm_types::{Count, Time};
@@ -134,7 +134,7 @@ impl Link for Questions {
             let item = Item::Request(Request::new(e.request.clone(), t(e.starts), now));
             out.push(Delivery::new(count(e.n), e.from.clone(), self.device.clone(), e.asked, vec![item], vec![]));
         }
-        for e in self.going.extract_if(.., |e| Questions::ends(e) == now.ns()) {
+        for e in take_if(&mut self.going, |e| Questions::ends(e) == now.ns()) {
             self.ended += 1;
             let item = Item::Response(Response::new(e.answer.unwrap(), t(e.starts), now));
             out.push(Delivery::new(count(e.n), self.device.clone(), e.from, t(e.starts + heard), vec![item], vec![]));

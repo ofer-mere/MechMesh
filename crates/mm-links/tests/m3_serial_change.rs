@@ -315,7 +315,7 @@ impl Link for Cable {
         let now = t.ns();
         for i in 0..2 {
             let hears = self.ends[1 - i].power.is_some_and(|from| from <= now || self.wrong == Wrong::PowerAtOnce);
-            for (_, mut d) in self.ends[i].going.extract_if(.., |g| g.0 == now) {
+            for (_, mut d) in take_if(&mut self.ends[i].going, |g| g.0 == now) {
                 if !hears {
                     lose_all(&mut d);
                 }
