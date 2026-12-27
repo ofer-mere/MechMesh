@@ -80,6 +80,28 @@ function forgotten(files: string[], extra: Record<string, string> = {}): string[
 }
 
 describe('signs that change what a person sees are written out', () => {
+  it('decides by the kind of a sign, and not by a list', () => {
+    const written = (code: number) => `[U+${code.toString(16).toUpperCase().padStart(4, '0')}]`
+    // control, soft hyphen, joiner of nothing, fillers, invisible operators, tags, and a number that no sign has
+    for (const code of [0x01, 0x1b, 0x7f, 0x9f, 0xad, 0x34f, 0x115f, 0x1160, 0x180e, 0x2061, 0x2064, 0x206a, 0x3164, 0xffa0, 0x378, 0xe0001, 0xe0041, 0xe01ef]) expect(visible(`a${String.fromCodePoint(code)}b`)).toBe(`a${written(code)}b`)
+    expect(visible('a\rb')).toBe('a[U+000D]b')
+    expect(visible('a\ud800b')).toBe('a[U+D800]b')
+  })
+
+  it('leaves the joiners that a script or a picture needs, and writes them out anywhere else', () => {
+    const persian = '\u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645' // "I want", with a non-joiner in the word
+    const hindi = '\u0915\u094d\u200d\u0937 \u0930\u094d\u200c\u0926' // a half letter with a joiner, and a sign kept apart
+    const family = '\u{1f468}\u200d\u{1f469}\u200d\u{1f467}'
+    const more = '\u{1f44d}\u{1f3fd} \u2764\ufe0f\u200d\u{1f525} 1\ufe0f\u20e3 \u{1f9d1}\u{1f3fd}\u200d\u{1f680}'
+    const line = 'one\r\ntwo\tthree'
+    for (const text of [persian, hindi, family, more, line, '\u0600\u0661']) expect(visible(text)).toBe(text)
+    expect(visible('gps\u200c1')).toBe('gps[U+200C]1')
+    expect(visible('g\u200dps')).toBe('g[U+200D]ps')
+    expect(visible('\u200c\u0645')).toBe('[U+200C]\u0645')
+    expect(visible('\u0645\u200d')).toBe('\u0645[U+200D]')
+    expect(visible('a\ufe0f')).toBe('a[U+FE0F]')
+  })
+
   it('each of them, and nothing else', () => {
     const codes = [0x61c, 0x200b, 0x200c, 0x200d, 0x200e, 0x200f, 0x2028, 0x2029, 0x202a, 0x202b, 0x202c, 0x202d, 0x202e, 0x2060, 0x2066, 0x2067, 0x2068, 0x2069, 0xfeff]
     for (const c of codes) expect(visible(`a${String.fromCharCode(c)}b`)).toBe(`a[U+${c.toString(16).toUpperCase().padStart(4, '0')}]b`)

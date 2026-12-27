@@ -3,6 +3,7 @@ import { isLarge, PROJECT } from '../map/things'
 import { countLine, worst } from '../map/words'
 import { visible } from '../map/visible'
 import { Card } from './Card'
+import { useEditStore } from './edit-store'
 import { FindingsPanel } from './FindingsPanel'
 import { MapView } from './MapView'
 import { Mark } from './Mark'
@@ -18,6 +19,7 @@ import { useStore } from './store'
 
 export function App() {
   const { view, findings, close, choose, chosen, folder, first, busy, checkedAt, problem, checkAgain, dismiss } = useStore()
+  const { editable, why } = useEditStore()
   useEffect(() => {
     void useStore.getState().start()
   }, [])
@@ -76,6 +78,7 @@ export function App() {
           {example ? visible(view.project.file) : visible(folder)}
         </span>
         <span className="counts" data-testid="counts">{visible(countLine(findings.counts))}</span>
+        {!editable && why !== null && <span className="when" data-testid="look-only" title={visible(why)}>Can only be looked at</span>}
         {!example && (
           <>
             <span className="when" role="status">

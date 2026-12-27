@@ -31,6 +31,8 @@ interface Shown {
   number: number
   /** Why this project can never be changed here, or null. */
   lookOnly: string | null
+  /** Did the program understand the project file at the last reading? */
+  readable: boolean
   /** Why it cannot be changed until it was read again, or null. */
   unread: string | null
 }
@@ -50,6 +52,7 @@ type What = { ops: unknown[]; answers?: number } | Direction
 const OTHER = 'Another project is open now, so this was not done.'
 const LOOK_ONLY = 'This is a prepared example. It can only be looked at.'
 const UNREAD = 'The project cannot be read any more, so it can only be looked at. What you see is from the last time. Press “Check again” when the reason is gone.'
+const UNREADABLE = 'The project file has a mistake that must be corrected in the text first. After that press “Check again”.'
 const COULD_NOT = 'The mechmesh program could not do its work.'
 const NOT_ALLOWED = 'This request is not allowed: it must hold a list of operations, and nothing else.'
 const ASK_AGAIN = 'The project changed while this question was open. Ask again.'
@@ -81,7 +84,7 @@ export class Edits {
   private saves = 0
   private over = 0
   private readonly watchers = new Set<() => void>()
-  private shown: Shown = { what: 'nothing', folder: null, number: 0, lookOnly: null, unread: null }
+  private shown: Shown = { what: 'nothing', folder: null, number: 0, lookOnly: null, readable: true, unread: null }
 
   constructor(private readonly tools: EditTools) {
     this.history = tools.history ?? new History()
@@ -99,6 +102,7 @@ export class Edits {
       // These two belong together: nothing may come between the new project and its new number.
       this.tools.program.take(read)
       this.show('project', at, lookOnly)
+      this.shown.readable = read.view.readable
       return read.view
     })
   }
@@ -116,7 +120,7 @@ export class Edits {
   private show(what: Shown['what'], folder: string | null, lookOnly: string | null = null) {
     const { shown: now } = this
     const same = now.what === what && now.folder === folder
-    this.shown = { what, folder, lookOnly, unread: null, number: same ? now.number : now.number + 1 }
+    this.shown = { what, folder, lookOnly, readable: true, unread: null, number: same ? now.number : now.number + 1 }
     if (!same) this.lockedSeen = null
   }
 
@@ -402,7 +406,7 @@ export class Edits {
     const { what, lookOnly, unread } = this.shown
     if (what === 'nothing') return 'No project is open.'
     if (what === 'example') return LOOK_ONLY
-    return lookOnly ?? unread ?? (this.tools.program.project()?.files ? null : 'This mechmesh program cannot change projects.')
+    return lookOnly ?? unread ?? (this.shown.readable ? null : UNREADABLE) ?? (this.tools.program.project()?.files ? null : 'This mechmesh program cannot change projects.')
   }
 
   /** The history fits one state of one project. After another one was read, it is gone. */
@@ -444,7 +448,7 @@ export class Edits {
     }
     const changed = before === null || key(before) !== key(read)
     if (!this.is(number)) return { read: null, unread: null, changed }
-    this.shown = { ...this.shown, unread: null }
+    this.shown = { ...this.shown, readable: read.view.readable, unread: null }
     this.tools.program.take(read)
     if (forget) this.forget(CHANGED)
     this.sync(read)

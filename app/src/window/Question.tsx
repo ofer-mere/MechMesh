@@ -42,7 +42,7 @@ function Dialog({ question }: { question: Asked }) {
   const removes = question.kind === 'has-uses'
   return (
     <Ask
-      title={removes ? refusal.text : 'Another MechMesh may be writing this project. Remove the lock?'}
+      title={removes ? visible(refusal.text) : 'Another MechMesh may be writing this project. Remove the lock?'}
       no={removes ? 'Keep everything' : 'No'}
       yes={removes ? 'Remove them all' : ops.length > 0 ? 'Remove the lock and try again' : 'Remove the lock'}
       onNo={no}

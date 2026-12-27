@@ -65,11 +65,12 @@ function written({ on, row }: Typed): string | undefined {
   const value = thing.values.find((v) => JSON.stringify(v.key) === row)
   return value && isOwn(value) ? (value.text ?? '') : ''
 }
-/** The program may write a list with brackets and spaces that the person did not type. */
-const bare = (text: string) => text.replace(/^\s*\[(.*)\]\s*$/, '$1').replace(/\s+/g, '')
+/** The program may write a list with brackets and spaces that the person did not type. In any other text spaces count. */
+const LIST = /^\s*\[(.*)\]\s*$/
+const bare = (text: string) => text.replace(LIST, '$1').replace(/\s+/g, '')
 const isWritten = (t: Typed) => {
   const now = written(t)
-  return now === undefined || bare(now) === bare(t.text)
+  return now === undefined || (LIST.test(now) ? bare(now) === bare(t.text) : now.trim() === t.text.trim())
 }
 
 /** All that was sent has its answer. What is not in the file now, although something failed, was not written. */

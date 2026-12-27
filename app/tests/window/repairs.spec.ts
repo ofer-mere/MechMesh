@@ -1,5 +1,5 @@
 // What an independent reader found in the window (27 December 2026), one test for each finding, with the real program.
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
 import { between, drawingGround, hold, middle, REAL, settled, shut, slowly, start } from './open'
@@ -241,4 +241,52 @@ test('S5: a project of 2,000 parts is on the map in less than a minute, and the 
   await expect(page.locator('.react-flow__node').first()).toBeVisible({ timeout: 60_000 }) // it was 131 s before
   await expect(page.getByText('This project is large: every change takes several seconds.')).toBeVisible()
   await expect.poll(await shut(app), { timeout: 60_000 }).toBe(false)
+})
+
+test('N1: a refused text that differs from the file only in a space keeps its mark and stays in the input', async () => {
+  const g = robot('n1')
+  writeFileSync(g.file, ROBOT.replace('name: rover', 'name: rover\ndescription: ab'))
+  const { page } = await start(g.folder, g.env)
+  await settled(page)
+  await page.locator('.bar .project').click()
+  chmodSync(g.file, 0o444)
+  try {
+    await field(page, 'description').fill('a b')
+    await page.keyboard.press('Enter')
+    await expect(page.locator('[data-field="description"] .not-saved')).toContainText('Not saved')
+    await quiet(page)
+    await expect(field(page, 'description')).toHaveValue('a b')
+  } finally {
+    chmodSync(g.file, 0o644)
+  }
+})
+
+test('N3: a project that can only be looked at says so in the bar', async () => {
+  const g = robot('n3')
+  const root = resolve(g.folder, '..')
+  // An example is a folder in "examples" beside the program. This is a program of the test, with such a folder.
+  const bin = slowly(root, 0)
+  const example = resolve(root, 'examples/rover')
+  mkdirSync(example, { recursive: true })
+  cpSync(g.file, resolve(example, 'project.yaml'))
+  const { page } = await start(example, { ...g.env, MECHMESH_BIN: bin })
+  await settled(page)
+  await expect(page.getByTestId('look-only')).toHaveText('Can only be looked at')
+  await expect(page.getByRole('button', { name: 'Undo', exact: true })).toHaveCount(0)
+})
+
+test('N4: a project that cannot be read shows nothing to change it with, until it can be read', async () => {
+  const g = robot('n4')
+  writeFileSync(g.file, `${ROBOT}  : [\n`)
+  const { page } = await start(g.folder, g.env)
+  await expect(page.getByText('There is no map yet')).toBeVisible()
+  await expect(page.getByTestId('look-only')).toBeVisible()
+  for (const name of ['Undo', 'Redo', 'Rename']) await expect(page.getByRole('button', { name, exact: true })).toHaveCount(0)
+  await expect(page.getByPlaceholder(/Enter adds the marked part/)).toHaveCount(0)
+  writeFileSync(g.file, ROBOT)
+  await page.getByRole('button', { name: 'Check again' }).click()
+  await settled(page)
+  await expect(page.getByTestId('look-only')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Undo', exact: true })).toBeVisible()
+  await expect(page.getByPlaceholder(/Enter adds the marked part/)).toBeVisible()
 })
