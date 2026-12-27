@@ -71,7 +71,7 @@ impl Link for Wire {
     }
     fn offer(&mut self, at: Time, from: &PortName, item: &Offer) -> Result<(), LinkError> {
         at.after(1000)?;
-        let Offer::Bytes(bytes) = item else { return Err(LinkError::WrongItem(from.clone())) };
+        let Offer::Bytes(bytes) = item else { return Err(LinkError::AtFault { port: from.clone(), why: "sent no bytes".into() }) };
         self.waiting = Some((from.clone(), bytes.data.clone()));
         Ok(())
     }
@@ -120,7 +120,7 @@ fn every_interface_can_be_used_from_outside() {
     let mut host: Box<dyn Host> = Box::new(InProcess(vec![Box::new(Echo)]));
     let start = Start::new(PartId(0), "a", "x", Seed::from(1), t(1));
     let mut newer = start.clone();
-    newer.contract = 1;
+    newer.contract = CONTRACT + 1;
     let replies = host.exchange(vec![ToPart::Start(start), ToPart::Start(newer)]);
     assert!(matches!(replies[..], [Reply { what: ReplyKind::Done(_), .. }, Reply { what: ReplyKind::Refuse(_), .. }]));
     // What arrives has times. What the part sends back has none, because an offer has no place for them

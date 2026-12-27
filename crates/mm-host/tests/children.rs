@@ -369,12 +369,12 @@ fn one_part_gives_the_same_in_both_hosts() {
     assert!(inside.0 == child.0 && inside.1.contains("at most 16777216"), "{inside:?}");
     let [inside, child] = both("echo", advance(5, &vec![0; 9_000_000]));
     assert_eq!(inside, child);
-    assert!(matches!(&inside, ReplyKind::NoAnswer { text } if text.contains("`advance`") && text.contains("at most 16777216")), "{inside:?}");
+    assert!(matches!(&inside, ReplyKind::MessageTooLong { text } if text.contains("`advance`") && text.contains("at most 16777216")), "{inside:?}");
     let long = "x".repeat(17 << 20);
     let start = |mut host: Box<dyn Host>| say(&mut *host, start_with(ME, &[("line", &long)]));
     let inside = start(Box::new(InProcess::new([(ME, "echo".to_string())], make)));
     assert_eq!(inside, start(Box::new(host_of(Program::built_in("echo")))));
-    assert!(matches!(&inside, ReplyKind::NoAnswer { text } if text.contains("`start`")), "{inside:?}");
+    assert!(matches!(&inside, ReplyKind::MessageTooLong { text } if text.contains("`start`")), "{inside:?}");
 }
 
 fn a_router_sends_each_message_to_its_host() {
@@ -484,16 +484,20 @@ import json, os, sys, time
 helper = sys._getframe()
 while "to_engine" not in helper.f_locals: helper = helper.f_back
 from_engine, to_engine = helper.f_locals["from_engine"], helper.f_locals["to_engine"]
+turn = 0                     # the number of the message that is answered. The helper has read number 0
 def read():
+    global turn
     n = from_engine.read(4)
-    return n and json.loads(from_engine.read(int.from_bytes(n, "little")))
+    said = n and json.loads(from_engine.read(int.from_bytes(n, "little")))
+    turn = said["turn"] if said else turn
+    return said and said["message"]
 def raw(data):
     to_engine.write(data); to_engine.flush()
 def frame(body): raw(len(body).to_bytes(4, "little") + body)
 def done(**k):
     k = {"part": 3, "sent": [], "next": "only_on_arrival", "outputs": [], "text": [], "notes": [], **k}
     return {"done": {name: x for name, x in k.items() if x is not None}}
-def say(x): frame(json.dumps(x).encode())
+def say(x, number=None): frame(json.dumps({"turn": turn if number is None else number, "message": x}).encode())
 say(done()); read()          # the answer to `start`, and the message of the test
 "#;
 
@@ -508,6 +512,7 @@ fn programs_that_break_the_contract() {
         ("a print between the messages", "raw(b'hello, this is a text\\n')", "broke-contract", "at most 16777216 are allowed"),
         ("20 MiB", "frame(b'x' * (20 << 20))", "broke-contract", "20971520 bytes"),
         ("20 MiB announced", "raw((20 << 20).to_bytes(4, 'little'))", "broke-contract", "20971520 bytes"),
+        ("the answer to an earlier message", "say(done(), turn - 1)", "broke-contract", "it answered the message number 0, and the engine waits for the answer to number 1"),
         ("wrong part", "say(done(part=4))", "broke-contract", "number 4"),
         ("no next", "say(done(next=None))", "broke-contract", "missing field `next`"),
         ("wakes now", "say(done(next={'wake_ns': 5}))", "broke-contract", "already 5 ns"),
@@ -529,8 +534,8 @@ fn programs_that_break_the_contract() {
         assert_eq!(left(), [], "{name}: ended while the host still lives");
         assert_eq!(crash(say(&mut host, advance(6, b""))).0, "ended", "{name}: it is gone for good");
     }
-    // The control: the same program with an honest answer
-    let mut host = host_of(raw("say(done(next={'wake_ns': 6}))"));
+    // The control: the same program with an honest answer. It has the number of its message
+    let mut host = host_of(raw("say(done(next={'wake_ns': 6}), 1)"));
     done(say(&mut host, start()));
     assert_eq!(done(say(&mut host, advance(5, b""))).next, Next::Wake(t(6)));
     drop(host);

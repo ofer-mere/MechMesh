@@ -6,7 +6,13 @@
 
 #![forbid(unsafe_code)]
 
+mod contact;
+mod cyclic;
+mod ethernet_switch;
+mod registers;
 mod serial_stream;
+mod speed_drive;
+mod stand_in;
 
 use mm_contract::Part;
 
@@ -16,8 +22,18 @@ use mm_contract::Part;
 pub fn make(behaviour: &str) -> Result<Box<dyn Part>, String> {
     match behaviour {
         "serial-stream" => Ok(Box::new(serial_stream::SerialStream::default())),
-        other => Err(format!("MechMesh has no built-in part with the behaviour {other:?}")),
+        "speed-drive" => speed_drive::make(behaviour),
+        "contact" => contact::make(behaviour),
+        "registers" => registers::make(behaviour),
+        "ethernet-switch" => ethernet_switch::make(behaviour),
+        "stand-in" => stand_in::make(behaviour),
+        _ => Err(unknown(behaviour)),
     }
+}
+
+/// The sentence for a behaviour that this version does not have.
+fn unknown(behaviour: &str) -> String {
+    format!("MechMesh has no built-in part with the behaviour {behaviour:?}")
 }
 
 #[cfg(test)]

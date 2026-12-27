@@ -14,7 +14,7 @@ SERIAL = {"baud": 9600, "data_bits": 8, "parity": "none", "half_stop_bits": 2, "
 def part(name="gps", offset=0, serial=SERIAL, **settings):
     port = {"class": "uart", "connected": True, "line": {"serial": serial}}
     start = {
-        "contract": 0, "part": 0, "name": name, "behaviour": "b", "seed": "1", "settings": settings, "ports": {"uart": port, "free": {"class": "uart", "connected": False}},
+        "contract": 1, "part": 0, "name": name, "behaviour": "b", "seed": "1", "settings": settings, "ports": {"uart": port, "free": {"class": "uart", "connected": False}},
         "messages": {}, "start_offset_ns": offset, "until_ns": 1, "echo": {},
     }  # fmt: skip
     _wire.check_to_part({"start": start})

@@ -82,7 +82,8 @@ if (existsSync(join(folder, 'numbers.json'))) {
 if (existsSync(join(folder, 'exception-names.json'))) {
   const kind = ajv.getSchema('https://mechmesh.invalid/proto/contract.schema.json#/$defs/CrashKind')
   for (const e of read(join(folder, 'exception-names.json'))) {
-    const made = [...e.class].map((c) => (/[A-Za-z0-9_]/.test(c) ? c : '_')).slice(0, 64).join('')
+    const cut = [...e.class].map((c) => (/[A-Za-z0-9_]/.test(c) ? c : '_')).slice(0, 64).join('')
+    const made = cut === 'panic' || cut === 'ended' ? cut + '_' : cut // these two words are the other cases of CrashKind
     if (made !== e.kind || !kind(e.kind)) fail(`exception-names.json ${e.class}: the rule gives ${made}`)
   }
 }

@@ -1,1 +1,1 @@
-{"run": {"recording": 0, "program": "0.0.1", "contract": 0, "system": {"end": 1, "expect_crash": ["a", "a"], "largest_start_offset_ns": 10000000, "links": [], "parts": [], "project": "p", "seed": "1"}}}
+{"run": {"recording": 1, "program": "0.0.1", "contract": 1, "system": {"end": 1, "expect_crash": ["a", "a"], "largest_start_offset_ns": 10000000, "links": [], "parts": [], "project": "p", "seed": "1"}}}

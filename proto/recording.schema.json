@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://mechmesh.invalid/proto/recording.schema.json",
   "title": "RecordLine",
-  "description": "One line of a recording, form 0. The file is recording.jsonl: one record on each line, run first, end last. Without an end the run did not finish. Inside one instant the order is: step, then name of the link or part, then the order inside it; no_link comes before every tx. A recording holds simulated time only, and nothing about the PC.",
+  "description": "One line of a recording, form 1. The file is recording.jsonl: one record on each line, run first, end last. Without an end the run did not finish. Inside one instant the order is: step, then name of the link or part, then the order inside it; no_link comes before every tx. A recording holds simulated time only, and nothing about the PC.",
   "oneOf": [
     { "type": "object", "additionalProperties": false, "required": ["run"], "properties": { "run": { "$ref": "#/$defs/Run" } } },
     { "$ref": "#/$defs/LinkRecord" },
@@ -23,7 +23,7 @@
     "Run": {
       "type": "object", "additionalProperties": false, "required": ["recording", "program", "contract", "system"],
       "properties": {
-        "recording": { "type": "integer", "minimum": 0, "maximum": 4294967295, "description": "The number of this form: 0." },
+        "recording": { "type": "integer", "minimum": 0, "maximum": 4294967295, "description": "The number of this form: 1." },
         "program": { "type": "string", "description": "The version of MechMesh." },
         "contract": { "type": "integer", "minimum": 0, "maximum": 4294967295, "description": "The number of the contract between engine and part." },
         "system": { "$ref": "#/$defs/System" }
@@ -121,7 +121,7 @@
         "notes": { "type": "array", "items": { "type": "string" } }
       }
     },
-    "LifeKind": { "enum": ["crashed", "refused", "no-answer"] },
+    "LifeKind": { "enum": ["crashed", "refused", "no-answer", "message-too-long"], "description": "no-answer: nothing came within the limit in real time. message-too-long: what the engine had to tell the part is longer than a message may be. Neither is a crash of the part." },
     "Life": {
       "type": "object", "additionalProperties": false, "required": ["time_ns", "name", "what"],
       "description": "Step 3: a part is gone. The text of the error is in the report, because it can hold folders of the user.",
@@ -177,7 +177,7 @@
     },
     "Links": { "type": "object", "additionalProperties": { "$ref": "#/$defs/Counters" }, "description": "Name of a link to its counters." },
     "Verdict": { "enum": ["passed", "failed", "stopped"], "description": "stopped: the user stopped the run before its end, and until then nothing had failed." },
-    "EndReason": { "enum": ["crashed", "refused", "no-answer", "link-failed"], "description": "crashed: a part crashed that expect_crash does not name." },
+    "EndReason": { "enum": ["crashed", "refused", "no-answer", "message-too-long", "link-failed"], "description": "crashed: a part crashed that expect_crash does not name." },
     "End": {
       "type": "object", "additionalProperties": false, "required": ["time_ns", "verdict", "links"],
       "properties": {

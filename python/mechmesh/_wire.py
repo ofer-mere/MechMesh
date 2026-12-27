@@ -10,7 +10,7 @@ import operator
 import re
 from decimal import Decimal
 
-CONTRACT = 0
+CONTRACT = 1
 LONGEST = 16 * 1024 * 1024
 LARGEST_WHOLE = 2**53
 
@@ -182,6 +182,15 @@ _FROM_PART = _one_of(
     refuse=_object(part=_U32, reason=_ANY),
     stopped=_object(part=_U32),
 )  # fmt: skip
+
+
+_NUMBERED = _object(turn=_COUNT, message=lambda x: None)
+
+
+def numbered(line):
+    """The number and the message of what came through the pipe. The answer goes back with the same number."""
+    _NUMBERED(line)
+    return line["turn"], line["message"]
 
 
 def check_to_part(message):

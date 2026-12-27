@@ -45,9 +45,12 @@ pub enum ReplyKind {
     Stopped,
     /// The host noticed that the part is gone or broke the contract. `text` is for the report.
     Crashed { kind: CrashKind, text: String },
-    /// Nothing came within the limit in real time. The run stops. `text` is for the report: the end of what the part wrote to
+    /// Nothing came within the limit in real time, and only that. The run stops. `text` is for the report: the end of what the part wrote to
     /// standard error, or empty.
     NoAnswer { text: String },
+    /// The engine's own message to this part is longer than a message may be, so it was never sent. It is no fault of the part, and
+    /// nothing was waited for. The run stops. `text` names the message, its length and the limit, for the report.
+    MessageTooLong { text: String },
 }
 
 impl ReplyKind {

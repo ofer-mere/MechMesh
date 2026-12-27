@@ -6,7 +6,7 @@ use mm_record::{Outcome, compare};
 use std::io::{self, BufReader, Read};
 
 const RECORDS: u64 = 300_000;
-const RUN: &str = r#"{"run":{"recording":0,"program":"0.1.0","contract":0,"system":{"end":10000000000,"expect_crash":[],"largest_start_offset_ns":10000000,"links":[],"parts":[],"project":"p","seed":"1"}}}"#;
+const RUN: &str = r#"{"run":{"recording": 1,"program":"0.1.0","contract": 1,"system":{"end":10000000000,"expect_crash":[],"largest_start_offset_ns":10000000,"links":[],"parts":[],"project":"p","seed":"1"}}}"#;
 
 /// A long recording that is made while it is read.
 struct Long {

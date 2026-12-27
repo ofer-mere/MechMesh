@@ -483,7 +483,12 @@ pub enum Reason {
     Crashed,
     Refused,
     NoAnswer,
+    MessageTooLong,
     LinkFailed,
+    /// Nothing else failed, but a test did.
+    TestFailed,
+    /// Nothing failed, but a test showed nothing.
+    TestInvalid,
     /// The recording cannot be written. It has no last line.
     CannotRecord,
     /// A fault in MechMesh. The recording has no last line.
@@ -496,7 +501,10 @@ impl From<EndReason> for Reason {
             EndReason::Crashed => Reason::Crashed,
             EndReason::Refused => Reason::Refused,
             EndReason::NoAnswer => Reason::NoAnswer,
+            EndReason::MessageTooLong => Reason::MessageTooLong,
             EndReason::LinkFailed => Reason::LinkFailed,
+            EndReason::TestFailed => Reason::TestFailed,
+            EndReason::TestInvalid => Reason::TestInvalid,
         }
     }
 }
@@ -636,6 +644,7 @@ enum LifeWord {
     Crashed,
     Refused,
     NoAnswer,
+    MessageTooLong,
 }
 
 impl TryFrom<WrittenLife> for LifeEvent {
@@ -645,6 +654,7 @@ impl TryFrom<WrittenLife> for LifeEvent {
             (LifeWord::Crashed, Some(kind)) => LifeKind::Crashed(kind),
             (LifeWord::Refused, None) => LifeKind::Refused,
             (LifeWord::NoAnswer, None) => LifeKind::NoAnswer,
+            (LifeWord::MessageTooLong, None) => LifeKind::MessageTooLong,
             _ => return Err("`kind` is given exactly when the part crashed"),
         };
         Ok(LifeEvent { part: w.part, time: w.time_ns, what, text: w.text })
@@ -656,6 +666,7 @@ impl From<LifeEvent> for WrittenLife {
             LifeKind::Crashed(kind) => (LifeWord::Crashed, Some(kind)),
             LifeKind::Refused => (LifeWord::Refused, None),
             LifeKind::NoAnswer => (LifeWord::NoAnswer, None),
+            LifeKind::MessageTooLong => (LifeWord::MessageTooLong, None),
         };
         WrittenLife { part: l.part, time_ns: l.time, what, kind, text: l.text }
     }

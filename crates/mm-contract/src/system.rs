@@ -1,7 +1,7 @@
-use crate::{PortName, Value, strict};
+use crate::{Asked, BodySpec, Payload, PortName, Value, strict};
 use mm_types::serial::BadBaud;
 use mm_types::serial::half_bits;
-use mm_types::{Baud, Count, ExactDecimal, Seed, Time};
+use mm_types::{Baud, BitRate, Count, ExactDecimal, Seed, Time};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
@@ -17,9 +17,18 @@ pub const LARGEST_START_OFFSET_NS: u32 = 10_000_000;
 #[serde(deny_unknown_fields)]
 #[non_exhaustive]
 pub struct System {
+    /// Every body of the project, sorted by name. The engine does nothing with them: they stand here so that two runs with different
+    /// paths have different recordings.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub bodies: Vec<BodySpec>,
     /// The last moment, at most [`LONGEST_RUN`](mm_types::LONGEST_RUN). It is worked through completely (rule 10.5).
     #[serde(deserialize_with = "strict::end")]
     pub end: Time,
+    /// What the project file or the generated scenario asks for, with full names and always with a moment: by moment, then by name. The
+    /// engine does not read this list: its events come from an [`EventSource`](crate::EventSource) that was made from it. What a script or
+    /// a person asks for during the run is not here, but in the `asked` records.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub events: Vec<Asked>,
     /// The parts that may crash without making the run fail (`expect_crash` of the scenario), as [`PartSpec::name`]
     /// writes them. They *may*: a run in which none of them crashes passes too. The engine reads this for its verdict.
     #[serde(deserialize_with = "strict::names")]
@@ -39,7 +48,9 @@ impl System {
     /// A system without parts, links and expected crashes, with the largest start offset of [`LARGEST_START_OFFSET_NS`].
     pub fn new(project: impl Into<String>, seed: Seed, end: Time) -> System {
         System {
+            bodies: vec![],
             end,
+            events: vec![],
             expect_crash: BTreeSet::new(),
             largest_start_offset_ns: LARGEST_START_OFFSET_NS.into(),
             links: vec![],
@@ -66,12 +77,21 @@ pub struct PartSpec {
     pub behaviour: Option<BehaviourRef>,
     /// Its type, `core/line-sensor`.
     pub kind: String,
+    /// Settings that a link must hear too, with the ports whose links hear them: see [`Does`](crate::Does). Empty in milestone 3.
+    #[serde(default, deserialize_with = "strict::map", skip_serializing_if = "BTreeMap::is_empty")]
+    pub link_settings: BTreeMap<String, Vec<PortName>>,
     #[serde(deserialize_with = "strict::map")]
     pub messages: BTreeMap<String, MessageSpec>,
     /// The full name, `robot3/gps`.
     pub name: String,
+    /// What the user loads into it. It goes into every `start` of this part.
+    #[serde(default, deserialize_with = "strict::given", skip_serializing_if = "Option::is_none")]
+    pub payload: Option<Payload>,
     #[serde(deserialize_with = "strict::map")]
     pub ports: BTreeMap<String, PortSpec>,
+    /// False: it has no power at the beginning. It gets no `start` at 0, and its links are told before anything is sent. Left out if true.
+    #[serde(default = "strict::yes", skip_serializing_if = "strict::is_true")]
+    pub powered: bool,
     #[serde(deserialize_with = "strict::map")]
     pub settings: BTreeMap<String, Value>,
     /// Its rhythm starts this long after 0 (rule 10.4).
@@ -79,8 +99,20 @@ pub struct PartSpec {
 }
 
 impl PartSpec {
+    /// With power, and without everything else.
     pub fn new(name: impl Into<String>, kind: impl Into<String>, behaviour: Option<BehaviourRef>) -> PartSpec {
-        PartSpec { behaviour, kind: kind.into(), messages: BTreeMap::new(), name: name.into(), ports: BTreeMap::new(), settings: BTreeMap::new(), start_offset: Time::ZERO }
+        PartSpec {
+            behaviour,
+            kind: kind.into(),
+            link_settings: BTreeMap::new(),
+            messages: BTreeMap::new(),
+            name: name.into(),
+            payload: None,
+            ports: BTreeMap::new(),
+            powered: true,
+            settings: BTreeMap::new(),
+            start_offset: Time::ZERO,
+        }
     }
 }
 
@@ -151,12 +183,144 @@ impl PortSpec {
     }
 }
 
-/// The facts that only one kind of port has. The seam for CAN, I2C, signals and radios.
+/// The facts that only one kind of port has. The seam for radios and all others.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[non_exhaustive]
 pub enum Line {
     Serial(SerialLine),
+    Can(CanLine),
+    Ethernet(EthernetLine),
+    I2c(I2cLine),
+    Signal(SignalLine),
+}
+
+/// The settings of a CAN port.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[non_exhaustive]
+pub struct CanLine {
+    pub bitrate: BitRate,
+    /// How many frames can wait in this port, the one on the wire included.
+    pub longest_queue: Count,
+}
+
+impl CanLine {
+    pub fn new(bitrate: BitRate, longest_queue: Count) -> CanLine {
+        CanLine { bitrate, longest_queue }
+    }
+}
+
+/// The settings of an Ethernet socket. Nobody reads `address`, `prefix` and `gateway` in milestone 3.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[non_exhaustive]
+pub struct EthernetLine {
+    pub rate: BitRate,
+    /// How many bytes of frames can wait in this socket. None: no limit.
+    #[serde(default, deserialize_with = "strict::given", skip_serializing_if = "Option::is_none")]
+    pub queue_bytes: Option<Count>,
+    /// Six pairs of the digits 0-9 and a-f with `:` between them: `02:1b:00:3c:4d:5e`.
+    pub mac: String,
+    /// An IP address as text, without the prefix: `192.168.0.7`.
+    #[serde(default, deserialize_with = "strict::given", skip_serializing_if = "Option::is_none")]
+    pub address: Option<String>,
+    /// 0 to 32.
+    #[serde(default, deserialize_with = "strict::given", skip_serializing_if = "Option::is_none")]
+    pub prefix: Option<u8>,
+    #[serde(default, deserialize_with = "strict::given", skip_serializing_if = "Option::is_none")]
+    pub gateway: Option<String>,
+}
+
+impl EthernetLine {
+    /// Without a limit of the queue and without an address.
+    pub fn new(rate: BitRate, mac: impl Into<String>) -> EthernetLine {
+        EthernetLine { rate, queue_bytes: None, mac: mac.into(), address: None, prefix: None, gateway: None }
+    }
+}
+
+/// The settings of a port on a bus of requests.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[non_exhaustive]
+pub struct I2cLine {
+    pub role: BusRole,
+    /// The address of a device, 7 bits. A controller has none.
+    #[serde(default, deserialize_with = "strict::given", skip_serializing_if = "Option::is_none")]
+    pub address: Option<u16>,
+    /// The clock that a controller gives. A device has none: it takes that of the asker.
+    #[serde(default, deserialize_with = "strict::given", skip_serializing_if = "Option::is_none")]
+    pub clock: Option<BitRate>,
+    /// This device makes every asker wait this long, on top of [`OfferedResponse::hold_ns`](crate::OfferedResponse::hold_ns). An event can
+    /// change it: the link gets [`LinkChange::PortValue`](crate::LinkChange::PortValue) with the key `answer_delay`.
+    pub answer_delay_ns: Count,
+}
+
+impl I2cLine {
+    pub fn controller(clock: BitRate) -> I2cLine {
+        I2cLine { role: BusRole::Controller, address: None, clock: Some(clock), answer_delay_ns: Count::ZERO }
+    }
+
+    pub fn target(address: u16) -> I2cLine {
+        I2cLine { role: BusRole::Target, address: Some(address), clock: None, answer_delay_ns: Count::ZERO }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[non_exhaustive]
+pub enum BusRole {
+    /// It asks.
+    Controller,
+    /// It is asked.
+    Target,
+}
+
+/// The settings of a pin.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[non_exhaustive]
+pub struct SignalLine {
+    pub role: PinRole,
+    /// What a reader sees when nothing drives the wire. None: it sees [`Level::Open`](crate::Level::Open).
+    #[serde(default, deserialize_with = "strict::given", skip_serializing_if = "Option::is_none")]
+    pub pull: Option<Pull>,
+    /// This input stops something, and at this level.
+    #[serde(default, deserialize_with = "strict::given", skip_serializing_if = "Option::is_none")]
+    pub stops_at: Option<StopsAt>,
+}
+
+impl SignalLine {
+    /// Without a pull, and it stops nothing.
+    pub fn new(role: PinRole) -> SignalLine {
+        SignalLine { role, pull: None, stops_at: None }
+    }
+}
+
+/// The program that builds the system has already decided what a pin with the role `both` does in this run, so there is no third case.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[non_exhaustive]
+pub enum PinRole {
+    Output,
+    Input,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[non_exhaustive]
+pub enum Pull {
+    Up,
+    Down,
+}
+
+/// The level at which an input stops something.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[non_exhaustive]
+pub enum StopsAt {
+    High,
+    Low,
 }
 
 /// The settings of a serial port. Its fields are private, so a port with impossible settings cannot exist: neither built
@@ -264,6 +428,9 @@ impl SerialLine {
 pub struct LinkSpec {
     /// The name in the list of built-in links, `serial-wire`.
     pub behaviour: String,
+    /// How the generated scenario breaks this link and what it looks at. From the definition of the link type; only `mm-scenario` reads it.
+    #[serde(default, deserialize_with = "strict::given", skip_serializing_if = "Option::is_none")]
+    pub break_test: Option<BreakTest>,
     /// `delay`, `loss` and so on, as the project sets them.
     #[serde(deserialize_with = "strict::map")]
     pub conditions: BTreeMap<String, Value>,
@@ -274,6 +441,10 @@ pub struct LinkSpec {
     pub kind: String,
     /// The full name.
     pub name: String,
+    /// Its ports send again by themselves what was lost by a cut. From the definition of the link type, which is the only source: the
+    /// link gives it back in [`LinkFacts::sends_again`](crate::LinkFacts::sends_again), or is refused if it does not do it. Left out if false.
+    #[serde(default, skip_serializing_if = "strict::is_false")]
+    pub sends_again: bool,
     #[serde(deserialize_with = "strict::map")]
     pub settings: BTreeMap<String, Value>,
     /// The delay of the link type, before the condition `delay`. 0 is refused before the run, whatever the condition adds.
@@ -282,6 +453,55 @@ pub struct LinkSpec {
 
 impl LinkSpec {
     pub fn new(name: impl Into<String>, kind: impl Into<String>, behaviour: impl Into<String>, smallest_delay_ns: Count, ends: Vec<PortName>) -> LinkSpec {
-        LinkSpec { behaviour: behaviour.into(), conditions: BTreeMap::new(), ends, kind: kind.into(), name: name.into(), settings: BTreeMap::new(), smallest_delay_ns }
+        LinkSpec {
+            behaviour: behaviour.into(),
+            break_test: None,
+            conditions: BTreeMap::new(),
+            ends,
+            kind: kind.into(),
+            name: name.into(),
+            sends_again: false,
+            settings: BTreeMap::new(),
+            smallest_delay_ns,
+        }
     }
+}
+
+/// How the generated scenario breaks a link of this type.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[non_exhaustive]
+pub struct BreakTest {
+    /// None: this type cannot be slowed, and that part of the test is left out.
+    #[serde(default, deserialize_with = "strict::given", skip_serializing_if = "Option::is_none")]
+    pub slow: Option<Slow>,
+    /// A counter or an output of the link that only rises.
+    pub shows: String,
+    pub rises: Rises,
+}
+
+impl BreakTest {
+    /// Without a way to slow it, and `shows` rises while the link works.
+    pub fn new(shows: impl Into<String>) -> BreakTest {
+        BreakTest { slow: None, shows: shows.into(), rises: Rises::WhileWorking }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+#[non_exhaustive]
+pub enum Slow {
+    /// A condition or a fault of the link.
+    Set { key: String, to: Value },
+    /// A port value, at every port of the link that can have it.
+    EachPort { key: String, to: Value },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[non_exhaustive]
+pub enum Rises {
+    WhileWorking,
+    /// A wire that says nothing by itself, but whose cut and repair a reader sees.
+    AtCutAndRepair,
 }

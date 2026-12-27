@@ -4,8 +4,8 @@
 //! replies, however it is run.
 
 use crate::wire::{self, WireError};
-use mm_contract::{CrashKind, Done, FromPart, Host, Next, Part, PartError, PartId, Refuse, Reply, ReplyKind, Stopped, ToPart, Turn};
-use mm_types::Time;
+use mm_contract::{CrashKind, Done, FromPart, Host, Next, Numbered, Part, PartError, PartId, Refuse, Reply, ReplyKind, Stopped, ToPart, Turn};
+use mm_types::{Count, Time};
 use std::any::Any;
 use std::collections::BTreeMap;
 use std::io;
@@ -19,18 +19,20 @@ struct Served {
     behaviour: String,
     make: Make,
     part: Option<Box<dyn Part>>,
+    /// How many messages it has got in this process: the number of the next one, as a child counts them.
+    turns: u64,
 }
 
 impl Served {
     fn new(behaviour: impl Into<String>, make: Make) -> Served {
-        Served { behaviour: behaviour.into(), make, part: None }
+        Served { behaviour: behaviour.into(), make, part: None, turns: 0 }
     }
 
     /// A panic is caught. The part is dropped then, and never called again.
-    fn answer(&mut self, message: &ToPart) -> ReplyKind {
+    fn answer(&mut self, turn: Count, message: &ToPart) -> ReplyKind {
         match catch_unwind(AssertUnwindSafe(|| self.call(message))) {
             // The limit of a pipe holds here too. Otherwise the same part would work in one host and fail in the other
-            Ok(answer) => match wire::length(&answer) {
+            Ok(answer) => match wire::length(&Numbered::new(turn, &answer)) {
                 n if n > wire::LONGEST => broke(WireError::TooLong(n).to_string()),
                 _ => checked(message, answer),
             },
@@ -77,7 +79,11 @@ fn words_of(panic: &(dyn Any + Send)) -> String {
 }
 
 fn now(message: &ToPart) -> Time {
-    if let ToPart::Advance(advance) = message { advance.time } else { Time::ZERO }
+    match message {
+        ToPart::Start(start) => start.at,
+        ToPart::Advance(advance) => advance.time,
+        ToPart::Stop(_) => Time::ZERO,
+    }
 }
 
 /// The reply for an answer. The one place that decides whether an answer fits its message, for every kind of host.
@@ -140,7 +146,7 @@ fn broke(why: String) -> ReplyKind {
     ReplyKind::Crashed { kind: CrashKind::BrokeContract, text: why }
 }
 
-/// The reply when the engine's own message is too long, for every kind of host. The part has done nothing wrong, so this is no crash:
+/// The reply when the engine's own message is too long, for every kind of host. The part has done nothing wrong, so this is no crash, and nobody waited, so it is no missing answer:
 /// the contract's only other reply that ends the run is "no answer", and its text names the message and the limit.
 pub(crate) fn engine_said_too_much(message: &ToPart, length: usize) -> ReplyKind {
     let name = match message {
@@ -149,7 +155,7 @@ pub(crate) fn engine_said_too_much(message: &ToPart, length: usize) -> ReplyKind
         ToPart::Stop(_) => "stop",
     };
     let text = format!("the engine's message `{name}` was not sent to this part. It is not a fault of the part: {}", WireError::TooLong(length));
-    ReplyKind::NoAnswer { text }
+    ReplyKind::MessageTooLong { text }
 }
 
 /// Runs built-in parts in this process, one after the other.
@@ -171,8 +177,13 @@ impl Host for InProcess {
     fn exchange(&mut self, batch: Vec<ToPart>) -> Vec<Reply> {
         let mut answer = |message: &ToPart| {
             let part = self.parts.get_mut(&message.part())?;
-            let length = wire::length(message);
-            Some(Reply::new(message.part(), if length > wire::LONGEST { engine_said_too_much(message, length) } else { part.answer(message) }))
+            if matches!(message, ToPart::Start(_)) {
+                part.turns = 0;
+            }
+            let turn = Count::new(part.turns).unwrap_or(Count::MAX);
+            part.turns += 1;
+            let length = wire::length(&Numbered::new(turn, message));
+            Some(Reply::new(message.part(), if length > wire::LONGEST { engine_said_too_much(message, length) } else { part.answer(turn, message) }))
         };
         batch.iter().filter_map(&mut answer).collect()
     }
@@ -190,11 +201,11 @@ pub fn serve(behaviour: &str, make: Make) -> Result<(), String> {
     end_with_the_engine()?;
     let mut served = Served::new(behaviour, make);
     let (mut from, mut to) = (io::stdin().lock(), io::stdout().lock());
-    while let Some(message) = wire::read::<ToPart>(&mut from).map_err(|e| e.to_string())? {
+    while let Some(Numbered { turn, message, .. }) = wire::read::<Numbered<ToPart>>(&mut from).map_err(|e| e.to_string())? {
         let part = message.part();
         // A refused answer travels as an error of the same kind, so the engine writes the same record
         let failed = |kind, text| FromPart::Done(Done::failed(part, PartError::new(now(&message), kind, text)));
-        let (answer, last) = match served.answer(&message) {
+        let (answer, last) = match served.answer(turn, &message) {
             ReplyKind::Done(done) => {
                 let last = done.error().is_some();
                 (FromPart::Done(done), last)
@@ -202,14 +213,14 @@ pub fn serve(behaviour: &str, make: Make) -> Result<(), String> {
             ReplyKind::Refuse(refuse) => (FromPart::Refuse(refuse), true),
             ReplyKind::Stopped => (FromPart::Stopped(Stopped::new(part)), true),
             ReplyKind::Crashed { kind, text } => (failed(kind, text), true),
-            ReplyKind::NoAnswer { text } => (failed(CrashKind::Ended, text), true),
+            ReplyKind::NoAnswer { text } | ReplyKind::MessageTooLong { text } => (failed(CrashKind::Ended, text), true),
         };
-        let too_long = match wire::write(&mut to, &answer) {
+        let too_long = match wire::write(&mut to, &Numbered::new(turn, &answer)) {
             Err(e @ WireError::TooLong(_)) => Some(e),
             other => other.map(|()| None).map_err(|e| e.to_string())?,
         };
         if let Some(e) = &too_long {
-            wire::write(&mut to, &failed(CrashKind::BrokeContract, e.to_string())).map_err(|e| e.to_string())?;
+            wire::write(&mut to, &Numbered::new(turn, failed(CrashKind::BrokeContract, e.to_string()))).map_err(|e| e.to_string())?;
         }
         if last || too_long.is_some() {
             break;

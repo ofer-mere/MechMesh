@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://mechmesh.invalid/proto/contract.schema.json",
   "title": "ContractMessage",
-  "description": "The messages between the engine and a part in another process, contract 0. On a pipe each message is 4 bytes of length (lowest first) and that many bytes of JSON, at most 16 MiB. One message of the engine gets exactly one answer. What this schema cannot say: a name may not be given twice in one object, and a whole number is written with digits only (5, not 5.0 or 5e0). Texts come from parts and may come from strangers: show them as text, never as HTML.",
+  "description": "The messages between the engine and a part in another process, contract 1. On a pipe each message stands in an envelope with its number, ToPartLine and FromPartLine, and each envelope is 4 bytes of length (lowest first) and that many bytes of JSON, at most 16 MiB. One message of the engine gets exactly one answer. What this schema cannot say: a name may not be given twice in one object, and a whole number is written with digits only (5, not 5.0 or 5e0). Texts come from parts and may come from strangers: show them as text, never as HTML.",
   "oneOf": [{ "$ref": "#/$defs/ToPart" }, { "$ref": "#/$defs/FromPart" }],
   "$defs": {
     "ToPart": {
@@ -20,6 +20,19 @@
         { "type": "object", "additionalProperties": false, "required": ["refuse"], "properties": { "refuse": { "$ref": "#/$defs/Refuse" } } },
         { "type": "object", "additionalProperties": false, "required": ["stopped"], "properties": { "stopped": { "$ref": "#/$defs/Stopped" } } }
       ]
+    },
+    "ToPartLine": {
+      "type": "object", "additionalProperties": false, "required": ["turn", "message"],
+      "description": "What really goes to the part: one message with its number.",
+      "properties": {
+        "turn": { "$ref": "#/$defs/Count", "description": "start has the number 0, and each further message to this part one more. A part that is started again begins at 0." },
+        "message": { "$ref": "#/$defs/ToPart" }
+      }
+    },
+    "FromPartLine": {
+      "type": "object", "additionalProperties": false, "required": ["turn", "message"],
+      "description": "What really comes from the part: one answer with the number of the message that it answers. Another number breaks the contract.",
+      "properties": { "turn": { "$ref": "#/$defs/Count" }, "message": { "$ref": "#/$defs/FromPart" } }
     },
     "Ns": { "type": "integer", "minimum": 0, "maximum": 9007199254740992, "description": "Whole nanoseconds, at most 2^53. A moment counts from the start of the run." },
     "RunEnd": { "type": "integer", "minimum": 0, "maximum": 8985600000000000, "description": "The last moment of a run, or its length, in whole nanoseconds: at most 104 days. It is less than the largest moment, so that what is still on its way at the end has a time too." },
@@ -120,7 +133,7 @@
       "required": ["contract", "part", "name", "behaviour", "seed", "settings", "ports", "messages", "start_offset_ns", "until_ns", "echo"],
       "description": "The run begins. It is time 0, and what the part sends in its answer has the time 0.",
       "properties": {
-        "contract": { "type": "integer", "minimum": 0, "maximum": 4294967295, "description": "The number of this contract: 0. A part that knows another number refuses." },
+        "contract": { "type": "integer", "minimum": 0, "maximum": 4294967295, "description": "The number of this contract: 1. A part that knows another number refuses." },
         "part": { "$ref": "#/$defs/PartId" },
         "name": { "type": "string", "description": "The full name: robot3/gps" },
         "behaviour": { "type": "string", "description": "The name of the behaviour in its library." },
@@ -155,7 +168,7 @@
     },
     "Done": {
       "type": "object", "additionalProperties": false, "required": ["part", "sent", "next", "outputs", "text", "notes"],
-      "description": "The answer to start and advance. In contract 0 every at_ns is the time of this turn.",
+      "description": "The answer to start and advance. In contract 1 every at_ns is the time of this turn.",
       "properties": {
         "part": { "$ref": "#/$defs/PartId" },
         "sent": { "type": "array", "items": { "$ref": "#/$defs/Sending" }, "description": "In sending order." },
@@ -198,7 +211,7 @@
       "type": "object", "additionalProperties": false, "required": ["at_ns", "text"],
       "properties": { "at_ns": { "$ref": "#/$defs/Ns" }, "text": { "type": "string" } }
     },
-    "CrashKind": { "type": "string", "pattern": "^(broke-contract|[A-Za-z0-9_]{1,64})$", "description": "panic: a built-in part stopped itself. ended: the process of the part ended. broke-contract: it sent something that is not allowed. Another word: the type of a Python exception, ValueError. It is the class's own short name (type(e).__name__ in Python), not the qualified one. Each character that is not a letter (A-Z, a-z), a digit or _ becomes _; then the name is cut at 64 characters." },
+    "CrashKind": { "type": "string", "pattern": "^(broke-contract|[A-Za-z0-9_]{1,64})$", "description": "panic: a built-in part stopped itself. ended: the process of the part ended. broke-contract: it sent something that is not allowed. Another word: the type of a Python exception, ValueError. It is the class's own short name (type(e).__name__ in Python), not the qualified one. Each character that is not a letter (A-Z, a-z), a digit or _ becomes _; then the name is cut at 64 characters; then panic becomes panic_ and ended becomes ended_, because these two words mean the other cases." },
     "PartError": {
       "type": "object", "additionalProperties": false, "required": ["at_ns", "kind", "text"],
       "description": "The part has crashed and is not called again. An answer with an error carries nothing else.",

@@ -75,12 +75,21 @@ impl Seed {
         Draw::of(&text)
     }
 
-    /// The number of a part's own draw `name`, for example `noise`; `count` goes up from 0 for each name.
+    /// The number of a part's own draw `name`, for example `noise`, in its first life; `count` goes up from 0 for each name.
     pub fn for_part(&self, part: &str, name: &str, count: u64) -> Result<Draw, BadDrawName> {
+        self.for_life(part, 0, name, count)
+    }
+
+    /// The same for a part that was started again: `life` is 0 at the first start and goes up by 1 with each further one. A part that is
+    /// started again has other luck, not the same once more. In the text of rule 1 the part is then `component/<part>#<life>`.
+    ///
+    /// The start offset of a part always comes from its first life: a restart does not change its rhythm.
+    pub fn for_life(&self, part: &str, life: u64, name: &str, count: u64) -> Result<Draw, BadDrawName> {
         if name.is_empty() || !name.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_') {
             return Err(BadDrawName(name.into()));
         }
-        Ok(Draw::of(&format!("{METHOD}\n{}\ncomponent/{part}\n{name}\n\n{count}", self.0)))
+        let life = if life == 0 { String::new() } else { format!("#{life}") };
+        Ok(Draw::of(&format!("{METHOD}\n{}\ncomponent/{part}{life}\n{name}\n\n{count}", self.0)))
     }
 }
 
@@ -176,6 +185,15 @@ mod tests {
         for bad in ["", "a\nb", "Noise", "a b", "a-b", "\u{e4}"] {
             assert!(seed.for_part("gps", bad, 0).is_err(), "{bad:?}");
         }
+    }
+
+    /// The numbers were computed with sha256sum from the text of rule 1.
+    #[test]
+    fn each_life_has_its_own_luck() {
+        let seed = Seed::from(1);
+        let n = |life| seed.for_life("robot1/gps", life, "noise", 0).unwrap().number();
+        assert_eq!(n(0), seed.for_part("robot1/gps", "noise", 0).unwrap().number());
+        assert_eq!([n(1), n(2)], [13113280969472065891, 16641151597701496287]);
     }
 
     #[test]

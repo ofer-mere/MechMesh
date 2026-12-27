@@ -1,0 +1,12 @@
+[package]
+name = "mm-scenario"
+description = "MechMesh: the events of a run and the tests that look at it. Data in, data out: no files, no processes, no engine."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+mm-types.workspace = true
+mm-contract.workspace = true

@@ -154,7 +154,7 @@ fn a_name_given_twice_is_refused() {
     // Also in the forms that are checked as a whole after reading
     let start = |line: &str| {
         format!(
-            r#"{{"start": {{"contract": 0, "part": 0, "name": "a", "behaviour": "b", "seed": "1", "settings": {{}}, "ports": {{"p": {{"class": "uart", "connected": true,
+            r#"{{"start": {{"contract": 1, "part": 0, "name": "a", "behaviour": "b", "seed": "1", "settings": {{}}, "ports": {{"p": {{"class": "uart", "connected": true,
             "line": {{"serial": {{"baud": 9600, "data_bits": 8, "parity": "none", "half_stop_bits": 2, "longest_piece_ns": 1{line}}}}}}}}}, "messages": {{}}, "start_offset_ns": 0, "until_ns": 1, "echo": {{}}}}}}"#
         )
     };
@@ -274,11 +274,15 @@ fn names_of_classes_become_kinds() {
         ("Gr\u{f6}\u{df}e_Error".into(), "Gr__e_Error".into()),
         // First replaced, then cut
         (format!("{long}\u{df}xyz"), format!("{long}_")),
+        // Two names that a class may have, but that mean something else in this contract
+        ("panic".into(), "panic_".into()),
+        ("ended".into(), "ended_".into()),
     ];
     assert_eq!(pairs.iter().map(|p| (p.class.clone(), p.kind.clone())).collect::<Vec<_>>(), expected);
     for p in pairs {
         assert!(matches!(CrashKind::try_from(p.kind.clone()), Ok(CrashKind::Exception(n)) if n.as_str() == p.kind));
-        assert_eq!(CrashKind::try_from(p.class.clone()).is_ok(), p.class == p.kind, "{}", p.class);
+        let unchanged = matches!(CrashKind::try_from(p.class.clone()), Ok(CrashKind::Exception(_)));
+        assert_eq!(unchanged, p.class == p.kind, "{}", p.class);
     }
 }
 

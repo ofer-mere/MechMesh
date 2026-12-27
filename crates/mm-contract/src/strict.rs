@@ -45,3 +45,21 @@ pub fn end<'de, D: Deserializer<'de>>(d: D) -> Result<Time, D::Error> {
 pub fn given<'de, T: Deserialize<'de>, D: Deserializer<'de>>(d: D) -> Result<Option<T>, D::Error> {
     T::deserialize(d).map(Some)
 }
+
+/// For a field that is left out when it is false.
+pub fn is_false(b: &bool) -> bool {
+    !*b
+}
+
+/// For a field that is left out when it is true. Use it with `default = "strict::yes"`.
+pub fn is_true(b: &bool) -> bool {
+    *b
+}
+
+pub fn yes() -> bool {
+    true
+}
+
+pub fn is_zero(n: &u32) -> bool {
+    *n == 0
+}
