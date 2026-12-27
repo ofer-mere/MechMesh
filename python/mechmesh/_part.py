@@ -379,8 +379,8 @@ class Part:
         port = self.ports.setdefault(change["port"], {})
         ((what, one),) = change["change"].items()
         if what == "plug":
-            if port.get("plugged", True) and not one["inside"] and port.get("connected"):
-                # The link has given up what waits here, and says nothing about it
+            if not one["inside"]:
+                # The link has given up what waits here, and says nothing about it. An end that is set stays
                 for name, number in [key for key in self._waiting if key[0] == change["port"] and key not in self._set]:
                     self._nobody_answers(name, number)
             port["plugged"] = one["inside"]

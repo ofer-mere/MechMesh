@@ -302,7 +302,7 @@
       "type": "object", "additionalProperties": false, "required": ["port", "does"],
       "properties": {
         "port": { "type": "string" },
-        "when": { "$ref": "#/$defs/When", "description": "Missing: once, at the start." },
+        "when": { "$ref": "#/$defs/When", "description": "Missing: this entry sends nothing by itself." },
         "does": { "$ref": "#/$defs/StandInDoes" }
       }
     },
