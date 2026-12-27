@@ -72,10 +72,17 @@ pub fn note_at(at: u64, line: &str) -> Do {
 pub fn wake_at(at: u64) -> Do {
     Box::new(move |done, _| done.next = Next::Wake(t(at)))
 }
+fn crashes(kind: &str, why: &str, at: Option<u64>) -> Do {
+    let (kind, why) = (CrashKind::try_from(kind.to_string()).unwrap(), why.to_string());
+    Box::new(move |done, now| *done = Done::failed(done.part, PartError::new(at_or_now(at, now), kind.clone(), why.clone())))
+}
 /// Crashes, with nothing else in the answer.
 pub fn crash(kind: &str, why: &str) -> Do {
-    let (kind, why) = (CrashKind::try_from(kind.to_string()).unwrap(), why.to_string());
-    Box::new(move |done, now| *done = Done::failed(done.part, PartError::new(now, kind.clone(), why.clone())))
+    crashes(kind, why, None)
+}
+/// Says in this turn that it crashed at another moment.
+pub fn crash_at(at: u64, kind: &str) -> Do {
+    crashes(kind, "", Some(at))
 }
 
 /// The part that a message is for, its time, and what arrived: the port and the bytes.
@@ -225,7 +232,7 @@ pub struct Pipe {
     /// The moment for which `deliver` was called and `decide` was not yet.
     open: Option<Time>,
     last: Option<Time>,
-    /// It has given an error.
+    /// It has given an error, of whatever kind, or does not go on in time.
     broken: bool,
 }
 
@@ -285,6 +292,28 @@ impl Pipe {
         }
         groups.into_iter().filter(|g| !g.is_empty()).map(|g| Item::Bytes(Bytes::new(g, None, None))).collect()
     }
+    /// The work of `offer`. Whatever error comes out, the link is broken after it.
+    fn take(&mut self, at: Time, from: &PortName, item: &Offer) -> Result<(), LinkError> {
+        let Offer::Bytes(bytes) = item else { return Err(LinkError::WrongItem(from.clone())) };
+        self.call(Call::Offer(at.ns(), from.to_string(), text(&bytes.data)));
+        // A moment that has passed without a `deliver` was missed
+        assert!(self.open == Some(at) || self.next().is_none_or(|next| next > at), "step 3: an offer at {} before the link got its `deliver`", at.ns());
+        assert!(self.last.is_none_or(|last| last < at) || self.open == Some(at), "step 5: an offer after `decide`, or for the past");
+        if !self.ends.contains(from) {
+            return Err(LinkError::NotMyPort(from.clone()));
+        }
+        if let Fault::Refuses(when, error) = &self.fault {
+            if at == t(*when) {
+                return Err(error.clone());
+            }
+        }
+        at.after(self.delay_from(from))?;
+        if !bytes.data.is_empty() {
+            self.waiting.push((from.clone(), bytes.data.clone()));
+        }
+        self.open = Some(at);
+        Ok(())
+    }
 }
 
 impl Link for Pipe {
@@ -313,26 +342,9 @@ impl Link for Pipe {
     }
 
     fn offer(&mut self, at: Time, from: &PortName, item: &Offer) -> Result<(), LinkError> {
-        let Offer::Bytes(bytes) = item else { return Err(LinkError::WrongItem(from.clone())) };
-        self.call(Call::Offer(at.ns(), from.to_string(), text(&bytes.data)));
-        // A moment that has passed without a `deliver` was missed
-        assert!(self.open == Some(at) || self.next().is_none_or(|next| next > at), "step 3: an offer at {} before the link got its `deliver`", at.ns());
-        assert!(self.last.is_none_or(|last| last < at) || self.open == Some(at), "step 5: an offer after `decide`, or for the past");
-        if !self.ends.contains(from) {
-            return Err(LinkError::NotMyPort(from.clone()));
-        }
-        if let Fault::Refuses(when, error) = &self.fault {
-            if at == t(*when) {
-                self.broken = true;
-                return Err(error.clone());
-            }
-        }
-        at.after(self.delay_from(from))?;
-        if !bytes.data.is_empty() {
-            self.waiting.push((from.clone(), bytes.data.clone()));
-        }
-        self.open = Some(at);
-        Ok(())
+        let taken = self.take(at, from, item);
+        self.broken |= taken.is_err();
+        taken
     }
 
     fn decide(&mut self, now: Time, out: &mut Vec<Sent>) {
@@ -358,7 +370,8 @@ impl Link for Pipe {
         }
         if let Fault::StandsStill { at, back } = self.fault {
             if now == t(at) {
-                self.stands_still = Some(t(at - back));
+                // The engine finds this error: `LinkError::NotLater`
+                (self.stands_still, self.broken) = (Some(t(at - back)), true);
             }
         }
     }
@@ -678,7 +691,7 @@ impl Outcome {
 pub const ORDERS: [Order; 5] = [Order::ByName, Order::Reversed, Order::Shuffled(1), Order::Shuffled(2), Order::Shuffled(77)];
 
 /// Runs the project in every order of calling and visiting, each with the replies of the host in both directions. All
-/// recordings must be equal, and all parts must be given the same. `check` looks at each run.
+/// recordings must be equal, the caller must be told the same, and all parts must be given the same. `check` looks at each run.
 pub fn in_every_order(make: impl Fn() -> Net, check: impl Fn(&Outcome)) {
     ends_in_every_order(Finish::AtEnd, make, check);
 }
@@ -698,6 +711,8 @@ pub fn ends_in_every_order(how: Finish, make: impl Fn() -> Net, check: impl Fn(&
             };
             assert_eq!(outcome.lines, first.lines, "{order:?} gives another recording");
             assert_eq!(outcome.records, first.records, "{order:?} gives another recording");
+            assert_eq!(outcome.steps, first.steps, "{order:?} tells the caller something else");
+            assert_eq!(outcome.end.as_ref().ok().map(|end| &end.summary), first.end.as_ref().ok().map(|end| &end.summary), "{order:?} gives another summary");
             for part in first.heard.iter().map(|(name, _)| name) {
                 assert_eq!(outcome.turns(part), first.turns(part), "{order:?} gives {part} something else");
             }

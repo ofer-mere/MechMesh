@@ -20,7 +20,8 @@ pub trait Sink: Send {
     fn put(&mut self, record: &Record) -> Result<(), SinkError>;
 
     /// Everything so far is safe. The engine calls it at the first instant at or after each full simulated second, and at the end;
-    /// the session at a pause and after a step.
+    /// the session at a pause and after a step. The engine calls it there after it has written the records of that instant. After it,
+    /// every record written so far is safe, also those of this instant. It may call it more often.
     fn flush(&mut self) -> Result<(), SinkError>;
 }
 
