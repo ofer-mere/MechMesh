@@ -1,0 +1,10 @@
+format: 1
+kind: assembly
+id: crew
+name: crew
+summary: Made up for a test
+placeholder_values: true
+bodies: { frame: { motion: fixed, mass: 2kg } }
+components:
+  tail: { type: this/bell }
+  head: { type: this/button }

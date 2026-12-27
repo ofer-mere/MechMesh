@@ -259,7 +259,7 @@ fn copy_without_new_keys(from: &Path, to: &Path) {
 }
 
 /// The cases themselves are right files but for the one mistake: no twin has an error in the checker of today, if the new keys are taken out. Only the
-/// robots that bring what moves them are refused today, and with exactly that rule.
+/// robots that bring what moves them are refused today, with exactly that rule, and an event that names all copies at once, which design 5 allows.
 #[test]
 fn the_twins_are_right_files() {
     let place = Path::new(env!("CARGO_TARGET_TMPDIR")).join("m3_rules");
@@ -267,13 +267,19 @@ fn the_twins_are_right_files() {
     copy_without_new_keys(&data(), &place);
     let place = resolve(&place);
     let mut wrong = vec![];
-    for name in cases() {
-        let folder = place.join(&name).join("twin");
+    let twins = cases().into_iter().map(|name| format!("{name}/twin"));
+    // The project of m3_prepared.rs too
+    for name in twins.chain(["prepared".to_string()]) {
+        let folder = place.join(&name);
         let mut checker = Checker::new(Places { root: folder.clone(), core: place.join("core"), sources: None });
         let mut report = Report::new();
         checker.check_file(&folder.join("project.yaml"), &mut report);
         let errors = report.items().iter().map(|item| parse(&item.to_string())).filter(|f| f.level == "error");
-        wrong.extend(errors.filter(|f| !(name.starts_with("motion-") && f.rule == "assembly-motion")).map(|f| format!("{name}: {f:?}")));
+        wrong.extend(
+            errors
+                .filter(|f| !((name.starts_with("motion-") || name == "prepared") && f.rule == "assembly-motion" || f.message.contains("has several copies")))
+                .map(|f| format!("{name}: {f:?}")),
+        );
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }

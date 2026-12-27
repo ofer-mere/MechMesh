@@ -1,0 +1,35 @@
+# For tests/m3_prepared.rs. The events and the names stand here in no order on purpose.
+format: 1
+kind: project
+name: p
+libraries: { lib: core }
+world: { start: "2026-06-01T10:00:00Z", seed: 1 }
+components:
+  solo: { type: lib/axle, powered: false, settings: { node: 1, limit: 5deg/s } }
+  bell: { type: lib/bell, count: 3 }
+  crew: { type: lib/crew, count: 2 }
+  walk:
+    type: lib/own-path
+    count: 3
+    settings: { route: ./one.csv }
+    copies:
+      walk2: { settings: { route: ./two.csv } }
+      walk3: { settings: { route: ./three.csv } }
+  here: { type: lib/board, way: own }
+  there: { type: lib/board, way: own }
+links:
+  cord: { cable: lib/cord, ports: [here.e0, there.e0], delay: 1ms }
+tests:
+  common: { check: solo.held, equals: false }
+scenarios:
+  s:
+    duration: 60s
+    events:
+      - { at: 9s, power_off: crew }
+      - { at: 9s, power_off: bell, for: 2s }
+      - { at: 5s, power_off: crew2 }
+      - { at: 3s, set: solo.limit, to: 7deg/s, over: 1s }
+      - { at: 20s, power_off: bell2 }
+    tests:
+      turned: { check: solo.speed, at_least: 1rpm, must: eventually, during: [1s, 5s] }
+      stopped: { check: solo.speed, change: true, equals: 0deg/s, during: [6s, 7s], needs: [turned] }
