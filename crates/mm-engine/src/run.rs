@@ -80,6 +80,8 @@ struct LinkNow {
     decides: bool,
     /// Its error in this instant. It ends the run.
     error: Option<LinkError>,
+    /// It delivered something before anybody could send. Its own counters are not to be believed.
+    invents: bool,
 }
 
 /// How a part goes: alone, or with the whole run.
@@ -103,7 +105,7 @@ impl<S: Sink> Run<S> {
             wake: None,
             held: Held::default(),
         };
-        let link = |(name, link): (String, Box<dyn Link>)| LinkNow { name, next: link.next(), link, decides: false, error: None };
+        let link = |(name, link): (String, Box<dyn Link>)| LinkNow { name, next: link.next(), link, decides: false, error: None, invents: false };
         Ok(Run {
             end: system.end,
             expect_crash: system.expect_crash.clone(),
@@ -190,6 +192,11 @@ impl<S: Sink> Run<S> {
             let link = &mut self.links[number];
             link.decides = true;
             link.link.deliver(now, &mut out);
+            if now == Time::ZERO && !out.is_empty() {
+                // Nobody can have sent it. What is not possible is not recorded
+                (link.error, link.invents) = (Some(LinkError::NotLater), true);
+                out.clear();
+            }
             delivered.extend(out.drain(..).map(|d| (number, d)));
         }
         if self.sorts {
@@ -425,7 +432,7 @@ impl<S: Sink> Run<S> {
     // ---- The end ---------------------------------------------------------------------------------------------------------
 
     pub fn counters(&self) -> BTreeMap<String, Counters> {
-        self.links.iter().map(|l| (l.name.clone(), l.link.counters())).collect()
+        self.links.iter().map(|l| (l.name.clone(), if l.invents { Counters::default() } else { l.link.counters() })).collect()
     }
 
     pub fn flush(&mut self) -> Result<(), RunError> {

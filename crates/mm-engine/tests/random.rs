@@ -7,8 +7,8 @@ mod common;
 
 use common::*;
 use mm_contract::*;
-use mm_engine::{CannotRun, Finish, Order, RunError};
-use mm_types::Count;
+use mm_engine::{CannotRun, Engine, Finish, Order, RunError, strict_window};
+use mm_types::{Count, Time};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Numbers that look random and are the same in every run of the test (SplitMix64).
@@ -338,5 +338,60 @@ fn an_instant_with_a_foreign_delivery_is_worked_through() {
             // The one that failed decides no more, the healthy one does
             assert_eq!(calls.map(|c| c.lock().unwrap().contains(&Call::Decide(110))), [false, true]);
         }
+    }
+}
+
+/// A link with a fault: it hands over something at 0, before anybody can have sent anything.
+struct Early {
+    next: Option<Time>,
+}
+
+impl Link for Early {
+    fn facts(&self) -> LinkFacts {
+        LinkFacts::new(1)
+    }
+    fn offer(&mut self, _: Time, _: &PortName, _: &Offer) -> Result<(), LinkError> {
+        panic!("after an error nothing else is called")
+    }
+    fn decide(&mut self, _: Time, _: &mut Vec<Sent>) {
+        panic!("after an error nothing else is called")
+    }
+    fn next(&self) -> Option<Time> {
+        self.next
+    }
+    fn deliver(&mut self, now: Time, out: &mut Vec<Delivery>) {
+        self.next = None;
+        let item = Item::Bytes(Bytes::new(b"x".to_vec(), None, None));
+        out.push(Delivery::new(Count::ZERO, port("a.uart"), port("b.uart"), now, vec![item], vec![]));
+    }
+    fn counters(&self) -> Counters {
+        Counters::new(Count::from(1), Count::ZERO, Count::ZERO).unwrap()
+    }
+}
+
+struct Listeners;
+
+impl Host for Listeners {
+    fn exchange(&mut self, batch: Vec<ToPart>) -> Vec<Reply> {
+        let mut behaviour = plan(vec![(0, vec![out("v", 1)])]);
+        batch.iter().map(|message| Reply::new(message.part(), behaviour(message))).collect()
+    }
+}
+
+/// `Link`: "An arrival is later than its offer." Nobody can offer before 0, so what arrives at 0 is a fault of the link. It is not
+/// recorded and not counted, and the run does not pass.
+#[test]
+fn a_delivery_at_time_0_is_an_error_of_the_link() {
+    for order in ORDERS {
+        let system = Net::new(100).part("a", &["uart"], quiet()).part("b", &["uart"], quiet()).link("w", pipe(&["a.uart", "b.uart"], 1)).system;
+        let tape = Memory::default();
+        let link = Box::new(Early { next: Some(Time::ZERO) });
+        let mut engine = Engine::new(&system, vec![link], Box::new(Listeners), tape.clone(), strict_window(&system), order).unwrap();
+        let error = engine.step().unwrap_err();
+        assert_eq!(error.error, RunError::Link { link: "w".into(), error: LinkError::NotLater });
+        assert_eq!(engine.counters()["w"], Counters::default());
+        let summary = engine.finish(Finish::AtEnd).unwrap().summary;
+        assert_eq!((summary.verdict, summary.links["w"]), (Verdict::Failed(EndReason::LinkFailed), Counters::default()));
+        assert_eq!(tape.lines(), ["run", "0 part a v=1", "0 part b v=1", "0 end failed LinkFailed w:0=0+0+0"]);
     }
 }
