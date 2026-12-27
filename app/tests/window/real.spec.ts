@@ -151,7 +151,7 @@ test('the real program: an error appears and goes away with check again; bad fol
   await app.evaluate(({ Menu }) => {
     Menu.getApplicationMenu()?.getMenuItemById('open-folder')?.click()
   })
-  await expect(page.getByRole('alert')).toContainText('There is no project.yaml in the folder “empty”')
+  await expect(page.locator('.problem')).toContainText('There is no project.yaml in the folder “empty”')
   await page.screenshot({ path: `${pictures}real-no-project.png` })
   expect(complaints).toEqual([])
   await app.close()

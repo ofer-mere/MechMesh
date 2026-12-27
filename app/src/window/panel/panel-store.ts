@@ -17,14 +17,29 @@ export const usePanel = create<PanelStore>()(() => ({ renaming: false, allOf: nu
 
 useStore.subscribe((now, before) => {
   if (now.chosen?.path !== before.chosen?.path || now.chosen?.kind !== before.chosen?.kind) usePanel.setState({ renaming: false })
-  // While a project cannot be read, the program refuses everything about it. Once it can be read, that is old news.
-  if (before.view?.readable === false && now.view?.readable) useEditStore.getState().dismiss()
 })
 
 // A rename that was refused must not be followed later. The store takes the answer before the queue is empty.
 useEditStore.subscribe((now, before) => {
   if (before.running && !now.running) useStore.setState({ follow: null })
 })
+
+/**
+ * News that stays until the person has seen it: what was not made and why, and what the program wrote beside its answer.
+ * The store gets these two with the repair of the editing shell; until then they are missing here.
+ */
+export interface News {
+  lost?: readonly string[]
+  details?: string | null
+}
+export const useNews = () => useEditStore() as ReturnType<typeof useEditStore.getState> & News
+
+/** Only a person takes news away, one by one. */
+export function seen(entry: number) {
+  const { lost = [] } = useEditStore.getState() as News
+  const left: News = { lost: lost.filter((_, i) => i !== entry) }
+  useEditStore.setState(left as Partial<ReturnType<typeof useEditStore.getState>>)
+}
 
 /** What the title of the card names: a port belongs to its part, and one copy can stand for all of them. */
 export function subject(view: SystemView, chosen: Thing, allOf: string | null): Thing {

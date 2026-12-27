@@ -13,7 +13,7 @@ export function Question() {
 }
 
 function Dialog({ question }: { question: Asked }) {
-  const { apply, breakLock, closeQuestion, dismiss } = useEditStore()
+  const { apply, breakLock, closeQuestion, message } = useEditStore()
   const { refusal, ops } = question
   const dialog = useRef<HTMLDialogElement>(null)
   useEffect(() => {
@@ -21,10 +21,7 @@ function Dialog({ question }: { question: Asked }) {
     shown?.showModal()
     return () => { shown?.close() }
   }, [])
-  const no = () => {
-    dismiss()
-    closeQuestion()
-  }
+  const no = closeQuestion
   const yes = () => {
     no()
     if (question.kind === 'has-uses') apply(ops.map(withUses))
@@ -73,6 +70,7 @@ function Dialog({ question }: { question: Asked }) {
           <p className="said">{refusal.text}</p>
         </>
       )}
+      {message !== null && message !== refusal.text && <p>{message}</p>}
       <div className="answers">
         <button type="button" className="button primary" autoFocus onClick={no}>
           {question.kind === 'has-uses' ? 'Keep everything' : 'No'}

@@ -1,10 +1,11 @@
 import { countLine } from '../map/words'
 import { useEditStore } from './edit-store'
+import { Messages } from './panel/Editing'
 import { useStore } from './store'
 
 export function Start() {
   const { first, problem, busy, open, chooseFolder } = useStore()
-  const { newProject, message } = useEditStore()
+  const { newProject } = useEditStore()
   const examples = first?.examples ?? []
   const systems = examples.filter((e) => !e.name.startsWith('broken-'))
   const broken = examples.filter((e) => e.name.startsWith('broken-'))
@@ -35,7 +36,7 @@ export function Start() {
         <span role="status">{busy && first !== null ? 'Checking the project. This can take up to a minute.' : first?.noProgram ? '' : 'Or drop the folder on this window. It is the folder that holds project.yaml.'}</span>
       </div>
       {problem !== null && <p role="alert">{problem}</p>}
-      {message !== null && <p role="alert">{message}</p>}
+      <Messages />
       {first !== null && first.noProgram !== null && (
         <p className="no-program">
           <strong>Your own projects cannot be opened yet.</strong> {first.noProgram} The examples below work without it.

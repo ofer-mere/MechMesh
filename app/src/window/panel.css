@@ -39,7 +39,11 @@
 .question .button.primary { padding: 5px 11px; font-size: 13px; }
 .button.danger { color: var(--error); }
 
-.messages { position: absolute; left: 14px; bottom: 58px; z-index: 11; display: flex; align-items: flex-start; gap: 12px; max-width: min(560px, calc(100% - 420px)); padding: 10px 14px; background: var(--box); border: 1px solid var(--edge); border-radius: 6px; box-shadow: 0 6px 24px #0003; overflow-wrap: anywhere; user-select: text; }
-.messages.refused { border-color: var(--error); }
-.messages.refused p:first-child { color: var(--error); }
+.messages { position: absolute; left: 14px; bottom: 58px; z-index: 11; display: grid; gap: 8px; justify-items: start; max-width: min(560px, calc(100% - 420px)); max-height: 60%; overflow-y: auto; }
+.messages > div { display: flex; align-items: flex-start; gap: 12px; padding: 10px 14px; background: var(--box); border: 1px solid var(--edge); border-radius: 6px; box-shadow: var(--shade); overflow-wrap: anywhere; user-select: text; }
+.messages > div > :first-child { min-width: 0; }
+.messages > .refused { border-color: var(--error); }
+.messages .refused p:first-child { color: var(--error); }
 .messages .button { flex: none; }
+.messages details .as-written { max-height: 160px; overflow-y: auto; white-space: pre-wrap; color: var(--soft); }
+.start .messages { position: static; margin-top: 14px; max-width: 80ch; max-height: none; }

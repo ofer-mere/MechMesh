@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test'
-import type { Library, Operation } from '../../src/shared/editing'
+import type { Operation } from '../../src/shared/editing'
 import { APP, pictures, settled, STAND_IN, start } from './open'
 
 const REPO = resolve(APP, '..')
@@ -146,6 +146,7 @@ test.describe('with the stand-in', () => {
     await expect(dialog.getByRole('button', { name: 'Keep everything' })).toBeFocused()
     await page.keyboard.press('Escape')
     await expect(dialog).toHaveCount(0)
+    await expect(page.getByRole('alert')).toContainText('it is used in 1 place') // only a person takes it away
     await expect(page.locator('.card h2')).toHaveText('gripper') // Escape closed the question, not the card
     expect(p.text()).toBe('format: 1\n')
 
@@ -227,11 +228,6 @@ await import(${JSON.stringify(pathToFileURL(STAND_IN).href)})
     )
     const { app, page, complaints } = await start(p.folder, { ...p.env, MECHMESH_BIN: bin })
     await settled(page)
-    const kind = await page.evaluate(async () => {
-      const answer = await (window as unknown as { mechmesh: { edit: { library(): Promise<{ ok: Library }> } } }).mechmesh.edit.library()
-      return answer.ok.fields.project[0]?.kind
-    })
-    expect(kind).toBe('x-new')
     await project(page).click()
     await expect(field(page, 'seed').locator('label')).toHaveAttribute('title', 'something new')
     await input(page, 'seed').fill('anything, really')

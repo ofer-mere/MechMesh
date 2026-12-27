@@ -1,8 +1,7 @@
 import { useEffect } from 'react'
 import { useEditStore } from '../edit-store'
 import { Question } from '../Question'
-import { useStore } from '../store'
-import { onKey } from './panel-store'
+import { onKey, seen, useNews } from './panel-store'
 
 /** What belongs to changing a project and to no single thing: the keys, the questions and the messages. */
 export function Editing() {
@@ -20,24 +19,48 @@ export function Editing() {
   )
 }
 
-/** Why something was not done, and what a change does that is easy to miss. */
-function Messages() {
-  const { message, notes, question, dismiss } = useEditStore()
-  const readable = useStore((s) => s.view?.readable ?? true)
-  if (!readable) return null // the findings say what is wrong with the file
-  if (question !== null || (message === null && notes.length === 0)) return null // the question says it already
+/** Why something was not done, and what a change does that is easy to miss. All of it is text of others: never HTML. */
+export function Messages() {
+  const { message, notes, question, dismiss, lost = [], details = null } = useNews()
+  // The question says the message itself, so it waits until the question is answered. It is not taken away.
+  const now = question === null && (message !== null || notes.length > 0)
+  if (!now && lost.length === 0) return null
   return (
-    <div className={`messages${message === null ? '' : ' refused'}`} role={message === null ? 'status' : 'alert'}>
-      <div>
-        {message !== null && <p>{message}</p>}
-        {notes.map((n, i) => (
-          <p key={i}>{n}</p>
-        ))}
-      </div>
-      <button type="button" className="button" onClick={dismiss}>
-        Close
-      </button>
+    <div className="messages">
+      {lost.map((text, i) => (
+        <div key={i} className="lost refused" role="alert">
+          <p>{text}</p>
+          <button type="button" className="button" aria-label={`Close: ${text}`} onClick={() => { seen(i) }}>
+            Close
+          </button>
+        </div>
+      ))}
+      {now && (
+        <div className={message === null ? '' : 'refused'} role={message === null ? 'status' : 'alert'}>
+          <div>
+            {message !== null && <p>{message}</p>}
+            {notes.map((n, i) => (
+              <p key={i}>{n}</p>
+            ))}
+            {message !== null && details !== null && <Details text={details} />}
+          </div>
+          <button type="button" className="button" onClick={dismiss}>
+            Close
+          </button>
+        </div>
+      )}
+      {!now && details !== null && question === null && <div><Details text={details} /></div>}
     </div>
+  )
+}
+
+/** What the program wrote to its error output. We did not write it, so it is not part of our sentence. */
+function Details({ text }: { text: string }) {
+  return (
+    <details>
+      <summary>Details</summary>
+      <p className="as-written">{text}</p>
+    </details>
   )
 }
 

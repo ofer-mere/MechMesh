@@ -177,6 +177,22 @@ describe('drawn', () => {
       expect(html).not.toContain('<img')
     }
   })
+  it('news stays beside a question and is text; the person takes it away one by one', async () => {
+    const news = { lost: ['2 further actions were not done.', EVIL], details: `C:/x ${EVIL}` }
+    put({ message: 'It failed.', notes: [], question: null, ...news })
+    const html = draw(createElement(Messages))
+    expect(html).toContain('2 further actions were not done.')
+    expect(html).toMatch(/It failed\.<\/p><details><summary>Details<\/summary><p[^>]*>C:\/x &lt;img/)
+    expect(html).not.toContain('<img')
+    put({ message: null, question: { kind: 'busy', refusal: { code: 'busy', text: 'busy', lock: 'x' }, ops: [] } })
+    expect(draw(createElement(Messages))).toContain('2 further actions were not done.')
+    const { seen } = await import('../../src/window/panel/panel-store')
+    store.setState(news as never)
+    seen(0)
+    expect((store.getState() as unknown as typeof news).lost).toEqual([EVIL])
+    put({ question: null, lost: undefined, details: undefined } as never)
+    expect(draw(createElement(Messages))).toBe('') // a store without them
+  })
   it('a removal names every use with its file and line; the lock has "No" as the usual button', () => {
     const uses = [
       { file: 'project.yaml', line: 31, text: 'the cable c ends at a.p', goes: true },
