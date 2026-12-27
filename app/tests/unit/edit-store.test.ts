@@ -138,6 +138,7 @@ describe('the store for editing', () => {
     await idle()
     expect(sent(folder)).toHaveLength(1)
     expect(store().lost.at(-1)).toBe('The project was closed. 100 further actions were not done.')
+    await expect.poll(() => store().lost.at(-1), { timeout: 10_000 }).toContain('cannot be undone here')
   })
 
   it('asks about the uses, and about a lock', async () => {
