@@ -1,6 +1,6 @@
-# What 24 rules of the checker mean, and parts of nine more
+# What 24 rules of the checker mean, parts of nine more, and the rules that came with milestone 3
 
-The first 24 are the rules that no fixed test triggered when this text was written. It was written so that tests can be made from it without reading the code. After them come the parts of nine other rules that the open points of the checker needed. Those parts do not tell everything about their rule: they tell what the repair changed or added.
+The first 24 are the rules that no fixed test triggered when this text was written. It was written so that tests can be made from it without reading the code. After them come the parts of nine other rules that the open points of the checker needed. Those parts do not tell everything about their rule: they tell what the repair changed or added. At the end stand the rules that came with buses, wires, scenarios and written paths.
 
 Every sentence ends with a mark that says where it comes from:
 
@@ -342,12 +342,18 @@ The lead of the project decided some points where a document and the program did
 - A time is a whole number of nanoseconds, because simulated time has no smaller step: `0.5ns` is an error at a delay, a pause, a `start_offset` and every other time. **[chosen for the repair of 27 December 2026]**
 - A serial port has 1, 1.5 or 2 `stop_bits`, and no other number between them. **[chosen for the repair of 27 December 2026]**
 - No message says "a voltages": a test that compares `a.p.accepts_level` with `above: 3V`, or an event that changes it `over` a time, says "a list of voltages". **[chosen for the repair of 27 December 2026]**
+- A `rate_limit` of 0 is an error, at a link and in an event: nothing could ever leave, and `cut` is the word for that. **[decided 27 December 2026]**
+- `for` of an event is longer than its `over`, and `script_reaction` is at least 1 ns. **[decided 27 December 2026]**
 
 ## `cannot-run-yet`
 
-- It is one `notice` for the whole project, and it names the code that is only planned. **[chosen for the repair of 27 December 2026]**
+- For code that is only planned it is one `notice` for the whole project, and it names that code. **[chosen for the repair of 27 December 2026]**
 - The links of the project count like its parts: a link whose way names a planned behaviour, such as `serial-wire`, is counted. **[chosen for the repair of 27 December 2026]**
 - A link type without a way to run, such as power wiring, is not counted. **[chosen for the repair of 27 December 2026]**
+- What the format can say and no run can do yet is an `error` at its place, never left out without a word. **[decided 27 December 2026]**
+- That is: a restart that is not cold, `corrupt` of a link, a CAN identifier of 29 bits in `stand_in`, a `data_bitrate` that the project asks for, and the signals `pwm`, `analog`, `rc-signal` and `encoder` on a wire. **[decided 27 December 2026]**
+- A `data_bitrate` that only the definition of the part gives is a fact about the part and no error. **[decided 27 December 2026]**
+- A register map with something that is not built yet can be drawn and checked, with a `notice` at the part, and only a run refuses it. **[decided 27 December 2026]**
 
 ## `no-file`
 
@@ -400,3 +406,94 @@ The lead of the project decided some points where a document and the program did
 
 - An assembly that hands on a port which its part does not have is reported once, at the assembly: the `id`, then `ports.` and the outside name. **[chosen for the repair of 27 December 2026]**
 - A link that uses this port of the assembly gives no finding of its own. **[chosen for the repair of 27 December 2026]**
+
+## `assembly-motion`
+
+- Inside an assembly, `motion: { by: x }` is allowed if `x` is a part of the same assembly whose chosen way has `moves: one-body`, such as one that follows a written path. **[decided 27 December 2026]**
+- A part that can move many bodies must stand in the project, because two robots that each bring one could never push each other. **[decided 27 December 2026]**
+- The place is the body, and each copy of a counted assembly has its own finding. **[code only]**
+- The same holds for an assembly in an assembly that names what moves it. **[code only]**
+- If the project writes `motion` at an assembly that already brings the mover of its bodies, that is `motion-source` at the assembly: one body would have two movers. **[decided 27 December 2026]**
+- A mover that is not a part of the assembly does not exist there, and that is `motion-source`. **[code only]**
+
+## `break-test`
+
+- A link type says with `break_test` how a test can break it, but its output, its condition, its fault or its port value does not exist or cannot have this value. **[decided 27 December 2026]**
+- `shows` names an output of the type that is a whole number, because it must be a count that only rises. **[code only]**
+- The place is the `id` of the link type. **[code only]**
+
+## `bus-disturbed`
+
+- An event sets `disturbed` of a bus with `who_sends: lowest-identifier` to more than 11%. **[decided 27 December 2026]**
+- A real device counts 8 for a damaged frame and takes 1 away for a good one, so above one damaged frame in nine it would leave the bus, and MechMesh does not model that. **[decided 27 December 2026]**
+- It is a `notice` at the event. **[decided 27 December 2026]**
+
+## `identifier-twice`
+
+- Lists of two different parts in `stand_in` send one CAN identifier on one bus. **[decided 27 December 2026]**
+- One part may send one identifier from several entries. **[decided 27 December 2026]**
+- The place is the link, and the message names the identifier and the parts. **[code only]**
+- What a model sends by itself is not known before the run, so it is not compared. **[decided 27 December 2026]**
+
+## `link-circle`
+
+- Links make a circle over parts that pass frames on between their ports (`one_network`), so a frame to everybody would go round for ever. **[decided 27 December 2026]**
+- A link from a part to itself and two links between the same two parts are circles too. **[decided 27 December 2026]**
+- A part without `one_network` passes nothing on and ends the way. **[decided 27 December 2026]**
+- The place is the link that closes the circle: the last one of it in the file. **[code only]**
+- Only cables and buses count. **[code only]**
+
+## `motion-goes-on`
+
+- An event switches an assembly off or starts it again, and a part inside moves a body and is no device. **[decided 27 December 2026]**
+- That part is left out and goes on, because the world would stand still without it. **[decided 27 December 2026]**
+- It is a `notice` at the event. **[decided 27 December 2026]**
+- An event that names such a part itself is `motion-source`, an error. **[decided 27 December 2026]**
+
+## `moves-nothing`
+
+- A part has a `joint`, but its definition neither reads nor writes anything of a joint. **[decided 27 December 2026]**
+- It is a `notice` at the part. **[decided 27 December 2026]**
+
+## `open-input`
+
+- An input that can have a `pull` is on a wire, and nobody gives it one, so nobody knows what it reads when the wire is open or cut. **[decided 27 December 2026]**
+- It is a `warning` at the port. **[decided 27 December 2026]**
+- With `unknown: [pull]` the port has the finding `unknown-value` and not this one. **[code only]**
+
+## `path-file`
+
+- The file of a written path is not inside the project, is no normal file, is larger than 16 MiB, or has a line of more than 1,024 bytes. **[decided 27 December 2026]**
+- The place is the part that follows the path, and the message names the file and the line. **[decided 27 December 2026]**
+- The files are looked at for the project without its variants. **[code only]**
+
+## `power-source-off`
+
+- An event switches off a part that gives power to others, and these others go on, because the flow of power is not simulated. **[decided 27 December 2026]**
+- It is a `notice` at the event, and it names the source and what it feeds. **[decided 27 December 2026]**
+- Parts that the same event switches off are not named, and if none is left there is no finding. **[code only]**
+
+## `stand-in`
+
+- An entry of `stand_in` is wrong: its port does not exist or cannot do that, it does two things or none, or nobody says when. **[decided 27 December 2026]**
+- `every` and `at` exclude each other, `until` is later than `from`, and the moments of `at` rise. **[decided 27 December 2026]**
+- Limits of MechMesh: 1,000 entries for one part, 4,096 bytes for `text`, `data`, `write` and `read`, and a period of at least 10 us. **[decided 27 December 2026]**
+- A period is also not shorter than one item needs on that port, as far as its speed is known. **[decided 27 December 2026]**
+- For a CAN frame this is the time without stuff bits, which depend on the content, so a period can pass that is a little too short. **[code only]**
+- A CAN frame carries at most 8 bytes, its identifier has at most 29 bits, and an Ethernet frame carries at most 1,500 bytes after its type. **[decided 27 December 2026]**
+- `to` of an Ethernet frame is the full name of a port of the project that has an Ethernet address. **[decided 27 December 2026]**
+- The place is the part, and the message begins with the name of the entry. **[code only]**
+- With a way whose behaviour is not `stand-in` the list does nothing: then there is one `notice` at the part, and its entries are not checked. **[decided 27 December 2026]**
+
+## `stop-input`
+
+- An input with `stops_at` is not connected: with a `pull` to that level the part will never run, and otherwise nothing can stop it. **[decided 27 December 2026]**
+- An input with `stops_at` is connected, but its `pull` is the other level, so a cut wire does not stop the part. **[decided 27 December 2026]**
+- Each is a `warning` at the port, and one port has only one of them. **[decided 27 December 2026]**
+- An assembly alone does not say what will be connected, so its open inputs are looked at in a project. **[code only]**
+
+## `test-needs`
+
+- `needs` of a test names a test that does not exist, or the test itself, directly or over others. **[decided 27 December 2026]**
+- A test of the project counts in every scenario, so it can only need tests of the project; a test of a scenario can need both. **[decided 27 December 2026]**
+- The place is the test, and a circle is told once, at one of its tests. **[code only]**

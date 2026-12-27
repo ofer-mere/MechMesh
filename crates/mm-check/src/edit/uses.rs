@@ -54,6 +54,8 @@ pub(super) struct Use {
     /// One sentence for a person.
     pub text: String,
     pub fix: Fix,
+    /// Where the test stands that this test needs. A test is no thing with a name of its own here, so `names` is empty then.
+    pub needs: Option<Vec<Step>>,
 }
 
 impl Use {
@@ -143,7 +145,7 @@ impl List<'_> {
                 Written::Key(text) => (true, text.to_string()),
                 Written::Value(text) => (false, text.to_string()),
             };
-            self.uses.push(Use { file, at, is_key, written, names, text, fix });
+            self.uses.push(Use { file, at, is_key, written, names, text, fix, needs: None });
         }
     }
 
@@ -214,6 +216,12 @@ impl List<'_> {
             if let Some(by) = mover(facts) {
                 self.name(at(&["motion", "by"]), Kind::Part, &by, format!("{part} is moved by {by}"), Fix::Cut(at(&["motion"])));
             }
+            for (entry, does) in facts.map("stand_in") {
+                if let Some(to) = does.get("ethernet").and_then(|frame| frame.str("to")) {
+                    let text = format!("the entry {entry} in the list of {part} sends to {to}");
+                    self.path(at(&["stand_in", entry, "ethernet", "to"]), to, text, Fix::Cut(at(&["stand_in", entry])));
+                }
+            }
             for (copy, own) in facts.map("copies") {
                 let here = at(&["copies", copy]);
                 let named = vec![Named { kind: Kind::Part, word: copy.clone(), start: 0 }];
@@ -253,6 +261,21 @@ impl List<'_> {
             if let Some(path) = facts.str("check") {
                 let at = [above, &[test.as_str().into()]].concat();
                 self.path([&at[..], &["check".into()]].concat(), path, format!("the test {test}{of} checks {path}"), Fix::Cut(at));
+            }
+            for (n, need) in facts.strings("needs").into_iter().enumerate() {
+                // One of the same scenario comes first, then one of the project.
+                let needed = if tests.has(need) { [above, &[need.into()]].concat() } else { steps(&["tests", need]) };
+                let whole = [above, &[test.as_str().into()]].concat();
+                self.uses.push(Use {
+                    file: InFile::Project,
+                    at: [&whole[..], &["needs".into(), n.into()]].concat(),
+                    is_key: false,
+                    written: need.to_string(),
+                    names: Vec::new(),
+                    text: format!("the test {test}{of} needs the test {need}"),
+                    fix: Fix::Cut(whole),
+                    needs: Some(needed),
+                });
             }
         }
     }

@@ -161,10 +161,13 @@ links: {{ w: {{ cable: lib/wire, ports: [a.p, b.p] }} }}"
 
     #[test]
     fn signal_voltages() {
-        assert!(wire("role: output, level: 5V", "role: input, level: 5000mV").is_empty());
-        assert_eq!(wire("role: output, level: 5V", "role: input, level: 3.3V, accepts_level: [0V, 3.6V]"), ["error[signal-level] p w: a.p uses 5V, but b.p accepts 0V to 3.6V"]);
+        assert!(wire("role: output, level: 5V", "role: input, pull: up, level: 5000mV").is_empty());
         assert_eq!(
-            wire("role: output, level: 5V", "role: input, level: 2.8V"),
+            wire("role: output, level: 5V", "role: input, pull: up, level: 3.3V, accepts_level: [0V, 3.6V]"),
+            ["error[signal-level] p w: a.p uses 5V, but b.p accepts 0V to 3.6V"]
+        );
+        assert_eq!(
+            wire("role: output, level: 5V", "role: input, pull: up, level: 2.8V"),
             ["not-checked[signal-level] p w: a.p uses 5V, b.p uses 2.8V. There is no rule for these two voltages"]
         );
         assert_eq!(wire("role: output, level: 5V", "role: output, level: 5V"), ["error[port-role] p w: needs exactly one output, found 2: a.p is output, b.p is output"]);

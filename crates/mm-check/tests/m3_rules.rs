@@ -111,49 +111,41 @@ fn check(begin: &str, count: usize) {
 // ---- the rules -------------------------------------------------------------------------------------------------------------------------
 
 #[test]
-#[ignore = "waits for W7a"]
 fn c1_a_stop_input_that_is_not_connected() {
     check("c01", 3);
 }
 
 #[test]
-#[ignore = "waits for W7a"]
 fn c2_an_input_without_a_pull() {
     check("c02", 1);
 }
 
 #[test]
-#[ignore = "waits for W7a"]
 fn c3_two_drivers_on_one_wire() {
     check("c03", 1);
 }
 
 #[test]
-#[ignore = "waits for W7a"]
 fn c4_a_circle_of_switches() {
     check("c04", 4);
 }
 
 #[test]
-#[ignore = "waits for W7a"]
 fn c5_needs_change_and_the_list_of_a_stand_in() {
     check("c05-", 24);
 }
 
 #[test]
-#[ignore = "waits for W7a"]
 fn c6_a_source_of_power_goes_off() {
     check("c06", 1);
 }
 
 #[test]
-#[ignore = "waits for W7a"]
 fn c7_a_cut_wire_does_not_stop() {
     check("c07", 2);
 }
 
 #[test]
-#[ignore = "waits for W7a"]
 fn c8_one_identifier_twice() {
     check("c08", 2);
 }
@@ -165,44 +157,37 @@ fn c9_the_path_file() {
 }
 
 #[test]
-#[ignore = "waits for W7a"]
 fn c10_not_built_yet() {
     check("c10", 7);
 }
 
 #[test]
-#[ignore = "waits for W7a"]
 fn c11_a_joint_that_nobody_moves() {
     check("c11", 1);
 }
 
 #[test]
-#[ignore = "waits for W7a"]
 fn c12_disturbed_too_much() {
     check("c12", 1);
 }
 
 #[test]
-#[ignore = "waits for W7a"]
 fn c13_a_list_that_is_not_used() {
     check("c13", 1);
 }
 
 #[test]
-#[ignore = "waits for W7a"]
 fn c14_events() {
     check("c14", 5);
 }
 
 #[test]
-#[ignore = "waits for W7a"]
 fn assembly_motion() {
     check("motion-", 4);
 }
 
 /// C5: at most 1,000 entries for a part. Written here and not as a file, because it is long.
 #[test]
-#[ignore = "waits for W7a"]
 fn c5_a_thousand_entries() {
     let place = |entries: usize| {
         let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("m3_entries_{entries}"));

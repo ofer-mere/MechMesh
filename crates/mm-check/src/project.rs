@@ -82,6 +82,7 @@ impl Checker {
         let checker: &'c Checker = self;
         let base = checker.check_variants(&shown, project, &libraries, &protocols, draw, report)?;
         base.tell(report);
+        base.check_path_files(beside, report);
         checker.work.begin(|| "the list 'accepted'".to_string());
         // Each entry is compared with every finding.
         if checker.work.spend(project.list("accepted").len().saturating_mul(report.items().len()).saturating_mul(4)) {
@@ -165,7 +166,7 @@ impl Checker {
                 report.error("bad-value", at.clone().place(format!("world.{name}")), e);
             }
         }
-        for (key, lowest) in [("max_lag", "1ns"), ("freeze_limit", "1ns"), ("start_offset", "0s")] {
+        for (key, lowest) in [("max_lag", "1ns"), ("freeze_limit", "1ns"), ("script_reaction", "1ns"), ("start_offset", "0s")] {
             let limit = Value::Map([("min".to_string(), Value::from(lowest))].into_iter().collect());
             if let Some(Err(e)) = project.map("time").get(key).map(|v| self.check_value(v, "time", Some(&limit))) {
                 report.error("bad-value", at.clone().place(format!("time.{key}")), e);

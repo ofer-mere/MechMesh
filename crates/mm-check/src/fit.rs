@@ -6,6 +6,7 @@ use crate::library::Library;
 use crate::model::{End, Link, Model, Part};
 use crate::place::Thing;
 use crate::ports::POWER_KEYS;
+use crate::registers::not_built;
 use crate::report::{Level, Report};
 use crate::wording::{names, names_or_none, show_or_none};
 use crate::work::Budget;
@@ -52,6 +53,7 @@ impl Model<'_> {
                 return;
             }
         }
+        self.check_open_stops(&used, report);
         self.check_bodies(report);
         if work.is_over() {
             return;
@@ -74,6 +76,8 @@ impl Model<'_> {
         if !work.is_over() {
             self.check_networks(report);
         }
+        work.begin(|| "circles of links".to_string());
+        self.check_circles(report);
     }
 
     /// Which ports are on a link, and on which one. For [`Model::check_one_link`].
@@ -91,6 +95,7 @@ impl Model<'_> {
             self.check_ends(path, link, uses, &mut Used::new(), report);
             self.check_link(path, link, report);
             self.check_chain(path, link, report);
+            self.check_one_circle(path, link, report);
         }
         if let Some(message) = work.too_much("this question") {
             self.error(report, "too-large", Thing::Link(path), message);
@@ -154,7 +159,13 @@ impl Model<'_> {
         for (path, part) in &self.parts {
             let code = planned_code(part.way_facts(), &part.library);
             parts += code.len();
-            planned.extend(code);
+            planned.extend(code.iter().cloned());
+            // The missing code is told below, and that is reason enough.
+            let missing = part.def.get("registers").filter(|_| code.is_empty() && !part.is_off()).map(not_built).unwrap_or_default();
+            if !missing.is_empty() {
+                let message = format!("can be checked, but not run: its registers need what is not built yet ({})", names(&missing));
+                self.add_finding(report, Level::Notice, "cannot-run-yet", Thing::Part(path), message);
+            }
             let asks = part.def.strings("permissions");
             if !asks.is_empty() {
                 let message = format!("{} asks for: {}. Nobody has granted it. You grant it on your PC, not in this file", part.def.text("id"), asks.join(", "));
@@ -203,6 +214,7 @@ impl Model<'_> {
     fn check_part(&self, path: &str, part: &Part, links: &[(&str, &End)], report: &mut Report) {
         let (d, id) = (&part.def, part.def.text("id"));
         let ways = d.map("ways");
+        self.check_stand_in(path, part, report);
         if ways.is_empty() {
             self.warning(report, "silent", Thing::Part(path), "has no way to run yet. It will be silent in a run");
         } else if part.is_off() {
@@ -420,7 +432,7 @@ mod tests {
     fn one_link_more_gets_the_findings_of_a_real_check() {
         const PARTS: &str = "components:
   a: { type: unknown, has_ports: { p: { type: gpio, count: 3, level: 5V, role: output }, u: { type: uart, unknown: [baud], level: 5V }, e: { type: 100base-tx } } }
-  b: { type: unknown, has_ports: { p: { type: gpio, count: 3, level: 3.3V, role: input }, e: { type: 1000base-t } } }
+  b: { type: unknown, has_ports: { p: { type: gpio, count: 3, level: 3.3V, role: input, pull: up }, e: { type: 1000base-t } } }
 links:
   first: { cable: lib/wire, ports: [a.p1, b.p1] }\n";
         let checker = checker();

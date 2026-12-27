@@ -1,0 +1,10 @@
+format: 1
+kind: project
+name: p
+libraries: { lib: core }
+world: { start: "2026-06-01T10:00:00Z", seed: 1 }
+components:
+  b: { type: lib/board, stand_in: { one: { port: c0, every: 1s, can: { id: 1, data: "00 01 02 03 04 05 06 07" } } } }
+  x: { type: lib/crate }
+links:
+  w: { cable: lib/cord, ports: [b.e0, x.e1] }

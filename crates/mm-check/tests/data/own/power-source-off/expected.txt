@@ -1,0 +1,1 @@
+notice | power-source-off | * | "c"

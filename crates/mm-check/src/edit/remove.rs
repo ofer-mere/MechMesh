@@ -10,6 +10,7 @@ use mm_format::Step;
 use mm_format::edit::Change;
 use mm_types::Value;
 use serde::Deserialize;
+use std::collections::HashSet;
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -31,10 +32,18 @@ impl Going {
     fn new(project: &Value, all: &[Use], things: Vec<(Kind, Vec<String>, Vec<Step>)>) -> Going {
         let named: Vec<Vec<Step>> = things.iter().map(|(_, _, at)| at.clone()).collect();
         let mut going = Going { things, uses: Vec::new() };
+        let mut tests: HashSet<Vec<Step>> = HashSet::new();
         loop {
-            let is_meant = |one: &&Use| going.things.iter().any(|(kind, words, _)| one.names_one_of(*kind, words));
+            // A test that needs one that goes could never pass again, so it goes too.
+            let needs_one = |one: &Use| one.needs.as_ref().is_some_and(|test| tests.contains(test));
+            let is_meant = |one: &&Use| needs_one(one) || going.things.iter().any(|(kind, words, _)| one.names_one_of(*kind, words));
             let is_outside = |one: &&Use| one.file != InFile::Project || !named.iter().any(|at| one.at.starts_with(at));
             going.uses = all.iter().filter(is_meant).filter(is_outside).cloned().collect();
+            let gone = going.uses.iter().filter_map(|one| if let Fix::Cut(at) = &one.fix { is_test(at).then(|| at.clone()) } else { None }).collect();
+            if tests != gone {
+                tests = gone;
+                continue;
+            }
             let ends: Vec<&String> = going.uses.iter().filter_map(|one| if let Fix::End(link) = &one.fix { Some(link) } else { None }).collect();
             let more = ends.iter().find(|link| !going.has_link(link) && !going.stays(project, link)).map(|link| link.to_string());
             match more {
@@ -58,6 +67,16 @@ impl Going {
             _ => 0,
         };
         !facts.is_some_and(|facts| facts.has(SHAPES[0])) && ends < all
+    }
+}
+
+/// Does a test stand at this place?
+fn is_test(at: &[Step]) -> bool {
+    let is = |step: &Step, word: &str| matches!(step, Step::Key(key) if key == word);
+    match at {
+        [tests, _] => is(tests, "tests"),
+        [scenarios, _, tests, _] => is(scenarios, "scenarios") && is(tests, "tests"),
+        _ => false,
     }
 }
 

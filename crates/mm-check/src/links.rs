@@ -1,5 +1,6 @@
 //! One link: do the ports at its ends understand each other?
 
+use crate::events::{never_right, not_built_condition};
 use crate::fit::way_name;
 use crate::model::{Link, Model, Part};
 use crate::place::Thing;
@@ -10,6 +11,9 @@ use indexmap::{IndexMap, IndexSet};
 use mm_types::{Decimal, Value};
 use std::collections::hash_map::Entry;
 use std::collections::{HashMap, HashSet};
+
+/// The kinds of signal that are more than a level. They can be drawn and compared, but no wire carries them yet.
+const NOT_BUILT_SIGNALS: [&str; 4] = ["pwm", "analog", "rc-signal", "encoder"];
 
 /// One end of a link, with everything that the rules ask about it.
 #[derive(Clone, Copy)]
@@ -78,6 +82,42 @@ impl Model<'_> {
         if is_limited && matches!(link.shape, "cable" | "bus") {
             for end in ends.iter().filter(|e| !e.port.has("send_queue")) {
                 self.note(report, "queue", Thing::Link(path), format!("{} has no send_queue, so nobody knows how much can wait for the limited link", end.name));
+            }
+        }
+        if link.def.get("simulated").and_then(Value::as_bool) != Some(false) {
+            self.check_open_inputs(&ends, report);
+            self.check_not_built(path, link, &ends, report);
+        }
+        self.check_identifiers(path, &ends, report);
+    }
+
+    /// What the format can say about a link, and no run can do yet. And a limit that nothing can pass.
+    fn check_not_built(&self, path: &str, link: &Link, ends: &[Joined], report: &mut Report) {
+        let kinds: IndexSet<&str> = ends.iter().map(|end| end.port.text("type")).filter(|type_| NOT_BUILT_SIGNALS.contains(type_)).collect();
+        if !kinds.is_empty() {
+            let message = format!("{} on a wire is not built yet. A wire of this version carries only high and low", names(kinds));
+            self.error(report, "cannot-run-yet", Thing::Link(path), message);
+        }
+        for end in ends {
+            // What the definition of the part gives is a fact about it. Only what the project asks for is refused.
+            let is_own = |given: &Value| {
+                end.part.library.is_some()
+                    && end.part.def.map("ports").get(end.port.str("base").unwrap_or("")).and_then(|port| port.get("data_bitrate")).is_some_and(|own| own.show() == given.show())
+            };
+            if end.port.get("data_bitrate").is_some_and(|given| !is_own(given)) {
+                let message = format!("{} asks for a data_bitrate, which is CAN FD. That is not built yet. Leave it out, and the port runs as classic CAN", end.name);
+                self.error(report, "cannot-run-yet", Thing::Link(path), message);
+            }
+        }
+        let directions = link.from.iter().map(|(sender, facts)| (format!("from.{sender}."), facts.as_map()));
+        for (place, conditions) in std::iter::once((String::new(), Some(&link.conditions))).chain(directions) {
+            for (condition, value) in conditions.into_iter().flatten() {
+                if let Some(why) = never_right(self.checker, condition, value) {
+                    self.error(report, "bad-value", Thing::Link(path), format!("{place}{condition}: {why}"));
+                }
+                if let Some(why) = not_built_condition(condition) {
+                    self.error(report, "cannot-run-yet", Thing::Link(path), format!("{place}{why}"));
+                }
             }
         }
     }

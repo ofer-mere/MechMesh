@@ -1,0 +1,1 @@
+warning | stop-input | ~m.halt | "nothing can stop"

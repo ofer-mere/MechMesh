@@ -7,6 +7,6 @@ libraries: { lib: ../../library }
 world: { start: "2026-06-01T10:00:00Z", seed: 1 }
 components:
   one: { type: unknown, has_ports: { data: { type: gpio, role: output, level: 5V } } }
-  two: { type: unknown, has_ports: { data: { type: gpio, role: input, unknown: [level], accepts_level: [3.0V, 3.6V] } } }
+  two: { type: unknown, has_ports: { data: { type: gpio, role: input, pull: down, unknown: [level], accepts_level: [3.0V, 3.6V] } } }
 links:
   wire: { cable: lib/signal-wire, ports: [one.data, two.data] }

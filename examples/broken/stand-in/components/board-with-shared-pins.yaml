@@ -1,0 +1,13 @@
+# A stand-in for a small board on which one pin has two roles, as many real boards have it.
+# This is no real product. The broken examples need it to show the rule for such pins.
+format: 1
+kind: component
+id: board-with-shared-pins
+name: Board with shared pins (stand-in)
+summary: Stands in for a board on which one pin can be an output or an input
+placeholder_values: true
+ports:
+  lamp_out: { type: gpio, level: 3.3V, role: output, label: Pin 1 }
+  key_in: { type: gpio, level: 3.3V, role: input, pull: down, label: Pin 1 }
+only_one_of:
+  - { ports: [lamp_out, key_in], why: One pin with two roles }

@@ -328,7 +328,8 @@ all:
                 }
             }
             let ports = [("p".to_string(), Value::Map(port))].into_iter().collect();
-            let part = Part { def: Arc::clone(def), settings, ports, way: None, run: Value::new_map(), body: None, joint: None, frame: None, library: None };
+            let part =
+                Part { def: Arc::clone(def), settings, ports, way: None, run: Value::new_map(), body: None, joint: None, frame: None, stand_in: Value::new_map(), library: None };
             model.parts.insert(format!("a{n}"), part);
         }
         let shape = *dice.pick(&["cable", "bus", "air", "service"]);

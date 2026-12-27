@@ -1,4 +1,4 @@
-//! The list of rule names, and the text `docs/checker/rules.md` about 24 of them.
+//! The list of rule names, and the text `docs/checker/rules.md` about some of them.
 //!
 //! That a name in the code is in the list is checked by `Report::add` in every debug build, so all other tests check it too.
 
@@ -34,6 +34,22 @@ const DESCRIBED: [&str; 24] = [
 ];
 /// Other rules, of which the text tells only what the repair of the open points changed.
 const ALSO_DESCRIBED: [&str; 9] = ["bad-value", "cannot-run-yet", "no-file", "port-role", "quote", "too-large", "unknown-frame", "unknown-joint", "unknown-port"];
+/// The rules that came with milestone 3.
+const OF_MILESTONE_3: [&str; 13] = [
+    "assembly-motion",
+    "break-test",
+    "bus-disturbed",
+    "identifier-twice",
+    "link-circle",
+    "motion-goes-on",
+    "moves-nothing",
+    "open-input",
+    "path-file",
+    "power-source-off",
+    "stand-in",
+    "stop-input",
+    "test-needs",
+];
 const FIRST_PART: &str = "What holds for all of them";
 /// The mark of a sentence that states a rule which the lead of the project decided.
 const DECIDED: &str = "decided 27 December 2026";
@@ -87,8 +103,9 @@ fn the_text_tells_of_each_of_the_24_rules() {
     let mut wanted = vec![FIRST_PART];
     wanted.extend(DESCRIBED);
     wanted.extend(ALSO_DESCRIBED);
+    wanted.extend(OF_MILESTONE_3);
     assert_eq!(headings, wanted);
-    for name in DESCRIBED.into_iter().chain(ALSO_DESCRIBED) {
+    for name in DESCRIBED.into_iter().chain(ALSO_DESCRIBED).chain(OF_MILESTONE_3) {
         assert!(is_rule(name), "{name} is not in the list of rules");
     }
 }

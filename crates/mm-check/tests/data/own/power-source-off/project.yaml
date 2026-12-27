@@ -1,0 +1,15 @@
+format: 1
+kind: project
+name: p
+libraries: { lib: core }
+world: { start: "2026-06-01T10:00:00Z", seed: 1 }
+components:
+  c: { type: lib/cell }
+  h: { type: lib/heater }
+links:
+  r: { bus: lib/rail, ports: [c.out, h.in] }
+scenarios:
+  s:
+    duration: 60s
+    events:
+      - { at: 5s, power_off: c }
