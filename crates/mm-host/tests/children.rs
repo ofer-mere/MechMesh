@@ -29,8 +29,12 @@ fn main() {
             // The same again, with a store for trust marks of its own. A program cannot safely change its own environment
             let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("children-{}", std::process::id()));
             fs::create_dir_all(&folder).unwrap();
-            let status = itself(&words).env("MM_HOST_TEST", &folder).env("MECHMESH_CONFIG", folder.join("config")).status().unwrap();
+            // The store must lie outside this repository: two tests use the repository as their project, and a store inside a
+            // project is refused. The build folder can be inside the repository (it is on the machine of the CI).
+            let config = env::temp_dir().join(format!("mechmesh-children-config-{}", std::process::id()));
+            let status = itself(&words).env("MM_HOST_TEST", &folder).env("MECHMESH_CONFIG", &config).status().unwrap();
             fs::remove_dir_all(&folder).unwrap();
+            let _ = fs::remove_dir_all(&config);
             std::process::exit(status.code().unwrap_or(1));
         }
         _ => run_tests(&words),
