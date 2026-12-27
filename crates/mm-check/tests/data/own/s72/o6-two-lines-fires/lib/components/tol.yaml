@@ -1,0 +1,12 @@
+format: 1
+kind: component
+id: tol
+name: A
+summary: B
+placeholder_values: false
+ports: { p: { type: rs485 } }
+settings: { x: { type: voltage, default: 4V } }
+sources: { s: { url: "https://example.com/made-up", opened: "2026-12-27", file: s.txt, sha256: b562876b4490b8ee8e1c2d1188905ee08f3e13d3eadaac015f9059cda3d7a899 } }
+evidence:
+  - { for: settings.x, source: s, line: 1, quote: "9 V", how: derived, by: range, why: x, also: [ { line: 2, quote: "± 4 V" } ] }
+  - { for: ports.p, how: guess, why: x }

@@ -1,0 +1,2 @@
+errors
+error | name-clash | * | "zip"

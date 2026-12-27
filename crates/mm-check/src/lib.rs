@@ -11,6 +11,7 @@ pub mod definition;
 pub mod evidence;
 pub mod files;
 mod fit;
+mod fits;
 mod flows;
 mod folders;
 mod handed_on;
@@ -19,6 +20,9 @@ mod links;
 pub mod model;
 mod networks;
 pub mod offer;
+mod pairs;
+#[cfg(test)]
+mod pairwise;
 mod paths;
 pub mod place;
 mod placing;
@@ -29,6 +33,8 @@ pub mod protocols;
 pub mod quotes;
 mod registers;
 pub mod report;
+pub mod rules;
+mod same;
 mod scenarios;
 #[cfg(test)]
 mod testing;
@@ -37,6 +43,7 @@ mod values_out;
 pub mod view;
 mod wiring;
 pub mod wording;
+pub mod work;
 mod written_units;
 
 pub use checker::{Checker, Places, resolve};

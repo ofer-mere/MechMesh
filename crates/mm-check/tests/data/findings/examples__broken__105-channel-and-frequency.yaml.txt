@@ -2,6 +2,6 @@ not-checked[weak-evidence] examples/broken/105-channel-and-frequency.yaml one: e
 error[channels] examples/broken/105-channel-and-frequency.yaml two.antenna: the frequency follows from the setting 'channel'. Set that
 not-checked[weak-evidence] examples/broken/105-channel-and-frequency.yaml two: ebyte-e22-400t22s: the quotes do not show these values. A person must judge them: ports.antenna.channels, settings.network_id, settings.gap
 notice[generic-links] examples/broken/105-channel-and-frequency.yaml: 1 links have a type with invented default values: air (radio-channel)
-notice[cannot-run-yet] examples/broken/105-channel-and-frequency.yaml: can be checked, but not run: the code of 2 parts does not exist yet (transparent-serial-radio)
+notice[cannot-run-yet] examples/broken/105-channel-and-frequency.yaml: can be checked, but not run: the code of 2 parts and 1 links does not exist yet (distance-and-airtime, transparent-serial-radio)
 1 errors, 0 warnings, 2 not checked, 0 about invented values, 2 to know
 exit 1

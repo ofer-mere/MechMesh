@@ -1,0 +1,8 @@
+format: 1
+kind: component
+id: odd
+name: A
+summary: B
+placeholder_values: true
+ports: { p: { type: can } }
+reads: [bogus]

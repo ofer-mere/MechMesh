@@ -227,7 +227,7 @@ fn payload_fields(d: &Value) -> Vec<Field> {
 }
 
 /// All definitions of these libraries that `wanted` lets through, with the type as the project writes it, sorted by it.
-fn types_of<'l>(libraries: &'l Libraries, wanted: impl Fn(&Value) -> bool) -> impl Iterator<Item = (String, (&'l Arc<Value>, &'l Arc<Library>))> {
+pub(crate) fn types_of<'l>(libraries: &'l Libraries, wanted: impl Fn(&Value) -> bool) -> impl Iterator<Item = (String, (&'l Arc<Value>, &'l Arc<Library>))> {
     let all = libraries.iter().flat_map(|(alias, library)| library.defs.iter().map(move |(id, d)| (format!("{alias}/{id}"), (d, library))));
     let mut out: Vec<_> = all.filter(|(_, (d, _))| wanted(d)).collect();
     out.sort_by(|a, b| a.0.cmp(&b.0));
@@ -520,14 +520,10 @@ impl Checker {
     /// Returns the answer and whether it is one. The outer error is a plain sentence: there is no project.
     pub fn library_answer(&mut self, path: &Path) -> Result<(String, bool), String> {
         let path = self.project_file(path)?;
-        let mut report = Report::new();
-        let Some((project, _)) = self.read(&path, &mut report).filter(|(data, _)| is_in_part_folder(&path) || self.has_kind_of_its_name(&path, data, &mut Report::new())) else {
-            let why = report.items().first().map_or("it is no project", |finding| finding.message.as_str());
-            return Ok((answer(Err::<(), _>(Refused::new("unreadable", format!("{} cannot be read: {why}", self.show(&path))))), false));
+        let project = match self.project_in(&path)? {
+            Ok(project) => project,
+            Err(refused) => return Ok((answer(Err::<(), _>(refused)), false)),
         };
-        if project.text("kind") != "project" {
-            return Err(format!("{} is a file of kind {}, not a project", self.show(&path), project.text("kind")));
-        }
         let beside = path.parent().unwrap_or(&path).to_path_buf();
         let mut libraries = Libraries::new();
         for (alias, source) in project.map("libraries") {
@@ -537,5 +533,18 @@ impl Checker {
             }
         }
         Ok((answer(Ok(self.offer(&libraries))), true))
+    }
+
+    /// The project in this file. The inner error is an answer for a program, the outer one says that this is no project.
+    pub(crate) fn project_in(&self, path: &Path) -> Result<Result<Value, Refused>, String> {
+        let mut report = Report::new();
+        let Some((project, _)) = self.read(path, &mut report).filter(|(data, _)| is_in_part_folder(path) || self.has_kind_of_its_name(path, data, &mut Report::new())) else {
+            let why = report.items().first().map_or("it is no project", |finding| finding.message.as_str());
+            return Ok(Err(Refused::new("unreadable", format!("{} cannot be read: {why}", self.show(path)))));
+        };
+        if project.text("kind") != "project" {
+            return Err(format!("{} is a file of kind {}, not a project", self.show(path), project.text("kind")));
+        }
+        Ok(Ok(project))
     }
 }

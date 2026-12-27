@@ -372,11 +372,9 @@ fn p17_a_port_of_an_assembly_in_an_assembly() {
 fn p17_the_message_says_what_is_wrong_with_the_inner_port() {
     let f = Folder::new("p17b");
     assert_eq!(
+        // The mistake is in the assembly, so the link that uses this port says nothing more.
         cable_to(&f, "gone"),
-        [
-            "error[unknown-port] three ports.gone: two is an assembly, and it has no port 'gone'. It has: out",
-            "error[unknown-port] p.yaml l: a/two is an assembly, and it has no port 'gone'. It has: out"
-        ]
+        ["error[unknown-port] three ports.gone: two is an assembly, and it has no port 'gone'. It has: out"]
     );
     assert_eq!(cable_to(&f, "all"), ["error[unknown-port] p.yaml l: a/pair has several copies. A cable needs one, for example a/pair1.out"]);
 }
@@ -518,13 +516,13 @@ fn entry_23_words_for_the_people_who_use_it() {
     let told = f.project("libraries: { lib: ./lib, core: core, far: some/thing@1 }\ncomponents: { s: { type: core/ethernet-switch } }", "library");
     assert_eq!(
         told,
-        ["error[library] p.yaml: 'far': write a folder that starts with ./ or ../, or the word core. A published library cannot be read yet, and the name 'this' is reserved"]
+        ["error[library] p.yaml: 'far': MechMesh cannot fetch libraries yet, so some/thing@1 cannot be used. Write a folder that starts with ./ or ../, or the word core"]
     );
     f.library("lib", "libraries: { far: some/thing@1 }");
     assert_eq!(
         f.check("lib", "library"),
         [
-            "error[library] lib/library.yaml: 'far': write a folder that starts with ./ or ../, or the word core. A published library cannot be read yet, and the name 'this' is reserved"
+            "error[library] lib/library.yaml: 'far': MechMesh cannot fetch libraries yet, so some/thing@1 cannot be used. Write a folder that starts with ./ or ../, or the word core"
         ]
     );
     f.library("lib", "libraries: { core: core }\nimporters: { my-params: { planned: true } }");

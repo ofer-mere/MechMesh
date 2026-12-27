@@ -39,7 +39,7 @@ classes:
 # Voltages, power levels, gains, temperatures, places and angles can be, so they have no limit.
 # A share cannot be above 100 % either: a link cannot lose more than everything.
 port_settings:
-  baud: { type: data-rate, min: 0bit/s, rule: match }
+  baud: { type: data-rate, min: 0bit/s, max: 1Gbit/s, rule: match }   # the engine refuses a faster serial line
   bitrate: { type: data-rate, min: 0bit/s, rule: match }
   data_bitrate: { type: data-rate, min: 0bit/s, rule: match }
   protocol: { type: text, rule: match }
@@ -82,6 +82,14 @@ port_settings:
   max_chunk: { type: time, min: 0s }
   terminator: { type: switch }         # the resistor that belongs at both ends of a bus
   sends: { type: data-rate, min: 0bit/s }           # usual amount of data this part sends, for the checker
+
+# Limits of values that are no port settings, for quantities that can be below 0 in other places.
+other_values:
+  body-size: { type: length, min: 0m }          # of a body or an obstacle, each of the three
+  joint-radius: { type: length, min: 0m }
+  supply-current: { type: current, min: 0A }    # of a power port: current, rated_current, typical_current, supply_needed
+  supply-power: { type: power, min: 0W }        # of a power port: power_draw
+  scenario-time: { type: time, min: 0s }        # duration, at, for, over, during. A scenario starts at 0 s
 
 types:
   uart: { class: bytes, medium: uart, needs: [level], pins: 2, settings: [level, max_chunk, baud, protocol, device, data_bits, parity, stop_bits, flow_control, send_queue, receive_buffer, sends, address, timeout, answer_delay, answer_spread, message_pause, accepts_level] }
@@ -185,16 +193,16 @@ level_rules:
 # What every port can report, for tests: uart.dropped, p1.open.
 port_outputs:
   open: { type: switch }               # a program or model has opened it, and it is connected
-  sent: { type: whole }
-  received: { type: whole }
-  dropped: { type: whole }             # lost here because a waiting line was full
-  errors: { type: whole }              # arrived damaged
+  sent: { type: whole, min: 0 }
+  received: { type: whole, min: 0 }
+  dropped: { type: whole, min: 0 }     # lost here because a waiting line was full
+  errors: { type: whole, min: 0 }              # arrived damaged
 
 # What every link can report. A link type may add more.
 link_outputs:
-  sent: { type: whole }
-  delivered: { type: whole }
-  lost: { type: whole }
+  sent: { type: whole, min: 0 }
+  delivered: { type: whole, min: 0 }
+  lost: { type: whole, min: 0 }
   delivered_ratio: { type: ratio, min: "0%", max: "100%" }
   delay_mean: { type: time, min: 0s }
   delay_max: { type: time, min: 0s }

@@ -4,6 +4,7 @@ use crate::checker::Checker;
 use crate::model::{Model, Motion};
 use crate::offer::{General, typed};
 use crate::paths::{Put, What};
+use crate::ports::roles_to_choose;
 use crate::view::{DrawnPart, Drawing, Who, nested};
 use crate::wiring::split_port;
 use mm_types::Value;
@@ -226,10 +227,9 @@ impl Teller<'_> {
             let follows = fixed(format!("It follows from the setting {}. Change that", port.map("channels").get("setting").map(Value::show).unwrap_or_default()));
             let stands = if who == Some(Who::Setting) && !is_handed_on { &follows } else { &usual };
             let mut line = self.line(&inner, key.clone(), value, who, stands);
-            // The rule that the project keeps to: only a port that lists its roles has a choice, or one that the project made.
             let is_own = drawn.written.map("has_ports").contains_key(port.text("base"));
-            if words == ["role"] && line.can_set && !port.has("roles") && !is_own {
-                (line.can_set, line.why_not) = (false, Some("The type of the part has fixed the role of this port".to_string()));
+            if let (["role"], true, Err(why)) = (&words[..], line.can_set, roles_to_choose(port, self.model.type_of(port), is_own)) {
+                (line.can_set, line.why_not) = (false, Some(why));
             }
             line
         });

@@ -2,45 +2,60 @@
 //!
 //! The order of the checks is the order of the findings, so it must stay as it is.
 
-use crate::model::{Model, Part};
+use crate::library::Library;
+use crate::model::{End, Link, Model, Part};
 use crate::place::Thing;
 use crate::ports::POWER_KEYS;
 use crate::report::{Level, Report};
 use crate::wording::{names, names_or_none, show_or_none};
+use crate::work::Budget;
 use indexmap::IndexMap;
 use mm_types::{Map, Value};
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
+use std::sync::Arc;
 
 /// Which link a port is on, by the names of its part and itself.
-type Used<'m> = HashMap<(&'m str, &'m str), &'m str>;
+pub(crate) type Used<'m> = HashMap<(&'m str, &'m str), &'m str>;
 
 impl Model<'_> {
     /// All checks of the flat system.
     pub(crate) fn check(&self, report: &mut Report) {
         self.tell_guesses(report);
         let mut used = Used::new();
+        let work = &self.checker.work;
+        for (path, link) in &self.links {
+            work.begin(|| format!("the link {path}"));
+            if !work.look(1 + link.ends.len()) {
+                return;
+            }
+            self.check_ends(path, link, &Used::new(), &mut used, report);
+            self.check_link(path, link, report);
+            if work.is_over() {
+                return;
+            }
+        }
+        // The links at each part, in their order.
+        let mut links_at: HashMap<&str, Vec<(&str, &End)>> = HashMap::new();
         for (path, link) in &self.links {
             for end in &link.ends {
-                let place = Thing::Port(&end.part, &end.port);
-                let port = &self.parts[&end.part].ports[&end.port];
-                let first = used.insert((end.part.as_str(), end.port.as_str()), path.as_str());
-                if let Some(first) = first.filter(|_| self.type_of(port).str("class") != Some("air")) {
-                    self.error(report, "port-used-twice", place, format!("is on both {first} and {path}"));
-                }
-                for key in port.strings("unknown") {
-                    // The signal voltage and power have remarks of their own.
-                    if !port.has(key) && !matches!(key, "connector" | "label" | "level") && !POWER_KEYS.contains(&key) {
-                        self.note(report, "unknown-value", place, format!("nobody found its {key}, so it was not compared"));
-                    }
-                }
+                links_at.entry(&end.part).or_default().push((path, end));
             }
-            self.check_link(path, link, report);
         }
         for (path, part) in &self.parts {
+            work.begin(|| format!("the part {path}"));
+            if !work.look(1) {
+                return;
+            }
             self.check_shared_pins(path, part, &used, report);
-            self.check_part(path, part, report);
+            self.check_part(path, part, links_at.get(path.as_str()).map_or(&[], Vec::as_slice), report);
+            if work.is_over() {
+                return;
+            }
         }
         self.check_bodies(report);
+        if work.is_over() {
+            return;
+        }
         self.check_chains(report);
         if self.is_alone {
             // Whether these find anything is all that can be said about an assembly without a project.
@@ -56,7 +71,50 @@ impl Model<'_> {
             self.check_world(report);
         }
         self.check_flows(report);
-        self.check_networks(report);
+        if !work.is_over() {
+            self.check_networks(report);
+        }
+    }
+
+    /// Which ports are on a link, and on which one. For [`Model::check_one_link`].
+    #[allow(dead_code)] // for the question "which link fits between these two ports?", which is not built yet
+    pub(crate) fn port_uses(&self) -> Used<'_> {
+        self.links.iter().flat_map(|(path, link)| link.ends.iter().map(move |end| ((end.part.as_str(), end.port.as_str()), path.as_str()))).collect()
+    }
+
+    /// All rules about one link more, from [`Model::build_link`], as if it were the last link of the system.
+    /// The system stays as it is, so there is nothing to take out again.
+    #[allow(dead_code)] // as above
+    pub(crate) fn check_one_link(&self, path: &str, link: &Link, uses: &Used, report: &mut Report) {
+        let work = &self.checker.work;
+        work.restart(Budget::Project);
+        work.begin(|| format!("the link {path}"));
+        if work.look(1 + link.ends.len()) {
+            self.check_ends(path, link, uses, &mut Used::new(), report);
+            self.check_link(path, link, report);
+        }
+        if let Some(message) = work.too_much("this question") {
+            self.error(report, "too-large", Thing::Link(path), message);
+        }
+    }
+
+    /// The ports of one link: is one of them used twice, and what is not known about them?
+    /// `before` holds the uses by other links. The uses by this one go into `used`.
+    fn check_ends<'l>(&self, path: &'l str, link: &'l Link, before: &Used, used: &mut Used<'l>, report: &mut Report) {
+        for end in &link.ends {
+            let (place, name) = (Thing::Port(&end.part, &end.port), (end.part.as_str(), end.port.as_str()));
+            let port = &self.parts[&end.part].ports[&end.port];
+            let first = used.insert(name, path).or_else(|| before.get(&name).copied());
+            if let Some(first) = first.filter(|_| self.type_of(port).str("class") != Some("air")) {
+                self.error(report, "port-used-twice", place, format!("is on both {first} and {path}"));
+            }
+            for key in port.strings("unknown") {
+                // The signal voltage and power have remarks of their own.
+                if !port.has(key) && !matches!(key, "connector" | "label" | "level") && !POWER_KEYS.contains(&key) {
+                    self.note(report, "unknown-value", place, format!("nobody found its {key}, so it was not compared"));
+                }
+            }
+        }
     }
 
     /// Parts and links whose values are invented as a whole. One finding for all of them.
@@ -79,16 +137,25 @@ impl Model<'_> {
 
     /// What the user should know before a run. Once for each project.
     pub(crate) fn tell(&self, report: &mut Report) {
-        let mut planned: IndexMap<&str, usize> = IndexMap::new();
+        let nothing = Value::new_map();
+        // The code of a way that does not exist yet.
+        let planned_code = |way: &'_ Value, library: &Option<Arc<Library>>| -> Vec<String> {
+            let named = [("behaviour", "behaviours"), ("adapter", "adapters")].into_iter().filter_map(|(key, table)| Some((table, way.str(key)?)));
+            let is_planned = |(table, name): &(&str, &str)| library.as_ref().and_then(|library| library.code(table, name)).is_some_and(|how| how.flag("planned"));
+            named.filter(is_planned).map(|(_, name)| name.to_string()).collect()
+        };
+        let mut planned: BTreeSet<String> = BTreeSet::new();
+        let (mut parts, mut links) = (0, 0);
+        for link in self.links.values() {
+            let way = link.way.as_ref().and_then(|way| link.def.map("ways").get(way)).unwrap_or(&nothing);
+            let code = planned_code(way, &link.library);
+            links += code.len();
+            planned.extend(code);
+        }
         for (path, part) in &self.parts {
-            let way = part.way_facts();
-            for (key, table) in [("behaviour", "behaviours"), ("adapter", "adapters")] {
-                if let (Some(name), Some(library)) = (way.str(key), &part.library) {
-                    if library.code(table, name).is_some_and(|how| how.flag("planned")) {
-                        *planned.entry(name).or_default() += 1;
-                    }
-                }
-            }
+            let code = planned_code(part.way_facts(), &part.library);
+            parts += code.len();
+            planned.extend(code);
             let asks = part.def.strings("permissions");
             if !asks.is_empty() {
                 let message = format!("{} asks for: {}. Nobody has granted it. You grant it on your PC, not in this file", part.def.text("id"), asks.join(", "));
@@ -96,9 +163,12 @@ impl Model<'_> {
             }
         }
         if !planned.is_empty() {
-            let sum: usize = planned.values().sum();
-            planned.sort_keys();
-            let message = format!("can be checked, but not run: the code of {sum} parts does not exist yet ({})", names(planned.keys()));
+            let sum = match (parts, links) {
+                (parts, 0) => format!("{parts} parts"),
+                (0, links) => format!("{links} links"),
+                (parts, links) => format!("{parts} parts and {links} links"),
+            };
+            let message = format!("can be checked, but not run: the code of {sum} does not exist yet ({})", names(&planned));
             report.notice("cannot-run-yet", &self.at, message);
         }
         let silent: Vec<&str> = self.parts.iter().filter(|(_, part)| self.sends_untold_messages(part)).map(|(path, _)| path.as_str()).collect();
@@ -118,6 +188,9 @@ impl Model<'_> {
     fn check_shared_pins(&self, path: &str, part: &Part, used: &Used, report: &mut Report) {
         for group in part.def.list("only_one_of") {
             let members = group.strings("ports");
+            if !self.checker.work.spend(members.len().saturating_mul(part.ports.len())) {
+                return;
+            }
             let is_member = |name: &str, port: &Value| members.contains(&name) || members.contains(&port.text("base"));
             let both: Vec<&str> =
                 part.ports.iter().filter(|(name, port)| is_member(name, port) && used.contains_key(&(path, name.as_str()))).map(|(name, _)| name.as_str()).collect();
@@ -128,7 +201,7 @@ impl Model<'_> {
     }
 
     /// The way to run a part, and what the user loads into it.
-    fn check_part(&self, path: &str, part: &Part, report: &mut Report) {
+    fn check_part(&self, path: &str, part: &Part, links: &[(&str, &End)], report: &mut Report) {
         let (d, id) = (&part.def, part.def.text("id"));
         let ways = d.map("ways");
         if ways.is_empty() {
@@ -144,18 +217,12 @@ impl Model<'_> {
         if usable.is_empty() {
             return;
         }
-        for (link_path, link) in &self.links {
-            for end in link.ends.iter().filter(|e| e.part == path) {
-                let type_ = self.type_of(&part.ports[&end.port]);
-                if type_.str("class") != Some("power") && !usable.contains(&type_.text("medium")) {
-                    let message = format!(
-                        "{} is on {link_path}, but with way '{}' a program cannot use a port of this kind. It can use: {}",
-                        end.port,
-                        way_name(&part.way),
-                        usable.join(", ")
-                    );
-                    self.error(report, "port-not-reachable", Thing::Part(path), message);
-                }
+        for (link_path, end) in links {
+            let type_ = self.type_of(&part.ports[&end.port]);
+            if type_.str("class") != Some("power") && !usable.contains(&type_.text("medium")) {
+                let message =
+                    format!("{} is on {link_path}, but with way '{}' a program cannot use a port of this kind. It can use: {}", end.port, way_name(&part.way), usable.join(", "));
+                self.error(report, "port-not-reachable", Thing::Part(path), message);
             }
         }
     }
@@ -187,7 +254,7 @@ impl Model<'_> {
             slots.iter().filter(|(file, _)| given.contains_key(*file)).filter_map(|(file, slot)| Some((file.as_str(), slot.str("importer")?.to_string()))).collect();
         importers.extend(run.map("settings_files").iter().map(|(file, importer)| (file.as_str(), importer.show())));
         for (file, importer) in importers {
-            if self.libraries.values().any(|library| library.code("importers", &importer).is_some()) {
+            if !self.libraries.values().all(|library| library.lacks_code("importers", &importer)) {
                 self.note(report, "settings-file", Thing::Part(path), format!("'{file}' was not read, because no importer can be run yet"));
             } else {
                 let message = format!("run.settings_files: importer '{importer}' is not listed in library.yaml under importers");
@@ -296,7 +363,9 @@ pub(crate) fn way_name(way: &Option<String>) -> String {
 
 #[cfg(test)]
 mod tests {
-    use crate::testing::project;
+    use crate::model::Libraries;
+    use crate::report::Report;
+    use crate::testing::{checker, data, lines, parts_and_links, project};
 
     #[test]
     fn what_a_program_needs() {
@@ -330,5 +399,51 @@ mod tests {
             ]
         );
         assert!(gps("{ origin: { latitude: 1deg }, sky: { positioning: ./x } }").is_empty());
+    }
+
+    /// One link more is checked as if it stood at the end of the file, and the system stays as it was.
+    #[test]
+    fn one_link_more_gets_the_findings_of_a_real_check() {
+        const PARTS: &str = "components:
+  a: { type: unknown, has_ports: { p: { type: gpio, count: 3, level: 5V, role: output }, u: { type: uart, unknown: [baud], level: 5V }, e: { type: 100base-tx } } }
+  b: { type: unknown, has_ports: { p: { type: gpio, count: 3, level: 3.3V, role: input }, e: { type: 1000base-t } } }
+links:
+  first: { cable: lib/wire, ports: [a.p1, b.p1] }\n";
+        let checker = checker();
+        let libraries: Libraries = [("lib".to_string(), parts_and_links())].into_iter().collect();
+        let system = |text: &str| {
+            let mut report = Report::new();
+            let model = checker.check_variants("p", &data(text), &libraries, &checker.protocols, false, &mut report).unwrap();
+            (model, lines(&report))
+        };
+        let (model, before) = system(PARTS);
+        let uses = model.port_uses();
+        let asked = [
+            ("{ cable: lib/wire, ports: [a.p2, b.p2] }", 1),
+            ("{ cable: lib/wire, ports: [a.p1, b.p2] }", 2),
+            ("{ cable: lib/wire, ports: [a.p2, a.p2] }", 2),
+            ("{ cable: lib/wire, ports: [a.u, b.p3] }", 2),
+            ("{ cable: lib/wire, ports: [a.e, b.p3] }", 2),
+            ("{ cable: lib/patch, ports: [a.e, b.e] }", 0),
+            ("{ cable: lib/wrong, ports: [a.e, b.e] }", 1),
+        ];
+        for (link, many) in asked {
+            let mut report = Report::new();
+            let built = model.build_link("", "new", &data(link), &libraries, &mut report);
+            if let Some(built) = built {
+                model.check_one_link("new", &built, &uses, &mut report);
+            }
+            let found = lines(&report);
+            let (_, all) = system(&format!("{PARTS}  new: {link}\n"));
+            let wanted: Vec<String> = all.into_iter().filter(|line| !before.contains(line)).collect();
+            assert_eq!(found, wanted, "{link}");
+            assert_eq!(found.len(), many, "{link}: {found:?}");
+        }
+        let mut again = Report::new();
+        model.check(&mut again);
+        assert_eq!((model.links.len(), model.size()), (1, 3));
+        assert!(!model.is_too_large());
+        let of_check = |all: &[String]| all.iter().filter(|line| line.contains(" p ")).cloned().collect::<Vec<_>>();
+        assert_eq!(of_check(&lines(&again)), of_check(&before));
     }
 }

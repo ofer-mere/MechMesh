@@ -6,12 +6,11 @@ use crate::folders::{NoPath, contained, inside, outside_library, yaml_files};
 use crate::place::At;
 use crate::protocols::Protocols;
 use crate::quotes::numbers_in;
-use crate::report::{Level, Report};
+use crate::report::{Finding, Level, Report};
 use crate::values::{overlay, weight};
 use indexmap::IndexMap;
 use mm_types::{Map, Value};
-use std::collections::HashSet;
-use std::ffi::OsStr;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -45,6 +44,20 @@ pub struct Library {
     pub others: IndexMap<String, Arc<Library>>,
     /// The protocol names that this library can use.
     pub protocols: Protocols,
+    /// What is not known about it, because something could not be read. That was reported where it is wrong.
+    pub(crate) gaps: Gaps,
+}
+
+/// What nobody can say about a library, because a file or a folder of it could not be read.
+/// A name that is only missing because of that is no second mistake.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Gaps {
+    /// Any definition can be missing: the folder is not there, or not all of it was read.
+    pub definitions: bool,
+    /// Its `library.yaml` was not read, so its libraries, code and protocols are not known.
+    pub manifest: bool,
+    /// The definitions with a mistake of their own, by the names of their files.
+    pub broken: HashSet<String>,
 }
 
 /// What the checker knows about a library folder.
@@ -58,12 +71,42 @@ pub(crate) enum Loading {
 impl Library {
     /// A library without any content, for a folder that cannot be used.
     pub fn empty(folder: &Path) -> Library {
-        Library { folder: folder.to_path_buf(), defs: IndexMap::new(), manifest: Value::new_map(), raw: IndexMap::new(), others: IndexMap::new(), protocols: Protocols::default() }
+        Library {
+            folder: folder.to_path_buf(),
+            defs: IndexMap::new(),
+            manifest: Value::new_map(),
+            raw: IndexMap::new(),
+            others: IndexMap::new(),
+            protocols: Protocols::default(),
+            gaps: Gaps::default(),
+        }
+    }
+
+    /// A library that could not be read. The report says so, and nothing is said about what should be in it.
+    pub(crate) fn unread(folder: &Path) -> Library {
+        let gaps = Gaps { definitions: true, manifest: true, broken: HashSet::new() };
+        Library { protocols: Protocols::unread(), gaps, ..Library::empty(folder) }
+    }
+
+    /// Is the definition `id` only missing because it could not be read?
+    pub(crate) fn has_lost(&self, id: &str) -> bool {
+        self.gaps.definitions || self.gaps.broken.contains(id)
     }
 
     /// The behaviour, adapter or importer (`table`) called `name` that a definition in this library may use.
     /// An entry of this library replaces those of the libraries that it uses. Among those, the last one counts.
     pub fn code(&self, table: &str, name: &str) -> Option<&Value> {
+        self.search_code(table, name).ok().flatten()
+    }
+
+    /// Is it sure that no library has this code? It is not if a `library.yaml` could not be read.
+    pub(crate) fn lacks_code(&self, table: &str, name: &str) -> bool {
+        matches!(self.search_code(table, name), Ok(None))
+    }
+
+    /// The error means that it was not found, and that not all libraries could be read.
+    fn search_code(&self, table: &str, name: &str) -> Result<Option<&Value>, ()> {
+        let mut is_sure = true;
         // Two libraries can use the same third one. Without a list of those that were seen, a chain of
         // such pairs would double the work at each step.
         let mut seen: HashSet<*const Library> = HashSet::new();
@@ -73,11 +116,12 @@ impl Library {
                 continue;
             }
             if let Some(found) = library.manifest.map(table).get(name) {
-                return Some(found);
+                return Ok(Some(found));
             }
+            is_sure &= !library.gaps.manifest;
             todo.extend(library.others.values().map(Arc::as_ref));
         }
-        None
+        if is_sure { Ok(None) } else { Err(()) }
     }
 }
 
@@ -88,8 +132,19 @@ pub fn is_readable_library(alias: &str, source: &str) -> bool {
 }
 
 /// The message for a library that is not readable.
-pub(crate) fn not_readable(alias: &str) -> String {
-    format!("'{alias}': write a folder that starts with ./ or ../, or the word core. A published library cannot be read yet, and the name 'this' is reserved")
+pub(crate) fn not_readable(alias: &str, source: &str) -> String {
+    if alias == "this" {
+        return "the name 'this' is reserved. It always means the library itself. Take another short name".to_string();
+    }
+    format!("'{alias}': MechMesh cannot fetch libraries yet, so {source} cannot be used. Write a folder that starts with ./ or ../, or the word core")
+}
+
+/// The `id` of a definition is the name of its file.
+pub(crate) fn check_id(d: &Value, path: &Path, shown: &At, report: &mut Report) {
+    if Some(d.text("id")) != path.file_stem().and_then(|stem| stem.to_str()) {
+        let name = path.file_name().unwrap_or_default().to_string_lossy();
+        report.error("id-is-file-name", shown, format!("id is '{}' but the file is called {name}", d.text("id")));
+    }
 }
 
 /// The files that this definition itself names: product code, lists of messages, default files.
@@ -115,7 +170,7 @@ impl Checker {
             let open = self.libraries.values().filter(|l| matches!(l, Loading::Started)).count();
             if open >= MAX_CHAIN {
                 report.error("too-large", self.show(folder), format!("more than {MAX_CHAIN} libraries that use each other in a row"));
-                return Arc::new(Library::empty(folder));
+                return Arc::new(Library::unread(folder));
             }
             self.libraries.insert(folder.to_path_buf(), Loading::Started);
             let mut own = Report::new();
@@ -125,10 +180,12 @@ impl Checker {
         match &self.libraries[folder] {
             Loading::Started => {
                 report.error("library", self.show(folder), "two libraries use each other in a circle");
-                Arc::new(Library::empty(folder))
+                Arc::new(Library::unread(folder))
             }
             Loading::Done(library, own) => {
-                for item in own.items().iter().filter(|i| matches!(i.level, Level::Error | Level::Warning)) {
+                // A unit that nobody can read is a gap of this program, so whoever uses the value must hear of it.
+                let concerns_all = |i: &&Finding| matches!(i.level, Level::Error | Level::Warning) || i.level == Level::NotChecked && i.rule == "quote";
+                for item in own.items().iter().filter(concerns_all) {
                     report.push(item.clone());
                 }
                 Arc::clone(library)
@@ -158,11 +215,22 @@ impl Checker {
             Ok(_) => {
                 if let Some((manifest, _)) = self.read(&file, report).filter(|(data, _)| self.has_kind_of_its_name(&file, data, report)) {
                     library.manifest = manifest;
+                } else {
+                    library.gaps.manifest = true;
                 }
             }
-            Err(NoPath::Missing) => report.error("library", self.show(folder), "folder has no library.yaml"),
-            Err(NoPath::Outside) => report.error("library-file", &shown, outside_library("library.yaml")),
-            Err(NoPath::Unreadable(why)) => report.error("library", &shown, format!("the file cannot be read: {why}")),
+            Err(NoPath::Missing) => {
+                // This is no library, so nobody can say what should be in it.
+                report.error("library", self.show(folder), "folder has no library.yaml");
+                library.gaps = Library::unread(folder).gaps;
+            }
+            Err(why) => {
+                match why {
+                    NoPath::Unreadable(why) => report.error("library", &shown, format!("the file cannot be read: {why}")),
+                    _ => report.error("library-file", &shown, outside_library("library.yaml")),
+                }
+                library.gaps.manifest = true;
+            }
         }
         if folder != self.places.core {
             for table in ["behaviours", "adapters", "importers"] {
@@ -179,7 +247,10 @@ impl Checker {
                 let other = self.library_folder(source, folder);
                 library.others.insert(alias.clone(), self.library(&other, report));
             } else {
-                report.error("library", &shown, not_readable(alias));
+                report.error("library", &shown, not_readable(alias, source));
+                if alias != "this" {
+                    library.others.insert(alias.clone(), Arc::new(Library::unread(Path::new(source))));
+                }
             }
         }
         // Many libraries can each add one name to the names of a large one, so this counts like the definitions.
@@ -187,16 +258,21 @@ impl Checker {
         if memory > MAX_DEFINITIONS {
             too_many_definitions(shown, report);
             self.memory = memory;
-            library.protocols = self.protocols.clone();
+            library.protocols = Protocols::unread();
+            library.gaps.definitions = true;
             return library;
         }
-        let (protocols, clashes) = self.protocols.with(Some(&library.manifest), library.others.values());
-        library.protocols = protocols;
+        let (protocols, clashes) = self.protocols.with(Some((&library.manifest, &self.show_folder(folder))), library.others.values());
+        library.protocols = if library.gaps.manifest { protocols.with_gaps() } else { protocols };
         for clash in clashes {
             report.error("name-clash", &shown, clash);
         }
         self.read_definitions(&mut library, &mut memory, report);
         self.check_definitions(&mut library, &mut memory, report);
+        // Every library that was not looked at to its end says so, because another project can use it alone.
+        if let Some(message) = self.work.too_much("this library, with the libraries that were read before it,") {
+            report.error("too-large", &shown, message);
+        }
         self.memory = memory;
         library
     }
@@ -207,35 +283,46 @@ impl Checker {
         for part in PARTS {
             match yaml_files(&library.folder, part) {
                 Ok(files) => names.extend(files),
-                Err(why) => report.error("library-file", self.show(&library.folder.join(part)), why),
+                Err(why) => {
+                    report.error("library-file", self.show(&library.folder.join(part)), why);
+                    library.gaps.definitions = true;
+                }
             }
         }
         for name in names {
             let path = library.folder.join(&name);
             let shown = At::file(&self.show(&path));
+            let stem = path.file_stem().unwrap_or_default().to_string_lossy().into_owned();
             if contained(&library.folder, &name) == Err(NoPath::Outside) {
                 report.error("library-file", shown, outside_library(&name.to_string_lossy()));
+                library.gaps.broken.insert(stem);
                 continue;
             }
             let Some((d, _)) = self.read(&path, report) else {
+                library.gaps.broken.insert(stem);
                 continue;
             };
             if !matches!(d.text("kind"), "component" | "link" | "assembly") {
                 report.error("schema", shown.line(1), "'kind' must be component, link or assembly in this folder of a library");
+                library.gaps.broken.insert(stem);
                 continue;
             }
             *memory += weight(&d);
             if *memory > MAX_DEFINITIONS {
                 too_many_definitions(shown, report);
+                library.gaps.definitions = true;
                 return;
             }
             let id = d.text("id").to_string();
-            let name = |of: Option<&OsStr>| of.unwrap_or_default().to_string_lossy().into_owned();
-            if id != name(path.file_stem()) {
-                report.error("id-is-file-name", &shown, format!("id is '{id}' but the file is called {}", name(path.file_name())));
-            }
+            check_id(&d, &path, &shown, report);
             if library.raw.contains_key(&id) {
+                // The first one counts. A second one in its place would make the parts that use it mean something else.
                 report.error("duplicate-id", &shown, format!("'{id}' is defined twice"));
+                continue;
+            }
+            if id != stem {
+                // Who writes the name of the file means this definition.
+                library.gaps.broken.insert(stem);
             }
             library.raw.insert(id, d);
         }
@@ -243,10 +330,11 @@ impl Checker {
 
     /// Check all definitions of a library, and fill `library.defs`.
     fn check_definitions(&self, library: &mut Library, memory: &mut usize, report: &mut Report) {
+        let bases: Vec<HashMap<String, String>> = library.raw.values().map(|d| self.base_types(d, library)).collect();
         let Library { folder, raw, protocols, .. } = library;
-        for d in raw.values_mut() {
+        for (d, base) in raw.values_mut().zip(&bases) {
             // This also writes down which values have weak evidence. A definition that is based on this one needs to know it.
-            self.check_evidence(d, report, folder, protocols);
+            self.check_evidence(d, base, report, folder, protocols);
             check_files(d, folder, report);
         }
         let mut defs = IndexMap::new();
@@ -255,6 +343,7 @@ impl Checker {
             *memory += weight(d) + self.base_of(d, library).map_or(0, weight);
             if *memory > MAX_DEFINITIONS {
                 too_many_definitions(self.show(&library.folder).into(), report);
+                library.gaps.definitions = true;
                 break;
             }
             let whole = if d.has("based_on") { self.extend(d, library, report) } else { Some(d.clone()) };
@@ -262,8 +351,12 @@ impl Checker {
                 defs.insert(id.clone(), Arc::new(whole));
             }
         }
+        library.gaps.broken.extend(library.raw.keys().filter(|id| !defs.contains_key(*id)).cloned());
         library.defs = defs;
         for d in library.defs.values() {
+            if self.work.is_over() {
+                return;
+            }
             self.check_definition(d, report, library);
             self.marks(d, report, &library.protocols);
         }
@@ -276,6 +369,13 @@ impl Checker {
                 }
             }
         }
+    }
+
+    /// The types of the settings that `d` changes without saying their type, because its base says it.
+    pub(crate) fn base_types(&self, d: &Value, library: &Library) -> HashMap<String, String> {
+        let Some(base) = self.base_of(d, library) else { return HashMap::new() };
+        let names = d.map("settings").keys().chain(d.map("versions").values().flat_map(|changes| changes.map("settings").keys()));
+        names.filter_map(|name| Some((name.clone(), base.map("settings").get(name)?.str("type")?.to_string()))).collect()
     }
 
     /// The definition that `d` starts from, if it is there.
@@ -300,8 +400,14 @@ impl Checker {
             (_, Some(base)) if base.has("based_on") => Err("that part uses based_on itself, and one step is the limit".to_string()),
             (_, Some(base)) => Ok(base),
         };
+        let is_lost = match source {
+            Some(source) => base.is_none() && source.has_lost(base_id),
+            None => library.gaps.manifest,
+        };
         let base = match usable {
             Ok(base) => base,
+            // The mistake is there, and not in this file.
+            Err(_) if is_lost => return None,
             Err(why) => {
                 report.error("based-on", id, format!("{based_on}: {why}"));
                 return None;

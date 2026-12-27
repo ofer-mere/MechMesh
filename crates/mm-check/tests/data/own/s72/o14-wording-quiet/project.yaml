@@ -1,0 +1,7 @@
+format: 1
+kind: project
+name: p
+libraries: { core: core }
+world: { start: "2026-06-01T10:00:00Z", seed: 1 }
+components: { a: { type: unknown, has_ports: { p: { type: gpio, level: 3.3V, role: output } } } }
+variants: { v: { a.p.accepts_level: [0V, 3.6V] } }

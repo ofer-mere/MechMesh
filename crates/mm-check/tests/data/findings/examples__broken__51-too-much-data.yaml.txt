@@ -1,5 +1,6 @@
 placeholder[generic-parts] examples/broken/51-too-much-data.yaml: 2 parts are generic. All their values are invented: a, b
 notice[generic-links] examples/broken/51-too-much-data.yaml: 1 links have a type with invented default values: wire (serial-cable)
 error[bandwidth] examples/broken/51-too-much-data.yaml wire: a: 4e+06 bit/s of data, but at most 92160 bit/s fit
-1 errors, 0 warnings, 0 not checked, 1 about invented values, 1 to know
+notice[cannot-run-yet] examples/broken/51-too-much-data.yaml: can be checked, but not run: the code of 1 links does not exist yet (serial-wire)
+1 errors, 0 warnings, 0 not checked, 1 about invented values, 2 to know
 exit 1

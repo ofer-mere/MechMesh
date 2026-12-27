@@ -10,6 +10,7 @@ use crate::library::Loading;
 use crate::place::At;
 use crate::protocols::Protocols;
 use crate::report::Report;
+use crate::work::{WORK_LIMIT, Work};
 use crate::written_units::WrittenUnits;
 use mm_format::{Lines, Schemas, Step, load};
 use mm_types::{Units, Value};
@@ -62,6 +63,8 @@ pub struct Checker {
     pub(crate) libraries: HashMap<PathBuf, Loading>,
     /// About how many bytes their definitions take.
     pub(crate) memory: usize,
+    /// The steps of the check that runs now.
+    pub(crate) work: Work,
 }
 
 /// An absolute path without `.` and `..`. Links are followed if the path exists.
@@ -99,7 +102,35 @@ impl Checker {
         let quantities = all_units.get("quantities").cloned().unwrap_or_else(Value::new_map);
         let units = Units::from_value(&quantities).unwrap_or_else(|e| panic!("the built-in vocabulary file units.yaml is wrong: {e}"));
         let places = Places { root: resolve(&places.root), core: resolve(&places.core), sources: places.sources };
-        Checker { schemas: Schemas::built_in(), vocab, protocols: Protocols::from_vocabulary(&words), quantities, units, written, places, instead: HashMap::new(), libraries: HashMap::new(), memory: 0 }
+        Checker {
+            schemas: Schemas::built_in(),
+            vocab,
+            protocols: Protocols::from_vocabulary(&words),
+            quantities,
+            units,
+            written,
+            places,
+            instead: HashMap::new(),
+            libraries: HashMap::new(),
+            memory: 0,
+            work: Work::new(WORK_LIMIT, WORK_LIMIT),
+        }
+    }
+
+    /// The same checker with another limit for the work of a project, for tests. Nothing else should use it:
+    /// the limit is a part of the rules, and with another one a project would get other findings.
+    pub fn with_work_limit(self, steps: u64) -> Checker {
+        self.with_work_limits(steps, WORK_LIMIT)
+    }
+
+    /// The same for the work of a project and that of all its libraries.
+    pub fn with_work_limits(self, project: u64, libraries: u64) -> Checker {
+        Checker { work: Work::new(project, libraries), ..self }
+    }
+
+    /// How many steps the last check of a project or of one definition needed, for tests.
+    pub fn steps(&self) -> u64 {
+        self.work.used()
     }
 
     /// A path for a finding: from the root folder on, with `/`. A path outside the root is shown in full.
@@ -143,6 +174,16 @@ impl Checker {
             Some(text) => text.as_ref().map(|_| false),
             // Not `exists`, because a link that leads nowhere is no missing file.
             None => path.symlink_metadata().ok().map(|facts| facts.is_symlink()),
+        }
+    }
+
+    /// A folder for a message, so that nobody takes it for a name: `./robots/lib`, or the full path.
+    pub(crate) fn show_folder(&self, folder: &Path) -> String {
+        let shown = self.show(folder);
+        match shown.as_str() {
+            "" => ".".to_string(),
+            _ if Path::new(&shown).is_absolute() => shown,
+            _ => format!("./{shown}"),
         }
     }
 

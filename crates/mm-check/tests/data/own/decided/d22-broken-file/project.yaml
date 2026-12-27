@@ -1,0 +1,10 @@
+format: 1
+kind: project
+name: p
+libraries: { core: core, lib: ./lib }
+world: { start: "2026-06-01T10:00:00Z", seed: 1 }
+bodies: { box: { motion: fixed } }
+components:
+  wheel: { type: lib/broken, count: 3, body: box }
+  b: { type: unknown, has_ports: { p: { type: uart, level: 3.3V, baud: 9600 } } }
+links: { w: { cable: core/serial-cable, ports: [wheel1.p, b.p] } }

@@ -1,0 +1,3 @@
+watch after-the-end
+error | bad-value | project.yaml scenarios.s.tests.backwards | "later than the second"
+watch bad-value

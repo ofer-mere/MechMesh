@@ -2,6 +2,6 @@ placeholder[generic-parts] examples/broken/30-chain-on-ordinary-cable.yaml: 3 pa
 notice[generic-links] examples/broken/30-chain-on-ordinary-cable.yaml: 1 links have a type with invented default values: wire (ethernet-cable)
 not-checked[body-mass] examples/broken/30-chain-on-ordinary-cable.yaml arm: has no 'mass' and no 'model', so physics must invent how heavy it is
 error[tight-chain] examples/broken/30-chain-on-ordinary-cable.yaml wire: drive1 and drive2 pass frames on within a very short time. Join them with a link type that is a tight chain
-notice[cannot-run-yet] examples/broken/30-chain-on-ordinary-cable.yaml: can be checked, but not run: the code of 3 parts does not exist yet (ethercat-servo, mujoco)
+notice[cannot-run-yet] examples/broken/30-chain-on-ordinary-cable.yaml: can be checked, but not run: the code of 3 parts and 1 links does not exist yet (ethercat-servo, ethernet-wire, mujoco)
 1 errors, 0 warnings, 1 not checked, 1 about invented values, 2 to know
 exit 1

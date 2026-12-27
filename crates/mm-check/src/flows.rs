@@ -4,6 +4,7 @@ use crate::model::{End, Link, Model};
 use crate::place::Thing;
 use crate::report::Report;
 use crate::wording::{float, general};
+use crate::work::Work;
 use indexmap::IndexMap;
 use mm_types::{Decimal, Value};
 use std::collections::{HashMap, HashSet};
@@ -16,7 +17,10 @@ fn sum(rates: impl Iterator<Item = Decimal>) -> Decimal {
 }
 
 /// The links at each part, with their names. Links that are not simulated carry no data.
-struct Roads<'m>(HashMap<&'m str, Vec<(&'m str, &'m Link)>>);
+struct Roads<'m> {
+    at: HashMap<&'m str, Vec<(&'m str, &'m Link)>>,
+    work: &'m Work,
+}
 
 impl<'m> Roads<'m> {
     fn new(model: &'m Model) -> Roads<'m> {
@@ -28,18 +32,22 @@ impl<'m> Roads<'m> {
                 }
             }
         }
-        Roads(on)
+        Roads { at: on, work: &model.checker.work }
     }
 
     /// Every part that data can get to from `start`, if all parts on the way pass it on. `without` is a link that is left out.
+    /// If the work is too much, some are missing.
     fn reach(&self, start: &'m str, without: Option<&'m str>) -> HashSet<&'m str> {
         let mut seen: HashSet<&str> = [start].into_iter().collect();
         // Each link is walked once. On a bus with many parts it would else be walked once for each of them.
         let mut walked: HashSet<&str> = without.into_iter().collect();
         let mut todo = vec![start];
         while let Some(part) = todo.pop() {
-            for (path, link) in self.0.get(part).into_iter().flatten() {
+            for (path, link) in self.at.get(part).into_iter().flatten() {
                 if walked.insert(path) {
+                    if !self.work.spend(5 * link.ends.len()) {
+                        return seen;
+                    }
                     todo.extend(link.ends.iter().map(|end| end.part.as_str()).filter(|part| seen.insert(part)));
                 }
             }
@@ -78,10 +86,22 @@ impl Model<'_> {
     pub(crate) fn check_flows(&self, report: &mut Report) {
         let mut over: IndexMap<&str, Vec<Load>> = IndexMap::new();
         let roads = Roads::new(self);
+        let work = &self.checker.work;
         for (name, flow) in &self.flows {
+            work.begin(|| format!("the flow {name}"));
+            if !work.look(1) {
+                return;
+            }
             self.check_flow(name, flow, &roads, &mut over, report);
+            if work.is_over() {
+                return;
+            }
         }
         for (path, link) in &self.links {
+            work.begin(|| format!("the link {path}"));
+            if work.is_over() {
+                return;
+            }
             self.check_load(path, link, &roads, over.get(path.as_str()).map_or(&[], Vec::as_slice), report);
         }
     }
@@ -94,15 +114,22 @@ impl Model<'_> {
         }
         let (from, to) = (flow.text("from"), flow.text("to"));
         for (key, part) in [("from", from), ("to", to)] {
-            if !self.parts.contains_key(part) {
+            if !self.parts.contains_key(part) && !self.is_lost(part) {
                 self.error(report, "bad-path", Thing::Place(&place, None), format!("{key}: there is no component '{part}'"));
             }
         }
         if !self.parts.contains_key(from) || !self.parts.contains_key(to) {
             return;
         }
-        if !roads.reach(from, None).contains(to) {
-            self.error(report, "no-route", Thing::Place(&place, None), format!("no links lead from {from} to {to}"));
+        let can_reach = roads.reach(from, None).contains(to);
+        if self.checker.work.is_over() {
+            return;
+        }
+        if !can_reach {
+            // The way can lead through something that could not be read.
+            if !self.has_losses() {
+                self.error(report, "no-route", Thing::Place(&place, None), format!("no links lead from {from} to {to}"));
+            }
             return;
         }
         let rate = match flow.get("rate").map(|rate| self.checker.data_rate(rate)).transpose() {
@@ -113,6 +140,9 @@ impl Model<'_> {
             }
         };
         for path in flow.strings("over") {
+            if self.is_lost(path) {
+                continue;
+            }
             if !self.links.contains_key(path) {
                 self.error(report, "bad-path", Thing::Place(&place, None), format!("over: there is no link '{path}'"));
             } else if let Some(rate) = rate {
@@ -135,7 +165,11 @@ impl Model<'_> {
         if let ("cable", [a, b]) = (link.shape, &link.ends[..]) {
             // Both directions have the full speed. A flow belongs to the side on which it starts.
             for end in [a, b] {
-                let behind = roads.reach(&end.part, Some(path));
+                // Without a flow on this link nobody asks what is behind it.
+                let behind = if flows.is_empty() { HashSet::new() } else { roads.reach(&end.part, Some(path)) };
+                if !self.checker.work.spend(flows.len()) {
+                    return;
+                }
                 // Both ends can be on one part. Then only the port tells the two directions apart.
                 let who = if a.part == b.part { format!("{}.{}", end.part, end.port) } else { end.part.clone() };
                 let of_flows = sum(flows.iter().filter(|(start, _)| behind.contains(start)).map(|(_, rate)| *rate));

@@ -1,5 +1,6 @@
 //! The MechMesh command line.
 
+mod fits;
 mod library;
 
 use clap::{Args, Parser, Subcommand};
@@ -29,6 +30,18 @@ enum Command {
     View {
         /// A project file, or a folder with a project.yaml.
         target: PathBuf,
+        #[command(flatten)]
+        folders: Folders,
+    },
+    /// Print where a link from one port may end, and why not elsewhere, as JSON.
+    Fits {
+        /// A project file, or a folder with a project.yaml.
+        target: PathBuf,
+        /// The port at which the link begins, for example gps.uart.
+        from: String,
+        /// Answer as if this link was not there. For the question where its other end can go.
+        #[arg(long, value_name = "LINK")]
+        without: Option<String>,
         #[command(flatten)]
         folders: Folders,
     },
@@ -83,6 +96,7 @@ fn main() -> ExitCode {
             },
             Err(why) => fail(&why),
         },
+        Command::Fits { target, from, without, folders } => fits::run(&target, &from, without.as_deref(), &mut folders.checker()),
         Command::Library { target, folders } => library::run(&target, &mut folders.checker()),
     }
 }

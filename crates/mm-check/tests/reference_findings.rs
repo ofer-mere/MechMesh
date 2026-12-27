@@ -54,6 +54,71 @@ fn agrees_with_the_reference_checker() {
     assert_eq!(total, 232);
 }
 
+/// All expected files as one number (FNV-1a, 64 bits), so that a change of a single character shows.
+fn sum_of<'t>(texts: impl Iterator<Item = &'t str>) -> u64 {
+    texts.flat_map(|text| text.bytes().chain([0])).fold(0xcbf2_9ce4_8422_2325, |sum, byte| (sum ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3))
+}
+
+/// `docs/checker/changed-findings.md` lists each line that differs from what the prototype wrote.
+/// With all entries taken back, the files must be the ones of the prototype.
+#[test]
+fn the_list_of_changes_is_complete() {
+    const OF_THE_PROTOTYPE: u64 = 0x7ff6_fbca_fd67_2e38;
+    let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/findings");
+    let targets = std::fs::read_to_string(data.join("targets.txt")).unwrap();
+    let mut texts: Vec<(&str, Vec<String>)> = targets
+        .lines()
+        .filter(|t| !t.is_empty())
+        .map(|t| (t, std::fs::read_to_string(data.join(format!("{}.txt", t.replace('/', "__")))).unwrap().lines().map(str::to_string).collect()))
+        .collect();
+    let list = std::fs::read_to_string(repository().join("docs/checker/changed-findings.md")).unwrap();
+    // "nothing" in the place of a line means that the line is new, or gone.
+    let line_of = |text: &str| text.strip_prefix('`').and_then(|text| text.strip_suffix('`')).map(str::to_string);
+    let (mut target, mut old, mut entries, mut from) = ("", None, 0, 0);
+    for line in list.lines() {
+        if let Some(name) = line.strip_prefix("### ") {
+            (target, from) = (name, 0);
+        } else if let Some(text) = line.strip_prefix("- old: ") {
+            old = line_of(text);
+        } else if let Some(text) = line.strip_prefix("  - new: ") {
+            entries += 1;
+            let (_, lines) = texts.iter_mut().find(|(name, _)| *name == target).unwrap_or_else(|| panic!("there is no target {target}"));
+            let new = line_of(text);
+            let at = new.as_ref().map(|new| from + lines[from..].iter().position(|line| line == new).unwrap_or_else(|| panic!("{target} does not have the line {new}")));
+            match (at, old.take()) {
+                (Some(at), Some(old)) => {
+                    lines[at] = old;
+                    from = at + 1;
+                }
+                (Some(at), None) => {
+                    lines.remove(at);
+                    from = at;
+                }
+                _ => panic!("{target}: the old line is not there any more, and this test cannot put it back yet"),
+            }
+        }
+    }
+    assert!(list.contains(&format!("**Entries: {entries}.**")), "the list has {entries} entries, and says something else");
+    let texts: Vec<String> = texts.into_iter().map(|(_, lines)| lines.join("\n") + "\n").collect();
+    assert_eq!(sum_of(texts.iter().map(String::as_str)), OF_THE_PROTOTYPE, "a line of tests/data/findings changed, and docs/checker/changed-findings.md does not say so");
+}
+
+/// Writes the expected files again, for a change that somebody decided. Each changed line then needs an entry in
+/// `docs/checker/changed-findings.md`. Run it with `cargo test -p mm-check --test reference_findings -- --ignored`.
+#[test]
+#[ignore = "it writes the files that the other tests compare with"]
+fn write_the_expected_files() {
+    let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/findings");
+    let targets = std::fs::read_to_string(data.join("targets.txt")).unwrap();
+    for target in targets.lines().filter(|t| !t.is_empty()) {
+        let file = data.join(format!("{}.txt", target.replace('/', "__")));
+        let new = output(target);
+        if std::fs::read_to_string(&file).ok().as_ref() != Some(&new) {
+            std::fs::write(file, new).unwrap();
+        }
+    }
+}
+
 /// Every file of `examples/broken` says in its first line which rule it must break. It must break exactly that one.
 #[test]
 fn each_broken_file_fails_with_its_rule() {
