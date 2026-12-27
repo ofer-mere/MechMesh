@@ -647,7 +647,7 @@ export function MapView(props: { view: SystemView; findings: readonly Finding[] 
     <ReactFlowProvider>
       <Flow {...props} />
       <Pulling />
-      {list !== null && <ConnectList key={list} view={props.view} path={list} />}
+      {list !== null && <ConnectList key={list.path} view={props.view} {...list} />}
     </ReactFlowProvider>
   )
 }

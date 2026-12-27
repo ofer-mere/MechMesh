@@ -167,7 +167,7 @@ test('the walk with the mouse and the real program', async () => {
   await wholeMap()
   await wrong.click()
   await picture(page, 'walk-wrong-speed')
-  await page.locator('.card .ends').getByRole('button', { name: 'gps.uart' }).click()
+  await page.locator('.card .ends').getByRole('button', { name: 'gps.uart', exact: true }).click()
   await baud.fill('115200')
   await page.keyboard.press('Enter')
   await expect.poll(text).toBe(byHand('07-repaired.yaml'))
@@ -304,8 +304,8 @@ test('the walk with the keyboard alone and a stand-in', async () => {
     await expect(list).toBeVisible()
     const choice = list.getByLabel('Port')
     await tabTo(page, choice, true)
-    // Only the first and the last port can be reached here: the arrow keys move in the list below, also from this one.
-    if ((await choice.inputValue()) !== from) await press(page, 'End')
+    await press(page, 'Home')
+    for (let i = 0; i < 40 && (await choice.inputValue()) !== from; i++) await press(page, 'ArrowDown')
     await expect(choice).toHaveValue(from)
     await tabTo(page, list.getByLabel('Search'))
     await page.keyboard.type(to)
@@ -330,7 +330,7 @@ test('the walk with the keyboard alone and a stand-in', async () => {
   for (const key of ['ArrowUp', 'ArrowDown']) for (let i = 0; i < 10 && !(await marked()); i++) await press(page, key)
   await press(page, 'Enter')
   await expect(card).toHaveText('link1')
-  await tabTo(page, page.locator('.card .ends').getByRole('button', { name: 'gps.uart' }))
+  await tabTo(page, page.locator('.card .ends').getByRole('button', { name: 'gps.uart', exact: true }))
   await press(page, 'Enter')
   await tabTo(page, page.locator('.card details[open] [data-field="baud"] input'))
   await press(page, 'Control+a')
@@ -338,8 +338,47 @@ test('the walk with the keyboard alone and a stand-in', async () => {
   await press(page, 'Enter')
   await expect(wrong).toHaveCount(0)
 
-  // Here the walk with the mouse plugs the cable into another port and keeps it. There is no way to do that with the
-  // keyboard yet: the only one is to delete the link and to connect again, which loses what is said about the link.
+  // The cable goes into another port and keeps what is said about it: its name, and the speed of the end that stays.
+  const project = () => JSON.parse(text()) as { links: Record<string, { ports: string[] }>; set: unknown }
+  const before = project()
+  await tabTo(page, page.locator('.card details[open]').getByRole('button', { name: 'link1' }), true)
+  await press(page, 'Enter')
+  await expect(card).toHaveText('link1')
+  const elsewhere = page.getByRole('button', { name: 'Plug the end at computer.uart0 into another port' })
+  await tabTo(page, elsewhere)
+  await press(page, 'Enter')
+  const list = page.locator('dialog.connect')
+  await expect(list).toContainText('the end of link1 at computer.uart0. The other end stays at gps.uart')
+  await expect(list.getByLabel('Search')).toBeFocused()
+  await expect(list.locator('[data-end-of="computer.uart0"], [data-end-of="gps.uart"]')).toHaveCount(0)
+  await press(page, 'Escape') // the cable stays where it is, and the focus goes back
+  await expect(list).toHaveCount(0)
+  await expect(elsewhere).toBeFocused()
+  expect(project()).toEqual(before)
+  await press(page, 'Enter')
+  await page.keyboard.type('computer.uart1')
+  await expect(list.locator('li')).toHaveCount(1)
+  await press(page, 'Enter')
+  await expect(list).toHaveCount(0)
+  await expect(page.locator('.card .ends')).toContainText('computer.uart1')
+  await quiet(page)
+  expect(project().links).toEqual({ ...before.links, link1: { ...before.links['link1'], ports: ['gps.uart', 'computer.uart1'] } })
+  expect(project().set).toEqual(before.set)
+
+  // In "Connect to…" the arrow keys reach every port of a part, one after another.
+  await tabTo(page, box('computer'))
+  await press(page, 'c')
+  const choice = list.getByLabel('Port')
+  await tabTo(page, choice, true)
+  await press(page, 'Home')
+  const every = await choice.locator('option').evaluateAll((all) => all.map((o) => (o as HTMLOptionElement).value))
+  expect(every.length).toBeGreaterThan(3)
+  for (const one of every) {
+    await expect(choice).toHaveValue(one)
+    await press(page, 'ArrowDown')
+  }
+  await press(page, 'Escape')
+  await expect(list).toHaveCount(0)
 
   await choose('gps')
   await rename('gps_front')

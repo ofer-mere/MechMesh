@@ -23,8 +23,8 @@ export interface Pull {
 
 interface DrawStore {
   pull: Pull | null
-  /** The port or part that the list "Connect to…" is open for. */
-  list: string | null
+  /** The port or part that the list "Connect to…" is open for. With `plug`: the port that keeps the cable. */
+  list: { path: string; plug: Plug | null } | null
   /** Why nothing was joined. */
   said: string | null
   /** Adds a part of this type beside the chosen one. null: there is no map. */
@@ -33,18 +33,22 @@ interface DrawStore {
   move: (at: Pick<Pull, 'from' | 'to' | 'over' | 'part'>) => void
   drop: () => void
   cancel: () => void
-  openList: (path: string) => void
+  openList: (path: string, plug?: Plug) => void
   closeList: () => void
   /** Joins what the answer of the open question allows. false: it does not allow it. */
   join: (port: string, to: Thing, plug: Plug | null) => boolean
 }
 
+const plugNow = () => {
+  const { pull, list } = useDrawStore.getState()
+  return pull?.plug ?? list?.plug ?? null
+}
 const known = new WeakMap<Fits, Map<string, Judged>>()
 /** The verdicts of the question that is open now. null: no question, or no answer yet. */
 export function verdicts(answer: Fits | null | undefined): ReadonlyMap<string, Judged> | null {
   if (!answer) return null
   let all = known.get(answer)
-  if (!all) known.set(answer, (all = verdictsOf(answer, useDrawStore.getState().pull?.plug ?? null)))
+  if (!all) known.set(answer, (all = verdictsOf(answer, plugNow())))
   return all
 }
 export const useVerdicts = () => verdicts(useEditStore((s) => s.drag?.answer))
@@ -95,9 +99,9 @@ export const useDrawStore = create<DrawStore>()((set, get) => {
       if (get().pull) end()
     },
 
-    openList(path) {
+    openList(path, plug) {
       get().cancel()
-      set({ list: path, said: null })
+      set({ list: { path, plug: plug ?? null }, said: null })
     },
     closeList() {
       set({ list: null })

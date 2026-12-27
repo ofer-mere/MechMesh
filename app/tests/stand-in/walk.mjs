@@ -11,7 +11,9 @@ import { basename, join } from 'node:path'
 const YAML = 'project.yaml'
 const argv = process.argv.slice(2)
 const words = []
+let without
 for (let i = 1; i < argv.length; i++) {
+  if (argv[i] === '--without') without = argv[i + 1]
   if (argv[i] === '--core' || argv[i] === '--request' || argv[i] === '--without') i++
   else if (argv[i] !== '--json') words.push(argv[i])
 }
@@ -119,7 +121,10 @@ function change(p, op) {
     const own = p.set[id(what.on)] ?? {}
     for (const key of Object.keys(own)) if (what.key.every((w, i) => JSON.parse(key)[i] === w)) delete own[key]
   } else if (kind === 'connect') p.links[what.name ?? `link${Object.keys(p.links).length + 1}`] = { type: what.type, ports: what.ports.map((x) => x.path) }
-  else if (kind === 'place') p.places = [...p.places.filter((a) => !what.places.some((b) => b.on.path === a.path)), ...what.places.map(({ on, at: [x, y] }) => ({ path: on.path, x, y }))]
+  else if (kind === 'replug') {
+    const { ports } = p.links[what.link.path]
+    ports[ports.indexOf(what.from.path)] = what.to.path
+  } else if (kind === 'place') p.places = [...p.places.filter((a) => !what.places.some((b) => b.on.path === a.path)), ...what.places.map(({ on, at: [x, y] }) => ({ path: on.path, x, y }))]
   else if (kind === 'rename') {
     const [from, to] = [what.on.path, what.name]
     if (what.on.kind !== 'part') return ['cannot-edit-here', 'the stand-in renames parts only']
@@ -174,7 +179,7 @@ else if (command === 'fits') {
   const mine = portType(p, from)
   const joins = { bytes: 'cable', power: 'bus' }[mine.class] // the two that the walk needs
   const link_types = library.links.filter((l) => l.shape === joins && l.type.includes(mine.class === 'power' ? 'power' : 'serial-cable')).map(({ type, name, shape }) => ({ type, name, shape })).slice(0, 1)
-  const used = new Set(Object.values(p.links).flatMap((l) => l.ports))
+  const used = new Set(Object.entries(p.links).flatMap(([name, l]) => (name === without ? [] : l.ports)))
   const ends = Object.keys(p.parts).flatMap((path) =>
     portsOf(typeOf(p, path)).filter((x) => partOf(from) !== path).map((x) => {
       const end = `${path}.${x.name}`

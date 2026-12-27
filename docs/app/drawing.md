@@ -38,13 +38,14 @@ Click a part, a port, a link, a body, or the name of the project in the bar. The
 |---|---|
 | Tab, Shift+Tab | Go to the parts list, the findings, the boxes on the map, the card |
 | Enter | Chooses the box or finding, adds the marked part, writes a value |
-| C on a box | Opens **Connect to…**, the list of all possible ends |
+| C on a box | Opens **Connect to…**: at **Port** the arrow keys choose where the link begins, in the list below where it ends |
+| **Plug elsewhere…** on the card of a cable | Opens the same list for one end of the cable. The cable keeps its values, events and tests |
 | F2 | Renames |
 | Delete | Removes |
 | Ctrl+Z, Ctrl+Shift+Z or Ctrl+Y | Undo, redo. In a text input they belong to the text |
 | Escape | Gives up what was typed, or closes the card |
 
-**Not possible with the keyboard yet:** plugging a cable into another port, and moving a box. A cable can be deleted and connected again, but then what was said about it (its values, events and tests) is lost. In **Connect to…** the arrow keys always move in the list of ends, so with the keys tried only the first and the last port of a part could be chosen as the beginning.
+**Not possible with the keyboard yet:** moving a box. The app finds a place for each new box by itself.
 
 ## What the window cannot change yet
 
@@ -55,7 +56,7 @@ Programs that a computer runs, variants, scenarios, tests, data flows, joints an
 `app/tests/window/draw-walk.spec.ts` does what is written in "A first robot", on Windows:
 
 - **With the mouse and the real `mechmesh` program.** After each step the project file is compared, byte for byte, with a file that was written by hand (`crates/mechmesh/tests/data/walk/`). It ends with exactly the five findings. Then the cable is plugged into another port, a part is renamed and deleted, and everything is undone, done again and undone: the file is the empty project again, 192 bytes, and the file with the places is gone.
-- **With the keyboard alone and a stand-in for the program.** The test never sets the focus by itself; Tab must lead everywhere. The step "another port" is left out. The stand-in knows only a few rules, so this proves the window and not the checker.
+- **With the keyboard alone and a stand-in for the program.** The test never sets the focus by itself; Tab must lead everywhere. The cable is plugged into another port and keeps its values. The stand-in knows only a few rules, so this proves the window and not the checker.
 
 `draw-panel.spec.ts` and `draw-map.spec.ts` test the parts one by one, and `tests/unit/panel.test.ts` that every kind of refusal is shown as text.
 

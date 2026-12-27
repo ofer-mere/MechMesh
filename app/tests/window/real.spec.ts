@@ -43,7 +43,7 @@ async function seen(page: Page) {
       const words = (selector: string) =>
         [...e.querySelectorAll(selector)].map((x) => {
           const copy = x.cloneNode(true) as Element
-          if (x.closest('.mine')) copy.querySelectorAll('button').forEach((b) => { b.remove() })
+          copy.querySelectorAll(x.closest('.mine') ? 'button' : '.plug').forEach((b) => { b.remove() })
           return copy.textContent
         })
       const values: Record<string, string> = {}

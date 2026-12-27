@@ -76,6 +76,7 @@
 .connect input, .library input { font: inherit; padding: 6px 9px; color: var(--ink); background: var(--ground); border: 1px solid var(--edge); border-radius: 5px; }
 .connect input { margin: 0 16px 10px; }
 .connect p { padding: 0 16px 14px; color: var(--soft); }
+.connect header p { flex: 1; padding: 0; overflow-wrap: anywhere; }
 .connect ul { overflow-y: auto; border-top: 1px solid var(--hair); }
 .connect li { display: grid; grid-template-columns: 16px minmax(130px, auto) minmax(0, 1fr); align-items: start; gap: 10px; padding: 6px 16px; cursor: pointer; overflow-wrap: anywhere; border-left: 3px solid transparent; }
 .connect li .sign { margin-top: 2px; }

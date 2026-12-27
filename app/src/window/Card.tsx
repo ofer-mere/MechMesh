@@ -1,9 +1,10 @@
 import { useMemo, useState } from 'react'
-import { hiddenBy } from '../map/drawing'
+import { hiddenBy, linkHasNode } from '../map/drawing'
 import { PROJECT, type Thing } from '../map/things'
 import { kindOf, motionWords, nameOf, realismWords, SHAPE, WAY } from '../map/words'
 import type { Finding } from '../shared/findings.gen'
 import type { Link, Part, Port, SystemView } from '../shared/system-view.gen'
+import { useDrawStore } from './draw-store'
 import { useEditStore } from './edit-store'
 import { Mark, Meter } from './Mark'
 import { CopiesSwitch, DeleteButton, Title } from './panel/Actions'
@@ -198,6 +199,7 @@ export function Card({ view, findings }: { view: SystemView; findings: readonly 
                   <Go to={{ kind: 'port', path: `${e.part}.${e.port}` }}>{e.part}.{e.port}</Go>
                   {e.side !== null && <small>{e.side} side</small>}
                   {!e.fits && <small className="bad">does not fit</small>}
+                  <PlugElsewhere link={link} end={i} />
                 </li>
               ))}
               {link.lost_ends.map((e) => <li key={e}>{e} <small className="bad">does not exist</small></li>)}
@@ -227,6 +229,18 @@ export function Card({ view, findings }: { view: SystemView; findings: readonly 
         </>
       )}
     </aside>
+  )
+}
+
+/** What dragging the end of a cable on the map does, for the keyboard. */
+function PlugElsewhere({ link, end }: { link: Link; end: number }) {
+  const editable = useEditStore((s) => s.editable)
+  const [from, stays] = [link.ends[end], link.ends[1 - end]].map((e) => e && `${e.part}.${e.port}`)
+  if (!editable || linkHasNode(link) || link.inside !== null || from === undefined || stays === undefined) return null
+  return (
+    <button type="button" className="go plug" aria-label={`Plug the end at ${from} into another port`} title="Plug this end into another port. The cable keeps its values" onClick={() => { useDrawStore.getState().openList(stays, { link: link.path, type: link.type, from }) }}>
+      Plug elsewhere…
+    </button>
   )
 }
 
