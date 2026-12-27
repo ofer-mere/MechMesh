@@ -108,14 +108,15 @@ pub trait Link: Send {
     /// [`Dropped`]; bytes on a serial cable as a `tx` and an `rx` in which all are lost. It is no [`NoLinkRecord`](crate::NoLinkRecord): that is
     /// for a port that no link joins.
     ///
-    /// `Power { on: false }`: what waits in this port is dropped with [`Why::NoPower`], its pins are open, and a request to it ends as
-    /// `DeviceSilent`. What arrives there from now on is lost.
+    /// `Power { on: false }`: what waits in this port and had not begun to leave is dropped with [`Why::NoPower`] and counts as lost, its pins
+    /// are open, and a request to it ends as `DeviceSilent`. What arrives there from now on is lost.
     ///
     /// **What a port has on the wire when it loses its power at `t`.** An item whose last bit had left the port before `t` (a piece of bytes, a
-    /// frame, a level) arrives as usual. What was being sent at `t` is cut, also if its last bit leaves exactly at `t`: nothing of it is
+    /// frame, a level) arrives as usual. What was being sent at `t` breaks off, also if its last bit leaves exactly at `t`: nothing of it is
     /// delivered, no part of a frame, no byte of the piece and no broken byte, and all of it counts as lost, with an `rx` that says so at the
-    /// moment at which it would have arrived. It is never sent again. This is so for every kind of link: MechMesh models no electrical faults.
-    /// A request of this port is broken off: see [`drops`](Link::drops).
+    /// moment at which it would have arrived. It is never sent again. A request of this port is broken off: see [`drops`](Link::drops). In
+    /// short: what waited is lost, what was on the wire is lost, what had left completely arrives. This is so for every kind of link, because
+    /// MechMesh models no electrical faults. Only the record differs: on a serial cable bytes that waited get a `tx` and an `rx` too.
     ///
     /// `Power { on: true }` at `t`: **until the end of the instant `t` the port still counts as one without power.** What arrives there at `t` is
     /// lost and counted as lost: a [`Delivery`] without items. From `t` + 1 ns on it takes what arrives. A sending of the part at `t`, in the
@@ -160,12 +161,12 @@ pub trait Link: Send {
     /// Adds the items that were given up since the last call without having arrived anywhere, each once. Called after `change`, after
     /// `deliver` and after `decide`, always with the time of now. It gives them back in the order of `n`.
     ///
-    /// Only for an item that has no `rx` and will have none: one that was never on the wire, or one that went back into its port after a cut
-    /// and is given up there. Each counts as lost in [`counters`](Link::counters) from now on. A serial cable gives none: what it loses has an
+    /// Two kinds of items have no `rx` and will have none: one that was never on the wire, which has no `tx` either, and one that went back
+    /// into its port after an attempt that failed and is given up there. That one has a `tx` with the same `n` for each attempt. Each counts as lost in [`counters`](Link::counters) from now on. A serial cable gives none: what it loses has an
     /// `rx` that says so.
     ///
-    /// **One exception: a request that was on the bus** when its asker was unplugged ([`Why::Cut`]) or lost its power ([`Why::NoPower`]). It has
-    /// a `tx` with the same `n`, and an `rx` if the device had got it already; the end of its exchange is what will never come. One that
+    /// **A third kind: a request that was on the bus** when its asker was unplugged ([`Why::Cut`]) or lost its power ([`Why::NoPower`]). It has
+    /// a `tx` with the same `n`, and also an `rx` if the device had got it already; the end of its exchange is what will never come. One that
     /// still waited is dropped with the same reason and has no `tx`.
     fn drops(&mut self, t: Time, out: &mut Vec<Dropped>) {
         let _ = (t, out);

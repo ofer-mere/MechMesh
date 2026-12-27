@@ -235,7 +235,7 @@
     },
     "Drop": {
       "type": "object", "additionalProperties": false, "required": ["time_ns", "link", "n", "from", "why"],
-      "description": "An item that a link gave up. It counts as lost. It has no tx, or it is one that went back into its port after a cut, or a request that was broken off on the bus because its asker was unplugged (cut) or lost its power (no_power): these have a tx with the same n. It can stand in step 1, 2 or 4.",
+      "description": "An item that a link gave up. It counts as lost. It has no tx, or it is one that went back into its port after an attempt that failed, or a request that was broken off on the bus because its asker was unplugged (cut) or lost its power (no_power): these have a tx with the same n. It can stand in step 1, 2 or 4.",
       "properties": {
         "time_ns": { "$ref": "contract.schema.json#/$defs/Ns" },
         "link": { "type": "string" },

@@ -437,7 +437,8 @@ impl ReportRecord {
     }
 }
 
-/// A link gave up an item: see [`Dropped`]. Most have no `tx`; a request that was broken off on the bus has one with the same `n`.
+/// A link gave up an item: see [`Dropped`]. Most have no `tx`. A frame that had failed attempts, and a request that was broken off on the bus,
+/// have one with the same `n`: see [`Link::drops`](crate::Link::drops).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 #[non_exhaustive]
