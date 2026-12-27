@@ -83,7 +83,7 @@ components:
 links:
   cable: { cable: lib/serial-cable, ports: [gps.uart, bridge.serial] }
 scenarios:
-  cut: { duration: 10s, events: [ { at: 1s, set: { cable.cut: true } } ] }
+  cut: { duration: 10s, events: [ { at: 1s, cut: cable } ] }
 `
 
 test.describe('with the stand-in', () => {
@@ -355,7 +355,8 @@ test.describe('with the real program', () => {
     await page.getByLabel('Name of the new body').fill('mast')
     await page.keyboard.press('Enter')
     await expect(field(page, 'body').locator('select')).toHaveValue('mast')
-    expect(text()).toContain('  mast: { motion: fixed }')
+    await expect.poll(text).toContain('  mast: { motion: fixed }')
+    await quiet(page)
     await undo(page).click()
     await expect(field(page, 'body').locator('select')).toHaveValue('box')
     expect(text()).toBe(before)

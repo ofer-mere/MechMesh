@@ -173,7 +173,8 @@ function RowInput({ on, row, invented, findings, typed, draft, waiting, type, fo
           <span className="origin">{says}</span>
           {value.can_set && hint !== null && `, ${hint}`}
           {own && value.can_set && !field.needed && reset && (
-            <button type="button" className="go back" onClick={reset}>
+            // Tab goes from input to input. With the keyboard, an empty input does the same as this button.
+            <button type="button" className="go back" tabIndex={-1} onClick={reset}>
               Back to {field.default ?? 'not set'}
             </button>
           )}
