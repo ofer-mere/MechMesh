@@ -530,11 +530,6 @@ impl<'a> Doc<'a> {
         let has_line_end = |from: usize, to: usize| self.text[from..to].contains(['\n', '\r']);
         let next = next_code(self.text, to, false);
         let comma_behind = Some(next).filter(|at| bytes[*at] == b',');
-        if let Some(comma) = comma_behind {
-            if self.text[to..comma].contains('#') {
-                return stop(from, "a comment stands between this entry and its comma. This can only be changed by hand");
-            }
-        }
         let previous = index.checked_sub(1).and_then(|n| above.below.nth(n));
         let comma_before = previous.map(|node| next_code(self.text, node.value.end, false));
 
@@ -551,6 +546,12 @@ impl<'a> Doc<'a> {
             let mut work = self.take_lines(node, start, end);
             work.left = self.comment_lines_above(start, previous.map_or(open, |node| node.value.end));
             return Ok(work);
+        }
+
+        if let Some(comma) = comma_behind {
+            if self.text[to..comma].contains('#') {
+                return stop(from, "a comment stands between this entry and its comma. This can only be changed by hand");
+            }
         }
 
         let spaces = |at: usize| at + bytes[at..].iter().take_while(|b| **b == b' ').count();
@@ -666,7 +667,7 @@ mod tests {
         gives(remove("k.0"), "k: [\n  a\n  , b ]\n", "k: [\n  b ]\n");
         refuses(remove("k.0"), "x: 1\nk: [\n  a # one\n  , b ]\n", 3);
         // An entry of several lines, with a comment inside.
-        let edited = gives(remove("k.a"), "k: {\n  # above\n  a: [ x,\n    # inside\n    w ], # behind\n  b: 1\n}\n", "k: {\n  # above\n  b: 1\n}\n");
+        let edited = gives(remove("k.a"), "k: {\n  # above\n  a: [ x,\n    # inside\n    w ], # behind\n  b: 1\n  }\n", "k: {\n  # above\n  b: 1\n  }\n");
         assert_eq!(edited.comments_gone, [(4, "# inside".to_string()), (5, "# behind".to_string())]);
         assert_eq!(edited.comments_left, [2]);
     }
