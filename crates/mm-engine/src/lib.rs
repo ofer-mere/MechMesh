@@ -171,7 +171,7 @@ impl<S: Sink> Engine<S> {
     ///
     /// - An expected crash that did not happen changes nothing. A refusal and a missing answer cannot be expected.
     /// - An earlier [`RunError::WrongState`] from [`Engine::step`] or [`Engine::flush`] is a mistake of the caller. It changes nothing here.
-    /// - `stop` goes to every part that got a `start` and has not crashed, refused or failed to answer. What comes back changes
+    /// - `stop` goes to every part that got a `start`, has power, and has not crashed, refused or failed to answer. What comes back changes
     ///   neither the recording nor the verdict.
     /// - The time in the last line is that of the last instant, also if an error ended the run in the middle of it. It is 0 if
     ///   the run never began.

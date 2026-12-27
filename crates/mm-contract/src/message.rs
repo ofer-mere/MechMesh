@@ -364,7 +364,7 @@ impl PartError {
     }
 }
 
-/// The part cannot run like this. The run ends before its first instant is over.
+/// The part cannot run like this. The run ends in the instant of the `start`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 #[non_exhaustive]

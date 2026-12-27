@@ -253,9 +253,9 @@ pub enum Phase {
 /// | `Link` | [`Link::change`](crate::Link::change) | |
 /// | `Port` | `Link::change` with [`LinkChange::Plug`] or [`LinkChange::PortValue`], if a link ends at the port | the part gets [`Change::Port`] |
 /// | `Part` | For each port that [`PartSpec::link_settings`](crate::PartSpec::link_settings) names for a setting: `Link::change` with `PortValue` | the part gets [`Change::Part`] |
-/// | `Power`, off | `LinkChange::Power { on: false }` for each port with a link | the part is not called, now or later |
-/// | `Power`, on | `LinkChange::Power { on: true }` for each port with a link | the part gets a new [`Start`](crate::Start) with the time now and the next `life` |
-/// | `Restart` | first all of `Power` off, then all of `Power` on | as after `Power` on |
+/// | `Power`, off | `LinkChange::Power { on: false }` for each port with a link | the part is not called, now or later, until it gets power again. The host is told nothing |
+/// | `Power`, on | `LinkChange::Power { on: true }` for each port with a link | the part gets a new [`Start`](crate::Start) with the time now and the next `life`. That is all that the host hears: see [`Host::exchange`](crate::Host::exchange) |
+/// | `Restart` | first all of `Power` off, then all of `Power` on | as after `Power` on. Also for a part that has crashed |
 /// | `Note` | nothing, only the record | |
 ///
 /// A part that is off, has crashed or has no behaviour gets no change. If it starts again, [`Start::changes`](crate::Start::changes) tells it what holds now.
