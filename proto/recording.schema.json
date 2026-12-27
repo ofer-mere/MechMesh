@@ -65,7 +65,12 @@
           "description": "Missing: this type cannot be slowed.",
           "oneOf": [
             { "type": "object", "additionalProperties": false, "required": ["set"], "properties": { "set": { "$ref": "#/$defs/KeyTo" } } },
-            { "type": "object", "additionalProperties": false, "required": ["each_port"], "properties": { "each_port": { "$ref": "#/$defs/KeyTo" } } }
+            { "type": "object", "additionalProperties": false, "required": ["each_port"], "properties": { "each_port": {
+              "type": "object", "additionalProperties": false, "required": ["key", "to", "written", "ports"],
+              "properties": {
+                "key": { "type": "string" }, "to": { "$ref": "contract.schema.json#/$defs/Value" }, "written": { "$ref": "#/$defs/Written" },
+                "ports": { "type": "array", "items": { "$ref": "contract.schema.json#/$defs/PortName" }, "description": "Every port of this link that can have the value, sorted." }
+              } } } }
           ]
         },
         "shows": { "type": "string", "description": "The value of the link that shows life: delivered" },
@@ -73,9 +78,10 @@
       }
     },
     "KeyTo": {
-      "type": "object", "additionalProperties": false, "required": ["key", "to"],
-      "properties": { "key": { "type": "string" }, "to": { "$ref": "contract.schema.json#/$defs/Value" } }
+      "type": "object", "additionalProperties": false, "required": ["key", "to", "written"],
+      "properties": { "key": { "type": "string" }, "to": { "$ref": "contract.schema.json#/$defs/Value" }, "written": { "$ref": "#/$defs/Written" } }
     },
+    "Written": { "type": "string", "description": "The same value as the definition writes it, with its unit: 5%" },
     "PartName": { "type": "string", "description": "The full name of a part: robot3/gps" },
     "Sender": {
       "description": "Only what this sender sends. side: a name that the link knows, for a link without an own port for each sender.",

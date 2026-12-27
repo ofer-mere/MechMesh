@@ -491,10 +491,12 @@ impl BreakTest {
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 #[non_exhaustive]
 pub enum Slow {
-    /// A condition or a fault of the link.
-    Set { key: String, to: Value },
-    /// A port value, at every port of the link that can have it.
-    EachPort { key: String, to: Value },
+    /// A condition or a fault of the link. `written`: `to` as the definition writes it, `5%`. It becomes the word `to` in
+    /// [`Asked::written`](crate::Asked::written) of the generated event.
+    Set { key: String, to: Value, written: String },
+    /// A port value. `ports`: every port of this link that can have it, by the definitions, in the order of their names. Whoever makes the
+    /// [`System`] fills it, because nothing else in here says which ports they are. Empty: this link cannot be slowed.
+    EachPort { key: String, to: Value, written: String, ports: Vec<PortName> },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

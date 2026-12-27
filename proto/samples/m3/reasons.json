@@ -61,6 +61,7 @@
   "recording/record-line/bad/event-with-an-unknown-link-change.json": ["/event/does/link/change must be equal to constant cut", "unknown variant `melt`"],
   "recording/record-line/bad/event-with-step-300.json": ["/event/phase/step must be <= 255", "invalid value: integer `300`, expected u8"],
   "recording/record-line/bad/report-without-a-receiver.json": ["/report must have required property 'to'", "missing field `to`"],
+  "recording/record-line/bad/run-that-slows-no-port.json": ["/run/system/links/0/break_test/slow/each_port must have required property 'ports'", "missing field `ports`"],
   "recording/record-line/bad/run-with-a-body-that-flies.json": ["/run/system/bodies/0/moves must be equal to constant fixed", "unknown variant `flies`"],
   "recording/record-line/bad/run-with-a-body-without-a-place.json": ["/run/system/bodies/0 must have required property 'place'", "missing field `place`"],
   "recording/record-line/bad/test-value-is-null.json": ["/test/value must be object", "expected value"],
