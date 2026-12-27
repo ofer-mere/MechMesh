@@ -1,7 +1,7 @@
 //! MechMesh: one run from the project to the verdict.
 //!
 //! [`prepare`] reads and checks a project and refuses what this version cannot run. [`run`] then runs it once, from its start to its
-//! end, as fast as possible. Both know links and parts only through the two functions in [`Lists`], so a new kind of link or part changes
+//! end. [`serve`] does the same for a client that watches and steers the run. All know links and parts only through the two functions in [`Lists`], so a new kind of link or part changes
 //! nothing here.
 //!
 //! This crate knows nothing about screens or how a part computes. It never asks the user anything and never prints: a project that
@@ -9,11 +9,20 @@
 
 #![forbid(unsafe_code)]
 
+mod conduct;
+mod control;
+mod lines;
+mod live;
+mod look;
+mod pace;
 mod prepare;
 mod report;
 mod run;
 mod trusted;
 
+pub use control::{Served, serve};
+pub use lines::{BadSpeed, Speed};
+pub use look::{Look, look};
 pub use mm_engine::Order;
 pub use prepare::{Prepared, prepare};
 pub use report::Report;
@@ -66,14 +75,16 @@ pub enum Processes {
 pub struct How {
     pub processes: Processes,
     pub order: Order,
+    /// How fast simulated time goes. None: as the project says in `time`, or as fast as possible.
+    pub speed: Option<Speed>,
     /// A new or an empty folder for the recording and the report. Without it nothing is stored.
     pub out: Option<PathBuf>,
 }
 
 impl How {
-    /// In one process, in the order of the names, and nothing is stored.
+    /// In one process, in the order of the names, as fast as the project says, and nothing is stored.
     pub fn new() -> How {
-        How { processes: Processes::One, order: Order::ByName, out: None }
+        How { processes: Processes::One, order: Order::ByName, speed: None, out: None }
     }
 }
 
