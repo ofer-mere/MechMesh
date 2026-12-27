@@ -191,8 +191,9 @@ fn stop() -> ToPart {
     ToPart::Stop(Stop::new(ME, StopReason::Finished))
 }
 
-fn limits() -> Limits {
-    Limits { start: Duration::from_secs(60), turn: Duration::from_secs(3), stop: Duration::from_secs(3) }
+/// Only for parts that hang on purpose. All others get the normal limits: on a busy PC an honest answer can take seconds.
+fn short() -> Limits {
+    Limits { turn: Duration::from_secs(5), stop: Duration::from_secs(5), ..Limits::default() }
 }
 
 /// Gives one message to the part `ME`.
@@ -261,13 +262,21 @@ fn permit(folder: &Path, file: &str, code: &str) -> Permit {
     store.permits(&starts).unwrap().remove(0)
 }
 
+fn host_with(program: Program, limits: Limits) -> ChildHost {
+    ChildHost::new([(ME, program)], limits, &scratch("runs")).unwrap()
+}
+
 fn host_of(program: Program) -> ChildHost {
-    ChildHost::new([(ME, program)], limits(), &scratch("runs")).unwrap()
+    host_with(program, Limits::default())
 }
 
 /// A part with this code, run by the real helper.
 fn python(name: &str, code: &str) -> ChildHost {
-    host_of(Program::python(permit(&scratch(name), "part.py", code), &helper()).unwrap())
+    host_of(python_program(name, code))
+}
+
+fn python_program(name: &str, code: &str) -> Program {
+    Program::python(permit(&scratch(name), "part.py", code), &helper()).unwrap()
 }
 
 // ---------------------------------------------------------------- built-in parts
@@ -333,7 +342,7 @@ fn a_router_sends_each_message_to_its_host() {
     let (a, b, c) = (PartId(0), PartId(1), PartId(2));
     let mut router = Router::new();
     router.add([a, c], Box::new(InProcess::new([(a, "echo".into()), (c, "refuses".into())], make)));
-    router.add([b], Box::new(ChildHost::new([(b, Program::built_in("floats"))], limits(), &scratch("runs")).unwrap()));
+    router.add([b], Box::new(ChildHost::new([(b, Program::built_in("floats"))], Limits::default(), &scratch("runs")).unwrap()));
     let mut replies = router.exchange(vec![start_with(c, &[]), start_with(b, &[]), start_with(a, &[])]);
     replies.sort_by_key(|r| r.part);
     let outputs = |r: &Reply| if let ReplyKind::Done(d) = &r.what { d.outputs.len() } else { 99 };
@@ -421,11 +430,11 @@ fn python_parts_that_fail() {
         }
     }
     // An endless loop is ended after the limit
-    let mut host = python("loops", &in_turn("os.write(2, b'I count')\n        while True: pass"));
+    let mut host = host_with(python_program("loops", &in_turn("os.write(2, b'I count')\n        while True: pass")), short());
     done(say(&mut host, start()));
     let began = Instant::now();
     assert_eq!(say(&mut host, advance(5, b"x")), ReplyKind::NoAnswer { text: "I count".into() });
-    assert!(began.elapsed() >= limits().turn && began.elapsed() < limits().turn * 3, "{:?}", began.elapsed());
+    assert!(began.elapsed() >= short().turn && began.elapsed() < short().turn * 3, "{:?}", began.elapsed());
     assert_eq!(children(), []);
 }
 
@@ -493,12 +502,12 @@ fn programs_that_break_the_contract() {
         assert!(kind == "broke-contract" && text.contains("more than one answer"), "{text}");
     }
     // A program that reads nothing: 8 MiB do not fit into a pipe, and the engine does not wait for it
-    let mut host = host_of(Program::python(permit(&folder, "case.py", "say(done())"), &folder).unwrap());
+    let mut host = host_with(Program::python(permit(&folder, "case.py", "say(done())"), &folder).unwrap(), short());
     done(say(&mut host, start()));
     done(say(&mut host, advance(5, b"")));
     let began = Instant::now();
     assert!(matches!(say(&mut host, advance(6, &vec![0; 4 << 20])), ReplyKind::NoAnswer { .. }));
-    assert!(began.elapsed() < limits().turn * 3);
+    assert!(began.elapsed() < short().turn * 3);
 }
 
 fn other_output_does_no_harm() {
@@ -543,12 +552,12 @@ fn a_crash_beside_a_hang() {
         fs::create_dir_all(&folder).unwrap();
         (PartId(n), Program::python(permit(&folder, file, &code), &helper()).unwrap())
     };
-    let mut host = ChildHost::new(programs.map(program), limits(), &scratch("runs")).unwrap();
+    let mut host = ChildHost::new(programs.map(program), short(), &scratch("runs")).unwrap();
     let parts = [0, 1, 2, 4].map(PartId);
     host.exchange(parts.iter().map(|p| start_with(*p, &[])).collect()).into_iter().for_each(|r| drop(done(r.what)));
     let began = Instant::now();
     let replies: BTreeMap<PartId, ReplyKind> = host.exchange(parts.iter().map(|p| advance_of(*p, 5, b"x")).collect()).into_iter().map(|r| (r.part, r.what)).collect();
-    assert!(began.elapsed() < limits().turn * 2, "{:?}", began.elapsed());
+    assert!(began.elapsed() < short().turn * 2, "{:?}", began.elapsed());
     for hang in [0, 2] {
         assert_eq!(replies[&PartId(hang)], ReplyKind::NoAnswer { text: "I wait\n".into() });
     }
@@ -578,7 +587,7 @@ fn parts_that_ignore_the_end() {
         }
     }
     // A part that hangs when it is told to stop
-    let mut host = python("hangs-at-once", &format!("import mechmesh, os, signal\n{build}"));
+    let mut host = host_with(python_program("hangs-at-once", &format!("import mechmesh, os, signal\n{build}")), short());
     done(say(&mut host, start()));
     let pid = children()[0].0;
     Command::new("sh").args(["-c", &format!("kill -STOP {pid}")]).status().unwrap();
@@ -595,7 +604,7 @@ fn engine_to_be_killed(what: &str, folder: &Path) {
         "import mechmesh\ndef build(part):\n    if part.settings['marker']:\n        open(part.settings['marker'], 'w').close()\n        while True: pass\nmechmesh.run(build)\n";
     let program = || if what == "python" { Program::python(permit(folder, "part.py", code), &helper()).unwrap() } else { Program::built_in(what) };
     let waits = if what == "python" { program() } else { Program::built_in("echo") };
-    let mut host = ChildHost::new([(ME, program()), (PartId(4), waits)], Limits { start: Duration::from_secs(100), ..limits() }, folder).unwrap();
+    let mut host = ChildHost::new([(ME, program()), (PartId(4), waits)], Limits { start: Duration::from_secs(100), ..Limits::default() }, folder).unwrap();
     let seen = marker.clone();
     thread::spawn(move || {
         assert!(within(20, || seen.exists()), "the part never began");
@@ -733,7 +742,7 @@ mechmesh.run(build)
     let folder = scratch("where");
     let program = Program::python(permit(&folder, "part.py", code), &helper()).unwrap();
     let above = scratch("where-runs");
-    let mut host = ChildHost::new([(ME, program)], limits(), &above).unwrap();
+    let mut host = ChildHost::new([(ME, program)], Limits::default(), &above).unwrap();
     let text: Vec<String> = done(say(&mut host, start())).text.into_iter().map(|x| x.text).collect();
     let run = fs::read_dir(&above).unwrap().next().unwrap().unwrap().path();
     let (code, file) = (folder.display(), folder.join("part.py"));
@@ -795,7 +804,7 @@ fn run_if_trusted(project: &Path, library: &Path, line: &str, marker: &Path) -> 
         Err(why) => return why.to_string(),
     };
     let python = permit.interpreter().display().to_string();
-    let mut host = ChildHost::new([(ME, Program::python(permit, &helper()).unwrap())], limits(), &scratch("runs")).unwrap();
+    let mut host = ChildHost::new([(ME, Program::python(permit, &helper()).unwrap())], Limits::default(), &scratch("runs")).unwrap();
     match say(&mut host, start_with(ME, &[("marker", marker.to_str().unwrap())])) {
         ReplyKind::Done(done) if done.error().is_none() => format!("ran with {python}"),
         other => format!("{other:?}"),
