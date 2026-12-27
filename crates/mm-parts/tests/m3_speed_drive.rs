@@ -519,132 +519,106 @@ mod product {
     }
 
     #[test]
-    #[ignore = "waits for W6"]
     fn ramp() {
         super::ramp(&real);
     }
     #[test]
-    #[ignore = "waits for W6"]
     fn ramp_to_its_target() {
         super::ramp_to_its_target(&real);
     }
     #[test]
-    #[ignore = "waits for W6"]
     fn what_arrived_up_to_now() {
         super::what_arrived_up_to_now(&real);
     }
     #[test]
-    #[ignore = "waits for W6"]
     fn timeout() {
         super::timeout(&real);
     }
     #[test]
-    #[ignore = "waits for W6"]
     fn recovery() {
         super::recovery(&real);
     }
     #[test]
-    #[ignore = "waits for W6"]
     fn stop() {
         super::stop(&real);
     }
     #[test]
-    #[ignore = "waits for W6"]
     fn a_stop_that_met_nothing_is_not_held() {
         super::a_stop_that_met_nothing_is_not_held(&real);
     }
     #[test]
-    #[ignore = "waits for W6"]
     fn the_level_that_stops() {
         super::the_level_that_stops(&real);
     }
     #[test]
-    #[ignore = "waits for W6"]
     fn a_level_that_the_link_reports() {
         super::a_level_that_the_link_reports(&real);
     }
     #[test]
-    #[ignore = "waits for W6"]
     fn an_open_input_without_a_pull() {
         super::an_open_input_without_a_pull(&real);
     }
     #[test]
-    #[ignore = "waits for W6"]
     fn the_beginning() {
         super::the_beginning(&real);
     }
     #[test]
-    #[ignore = "waits for W6"]
     fn state_between_two_points_of_the_grid() {
         super::state_between_two_points_of_the_grid(&real);
     }
     #[test]
-    #[ignore = "waits for W6"]
     fn rounding_in_the_message() {
         super::rounding_in_the_message(&real);
     }
     #[test]
-    #[ignore = "waits for W6"]
     fn the_position_wraps_in_the_message_only() {
         super::the_position_wraps_in_the_message_only(&real);
     }
     #[test]
-    #[ignore = "waits for W6"]
     fn how_often_it_is_called_changes_nothing() {
         super::how_often_it_is_called_changes_nothing(&real);
     }
     #[test]
-    #[ignore = "waits for W6"]
     fn the_node_id() {
         super::the_node_id(&real);
     }
     #[test]
-    #[ignore = "waits for W6"]
     fn replace_is_a_setting() {
         super::replace_is_a_setting(&real);
     }
     #[test]
-    #[ignore = "waits for W6"]
     fn silent() {
         super::silent(&real);
     }
     #[test]
-    #[ignore = "waits for W6"]
     fn the_grid_begins_at_the_offset() {
         super::the_grid_begins_at_the_offset(&real);
     }
     #[test]
-    #[ignore = "waits for W6"]
     fn a_later_start() {
         super::a_later_start(&real);
     }
     #[test]
-    #[ignore = "waits for W6"]
     fn a_change_at_the_start() {
         super::a_change_at_the_start(&real);
     }
     #[test]
-    #[ignore = "waits for W6"]
     fn a_stop_is_held_before_it_turns() {
         super::a_stop_is_held_before_it_turns(&real);
     }
     #[test]
-    #[ignore = "waits for W6"]
     fn a_zero_while_pressed_ends_nothing() {
         super::a_zero_while_pressed_ends_nothing(&real);
     }
     #[test]
-    #[ignore = "waits for W6"]
     fn a_press_between_two_points() {
         super::a_press_between_two_points(&real);
     }
     #[test]
-    #[ignore = "waits for W6"]
     fn settings_that_change() {
         super::settings_that_change(&real);
     }
     #[test]
-    #[ignore = "waits for W6"]
     fn the_step_of_the_ramp() {
         super::the_step_of_the_ramp(&real);
     }

@@ -57,12 +57,10 @@ mod product {
     }
 
     #[test]
-    #[ignore = "waits for W6"]
     fn pressed_and_released() {
         super::pressed_and_released(&real);
     }
     #[test]
-    #[ignore = "waits for W6"]
     fn pressed_from_the_beginning() {
         super::pressed_from_the_beginning(&real);
     }
