@@ -4,7 +4,7 @@
 // thrown away, because what a person did next may rest on the action that failed. What was thrown away is said in
 // `lost`, and only the person takes a message out of there.
 import { create } from 'zustand'
-import type { EditBridge, EditState, Fits, Library, Operation, Outcome, Unread } from '../shared/editing'
+import type { EditBridge, EditState, Fits, Library, Operation, Outcome, PageCount, Unread } from '../shared/editing'
 import type { Answer } from '../shared/source'
 import type { Refusal } from '../shared/edit.gen'
 import { useStore } from './store'
@@ -25,6 +25,8 @@ interface EditStore {
   /** The words for the undo and redo menu. null: there is nothing to take back. */
   undoTitle: string | null
   redoTitle: string | null
+  /** The window waits with closing until so many changes are saved, and then closes by itself. null: it does not. */
+  closing: number | null
   editable: boolean
   why: string | null
   values: EditState['values']
@@ -98,6 +100,9 @@ export const useEditStore = create<EditStore>()((set, get) => {
   let drags = 0
   let refreshes = 0
   let taking = false
+  /** What the shell must know before it closes the window. */
+  const count: PageCount = { unfinished: 0, notMade: 0 }
+  let atWork = 0
   /** Ends the waiting for an action of a project that is not on the screen any more. */
   let leave: () => void = () => undefined
   let left = new Promise<void>((done) => (leave = done))
@@ -106,6 +111,14 @@ export const useEditStore = create<EditStore>()((set, get) => {
   const leaving = () => {
     const { opening, folder } = useStore.getState()
     return opening !== null && opening !== folder
+  }
+
+  function tell(notMade = 0) {
+    const unfinished = queue.filter((job) => job.person).length + atWork
+    if (unfinished === count.unfinished && notMade === 0) return
+    count.unfinished = unfinished
+    count.notMade += notMade
+    void maybe().report?.({ ...count })
   }
 
   async function pump() {
@@ -123,11 +136,15 @@ export const useEditStore = create<EditStore>()((set, get) => {
 
   async function run({ person, work }: Job) {
     const at = project
+    if (person) atWork++
     try {
       await work()
     } catch (e) {
       if (at === project) stop(sentence(e), detailsOf(e))
       else if (person) lose(`A change of the project that was open before failed: ${sentence(e)}`, detailsOf(e))
+    } finally {
+      if (person) atWork--
+      tell()
     }
   }
 
@@ -142,6 +159,7 @@ export const useEditStore = create<EditStore>()((set, get) => {
     queue.push(job)
     set({ waiting: queue.length })
     void pump()
+    tell()
   }
 
   /** Throws away what waits, and says how many of them a person will miss. */
@@ -153,13 +171,16 @@ export const useEditStore = create<EditStore>()((set, get) => {
     return dropped
   }
 
-  function lose(text: string, details: string | null = null) {
+  /** `notMade` false: it is news, but nothing that the person asked for is missing. */
+  function lose(text: string, details: string | null = null, notMade = true) {
+    tell(notMade ? 1 : 0)
     set({ lost: withLost(get().lost, text), ...(details ? { details } : {}) })
   }
 
   /** The last action failed: nothing that waits is done. */
   function stop(words: string, details: string | null = null) {
     const dropped = empty()
+    tell(1)
     set({ message: words, details })
     if (dropped > 0) lose(`${dropped} further ${dropped === 1 ? 'action was' : 'actions were'} not done, because of this: ${words}`)
   }
@@ -191,7 +212,8 @@ export const useEditStore = create<EditStore>()((set, get) => {
             : made === false
               ? 'A change of the project that was open before was not made.'
               : 'It is not known whether the last change of the project that was open before was made. It cannot be undone here.'
-        lose(at === project ? `${what}${notDone(empty())}` : what)
+        const dropped = at === project ? empty() : 0
+        lose(`${what}${notDone(dropped)}`, null, made !== true || dropped > 0)
         return
       }
       const titles = { undoTitle: outcome.undo, redoTitle: outcome.redo }
@@ -241,10 +263,19 @@ export const useEditStore = create<EditStore>()((set, get) => {
       }
       take(outside.result)
       set({ undoTitle: outside.undo, redoTitle: outside.redo })
-      lose(outside.message)
+      lose(outside.message, null, false)
       if (!get().editable || get().library === null) void get().refresh() // it could not be read before, and now it can
     },
   }
+
+  if (typeof window !== 'undefined')
+    maybe().onClosing?.((saving) => {
+      if (saving === null) {
+        set({ closing: null })
+        lose('The window stayed open, because something that you asked for was not done.', null, false)
+      } else set({ closing: Math.max(saving, count.unfinished) || null })
+      return { ...count }
+    })
 
   // Another project, or the same one read again: what was known about it may be wrong now.
   useStore.subscribe((now, before) => {
@@ -268,6 +299,7 @@ export const useEditStore = create<EditStore>()((set, get) => {
   })
 
   return {
+    closing: null,
     editable: false,
     why: null,
     values: null,

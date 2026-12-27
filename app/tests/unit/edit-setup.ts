@@ -114,6 +114,8 @@ export function bridgeTo(s: Shell) {
     fits: (port, without, project) => to('fits', port, without, project),
     newProject: () => to('new-project'),
     closed: () => to('project-closed'),
+    report: () => Promise.resolve({ ok: undefined }),
+    onClosing: () => () => undefined,
   }
   const bridge = {
     edit,

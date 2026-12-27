@@ -40,6 +40,16 @@ const bridge: Bridge = {
     library: (project) => edit<'library'>('library', project),
     fits: (port, without, project) => edit<'fits'>('fits', port, without, project),
     closed: () => edit<'closed'>('project-closed'),
+    report: (count) => edit<'report'>('edit-report', count),
+    onClosing: (listener) => {
+      const call = (_event: IpcRendererEvent, question: number, saving: number | null) => {
+        void ipcRenderer.invoke('edit-closing-answer', question, listener(saving))
+      }
+      ipcRenderer.on('edit-closing', call)
+      return () => {
+        ipcRenderer.off('edit-closing', call)
+      }
+    },
     newProject: () => edit<'newProject'>('new-project'),
   },
   onMenu: (listener) => {

@@ -65,6 +65,14 @@ export interface Outside extends Titles {
   details?: string
 }
 
+/** What the page tells the shell, so that closing the window drops nothing in silence. */
+export interface PageCount {
+  /** Actions of the person that wait or are on their way. */
+  unfinished: number
+  /** How often, since the page was loaded, an action was not made. */
+  notMade: number
+}
+
 export type Created = { folder: string; notes: string[] } | { refused: string }
 
 /** `project` is the number of `EditState`. With another number than that of the open project nothing is done. */
@@ -88,4 +96,11 @@ export interface EditBridge {
   newProject(): Promise<Answer<Created | null>>
   /** The person closed the project: the shell has no open project then. */
   closed(): Promise<Answer<void>>
+  /** Called whenever one of the two counts changes. */
+  report(count: PageCount): Promise<Answer<void>>
+  /**
+   * The person wants to close the window, and it waits for `saving` changes. null: it stays open after all, because a
+   * change was not made. The listener answers with the counts of the page at that moment.
+   */
+  onClosing(listener: (saving: number | null) => PageCount): () => void
 }

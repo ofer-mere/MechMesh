@@ -69,6 +69,10 @@ export class Edits {
   private lockedSeen: string | null = null
   /** The last reading or writing of each folder, for which the next one waits, and how many there are. */
   private readonly turns = new Map<string, { last: Promise<unknown>; count: number }>()
+  /** Changes that were asked for and are not finished, and the ones among them that are over their time limit. */
+  private saves = 0
+  private over = 0
+  private readonly watchers = new Set<() => void>()
   private shown: Shown = { what: 'nothing', folder: null, number: 0, lookOnly: null, unread: null }
 
   constructor(private readonly tools: EditTools) {
@@ -117,6 +121,37 @@ export class Edits {
   /** Is this the number of what is open now? */
   private is(number: unknown): boolean {
     return this.shown.what !== 'nothing' && number === this.shown.number
+  }
+
+  /** How many changes were asked for and are not finished: they wait for their turn, or their program still works. */
+  saving(): number {
+    return this.saves
+  }
+
+  /** Does one of them take longer than the time limit? */
+  overTime(): boolean {
+    return this.over > 0
+  }
+
+  /** Calls the listener when one of these two may have changed. The function that comes back ends that. */
+  watch(listener: () => void): () => void {
+    this.watchers.add(listener)
+    return () => this.watchers.delete(listener)
+  }
+
+  private counted(saves: number, over: number) {
+    this.saves += saves
+    this.over += over
+    for (const listener of this.watchers) listener()
+  }
+
+  /** Counts a change until it is finished. What it says over its time limit is not its end. */
+  private saved<T>(change: Promise<T>, end: (said: T) => Promise<unknown> = () => Promise.resolve()): Promise<T> {
+    this.counted(1, 0)
+    void change.then(end).then(noMatter, noMatter).then(() => {
+      this.counted(-1, 0)
+    })
+    return change
   }
 
   /** Waits until no program writes into this folder. */
@@ -187,7 +222,10 @@ export class Edits {
     } catch (e) {
       return Promise.reject(e as Error)
     }
-    return this.reading(folder, () => this.changeNow(folder, what, number))
+    return this.saved(
+      this.reading(folder, () => this.changeNow(folder, what, number)),
+      (outcome) => (outcome.kind === 'working' ? this.late(number) : Promise.resolve()),
+    )
   }
 
   private async changeNow(folder: string, what: What, number: unknown): Promise<Outcome> {
@@ -208,7 +246,10 @@ export class Edits {
     } catch (e) {
       if (e instanceof OverTime) {
         // Nobody waits any more, but the answer is still taken when it comes. The folder stays held until then.
-        const late = running.ended.then(end)
+        this.counted(0, 1)
+        const late = running.ended.then(end).finally(() => {
+          this.counted(0, -1)
+        })
         late.catch(noMatter)
         this.lates.set(number, late)
         return { kind: 'working', message: e.message, ...this.history.titles() }
@@ -286,14 +327,14 @@ export class Edits {
   async breakLock(number: unknown): Promise<string> {
     if (!this.is(number)) throw new Error(OTHER)
     const { folder } = this.project()
-    return this.reading(folder, async () => {
+    return this.saved(this.reading(folder, async () => {
       if (!this.is(number)) throw new Error(OTHER)
       if (this.lockedSeen !== folder) throw new Error('A lock can only be removed after a change was refused because of it.')
       const ran = await this.write(folder, ['edit'], [folder, '--break-lock'])
       if (ran.code !== 0) throw new Fault(COULD_NOT, ran.stderr)
       this.lockedSeen = null
       return ran.stdout.toString('utf8').trim().slice(0, 600)
-    })
+    }))
   }
 
   async library(number: unknown): Promise<Library> {
@@ -316,12 +357,12 @@ export class Edits {
   /** `mechmesh new` in a folder that the person chose in the system's dialog. */
   create(folder: string): Promise<Created> {
     const target = resolve(folder)
-    return this.reading(target, async () => {
+    return this.saved(this.reading(target, async () => {
       const ran = await this.write(target, ['new', '--json'], [target], false)
       const got = this.usable(ran, checks.edit_NewAnswer)
       if (!('answer' in got)) throw new Fault(`${got.why} The project may have been made in the folder “${target}”.`, got.details)
       return 'error' in got.answer ? { refused: got.answer.error.text } : { folder: target, notes: got.answer.ok.notes }
-    })
+    }))
   }
 
   /** The folder of the open project, also when it can only be looked at. */

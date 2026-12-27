@@ -4,6 +4,7 @@ import { basename, dirname, extname, isAbsolute, join, resolve, sep } from 'node
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, protocol, session, type MenuItemConstructorOptions, type WebContents } from 'electron'
 import type { Answer, MenuCommand, StartPage } from '../shared/source'
 import { answerOf } from './answer-of'
+import { joinClosing } from './closing'
 import { joinEdits } from './edit-ipc'
 import { findProgram, type Where } from './find-program'
 import { FixtureSource } from './fixture-source'
@@ -128,6 +129,7 @@ const edits = joinEdits(
   (sender) => pickFolder(sender, { title: 'New project: choose an empty folder', buttonLabel: 'Create', properties: ['openDirectory', 'createDirectory', 'promptToCreate'] }),
   (folder) => projects.add(folder),
 )
+const holdClosing = joinClosing(answer, edits)
 
 function menu() {
   const tell = (command: MenuCommand) => () => {
@@ -175,6 +177,7 @@ function openWindow() {
   window.once('ready-to-show', () => {
     window.show()
   })
+  holdClosing(window)
   void window.loadURL(PAGE)
 }
 

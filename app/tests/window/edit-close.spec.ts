@@ -1,36 +1,74 @@
-// An edit that is running when the app is closed goes on to its end: to stop it in the middle could leave a lock, or
-// one of two files written. The page sends the edit through the bridge; nothing on the screen can do that yet.
-import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+// Closing the window drops no change in silence, and never ends a program that writes: to stop it in the middle could
+// leave a lock, or one of two files written. The page sends the edits through the bridge.
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { expect, test } from '@playwright/test'
+import { expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { APP, start } from './open'
 
-test('closing the window does not end a running edit', async () => {
-  const root = resolve(APP, '../.cache/tmp/edit-close')
-  rmSync(root, { recursive: true, force: true })
+const alive = (pid: number) => {
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch {
+    return false
+  }
+}
+const lines = (file: string, word: string) => (existsSync(file) ? readFileSync(file, 'utf8').split('\n').filter((l) => l.includes(word)).length : 0)
+
+async function opened(name: string, delay: number) {
+  const root = resolve(APP, `../.cache/tmp/${name}`)
+  rmSync(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 })
   const folder = resolve(root, 'project')
   mkdirSync(folder, { recursive: true })
   writeFileSync(resolve(folder, 'project.yaml'), 'format: 1\n')
-  writeFileSync(resolve(folder, 'stand-in.json'), JSON.stringify({ fixture: 'team', edit: 'slow', delay: 15_000 }))
-  const ended = resolve(folder, 'stand-in-ended')
+  writeFileSync(resolve(folder, 'stand-in.json'), JSON.stringify({ fixture: 'team', edit: 'slow', delay }))
   const { app, page } = await start(folder, { MECHMESH_USER_DATA: resolve(root, 'app-data') })
-  await page.evaluate('void window.mechmesh.edit.apply([{ set: {} }])')
-  await expect.poll(() => existsSync(resolve(folder, 'stand-in-calls.jsonl'))).toBe(true)
+  return { folder, app, page, main: await app.evaluate(() => process.pid) }
+}
+const send = (page: Page, count: number) =>
+  page.evaluate(`window.mechmesh.edit.state().then(({ ok }) => { for (let i = 0; i < ${count}; i++) void window.mechmesh.edit.apply([{ set: {} }], ok.project) })`)
+// Not app.close(): that one waits for the pipes of the children too.
+const close = (app: ElectronApplication, how: 'close' | 'quit') =>
+  app.evaluate(({ app: a, BrowserWindow }, by) => {
+    setTimeout(() => {
+      if (by === 'quit') a.quit()
+      else BrowserWindow.getAllWindows()[0]?.close()
+    }, 100)
+  }, how)
 
-  // Not app.close(): that one waits for the pipes of the children too.
-  const main = await app.evaluate(() => process.pid)
-  const alive = (pid: number) => {
-    try {
-      process.kill(pid, 0)
-      return true
-    } catch {
-      return false
-    }
-  }
-  await app.evaluate(({ BrowserWindow }) => {
-    setTimeout(() => BrowserWindow.getAllWindows()[0]?.close(), 100)
+for (const how of ['close', 'quit'] as const) {
+  test(`three edits and ${how} at once: the window says that it waits, and all three are in the file`, async () => {
+    const { folder, app, page, main } = await opened(`edit-${how}`, 1500)
+    await send(page, 3)
+    await close(app, how)
+    await expect.poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.getTitle())).toBe('MechMesh: 3 changes are still being saved')
+    await expect.poll(() => alive(main), { timeout: 30_000 }).toBe(false)
+    expect(lines(resolve(folder, 'project.yaml'), '# edit')).toBe(3)
   })
+}
+
+test('"Close anyway" closes, says what is lost, and does not end the edit that runs', async () => {
+  const { folder, app, page, main } = await opened('edit-close-anyway', 20_000)
+  // The person's answers: first Wait, then Close anyway. The question of the system cannot be clicked by a test.
+  await app.evaluate(({ dialog }) => {
+    const seen: unknown[] = []
+    Object.assign(globalThis, { seen })
+    dialog.showMessageBox = ((_window: unknown, options: object) => {
+      seen.push(options)
+      return Promise.resolve({ response: seen.length === 1 ? 0 : 1, checkboxChecked: false })
+    }) as unknown as typeof dialog.showMessageBox
+  })
+  const seen = () => app.evaluate(() => (globalThis as unknown as { seen: { message: string; buttons: string[]; defaultId: number }[] }).seen)
+  await send(page, 2)
+  await expect.poll(() => lines(resolve(folder, 'stand-in-calls.jsonl'), '"--request"')).toBe(1)
+  await close(app, 'close')
+  await expect.poll(async () => (await seen()).length, { timeout: 15_000 }).toBe(1)
+  expect((await seen())[0]).toMatchObject({ message: '2 changes were not saved. Close anyway?', buttons: ['Wait', 'Close anyway'], defaultId: 0 })
+  expect(alive(main)).toBe(true) // the answer was Wait
+  await close(app, 'close')
   await expect.poll(() => alive(main), { timeout: 10_000 }).toBe(false)
+  const ended = resolve(folder, 'stand-in-ended')
   expect(existsSync(ended), 'the edit still runs when the app is gone').toBe(false)
   await expect.poll(() => existsSync(ended), { timeout: 40_000 }).toBe(true)
+  expect(lines(resolve(folder, 'project.yaml'), '# edit')).toBe(1)
 })
