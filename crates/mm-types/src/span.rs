@@ -7,7 +7,7 @@ use std::num::NonZeroU64;
 
 /// The speed of a bus or a cable in whole bits a second: 1 to 10^12. The upper limit is a choice of MechMesh, not a fact about cables.
 ///
-/// The speed of a serial line is a [`Baud`](crate::Baud), which has a lower limit of its own kind.
+/// The speed of a serial line is a [`Baud`](crate::Baud): its highest speed is lower.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(try_from = "u64", into = "u64")]
 pub struct BitRate(NonZeroU64);

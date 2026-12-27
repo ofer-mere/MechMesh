@@ -47,7 +47,7 @@ All times are whole nanoseconds of simulated time. `mechmesh.US`, `mechmesh.MS` 
 | `part.send(port, data)` | Send bytes |
 | `part.send_can(port, id, data, extended, remote, replace)`, `part.on_can(port, fn)` | Send a CAN frame; call `fn(frame)` for each that arrives, with `frame.id`, `frame.data` and more |
 | `part.send_ethernet(port, frame)`, `part.on_ethernet(port, fn)` | The same for Ethernet frames, as bytes without the checksum |
-| `part.set_level(port, level)`, `part.on_level(port, fn)` | Drive a pin; call `fn(level)` when the pin sees another level: `"high"`, `"low"` or `"open"` |
+| `part.set_level(port, level)`, `part.on_level(port, fn)` | Drive a pin; call `fn(level)` when the pin sees something new: `"high"`, `"low"` or `"open"` |
 | `part.request(port, address, fn, write, read)` | Ask a device on an I2C bus. `fn(response)` is called once, with `response.status` and `response.data`, also if nobody answers |
 | `part.on_request(port, fn)` | Be such a device: call `request.answer(data)` or `request.refuse()` before `fn` returns |
 | `part.on_link(port, fn)`, `part.on_queue_full(port, fn)` | What the plug itself notices: the cable works or not, frames that the port did not take |

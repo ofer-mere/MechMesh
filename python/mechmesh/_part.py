@@ -190,9 +190,10 @@ class Part:
         self._read(port, lambda item: fn(bytes.fromhex(item["frame"]["data"])), "ethernet")
 
     def on_level(self, port, fn):
-        """Calls `fn(level)` once whenever the pin begins to see another level: "high", "low" or "open" (nothing drives it).
+        """Calls `fn(level)` once whenever the pin sees something new: "high", "low" or "open" (nothing drives it).
 
-        It makes no difference why: another device drives the wire, or the wire was cut.
+        It makes no difference why: another device drives the wire, or the wire was cut. After a plug was put back or the power came
+        back, the level is told again, also if it is the same as before. At the start of the run nobody tells it: begin with what your pin sees by itself.
         """
         self._read(port, fn, "level")
 

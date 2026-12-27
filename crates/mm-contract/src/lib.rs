@@ -23,7 +23,7 @@
 //! events, bodies, payloads and tests: whoever reads them must have an answer for a case that comes later, and "refuse it with a sentence" is
 //! one. **A few enums are closed on purpose,** because a new case must be looked at in every place that uses them, and the compiler finds
 //! these places: [`ToPart`], [`FromPart`], [`ReplyKind`], [`Next`], [`LifeKind`], [`CrashKind`], [`Verdict`], [`EndReason`], [`LinkError`],
-//! [`Value`], [`Code`], [`StopReason`] and [`Parity`].
+//! [`Value`], [`Code`], [`StopReason`], [`Parity`], [`ToScript`] and [`FromScript`].
 //!
 //! **No name of a kind of bus stands in the engine.** It passes items, reports and changes on and reads none of them. The names are here, in
 //! the links, in the parts and in the checker.
