@@ -135,7 +135,7 @@ impl Model<'_> {
                     report,
                     "motion-source",
                     Thing::Place(place, None),
-                    format!("'{path}' is physics and no device, so it cannot be switched off. The world would stand still"),
+                    format!("'{path}' moves a body and is no device, so it cannot be switched off. The world would stand still"),
                 );
                 return Ok(());
             }
@@ -319,7 +319,7 @@ scenarios: {{ s: {{ duration: 0.3s, events: [{events}], tests: {{ {tests} }} }} 
             [
                 "error[bad-value] events[1]: 'm' (component) cannot be used with 'cut'",
                 "error[bad-value] events[2]: drive can restart as cold, hot, not as warm",
-                "error[motion-source] events[3]: 'p' is physics and no device, so it cannot be switched off. The world would stand still",
+                "error[motion-source] events[3]: 'p' moves a body and is no device, so it cannot be switched off. The world would stand still",
                 "error[bad-value] events[4]: 10 is outside 1 to 9",
                 "error[bad-path] events[5]: 'm.x' does not exist",
             ]

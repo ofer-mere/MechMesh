@@ -68,6 +68,8 @@ board:
 physics: { kind: component, id: physics, reads: [thrust], default_way: model, ways: { model: { kind: model, moves: many-bodies } } }
 motor: { kind: component, id: motor, writes: [joint_torque], default_way: model, ways: { model: { kind: model } } }
 gps: { kind: component, id: gps, reads: [satellites], default_way: model, ways: { model: { kind: model } } }
+survey: { kind: component, id: survey, reads: [place, altitude, magnetic_field], default_way: model, ways: { model: { kind: model } } }
+compass: { kind: component, id: compass, reads: [magnetic_field], default_way: model, ways: { model: { kind: model } } }
 robot:
   kind: assembly
   id: robot

@@ -188,8 +188,7 @@ O17. **Time.** The ports of a link are compared in groups and not pair by pair, 
 - With `by: range`, the quote "±5%" alone is evidence for `5V`.
 - "2400, 4800, 460kbps" is no evidence for a plain `2400` in a list of serial speeds, because the unit at the end counts for each number.
 - The lowest value of a quantity also holds for a setting that means a difference, such as a frequency error below 0. No real part has one.
-- A library that is the folder in which the checker runs is shown with an empty place.
-- Signs that change the direction or the look of a text (such as U+202E) go into a message as they are.
+- Signs that change the direction or the look of a text (such as U+202E) are written out in the lines that `mechmesh check` prints. `mechmesh view` gives the text of a finding to the app as it is, and the app shows it so.
 - The question which link fits between two ports does not know which other parts could not be read.
 
 **Which folders may a project or library name under `libraries`?** Decided: any folder, also `../my-library`, because a shared library often lies beside the project. A project of a stranger can so make the checker read YAML files elsewhere on the PC, and a message can quote a few words of them. So a finding about such a library names the folder where it really is. The limits above hold for these folders too.

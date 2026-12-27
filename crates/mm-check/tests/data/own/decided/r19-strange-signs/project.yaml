@@ -1,0 +1,8 @@
+format: 1
+kind: project
+name: p
+libraries: { core: core }
+world: { start: "2026-06-01T10:00:00Z", seed: 1 }
+components:
+  a: { type: "core/x\u202Enone", has_ports: {} }
+  b: { type: unknown, body: "b\u200Bo\u2066d\u2028y\uFEFF", has_ports: { p: { type: can } } }

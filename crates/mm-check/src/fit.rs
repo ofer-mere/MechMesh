@@ -287,20 +287,19 @@ impl Model<'_> {
             }
             let reads: HashSet<&str> = part.def.strings("reads").into_iter().chain(way.strings("reads")).collect();
             let has_origin = world.has("origin");
-            if reads.contains("satellites") {
-                if !has_origin {
-                    self.error(report, "needs-origin", Thing::Part(path), "receives positioning satellites, so world.origin must say where on Earth the world is");
-                }
-                if !sky.contains_key("positioning") {
-                    self.note(report, "sky", Thing::Part(path), "world.sky.positioning is not given, so nobody knows which satellites it will see");
-                }
+            // One missing origin is one mistake, whatever the part needs it for.
+            let mut needs: Vec<String> = Vec::new();
+            if !has_origin {
+                needs.extend(reads.contains("satellites").then(|| "receives positioning satellites".to_string()));
+                needs.extend(["place", "altitude"].iter().filter(|word| reads.contains(*word)).map(|word| format!("reads its {word} on Earth")));
             }
-            for word in ["place", "altitude"] {
-                if reads.contains(word) && !has_origin {
-                    self.error(report, "needs-origin", Thing::Part(path), format!("reads its {word} on Earth, so world.origin must say where the world is"));
-                }
+            if !needs.is_empty() {
+                self.error(report, "needs-origin", Thing::Part(path), format!("{}, so world.origin must say where on Earth the world is", needs.join(" and ")));
             }
-            if reads.contains("magnetic_field") && !has_origin && !world.has("magnetic_field") {
+            if reads.contains("satellites") && !sky.contains_key("positioning") {
+                self.note(report, "sky", Thing::Part(path), "world.sky.positioning is not given, so nobody knows which satellites it will see");
+            }
+            if reads.contains("magnetic_field") && !has_origin && needs.is_empty() && !world.has("magnetic_field") {
                 self.note(report, "world-value", Thing::Part(path), "measures the magnetic field, but neither world.origin nor world.magnetic_field is given");
             }
             for word in ["pressure", "temperature"] {
@@ -406,6 +405,14 @@ mod tests {
             ]
         );
         assert!(gps("{ origin: { latitude: 1deg }, sky: { positioning: ./x } }").is_empty());
+        // One missing origin, one finding for each part. Who needs it only for the magnetic field can do without.
+        assert_eq!(
+            project("world: { seed: 1 }\nbodies: { b: { motion: fixed } }\ncomponents: { s: { type: lib/survey, body: b }, c: { type: lib/compass, body: b } }"),
+            [
+                "error[needs-origin] p s: reads its place on Earth and reads its altitude on Earth, so world.origin must say where on Earth the world is",
+                "not-checked[world-value] p c: measures the magnetic field, but neither world.origin nor world.magnetic_field is given",
+            ]
+        );
     }
 
     /// One link more is checked as if it stood at the end of the file, and the system stays as it was.

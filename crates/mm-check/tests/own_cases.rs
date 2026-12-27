@@ -93,8 +93,12 @@ fn show(findings: &[&Finding]) -> String {
 }
 
 /// What the checker says about a target, with `root` as the folder that places are counted from.
+/// A file `core.txt` names another folder as the core library.
 fn findings(root: &Path, target: &str) -> Vec<Finding> {
-    let core = resolve(&manifest().join("../../library"));
+    let core = match fs::read_to_string(root.join("core.txt")) {
+        Ok(name) => root.join(name.trim()),
+        Err(_) => resolve(&manifest().join("../../library")),
+    };
     let mut checker = Checker::new(Places { root: root.to_path_buf(), core, sources: None });
     let mut report = Report::new();
     checker.check_file(&root.join(target), &mut report);

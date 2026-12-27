@@ -238,7 +238,7 @@ world:
     joint_velocity: { type: angular-speed, help: "The same joint. A speed for a sliding joint" }
     joint_torque: { type: torque, help: "The same joint. A force for a sliding joint" }
     contact_force: { type: force, help: "On the frame of the body that the part sits on" }
-    thrust: { type: force, help: "Of the propellers on the body. For physics parts" }
+    thrust: { type: force, help: "Of the propellers on the body. For an outside simulator" }
     pressure: { type: pressure, help: "Of the air, at the part" }
     temperature: { type: temperature, help: "Of the air, at the part" }
     wind: { type: speed, help: "East, north, up, at the part" }

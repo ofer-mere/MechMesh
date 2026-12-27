@@ -72,7 +72,8 @@ npx electron . fixtures/team     # opens one example at once
 
 `tests/window/archive.spec.ts` needs an unpacked [archive for Linux](../development.md#the-archive-for-linux); `scripts/test-archive.sh` runs it.
 
-`bash scripts/make-fixtures.sh` writes the examples again. It needs the reference checker (the Python prototype), which is not in this repository yet, so today only the maintainers can run it.
+`bash scripts/make-fixtures.sh ../target/debug/mechmesh` writes the prepared examples again, with the program that you name (`cargo build -p mechmesh` builds it).
+Afterwards `git diff fixtures` shows what the program says differently now.
 
 ## How it is built
 

@@ -1,0 +1,1 @@
+Decision 27: one mistake gives one finding. The world has no origin; this part needs it to see satellites, to know its place, and for the magnetic field. One finding says so. A second one, or a note that asks for the origin again, says nothing new.
