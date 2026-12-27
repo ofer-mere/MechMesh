@@ -10,7 +10,9 @@ pub struct Prepared {
     pub system: System,
     /// The tests of the scenario that stand in the file, in the order of the file. They are not in the recording.
     pub tests: Vec<TestSpec>,
-    /// The program that tests, if the scenario names one: its file as the project writes it, seen from the folder of the project.
+    /// The program of the scenario that asks for events while the run goes on (`script:` of a scenario): its file as the project writes it, seen
+    /// from the folder of the project. A program that judges the recording is no such thing: it stands in `tests`, as
+    /// [`How::Script`](mm_contract::How::Script).
     pub script: Option<String>,
     /// For the schedule: what everything that can be changed is at the beginning.
     pub present: Present,

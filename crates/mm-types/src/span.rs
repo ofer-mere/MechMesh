@@ -51,7 +51,7 @@ impl From<BitRate> for u64 {
 /// **One division, at the end** (rule 5.1). So never add up the times of single bits or bytes: count the bits from one fixed beginning, and
 /// ask once. The end of the fifth byte of a row is `begin + span(40, rate)`, not five times `span(8, rate)`.
 ///
-/// 128-bit whole numbers inside, so nothing overflows. An error if the result is larger than the largest [`Time`](crate::Time).
+/// 128-bit whole numbers inside, so nothing overflows. An error if the result is larger than the largest [`Time`].
 pub fn span(bits: u64, rate: BitRate) -> Result<u64, TooLate> {
     let ns = u128::from(bits) * 1_000_000_000 / u128::from(rate.get());
     u64::try_from(ns).ok().filter(|&ns| ns <= Time::MAX.ns()).ok_or(TooLate)

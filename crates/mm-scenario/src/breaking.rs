@@ -29,7 +29,10 @@ impl Quiet {
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Generated {
-    /// [`By::Generated`](mm_contract::By::Generated), each with its moment.
+    /// [`By::Generated`](mm_contract::By::Generated), each with its moment. What slows a link comes from its
+    /// [`Slow`](mm_contract::Slow): one event for the link with `Set`, one for each port in `ports` with `EachPort`. The words of the event
+    /// ([`Asked::written`]) take `to` from `written` there, because this crate knows no units. A link whose `ports` are empty gets no slow
+    /// stretch, as one without `slow`.
     pub events: Vec<Asked>,
     pub end: Time,
     pub stretches: Vec<Stretch>,

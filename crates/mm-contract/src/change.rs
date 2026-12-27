@@ -266,7 +266,7 @@ pub enum Phase {
 /// | `Part` | For each port that [`PartSpec::link_settings`](crate::PartSpec::link_settings) names for a setting: `Link::change` with `PortValue` | the part gets [`Change::Part`] |
 /// | `Power`, off | `LinkChange::Power { on: false }` for each port with a link | the part is not called, now or later, until it gets power again. The host is told nothing |
 /// | `Power`, on | `LinkChange::Power { on: true }` for each port with a link | the part gets a new [`Start`](crate::Start) with the time now and the next `life`. That is all that the host hears: see [`Host::exchange`](crate::Host::exchange) |
-/// | `Restart` | first all of `Power` off, then all of `Power` on | as after `Power` on. Also for a part that has crashed. A part without power: as `Power`, on |
+/// | `Restart` | first all of `Power` off, then all of `Power` on | as after `Power` on. Also for a part that has crashed. A part without power: the links get both all the same, and the first changes nothing |
 /// | `Note` | nothing, only the record | |
 ///
 /// The order of the ports of a part is that of their names.

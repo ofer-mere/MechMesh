@@ -181,7 +181,9 @@ pub struct Can {
     /// The end of the last bit of the frame, the pause after it not included.
     ///
     /// **A frame arrives one bit before its own `ends`:** a receiver takes it as valid at the last but one bit of its end. An example at
-    /// 500 kbit/s: arrival at 1,237,000 ns, `ends` 1,239,000 ns. So `ends` can lie in the future of the part that reads it.
+    /// 500 kbit/s with a delay of 1 us, for a frame of 119 bits that starts at 1 ms: it arrives after 118 bits, at 1 ms + 118 * 2,000 + 1,000 =
+    /// 1,237,000 ns. In the arrival `ends` has the delay too, and is 1 ms + 119 * 2,000 + 1,000 = 1,239,000 ns. So `ends` can lie in the
+    /// future of the part that reads it.
     #[serde(rename = "ends_ns")]
     pub ends: Time,
 }

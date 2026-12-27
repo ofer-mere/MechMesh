@@ -45,7 +45,7 @@ pub trait PositionSource: Send + Sync {
     }
 
     /// The moments at which its speed jumps, rising. Between two of them each value goes in a straight line, so whoever looks at all of them
-    /// misses no largest and no smallest value. Empty: there are none, or this source does not know them.
+    /// misses no largest and no smallest value. Asked once before the run, so a copy is cheap enough. Empty: there are none, or this source does not know them.
     fn corners(&self) -> Vec<Time> {
         vec![]
     }
