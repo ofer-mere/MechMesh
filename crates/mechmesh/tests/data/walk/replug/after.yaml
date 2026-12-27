@@ -1,0 +1,30 @@
+# A cable with everything that must stay when one of its ends moves.
+format: 1
+kind: project
+name: replug
+libraries: { lib: core }
+world: { start: "2026-06-01T10:00:00Z", seed: 1 }
+
+components:
+  computer: { type: lib/linux-computer }   # one end
+  sensor: { type: lib/line-sensor }
+
+links:
+  # The long one, through the arm
+  line:
+    cable: lib/serial-cable
+    label: Line to the sensor
+    ports: [ sensor.uart, "computer.uart1" ]   # the plug on the left
+    settings: { length: 2m }
+    from:
+      computer.uart1: { delay: 2ms }   # measured on the bench
+      sensor.uart: { loss: 1% }
+
+scenarios:
+  pulled:
+    duration: 10s
+    events:
+      - { at: 2s, cut: line, for: 1s }
+      - { at: 5s, unplug: computer.uart0 }
+    tests:
+      up: { check: line.up, equals: true, must: at_end }

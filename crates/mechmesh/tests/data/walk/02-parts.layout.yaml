@@ -1,0 +1,8 @@
+# Where the boxes sit in the app. Nothing else depends on this file.
+format: 1
+kind: layout
+
+components:
+  computer: { at: [360, 120] }
+  gps: { at: [0, 120] }
+  battery: { at: [360, 380] }
