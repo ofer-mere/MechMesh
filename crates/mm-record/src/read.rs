@@ -82,6 +82,10 @@ impl<R: BufRead> Reader<R> {
         if self.buffer.len() as u64 > LONGEST_LINE {
             return Err(ReadError::Damaged { line: self.line + 1, why: "the line is longer than 64 MiB".into() });
         }
+        // A cut line makes a recording unfinished. After `end` it is not a cut: the file is damaged
+        if self.ended && read > 0 && self.buffer.last() != Some(&b'\n') {
+            return Err(ReadError::Damaged { line: self.line + 1, why: "there is something after the `end` line".into() });
+        }
         if read == 0 || self.buffer.last() != Some(&b'\n') {
             self.done = true;
             return if self.line == 0 { Err(ReadError::Empty) } else { Ok(None) };

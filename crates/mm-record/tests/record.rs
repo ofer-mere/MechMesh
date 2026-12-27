@@ -270,6 +270,7 @@ fn what_is_not_a_recording_is_refused_in_words() {
         assert!(line == at && why.contains(words), "{line} {why}");
     };
     damaged(line(&all[1]).as_bytes(), 12, "after the `end` line");
+    damaged(b"xyz", 12, "after the `end` line");
     let without_end = write(&all[..3]);
     for (extra, words) in [
         (line(&all[0]), "second `run`"),
