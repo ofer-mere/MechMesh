@@ -1,4 +1,4 @@
-// split-fixture.mjs <output of view_dump.py> <folder>: writes view.json and findings.json
+// split-fixture.mjs <output of "mechmesh view"> <folder>: writes view.json and findings.json
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 
 const [source, folder] = process.argv.slice(2)

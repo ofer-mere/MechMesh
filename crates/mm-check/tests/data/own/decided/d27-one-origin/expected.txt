@@ -1,0 +1,3 @@
+errors
+watch world-value
+error | needs-origin | project.yaml g | "receives positioning satellites" "reads its place on Earth" "world.origin"

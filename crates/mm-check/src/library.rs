@@ -211,6 +211,19 @@ impl Checker {
         if source == "core" { self.places.core.clone() } else { resolve(&beside.join(source)) }
     }
 
+    /// The message for a folder without a `library.yaml`: where the library was looked for.
+    fn not_found(&self, folder: &Path) -> String {
+        let why = if folder.is_dir() { "has no library.yaml" } else { "does not exist" };
+        let message = format!("the folder {} {why}", self.show_folder(folder));
+        if folder != self.places.core {
+            return message;
+        }
+        // `mechmesh run` takes a core library from nowhere else: a downloaded folder must not bring its own.
+        format!(
+            "{message}. The core library should be there. Name its folder with --core or with MECHMESH_CORE, or have it as the folder 'library' in the current folder. For 'mechmesh run', only --core counts"
+        )
+    }
+
     /// Read a library folder: `library.yaml`, the libraries that it uses, and all definitions.
     fn read_library(&mut self, folder: &Path, report: &mut Report) -> Library {
         let mut library = Library::empty(folder);
@@ -226,7 +239,7 @@ impl Checker {
             }
             Err(NoPath::Missing) => {
                 // This is no library, so nobody can say what should be in it.
-                report.error("library", self.show(folder), "folder has no library.yaml");
+                report.error("library", self.show(folder), self.not_found(folder));
                 library.gaps = Library::unread(folder).gaps;
             }
             Err(why) => {
