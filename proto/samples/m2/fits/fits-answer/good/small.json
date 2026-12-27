@@ -71,12 +71,39 @@
       },
       {
         "on": {
+          "kind": "port",
+          "path": "buoy.antenna"
+        },
+        "verdict": "no",
+        "types": [],
+        "text": "station.uart is uart, buoy.antenna is rf-antenna. No link joins both"
+      },
+      {
+        "on": {
+          "kind": "port",
+          "path": "buoy/radio.uart"
+        },
+        "verdict": "no",
+        "types": [],
+        "text": "buoy/radio.uart is inside buoy, which does not hand it on"
+      },
+      {
+        "on": {
+          "kind": "port",
+          "path": "buoy/radio.antenna"
+        },
+        "verdict": "no",
+        "types": [],
+        "text": "station.uart is uart, buoy.antenna is rf-antenna. No link joins both"
+      },
+      {
+        "on": {
           "kind": "link",
           "path": "sea"
         },
         "verdict": "no",
         "types": [],
-        "text": "sea has a mistake of its own. Repair it first"
+        "text": "station.uart is uart. Air joins rf"
       }
     ]
   }

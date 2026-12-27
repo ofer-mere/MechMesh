@@ -161,7 +161,9 @@ impl Checker {
     /// The bytes of a file of the project or of a definition. Every such file is read here and nowhere else.
     pub(crate) fn bytes(&self, path: &Path) -> Result<Vec<u8>, NotRead> {
         match self.instead.get(path) {
-            Some(Some(text)) if text.len() as u64 > MAX_YAML => Err(NotRead::TooLarge(format!("the file would be larger than {} MiB, and that is the limit for a file of this kind", MAX_YAML / 1024 / 1024))),
+            Some(Some(text)) if text.len() as u64 > MAX_YAML => {
+                Err(NotRead::TooLarge(format!("the file would be larger than {} MiB, and that is the limit for a file of this kind", MAX_YAML / 1024 / 1024)))
+            }
             Some(Some(text)) => Ok(text.clone()),
             Some(None) => Err(NotRead::Unreadable("there is no such file".to_string())),
             None => read_file(path, MAX_YAML),

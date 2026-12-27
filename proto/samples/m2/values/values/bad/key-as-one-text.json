@@ -7,6 +7,7 @@
         "kind": "part",
         "path": "gps"
       },
+      "type": null,
       "values": [
         {
           "key": "settings.rate",

@@ -1,0 +1,6 @@
+{
+  "error": {
+    "code": "no-such-thing",
+    "text": "relay has several copies. Ask for one of them, for example relay1.uart"
+  }
+}

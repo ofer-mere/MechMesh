@@ -1,0 +1,103 @@
+{
+  "ok": {
+    "form": "fits-1",
+    "from": {
+      "kind": "port",
+      "path": "buoy.antenna"
+    },
+    "files": {
+      "form": "files-1",
+      "files": {
+        "project.yaml": "sha256:00c76ae1175c0935cb3f8adab75b14c1773b556920d08f71a3c54616ea31e7bd",
+        "project.layout.yaml": "sha256:e13c15d98cbd310160289e8fadbf822e69e0fbb1a61d11bcc02998bca8198cad"
+      }
+    },
+    "link_types": [
+      {
+        "type": "lib/air",
+        "name": "Air",
+        "shape": "air"
+      }
+    ],
+    "ends": [
+      {
+        "on": {
+          "kind": "port",
+          "path": "station.uart"
+        },
+        "verdict": "no",
+        "types": [],
+        "text": "buoy.antenna is rf-antenna, station.uart is uart. No link joins both"
+      },
+      {
+        "on": {
+          "kind": "port",
+          "path": "station.antenna"
+        },
+        "verdict": "fits",
+        "types": [
+          "lib/air"
+        ],
+        "text": null
+      },
+      {
+        "on": {
+          "kind": "port",
+          "path": "relay1.uart"
+        },
+        "verdict": "no",
+        "types": [],
+        "text": "buoy.antenna is rf-antenna, relay1.uart is uart. No link joins both"
+      },
+      {
+        "on": {
+          "kind": "port",
+          "path": "relay1.antenna"
+        },
+        "verdict": "fits",
+        "types": [
+          "lib/air"
+        ],
+        "text": null
+      },
+      {
+        "on": {
+          "kind": "port",
+          "path": "relay2.uart"
+        },
+        "verdict": "no",
+        "types": [],
+        "text": "buoy.antenna is rf-antenna, relay2.uart is uart. No link joins both"
+      },
+      {
+        "on": {
+          "kind": "port",
+          "path": "relay2.antenna"
+        },
+        "verdict": "fits",
+        "types": [
+          "lib/air"
+        ],
+        "text": null
+      },
+      {
+        "on": {
+          "kind": "port",
+          "path": "buoy/radio.uart"
+        },
+        "verdict": "no",
+        "types": [],
+        "text": "buoy/radio.uart is inside buoy, which does not hand it on"
+      },
+      {
+        "on": {
+          "kind": "port",
+          "path": "buoy/radio.antenna"
+        },
+        "verdict": "no",
+        "types": [],
+        "text": "buoy/radio.antenna and buoy.antenna are the same port"
+      }
+    ]
+  }
+}

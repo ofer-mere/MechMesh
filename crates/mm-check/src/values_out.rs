@@ -5,7 +5,7 @@ use crate::model::{Model, Motion};
 use crate::offer::{General, typed};
 use crate::paths::{Put, What};
 use crate::ports::roles_to_choose;
-use crate::view::{DrawnPart, Drawing, Who, nested};
+use crate::view::{Drawing, DrawnPart, Who, nested};
 use crate::wiring::split_port;
 use mm_types::Value;
 use serde::Serialize;
@@ -428,15 +428,8 @@ impl Checker {
                 }
             }
         }
-        let teller = Teller {
-            model,
-            drawing,
-            project,
-            general: self.general_fields(&model.libraries),
-            types: defs.collect(),
-            in_variants,
-            of_copy: crate::offer::keys_of_a_copy(),
-        };
+        let teller =
+            Teller { model, drawing, project, general: self.general_fields(&model.libraries), types: defs.collect(), in_variants, of_copy: crate::offer::keys_of_a_copy() };
         answer(teller.things())
     }
 }

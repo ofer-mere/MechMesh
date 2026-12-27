@@ -9,8 +9,8 @@ use crate::library::{Library, is_readable_library};
 use crate::model::{Libraries, MAX_ASSEMBLIES};
 use crate::report::Report;
 use crate::view::realism;
-use mm_types::value::show_decimal;
 use mm_types::Value;
+use mm_types::value::show_decimal;
 use serde::Serialize;
 use serde_json::Value as Json;
 use std::collections::HashSet;
@@ -227,7 +227,7 @@ fn payload_fields(d: &Value) -> Vec<Field> {
 }
 
 /// All definitions of these libraries that `wanted` lets through, with the type as the project writes it, sorted by it.
-pub(crate) fn types_of<'l>(libraries: &'l Libraries, wanted: impl Fn(&Value) -> bool) -> impl Iterator<Item = (String, (&'l Arc<Value>, &'l Arc<Library>))> {
+pub(crate) fn types_of(libraries: &Libraries, wanted: impl Fn(&Value) -> bool) -> impl Iterator<Item = (String, (&Arc<Value>, &Arc<Library>))> {
     let all = libraries.iter().flat_map(|(alias, library)| library.defs.iter().map(move |(id, d)| (format!("{alias}/{id}"), (d, library))));
     let mut out: Vec<_> = all.filter(|(_, (d, _))| wanted(d)).collect();
     out.sort_by(|a, b| a.0.cmp(&b.0));
@@ -459,7 +459,8 @@ impl Checker {
         let payload = d.map("payload");
         // Files that a way needs to run the user's code, and not only a recording to play.
         let is_code = |file: &Value| file.strings("needed_by").into_iter().any(|way| matches!(kind_of(way), "program" | "stepped"));
-        let runs_code = payload.get("programs").and_then(Value::as_bool) == Some(true) || payload.get("files").and_then(Value::as_map).is_some_and(|files| files.values().any(is_code));
+        let runs_code =
+            payload.get("programs").and_then(Value::as_bool) == Some(true) || payload.get("files").and_then(Value::as_map).is_some_and(|files| files.values().any(is_code));
         let moves = d.map("ways").get(d.text("default_way")).and_then(|way| way.str("moves"));
         let types: Vec<&Value> = ports.iter().filter_map(|port| self.port_type(port.r#type.as_deref()?)).collect();
         let class_of = |type_: &Value| self.vocab.map("classes").get(type_.text("class"));

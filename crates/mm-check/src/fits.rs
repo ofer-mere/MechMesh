@@ -517,7 +517,11 @@ mod tests {
                     by_place.entry(&finding.at).or_default().push(finding);
                 }
                 for (n, tried) in round.iter().enumerate() {
-                    if tried.there.is_some() { there += 1 } else { links += 1 }
+                    if tried.there.is_some() {
+                        there += 1
+                    } else {
+                        links += 1
+                    }
                     let name = name(n, tried);
                     let places = places(&model, &name, &tried.ports);
                     let found = places.iter().flat_map(|at| by_place.get(at).into_iter().flatten());

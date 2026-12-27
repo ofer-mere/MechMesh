@@ -7,6 +7,7 @@
         "kind": "port",
         "path": "gps.uart"
       },
+      "type": null,
       "values": [
         {
           "key": [
