@@ -131,7 +131,8 @@ pub struct Condition {
 pub enum Is {
     /// One of these. Only the low 32 bits are compared, because Linux ignores the others in process numbers, flags and commands.
     OneOf(Vec<u32>),
-    /// The number of the program's own process, which is known only when the wall is built. Low 32 bits.
+    /// The number of the started program itself, which is known only when the wall is built. Low 32 bits.
+    /// A process that the program starts has another number: with this condition on `tgkill`, an `abort()` in it ends by SIGSEGV instead of SIGABRT.
     OwnProcess,
     /// The bits of `mask` are exactly those of `are`; the others do not matter. Low 32 bits.
     Bits { mask: u32, are: u32 },
