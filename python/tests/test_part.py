@@ -362,6 +362,7 @@ class Buses(unittest.TestCase):
     def test_a_request_never_ends_at_once(self):
         """Also with a clock that no bus has: a part that asks again would never leave the instant."""
         self.part.ports["off"]["line"] = {"i2c": {"role": "controller", "clock": 10**12, "answer_delay_ns": 0}}
+        self.turn()
         self.ends("off", "a")
         self.turn()
         self.assertEqual((self.seen, self.wake), ([], {"wake_ns": 8}))

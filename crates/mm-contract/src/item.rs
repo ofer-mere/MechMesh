@@ -317,8 +317,9 @@ impl OfferedResponse {
 /// **An end that is already set stays,** whoever set it, and comes at its time also if the plug is pulled meanwhile: the `NoAddress` or
 /// `QueueFull` of the part's side, and the `QueueFull` of the link for a second request. The plug adds no second end and takes none away.
 /// The side of the part knows which request of its port the link refuses: the one that it sends while another one has not ended.
-/// So for the author of a part a request always
-/// ends exactly once, and never in the instant in which it was asked. Only a part that loses its power hears nothing.
+///
+/// So for the author of a part a request always ends exactly once, and never in the instant in which it was asked. Only a part that loses its
+/// power hears nothing.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 #[non_exhaustive]

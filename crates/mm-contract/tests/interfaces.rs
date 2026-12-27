@@ -2,7 +2,7 @@
 
 use mm_contract::*;
 use mm_types::serial::Run;
-use mm_types::{Baud, Count, Seed, Time};
+use mm_types::{Baud, Count, Decimal, ExactDecimal, Seed, Time};
 use std::collections::BTreeMap;
 
 fn t(ns: u64) -> Time {
