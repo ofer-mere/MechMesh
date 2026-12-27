@@ -243,6 +243,17 @@
           "can_set": true,
           "why_not": null,
           "variants": []
+        },
+        {
+          "key": [
+            "time",
+            "script_reaction"
+          ],
+          "text": null,
+          "from": "nobody",
+          "can_set": true,
+          "why_not": null,
+          "variants": []
         }
       ]
     },

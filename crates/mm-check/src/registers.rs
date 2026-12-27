@@ -26,6 +26,32 @@ fn is_too_long(number: i128, bits: i128) -> bool {
     u32::try_from(bits).ok().and_then(|bits| number.checked_shr(bits)).is_some_and(|rest| rest > 0)
 }
 
+/// What a register map needs and no run can do yet, one text for each kind. The map itself is right: it can be drawn and checked.
+pub(crate) fn not_built(registers: &Value) -> Vec<String> {
+    if registers.text("style") == "modbus" {
+        return vec!["Modbus".to_string()];
+    }
+    let number = |of: &Value, key: &str| of.get(key).and_then(Value::as_int).unwrap_or(1);
+    let map = registers.map("map");
+    let mut out = Vec::new();
+    let mut add = |is: bool, what: &str| {
+        if is {
+            out.push(what.to_string());
+        }
+    };
+    add(registers.str("writes") == Some("pairs"), "'writes: pairs'");
+    let ends = |r: &Value| r.get("address").and_then(Value::as_int).unwrap_or(0).saturating_add(number(r, "size")) - 1;
+    add(map.values().any(|r| ends(r) > 0xFF), "an address of more than one byte");
+    add(map.values().any(|r| number(r, "size").saturating_mul(number(registers, "bytes_per_address")) > 8), "a register of more than 8 bytes");
+    for key in ["clear_on_read", "fields", "commands"] {
+        add(map.values().any(|r| r.get(key).is_some_and(Value::truthy)), &format!("'{key}'"));
+    }
+    for source in ["files", "function"] {
+        add(map.values().any(|r| r.str("from").is_some_and(|from| from.split('.').next() == Some(source))), &format!("a value from '{source}'"));
+    }
+    out
+}
+
 impl Checker {
     /// A register map as data: every address is used once, every bit is used once, and every reference exists.
     pub(crate) fn check_registers(&self, d: &Value, ports: &Map, report: &mut Report) {

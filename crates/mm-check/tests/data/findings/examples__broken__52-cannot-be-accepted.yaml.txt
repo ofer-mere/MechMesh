@@ -1,5 +1,5 @@
 placeholder[generic-parts] examples/broken/52-cannot-be-accepted.yaml: 1 parts are generic. All their values are invented: switch
 notice[cannot-run-yet] examples/broken/52-cannot-be-accepted.yaml: can be checked, but not run: the code of 1 parts does not exist yet (ethernet-switch)
-error[not-acceptable] examples/broken/52-cannot-be-accepted.yaml accepted (unknown-type, switch): only these can be accepted: answer-delay, bandwidth, body-mass, built-in-physics, channel-overlap, clock-too-fast, ip-address-twice, ip-networks-differ, max-chunk, must-differ, must-match, no-route, not-set, port-not-reachable, port-types-differ, power-current, power-voltage, queue, radio-range, signal-level, silent, termination, tight-chain, unknown-speed, world-value
+error[not-acceptable] examples/broken/52-cannot-be-accepted.yaml accepted (unknown-type, switch): only these can be accepted: answer-delay, bandwidth, body-mass, built-in-physics, channel-overlap, clock-too-fast, ip-address-twice, ip-networks-differ, max-chunk, must-differ, must-match, no-route, not-set, open-input, port-not-reachable, port-types-differ, power-current, power-voltage, queue, radio-range, signal-level, silent, stop-input, termination, tight-chain, unknown-speed, world-value
 1 errors, 0 warnings, 0 not checked, 1 about invented values, 1 to know
 exit 1

@@ -1,0 +1,12 @@
+format: 1
+kind: project
+name: p
+libraries: { lib: core }
+world: { start: "2026-06-01T10:00:00Z", seed: 1 }
+components:
+  r: { type: lib/own-path, settings: { route: ./path.csv } }
+scenarios:
+  s:
+    duration: 60s
+    events:
+      - { at: 5s, power_off: r }

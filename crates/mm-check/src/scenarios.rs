@@ -1,45 +1,39 @@
 //! Scenarios and tests: do they name things that exist, and ask for what is possible?
 
+use crate::events::{MAX_CHANGES, a_value_of, rule_for, verb_of};
 use crate::model::Model;
 use crate::paths::What;
 use crate::place::Thing;
 use crate::report::Report;
 use crate::values::compare;
-use indexmap::IndexMap;
-use mm_types::{Decimal, Value, with_article};
+use crate::wording::{names, names_or_none};
+use mm_contract::{Asked, By, Verb, overlap};
+use mm_types::{Decimal, Map, Time, Value, with_article};
 use std::cmp::Ordering;
-
-/// What an event can do.
-const VERBS: [&str; 11] = ["set", "cut", "restore", "power_off", "power_on", "stop", "start", "restart", "unplug", "plug_in", "note"];
+use std::collections::HashMap;
 
 /// The comparisons of a test.
 const COMPARISONS: [&str; 7] = ["equals", "not", "above", "below", "at_least", "at_most", "between"];
-
-/// The rule for a problem in a scenario: the path leads nowhere, or the value is wrong.
-/// The reference decides this by the words of the message, so the same words decide here.
-fn rule_for(message: &str) -> &'static str {
-    if ["exist", "there is no", "copies"].iter().any(|words| message.contains(words)) { "bad-path" } else { "bad-value" }
-}
-
-/// The type of a value in words: "a time", "a list of voltages".
-fn a_value_of(type_: &str) -> String {
-    if type_ == "voltages" { "a list of voltages".to_string() } else { with_article(type_) }
-}
-
-fn verb_of(event: &Value) -> Option<&'static str> {
-    VERBS.into_iter().find(|verb| event.has(verb))
-}
-
-/// One time span in which an event changes something: from, to, and the number of the event.
-type Span = (i128, i128, usize);
 
 impl Model<'_> {
     /// All scenarios and tests of the project.
     pub(crate) fn check_scenarios(&self, project: &Value, report: &mut Report) {
         let work = &self.checker.work;
+        let common = project.map("tests");
+        if project.map("scenarios").is_empty() {
+            // Then the project runs once, with these tests. Nobody knows here how long.
+            work.begin(|| "the tests".to_string());
+            if !work.look(1 + common.len()) {
+                return;
+            }
+            for (name, test) in common {
+                self.check_test(&format!("tests.{name}"), test, None, report);
+            }
+            self.check_needs("", common, common, report);
+        }
         for (name, scenario) in project.map("scenarios") {
             // The tests of the project count again in each scenario.
-            let tests = project.map("tests").len() + scenario.map("tests").len();
+            let tests = common.len() + scenario.map("tests").len();
             work.begin(|| format!("the scenario {name}"));
             if !work.look(1 + tests + scenario.list("events").len() + scenario.list("expect_crash").len()) {
                 return;
@@ -53,9 +47,7 @@ impl Model<'_> {
                 }
             };
             let events = scenario.list("events");
-            for (i, event) in events.iter().enumerate() {
-                self.check_event(&format!("{place}.events[{}]", i + 1), event, end, report);
-            }
+            let changes = self.check_events(&place, events, end, report);
             for path in scenario.strings("expect_crash") {
                 let problem = match self.resolve(path) {
                     Ok(target) if matches!(target.what, What::Program | What::Component) => continue,
@@ -64,120 +56,39 @@ impl Model<'_> {
                 };
                 self.error(report, "bad-path", Thing::Place(&place, None), format!("expect_crash: {problem}"));
             }
-            self.check_clashes(&place, events, report);
+            if let Some(changes) = changes {
+                self.check_clashes(&place, changes, report);
+            }
             // A test of the scenario replaces the one with the same name for the whole project.
-            let mut tests = project.map("tests").clone();
+            let mut tests = common.clone();
             tests.extend(scenario.map("tests").clone());
             for (test_name, test) in &tests {
-                self.check_test(&format!("{place}.tests.{test_name}"), test, end, report);
+                self.check_test(&format!("{place}.tests.{test_name}"), test, Some(end), report);
             }
+            self.check_needs(&format!("{place}."), &tests, common, report);
         }
     }
 
     /// A time in a scenario, in seconds. A scenario starts at 0, so no time in it is below that.
-    fn time(&self, value: &Value) -> Result<Decimal, String> {
+    pub(crate) fn time(&self, value: &Value) -> Result<Decimal, String> {
         self.checker.measure(value, "scenario-time")
     }
 
-    fn check_event(&self, place: &str, event: &Value, end: Decimal, report: &mut Report) {
-        if let Err(e) = self.event_problem(place, event, end, report) {
-            self.error(report, rule_for(&e), Thing::Place(place, None), e);
-        }
-    }
-
-    /// Check one event. The error is a problem with a path or a value; other findings go to the report.
-    fn event_problem(&self, place: &str, event: &Value, end: Decimal, report: &mut Report) -> Result<(), String> {
-        let units = &self.checker.units;
-        let times: Vec<(&str, &Value)> = ["at", "for", "over"].into_iter().filter_map(|key| Some((key, event.get(key)?))).collect();
-        for (_, time) in &times {
-            units.nanoseconds(time)?;
-            self.time(time)?;
-        }
-        let at = event.get("at").map_or(Ok(Decimal::ZERO), |at| self.time(at))?;
-        for (key, time) in times {
-            let from = if key == "at" { Decimal::ZERO } else { at };
-            if self.time(time)?.saturating_add(from) > end {
-                self.error(report, "after-the-end", Thing::Place(place, None), format!("'{key}: {}' is after the end of the scenario", time.show()));
-                // An event that starts after the end also ends there. That says nothing new.
-                break;
-            }
-        }
-        let Some(verb) = verb_of(event).filter(|v| *v != "note") else {
-            return Ok(());
-        };
-        let path = event.text(verb);
-        if self.leads_to_lost(path) {
-            // What it is stands in the file all the same.
-            let is_link = self.is_lost_link(path);
-            let is_part = self.is_lost_part(path);
-            return match verb {
-                "cut" | "restore" if is_part && !is_link => Err(format!("'{path}' (component) cannot be used with '{verb}'")),
-                "power_off" | "power_on" | "restart" if is_link && !is_part => Err(format!("'{path}' (link) cannot be used with '{verb}'")),
-                _ => Ok(()),
-            };
-        }
-        let target = self.resolve(path)?;
-        let what = target.what;
-        let fits = match verb {
-            "set" => target.put.is_some() && !matches!(what, What::Way | What::Motion | What::Time),
-            "cut" | "restore" => what == What::Link,
-            "power_off" | "power_on" => matches!(what, What::Component | What::Assembly),
-            "stop" | "start" => what == What::Program,
-            "restart" => what == What::Component,
-            _ => what == What::Port,
-        };
-        if !fits {
-            return Err(format!("'{path}' ({}) cannot be used with '{verb}'", what.as_str()));
-        }
-        if let Some(part) = self.parts.get(path).filter(|_| matches!(verb, "power_off" | "restart")) {
-            if part.moves() != "nothing" && part.def.map("ports").is_empty() {
-                self.error(
-                    report,
-                    "motion-source",
-                    Thing::Place(place, None),
-                    format!("'{path}' moves a body and is no device, so it cannot be switched off. The world would stand still"),
-                );
-                return Ok(());
-            }
-            if let Some(kind) = event.str("as").filter(|_| verb == "restart") {
-                let mut kinds = if part.def.has("starts") { part.def.strings("starts") } else { vec!["cold"] };
-                if part.def.has("setup") {
-                    kinds.push("factory");
-                }
-                if !kinds.contains(&kind) {
-                    return Err(format!("{} can restart as {}, not as {kind}", part.def.text("id"), kinds.join(", ")));
-                }
-            }
-        }
-        if verb == "set" {
-            if target.spec.as_ref().is_some_and(|s| s.flag("fixed_in_run")) {
-                self.error(report, "fixed-in-run", Thing::Place(place, None), format!("'{path}' cannot change during a run. Use a variant"));
-                return Ok(());
-            }
-            let type_ = target.type_.as_deref().unwrap_or("");
-            if let Some(value) = event.get("to") {
-                self.checker.check_value(value, type_, target.spec.as_ref())?;
-                if let Some(put) = &target.put {
-                    self.check_changed_port(put, value, Thing::Place(place, None), report);
-                }
-            }
-            if event.has("over") && !self.is_a_number(type_) {
-                return Err(format!("{} cannot change gradually", a_value_of(type_)));
-            }
-        }
-        Ok(())
-    }
-
-    /// Has a value of this type a size, so that it can be more or less than another one?
-    fn is_a_number(&self, type_: &str) -> bool {
-        self.checker.is_value_type(Some(type_), &["whole", "number"])
-    }
-
-    /// Two events must not fight over one thing. The result would depend on their order.
-    fn check_clashes(&self, place: &str, events: &[Value], report: &mut Report) {
-        let mut seen: IndexMap<String, Vec<Span>> = IndexMap::new();
+    /// Checks each event and writes out what it changes. Each change stands with the number of its event and a name for a message.
+    /// Nothing if there are too many.
+    fn check_events(&self, place: &str, events: &[Value], end: Decimal, report: &mut Report) -> Option<Vec<(Asked, usize, String)>> {
+        let mut changes: Vec<(Asked, usize, String)> = Vec::new();
         for (i, event) in events.iter().enumerate() {
-            let Some(verb) = verb_of(event) else { continue };
+            let meant = self.meant(&format!("{place}.events[{}]", i + 1), event, Some(end), By::Scenario, false, report);
+            let verb = verb_of(event).unwrap_or_default();
+            if meant.asked.is_empty() && matches!(verb, "stop" | "start") {
+                // No run can do this yet, so there is no word for it. Two of them for one program clash like two for the power of one part.
+                let moment = |key: &str| event.get(key).and_then(|t| self.checker.units.nanoseconds(t).ok()).and_then(|ns| Time::new(u64::try_from(ns).ok()?).ok());
+                let program = event.text(verb).to_string();
+                let mut asked = Asked::new(moment("at"), By::Scenario, Verb::PowerOff { part: program.clone() }, Default::default());
+                asked.lasts = moment("for");
+                changes.push((asked, i + 1, program));
+            }
             // What the event changes about the thing that it names.
             let member = match verb {
                 "note" => continue,
@@ -185,25 +96,95 @@ impl Model<'_> {
                 "power_off" | "power_on" | "restart" => ".powered",
                 _ => "",
             };
-            // A time that cannot be read was already reported with the event.
-            let time = |key: &str| event.get(key).map_or(Some(0), |t| self.checker.units.nanoseconds(t).ok());
-            if let (Some(at), Some(undo), Some(slope)) = (time("at"), time("for"), time("over")) {
-                let changes = format!("{}{member}", event.text(verb));
-                seen.entry(changes).or_default().push((at, at.saturating_add(undo.max(slope)), i + 1));
+            for asked in meant.asked {
+                let name = format!("{}{member}", asked.written.get(verb).map_or("", String::as_str));
+                changes.push((asked, i + 1, name));
+            }
+            if changes.len() > MAX_CHANGES {
+                let message = format!("the events change more than {MAX_CHANGES} things when every counted name is written out");
+                self.error(report, "too-large", Thing::Place(place, None), message);
+                return None;
             }
         }
-        for (changes, mut spans) in seen {
-            spans.sort_unstable();
-            for pair in spans.windows(2) {
-                let ((from, to, first), (next, _, second)) = (pair[0], pair[1]);
-                if next == from || next < to {
-                    self.error(report, "events-clash", Thing::Place(place, None), format!("events {first} and {second} both change {changes} at the same time"));
+        Some(changes)
+    }
+
+    /// Two events must not fight over one thing. The result would depend on their order.
+    fn check_clashes(&self, place: &str, changes: Vec<(Asked, usize, String)>, report: &mut Report) {
+        let mut names: Vec<(usize, String)> = Vec::with_capacity(changes.len());
+        let mut asked: Vec<Asked> = Vec::with_capacity(changes.len());
+        for (one, number, name) in changes {
+            asked.push(one);
+            names.push((number, name));
+        }
+        while let Some((first, second)) = overlap(&asked) {
+            let (other, name) = &names[second];
+            self.error(report, "events-clash", Thing::Place(place, None), format!("events {} and {other} both change {name} at the same time", names[first].0));
+            // The later event is out, and the others are compared without it: each has one finding.
+            let other = *other;
+            let mut keep = names.iter().map(|(number, _)| *number != other).collect::<Vec<_>>().into_iter();
+            asked.retain(|_| keep.next().unwrap_or(true));
+            names.retain(|(number, _)| *number != other);
+            if report.is_full() || !self.checker.work.spend(asked.len().saturating_mul(8)) {
+                return;
+            }
+        }
+    }
+
+    /// Do the tests that a test needs exist, and does none need itself? `common` are the tests of the project: they count in every scenario,
+    /// so they can only need each other.
+    fn check_needs(&self, place: &str, tests: &Map, common: &Map, report: &mut Report) {
+        let wrong = |report: &mut Report, name: &str, message: String| self.error(report, "test-needs", Thing::Place(&format!("{place}tests.{name}"), None), message);
+        // One of the project stays one, unless the scenario has its own with this name.
+        let is_common = |name: &str| common.get(name).is_some_and(|test| tests.get(name).is_some_and(|own| own == test));
+        // 1: on the way that is being followed. 2: done.
+        let mut state: HashMap<&str, u8> = HashMap::new();
+        for (name, test) in tests {
+            for need in test.strings("needs") {
+                if need == name {
+                    wrong(report, name, "needs itself, so it could never be judged".to_string());
+                } else if !tests.contains_key(need) {
+                    wrong(report, name, format!("needs the test '{need}', which does not exist. There are: {}", names_or_none(tests.keys())));
+                } else if is_common(name) && !is_common(need) && !common.contains_key(need) {
+                    wrong(
+                        report,
+                        name,
+                        format!("needs '{need}', which is only a test of this scenario. A test of the project counts in every scenario, so it can only need tests of the project"),
+                    );
+                }
+            }
+            if state.contains_key(name.as_str()) {
+                continue;
+            }
+            // The way from this test over what it needs, without a call inside a call: the way can be long.
+            let mut way: Vec<(&str, Vec<&str>)> = vec![(name, test.strings("needs"))];
+            state.insert(name, 1);
+            while let Some((at, open)) = way.last_mut() {
+                let Some(need) = open.pop() else {
+                    state.insert(at, 2);
+                    way.pop();
+                    continue;
+                };
+                if need == *at {
+                    continue;
+                }
+                match (state.get(need), tests.get_key_value(need)) {
+                    (Some(1), _) => {
+                        let from = way.iter().position(|(on, _)| *on == need).unwrap_or(0);
+                        let circle: Vec<&str> = way[from..].iter().map(|(on, _)| *on).collect();
+                        wrong(report, circle[0], format!("needs itself over others, so none of them could ever be judged: {}", names(circle.iter().chain([&circle[0]]))));
+                    }
+                    (None, Some((need, test))) => {
+                        state.insert(need, 1);
+                        way.push((need, test.strings("needs")));
+                    }
+                    _ => {}
                 }
             }
         }
     }
 
-    fn check_test(&self, place: &str, test: &Value, end: Decimal, report: &mut Report) {
+    fn check_test(&self, place: &str, test: &Value, end: Option<Decimal>, report: &mut Report) {
         if test.has("script") {
             return;
         }
@@ -213,13 +194,13 @@ impl Model<'_> {
     }
 
     /// Check one test. The error is a problem with a path or a value; other findings go to the report.
-    fn test_problem(&self, place: &str, test: &Value, end: Decimal, report: &mut Report) -> Result<(), String> {
+    fn test_problem(&self, place: &str, test: &Value, end: Option<Decimal>, report: &mut Report) -> Result<(), String> {
         if let [from, to] = test.list("during") {
             let (from, to) = (self.time(from).map_err(|e| format!("during: {e}"))?, self.time(to).map_err(|e| format!("during: {e}"))?);
             if from > to {
                 return Err("during: the first time is later than the second".to_string());
             }
-            if to > end {
+            if end.is_some_and(|end| to > end) {
                 self.error(report, "after-the-end", Thing::Place(place, None), "'during' must be inside the scenario");
             }
         }
@@ -231,6 +212,13 @@ impl Model<'_> {
         let Some(type_) = &target.type_ else {
             return Err(format!("'{path}' is {}, not a value", with_article(target.what.as_str())));
         };
+        let is_change = test.flag("change");
+        if is_change && !self.is_a_number(type_) {
+            return Err(format!("'change' needs a number, but {path} is {}", a_value_of(type_)));
+        }
+        if is_change && !test.has("during") {
+            return Err("'change' compares with the value at the start of 'during', so it needs 'during'".to_string());
+        }
         let Some((comparison, wanted)) = COMPARISONS.into_iter().find_map(|key| Some((key, test.get(key)?))) else {
             return Ok(());
         };
@@ -242,7 +230,7 @@ impl Model<'_> {
         let spec = Value::Map(choices.map(|c| ("choices".to_string(), c.clone())).into_iter().collect());
         let both = if comparison == "between" { wanted.as_list().unwrap_or(&[]) } else { std::slice::from_ref(wanted) };
         let read: Vec<Value> = both.iter().map(|value| self.checker.read_value(value, type_, Some(&spec))).collect::<Result<_, _>>()?;
-        if let Some(why) = self.never_true(comparison, both, &read, type_, target.spec.as_ref()) {
+        if let Some(why) = self.never_true(comparison, both, &read, type_, target.spec.as_ref(), is_change) {
             let wanted = both.iter().map(Value::show).collect::<Vec<_>>().join(" and ");
             self.warning(report, "bad-value", Thing::Place(place, None), format!("'{comparison}: {wanted}' can never be true, because {why}"));
         }
@@ -251,12 +239,16 @@ impl Model<'_> {
 
     /// Why a test can never be true, if that is so: it asks for a value that this thing cannot have.
     /// `read` has the values that it asks for in base units.
-    fn never_true(&self, comparison: &str, wanted: &[Value], read: &[Value], type_: &str, spec: Option<&Value>) -> Option<String> {
+    /// With `is_change` they are compared with a difference, and that can also be below the lowest value.
+    fn never_true(&self, comparison: &str, wanted: &[Value], read: &[Value], type_: &str, spec: Option<&Value>, is_change: bool) -> Option<String> {
         if !self.is_a_number(type_) {
             return None;
         }
         // The narrower limit counts. A limit that cannot be read was reported with the definition.
         let limit = |key: &str| {
+            if is_change {
+                return None;
+            }
             let written = spec.and_then(|spec| spec.get(key)).or_else(|| self.checker.least(type_).filter(|_| key == "min"))?;
             Some((written, self.checker.check_value(written, type_, None).ok()?))
         };

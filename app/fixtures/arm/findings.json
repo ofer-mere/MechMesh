@@ -2,7 +2,7 @@
  "form": "findings-1",
  "file": "examples/arm/project.yaml",
  "counts": {
-  "error": 0,
+  "error": 1,
   "warning": 0,
   "not-checked": 3,
   "placeholder": 2,
@@ -99,6 +99,19 @@
    "on": {
     "kind": "part",
     "path": "force_sensor"
+   }
+  },
+  {
+   "level": "error",
+   "rule": "cannot-run-yet",
+   "text": "'corrupt' is not built yet: no link of this version changes bytes on their way",
+   "file": "examples/arm/project.yaml",
+   "line": null,
+   "variant": null,
+   "place": "scenarios.pick_with_faults.events[2]",
+   "on": {
+    "kind": "project",
+    "path": ""
    }
   },
   {

@@ -144,7 +144,7 @@ fn set_and_can_set() {
         let view = as_json(&checker.view(&project.file).unwrap());
         let things = view["values"]["things"].as_array().unwrap();
         let all: Vec<(&Json, &Json)> = things.iter().flat_map(|one| one["values"].as_array().unwrap().iter().map(move |value| (&one["on"], value))).collect();
-        let few = if all.len() > 150 { step(23) } else { step(3) };
+        let few = if all.len() > 150 { step(17) } else { step(3) };
         for (on, value) in all.into_iter().step_by(few) {
             let Some(typed) = value["text"].as_str() else { continue };
             let request = json!([{ "set": { "on": on, "key": value["key"], "typed": typed } }]);

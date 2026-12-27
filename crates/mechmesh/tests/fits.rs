@@ -58,7 +58,7 @@ fn a_port_that_is_taken_goes_nowhere_until_its_link_is_away() {
 #[test]
 fn the_order_of_the_types() {
     let is = answer(&["examples/ground-robot", "switch.p5"]);
-    let first = end(&is, "port", "switch.p6");
+    let first = end(&is, "port", "laptop.eth0");
     assert!(first.contains("lib/ethernet-cable"), "{first}");
     let types = first.split(' ').nth(1).unwrap();
     assert!(types.starts_with("lib/ethernet-cable"), "{first}");

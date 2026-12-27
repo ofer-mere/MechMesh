@@ -3,7 +3,7 @@
 use crate::fit::way_name;
 use crate::model::{Body, Model, Motion, Part};
 use crate::place::Thing;
-use crate::report::Report;
+use crate::report::{Level, Report};
 use indexmap::IndexMap;
 use mm_types::Value;
 use std::collections::{BTreeSet, HashSet};
@@ -83,6 +83,16 @@ impl Model<'_> {
                     self.error(report, "motion-source", Thing::Body(name), message);
                 }
                 Some(part) => {
+                    let is_named_inside = match body.motion {
+                        Motion::By(_) => self.is_alone || !body.prefix.is_empty(),
+                        _ => self.moved_from_inside.contains(&body.prefix),
+                    };
+                    if is_named_inside && part.moves() != "one-body" {
+                        let message = format!(
+                            "is moved by {by}, which can move many bodies, and an assembly cannot bring such a part: two robots could then never push each other. Write motion: free. The project names the part that moves it"
+                        );
+                        self.error(report, "assembly-motion", Thing::Body(name), message);
+                    }
                     moved.entry(by.clone()).or_default().push(name);
                     let is_physics = !part.def.strings("reads").is_empty() && part.def.map("ports").is_empty();
                     if !body.facts.has("mass") && !body.facts.has("model") && is_physics {
@@ -165,6 +175,7 @@ impl Model<'_> {
         let writes: BTreeSet<&str> = part.def.strings("writes").into_iter().chain(part.way_facts().strings("writes")).collect();
         let mut needs = writes.clone();
         needs.extend(part.def.strings("reads").into_iter().chain(part.way_facts().strings("reads")));
+        let needs_joint = needs.iter().any(|word| word.starts_with("joint"));
         if part.body.is_none() && !needs.is_empty() && can == "nothing" && !part.is_off() {
             let needs: Vec<&str> = needs.into_iter().collect();
             self.error(report, "needs-body", Thing::Part(path), format!("uses {} from the world, so it must be on a body", needs.join(", ")));
@@ -183,6 +194,10 @@ impl Model<'_> {
             if !is_on_a_bench && !names_one(body.facts.get(&format!("{word}s")), name) {
                 self.error(report, &format!("unknown-{word}"), Thing::Part(path), format!("body {on} has no {word} '{name}'"));
             }
+        }
+        if part.joint.as_deref().is_some_and(|joint| joint != "none") && body.is_some() && !needs_joint {
+            let message = format!("stands at the joint '{}', but it neither drives nor measures one, so it moves nothing", part.joint.as_deref().unwrap_or(""));
+            self.add_finding(report, Level::Notice, "moves-nothing", Thing::Part(path), message);
         }
         if part.joint.is_none() && ["joint_torque", "joint_velocity", "joint_position"].iter().any(|w| writes.contains(w)) {
             self.error(report, "needs-joint", Thing::Part(path), "drives a joint, so it needs 'joint'. On a bench without an arm, write joint: none");

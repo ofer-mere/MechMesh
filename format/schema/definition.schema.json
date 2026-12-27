@@ -183,8 +183,26 @@
         "ports_notice_cut": { "type": "boolean", "description": "true: the parts at the ends see at once that the link is cut, as with a network cable. false: they only notice that nothing arrives" },
         "usual_for": { "$ref": "#/$defs/families", "description": "If several link types join the same ports, a tool offers this one first" },
         "simulated": { "const": false, "description": "Only the checker uses this type. No data travels on it" },
-        "smallest_delay": { "$ref": "common.schema.json#/$defs/quantity", "description": "The delay every link of this type always has. More than zero" },
-        "who_sends": { "enum": ["lowest-identifier", "first-to-start", "controller-asks"], "description": "How a bus decides who goes first" },
+        "smallest_delay": { "$ref": "common.schema.json#/$defs/quantity", "description": "The delay every link of this type always has. More than zero. With 'who_sends: controller-asks' it is not added to an exchange: it only says how far the engine can look ahead" },
+        "who_sends": { "enum": ["lowest-identifier", "first-to-start", "controller-asks", "one-driver"], "description": "How a bus decides who goes first. one-driver: only one port may drive the wire, and all others read it. A word for wires that several ports can pull down may come later" },
+        "sends_again": { "type": "boolean", "default": false, "description": "true: the ports of this type send again by themselves what did not arrive. The summary or the realism label says when a waiting piece is given up" },
+        "break_test": {
+          "description": "How a test can break a link of this type on purpose, and how it sees that. Without it, 'mechmesh test --break-links' leaves such links out and says so",
+          "type": "object", "additionalProperties": false, "required": ["shows"],
+          "properties": {
+            "slow": {
+              "description": "How to make it worse while it still works", "type": "object", "additionalProperties": false, "required": ["to"],
+              "properties": {
+                "set": { "$ref": "common.schema.json#/$defs/name", "description": "A condition or a fault of this type" },
+                "each_port": { "$ref": "common.schema.json#/$defs/name", "description": "Or a value of every port that can have it" },
+                "to": { "$ref": "common.schema.json#/$defs/value" }
+              },
+              "oneOf": [ { "required": ["set"] }, { "required": ["each_port"] } ]
+            },
+            "shows": { "$ref": "common.schema.json#/$defs/name", "description": "An output of the link that only rises, such as delivered" },
+            "rises": { "enum": ["while-working", "at-cut-and-repair"], "default": "while-working", "description": "at-cut-and-repair: a wire that says nothing by itself, but whose cut and repair a reader sees" }
+          }
+        },
         "keeps_order": { "type": "boolean", "description": "true: nothing overtakes. Needed if the type has jitter" },
         "tight_chain": { "const": true, "description": "The engine runs the parts that pass frames on it as one participant" },
         "reads": { "$ref": "#/$defs/world" },
@@ -198,7 +216,7 @@
           "then": { "required": ["sides"], "not": { "required": ["joins"] } },
           "else": { "required": ["joins"], "not": { "required": ["sides"] } } },
         { "if": { "required": ["simulated"] },
-          "then": { "not": { "anyOf": [ { "required": ["ways"] }, { "required": ["smallest_delay"] }, { "required": ["who_sends"] }, { "required": ["conditions"] } ] } },
+          "then": { "not": { "anyOf": [ { "required": ["ways"] }, { "required": ["smallest_delay"] }, { "required": ["who_sends"] }, { "required": ["conditions"] }, { "required": ["break_test"] }, { "required": ["sends_again"] } ] } },
           "else": { "required": ["smallest_delay", "ways", "default_way", "ports_notice_cut"],
             "if": { "properties": { "shape": { "const": "bus" } } }, "then": { "required": ["who_sends"] }, "else": { "not": { "required": ["who_sends"] } } } }
       ]

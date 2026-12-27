@@ -1,0 +1,1 @@
+error | link-circle | * | "Take one link"

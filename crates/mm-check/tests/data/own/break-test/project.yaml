@@ -1,0 +1,10 @@
+format: 1
+kind: project
+name: p
+libraries: { lib: ./lib }
+world: { start: "2026-06-01T10:00:00Z", seed: 1 }
+components:
+  a: { type: unknown, has_ports: { u: { type: uart, unknown: [baud], level: 3.3V } } }
+  b: { type: unknown, has_ports: { u: { type: uart, unknown: [baud], level: 3.3V } } }
+links:
+  l: { cable: lib/line, ports: [a.u, b.u] }
