@@ -1,4 +1,7 @@
+use crate::Checker;
+use crate::system::Checked;
 use mm_contract::{Present, System, TestSpec};
+use mm_types::Time;
 
 /// A project that fits together, with one scenario chosen: all that the session needs to run it and to judge the run. Plain data.
 ///
@@ -22,5 +25,20 @@ impl Prepared {
     /// Without tests and without a script.
     pub fn new(system: System, present: Present) -> Prepared {
         Prepared { system, tests: vec![], script: None, present }
+    }
+}
+
+impl Checker {
+    /// Turns a project that was read and checked into what a run needs, with one scenario chosen.
+    ///
+    /// `checked`: from [`Checker::system`], without an error in its report. `scenario`: a name. None: the only one of the project, or none if the
+    /// project has none; with several it is refused. `end`: the last moment of the run in place of the duration of the scenario; needed if there is
+    /// no scenario.
+    ///
+    /// The error is a list of plain sentences for the user, each with the name of the thing: everything that stands in the way, not only the first.
+    /// It says only what the files say. Whether this program has a behaviour or a kind of link is asked later, by the session.
+    pub fn prepared(&self, checked: &Checked, scenario: Option<&str>, end: Option<Time>) -> Result<Prepared, Vec<String>> {
+        let _ = (checked, scenario, end);
+        todo!("milestone 3, the package of the checker")
     }
 }
