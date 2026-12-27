@@ -177,7 +177,7 @@ fn who_goes_next(make: Make) {
     let plan = bus(make);
     let order = |list: &[(u64, Do)]| {
         let said = plan.run_with(list, &willing, S);
-        said.tx.iter().filter(|(_, s)| matches!(s.item, Item::Request(_))).map(|(at, s)| (*at, s.from.part().to_string())).collect::<Vec<_>>()
+        said.tx.iter().map(|(at, s)| (*at, s.from.part().to_string())).collect::<Vec<_>>()
     };
     let expect = |names: [&str; 3]| [(0, names[0].to_string()), (387_500, names[1].to_string()), (775_000, names[2].to_string())];
     // The address before the moment
@@ -320,7 +320,7 @@ fn the_asker_goes_away(make: Make) {
             let said = bus(make).run_with(&list, &willing, S);
             assert_eq!(said.only(&["drop"]), [format!("{at} drop 0 a.i2c {why}"), format!("{at} drop 1 b.i2c {why}")]);
             assert_eq!((moments(&said, "low.i2c").len(), said.heard("a.i2c").len(), said.heard("b.i2c").len()), (understood, 0, 0));
-            let asked: Vec<_> = said.tx.iter().filter(|(_, s)| matches!(s.item, Item::Request(_))).map(|(_, s)| s.n.get()).collect();
+            let asked: Vec<_> = said.tx.iter().map(|(_, s)| s.n.get()).collect();
             assert_eq!((asked, said.only(&["shows"])), (vec![0], vec![format!("{} shows count=0/2/0", at + 1).as_str()]));
         }
     }
@@ -389,6 +389,7 @@ enum Wrong {
     RefusedEndsEarly,
     StuckOnlyLater,
     AllStuckAtOnce,
+    HealsWithTheBus,
 }
 
 struct End {
@@ -628,6 +629,10 @@ impl Link for Bus {
     }
     fn change(&mut self, t: Time, change: &LinkChange) -> Result<(), ChangeError> {
         self.can_change(change)?;
+        let whole = matches!(change, LinkChange::Restore | LinkChange::Set { value: Value::Switch(false), .. });
+        if let Some(runs) = self.runs.as_mut().filter(|_| whole && self.wrong == Wrong::HealsWithTheBus) {
+            runs.silent = false;
+        }
         let gone = match change {
             LinkChange::Cut => {
                 self.cut = true;
@@ -739,6 +744,7 @@ fn every_check_can_be_passed_and_finds_its_wrong_bus() {
         RefusedEndsEarly: a_device_refuses_a_byte;
         StuckOnlyLater: a_cut_in_the_middle_of_a_request, who_waits_on_a_stuck_bus;
         AllStuckAtOnce: who_waits_on_a_stuck_bus;
+        HealsWithTheBus: a_cut_in_the_middle_of_a_request;
     ];
     try_checks(CHECKS, &|s, e, _| wrong_bus(Wrong::Nothing, s, e), wrong);
 }

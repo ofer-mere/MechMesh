@@ -390,6 +390,7 @@ enum Wrong {
     TellsThePowerless,
     TakesARateOfNothing,
     MadeWithARateOfNothing,
+    SaysNothingOfCut,
     CountsOnlyDraws,
     Overtakes,
     DelayOfNow,
@@ -698,7 +699,7 @@ impl Link for Cable {
     }
     fn can_change(&self, change: &LinkChange) -> Result<(), ChangeError> {
         if matches!(change, LinkChange::Set { key, value: Value::Decimal(rate), .. } if key == "rate_limit" && rate.get().is_zero()) && self.wrong != Wrong::TakesARateOfNothing {
-            return Err(ChangeError::new("nothing could ever leave; to stop a link, cut it"));
+            return Err(ChangeError::new(if self.wrong == Wrong::SaysNothingOfCut { "no" } else { "nothing could ever leave; to stop a link, cut it" }));
         }
         let good = match change {
             LinkChange::Cut | LinkChange::Restore => true,
@@ -772,6 +773,7 @@ fn every_check_can_be_passed_and_finds_its_wrong_cable() {
         TellsThePowerless: who_is_told;
         TakesARateOfNothing: what_can_change;
         MadeWithARateOfNothing: what_a_cable_is;
+        SaysNothingOfCut: what_a_cable_is, what_can_change;
         CountsOnlyDraws: luck_counts_every_frame;
         Overtakes: the_delay_changes;
         DelayOfNow: the_delay_changes;
