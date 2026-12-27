@@ -176,7 +176,7 @@ impl Wire {
 
 impl Link for Wire {
     fn facts(&self) -> LinkFacts {
-        LinkFacts::new(self.smallest)
+        LinkFacts::new(self.smallest + self.delay)
     }
 
     fn offer(&mut self, at: Time, from: &PortName, item: &Offer) -> Result<(), LinkError> {

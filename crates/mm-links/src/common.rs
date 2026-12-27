@@ -1,7 +1,8 @@
 //! What several links do in the same way: whether a port is there, the values that a project or an event gives, and the numbers of a link.
 
-use mm_contract::{ChangeError, LinkSpec, PortName, Sender, Value};
-use mm_types::{Count, LONGEST_RUN, Time};
+use mm_contract::{ChangeError, LinkSpec, PortName, Report, Sender, Value, What};
+use mm_types::{Count, LONGEST_RUN, Share, Time};
+use std::collections::VecDeque;
 
 /// Whether the plug of a port is inside and its part has power.
 pub struct Contact {
@@ -45,12 +46,57 @@ impl Contact {
     }
 }
 
+/// What a link will say to one port, by rising time.
+pub struct Words(VecDeque<(Time, What)>);
+
+impl Words {
+    pub fn new() -> Words {
+        Words(VecDeque::new())
+    }
+
+    /// Every word of a link comes the same time after its cause, so a later one never comes before this one. A moment that cannot be written lies
+    /// behind the end of every run, and nothing is said then.
+    pub fn add(&mut self, now: Time, after: u64, what: What) {
+        self.0.extend(now.after(after).ok().map(|at| (at, what)));
+    }
+
+    /// One item more was refused: one report for each instant, with the sum.
+    pub fn refused(&mut self, now: Time, after: u64) {
+        let same = self.0.iter_mut().rev().take_while(|w| Ok(w.0) == now.after(after));
+        let sum = same.filter_map(|w| if let What::QueueFull { count } = &mut w.1 { Some(count) } else { None }).next();
+        match sum {
+            Some(count) => *count = number(count.get() + 1),
+            None => self.add(now, after, What::QueueFull { count: number(1) }),
+        }
+    }
+
+    pub fn next(&self) -> Option<Time> {
+        self.0.front().map(|w| w.0)
+    }
+
+    pub fn say(&mut self, t: Time, to: &PortName, out: &mut Vec<Report>) {
+        while self.next() == Some(t) {
+            out.extend(self.0.pop_front().map(|(_, what)| Report::new(to.clone(), what)));
+        }
+    }
+
+    pub fn forget(&mut self) {
+        self.0.clear();
+    }
+}
+
 /// The value of `delay`, in nanoseconds, on top of the smallest delay of the link.
 pub fn delay(value: &Value, smallest: u64) -> Result<u64, String> {
     let Value::Whole(ns) = value else { return Err("a delay must be a whole number of nanoseconds".into()) };
     let ns = u64::try_from(ns.get()).map_err(|_| "a delay cannot be below 0")?;
     // Both are at most 2^53, so the sum has room
     if smallest + ns > LONGEST_RUN.ns() { Err(format!("a delay of {} ns is longer than the longest run", smallest + ns)) } else { Ok(ns) }
+}
+
+/// The value of a share, such as `loss`.
+pub fn share(value: &Value) -> Result<Share, String> {
+    let Value::Decimal(share) = value else { return Err("a share must be given as an exact decimal, also 0 and 1".into()) };
+    Share::new(*share).map_err(|e| e.to_string())
 }
 
 /// A sentence about a value that a link cannot use. `link`: `the signal wire stop_line`.
@@ -60,13 +106,17 @@ pub fn bad(link: &str, key: &str, why: &str) -> String {
 
 /// Refuses what no link of this kind has: a setting that is not in `settings`, and ports that send again by themselves.
 pub fn refuse_the_unknown(spec: &LinkSpec, link: &str, settings: &[&str]) -> Result<(), String> {
-    if let Some(unknown) = spec.settings.keys().find(|k| !settings.contains(&k.as_str())) {
-        return Err(format!("MechMesh cannot run the setting {unknown:?} of {link} yet"));
-    }
     if spec.sends_again {
         return Err(format!("MechMesh cannot run {link}: its definition says that the ports send again what a cut destroys, and this kind of link does not do that"));
     }
-    Ok(())
+    unknown_settings(spec, link, settings)
+}
+
+pub fn unknown_settings(spec: &LinkSpec, link: &str, settings: &[&str]) -> Result<(), String> {
+    match spec.settings.keys().find(|k| !settings.contains(&k.as_str())) {
+        Some(unknown) => Err(format!("MechMesh cannot run the setting {unknown:?} of {link} yet")),
+        None => Ok(()),
+    }
 }
 
 /// Walks through the conditions of a project. `take` answers false for one that this kind of link does not have.
