@@ -16,4 +16,4 @@ settings:
   length: { type: length, default: 0.3m, min: 0m, max: 1000m }
 default_way: model
 ways:
-  model: { kind: model, behaviour: serial-wire, modelled: behaviour, checked: not-checked }
+  model: { kind: model, behaviour: serial-wire, modelled: behaviour, checked: not-checked, not_modelled: ["length: it is not simulated, and changes neither delay nor loss"] }
