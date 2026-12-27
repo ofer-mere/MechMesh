@@ -90,6 +90,9 @@ impl Model<'_> {
             // The same port again says nothing new.
             let Some((low, high)) = self.range(source.port.get("voltage"), "voltage").filter(|_| seen.insert(source.name)) else { continue };
             let work = &self.checker.work;
+            if report.is_full() {
+                return;
+            }
             if from_all.is_some_and(|from| low < from) || to_all.is_some_and(|to| high > to) {
                 if !work.spend(loads.len()) {
                     return;

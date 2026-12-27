@@ -69,7 +69,7 @@ impl Model<'_> {
         }
         self.check_common_protocol(path, link, &ends, report);
         self.check_part_settings(path, link, &ends, report);
-        if link.shape == "air" && !self.cut_links.contains(path) {
+        if link.shape == "air" {
             self.check_air(path, link, &ends, report);
         }
         self.check_roles(path, &ends, report);
@@ -161,6 +161,9 @@ impl Model<'_> {
             let Some(clock) = self.number(controller.port.get("clock"), "frequency").filter(|clock| *clock > lowest) else { continue };
             if !seen.insert(controller.name) {
                 continue;
+            }
+            if report.is_full() {
+                return;
             }
             if !self.checker.work.spend(limits.len()) {
                 return;

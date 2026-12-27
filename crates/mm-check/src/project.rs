@@ -8,7 +8,7 @@ use crate::place::At;
 use crate::ports::AllPortLists;
 use crate::protocols::Protocols;
 use crate::report::{Finding, Level, Report};
-use crate::values::holds_name;
+use crate::values::{holds_name, unescaped};
 use crate::view::Drawing;
 use crate::wording::names;
 use crate::work::Budget;
@@ -124,7 +124,8 @@ impl Checker {
                 // The system has a largest size of its own. But each variant writes it out again.
                 self.work.look(10 * model.size());
             }
-            model.override_values(changes, "", report);
+            let changes = changes.iter().map(|(path, value)| (path.clone(), unescaped(value))).collect();
+            model.override_values(&changes, "", report);
             model.check(report);
             if !self.work.is_over() {
                 model.check_scenarios(project, report);
@@ -202,9 +203,9 @@ impl Checker {
             }
             match kind {
                 "layout" => {
-                    let is_part = |n: &String| base.parts.contains_key(n) || base.assemblies.contains_key(n) || base.groups.contains_key(n) || base.is_lost(n);
+                    let is_part = |n: &String| base.parts.contains_key(n) || base.assemblies.contains_key(n) || base.groups.contains_key(n) || base.is_lost_part(n);
                     let parts = data.map("components").keys().filter(|n| !is_part(n));
-                    for name in parts.chain(data.map("links").keys().filter(|n| !base.links.contains_key(*n) && !base.is_lost(n))) {
+                    for name in parts.chain(data.map("links").keys().filter(|n| !base.links.contains_key(*n) && !base.is_lost_link(n))) {
                         report.warning("stale-layout", &shown, format!("'{name}' is not in the project"));
                     }
                     layout = Some(data);
@@ -230,7 +231,7 @@ impl Checker {
                     for reference in data.map("real_ports").keys() {
                         let (part, port) = crate::wiring::split_port(reference);
                         let can_be_real = base.parts.get(part).is_some_and(|p| p.def.map("ways").values().any(|w| w.map("host_ports").contains_key(port)));
-                        if !can_be_real && !base.is_lost(part) {
+                        if !can_be_real && !base.is_lost_part(part) {
                             report.error("unknown-port", &shown, format!("{reference} cannot be joined to real hardware"));
                         }
                     }
@@ -276,7 +277,7 @@ impl Checker {
 /// `$(name)` belongs to the parts, links and bodies of a file. In the rest of a project nothing is put in its place,
 /// so it would be used as it is written.
 fn check_no_names(at: &At, project: &Value, report: &mut Report) {
-    const WHY: &str = "nothing is put in the place of $( here. Write the value itself";
+    const WHY: &str = "nothing is put in the place of $( here. Write the value itself, or $$( for a plain $(";
     let mut tell = |at: At, value: &Value| {
         if holds_name(value) {
             report.error("unknown-substitution", at, WHY);

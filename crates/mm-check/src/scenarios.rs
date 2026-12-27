@@ -107,7 +107,14 @@ impl Model<'_> {
         };
         let path = event.text(verb);
         if self.leads_to_lost(path) {
-            return Ok(());
+            // What it is stands in the file all the same.
+            let is_link = self.is_lost_link(path);
+            let is_part = self.is_lost_part(path);
+            return match verb {
+                "cut" | "restore" if is_part && !is_link => Err(format!("'{path}' (component) cannot be used with '{verb}'")),
+                "power_off" | "power_on" | "restart" if is_link && !is_part => Err(format!("'{path}' (link) cannot be used with '{verb}'")),
+                _ => Ok(()),
+            };
         }
         let target = self.resolve(path)?;
         let what = target.what;
@@ -234,7 +241,7 @@ impl Model<'_> {
         let choices = target.spec.as_ref().and_then(|s| s.get("choices"));
         let spec = Value::Map(choices.map(|c| ("choices".to_string(), c.clone())).into_iter().collect());
         let both = if comparison == "between" { wanted.as_list().unwrap_or(&[]) } else { std::slice::from_ref(wanted) };
-        let read: Vec<Value> = both.iter().map(|value| self.checker.check_value(value, type_, Some(&spec))).collect::<Result<_, _>>()?;
+        let read: Vec<Value> = both.iter().map(|value| self.checker.read_value(value, type_, Some(&spec))).collect::<Result<_, _>>()?;
         if let Some(why) = self.never_true(comparison, both, &read, type_, target.spec.as_ref()) {
             let wanted = both.iter().map(Value::show).collect::<Vec<_>>().join(" and ");
             self.warning(report, "bad-value", Thing::Place(place, None), format!("'{comparison}: {wanted}' can never be true, because {why}"));

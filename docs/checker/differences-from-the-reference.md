@@ -181,6 +181,17 @@ O15. **Open on purpose: a run gives its unit to numbers that are no quantities.*
 O16. **One name for two protocols in two libraries** (one defines `zap`, also called `zip`; another defines `zip`) is a `name-clash`.
 O17. **Time.** The ports of a link are compared in groups and not pair by pair, a quote has at most 4 KiB and is read once, and the work of a check is counted and has a limit. The times are in the README of this folder.
 
+**Open since the review of 27 December 2026.** An independent reader found these; none of them lets a wrong project pass without a word.
+
+- An unknown type inside an assembly is not reported when the whole library is checked, only when the assembly file itself is checked or a project uses the assembly.
+- An en dash before a number ("–40 °C") is read as a sign that nobody can tell from a hyphen, so the quote is evidence for 40 and for -40.
+- With `by: range`, the quote "±5%" alone is evidence for `5V`.
+- "2400, 4800, 460kbps" is no evidence for a plain `2400` in a list of serial speeds, because the unit at the end counts for each number.
+- The lowest value of a quantity also holds for a setting that means a difference, such as a frequency error below 0. No real part has one.
+- A library that is the folder in which the checker runs is shown with an empty place.
+- Signs that change the direction or the look of a text (such as U+202E) go into a message as they are.
+- The question which link fits between two ports does not know which other parts could not be read.
+
 **Which folders may a project or library name under `libraries`?** Decided: any folder, also `../my-library`, because a shared library often lies beside the project. A project of a stranger can so make the checker read YAML files elsewhere on the PC, and a message can quote a few words of them. So a finding about such a library names the folder where it really is. The limits above hold for these folders too.
 
 **Helper files that are symbolic links** (`project.lock.yaml` and the others) must lead to a file inside the folder of the project, or they are not read.

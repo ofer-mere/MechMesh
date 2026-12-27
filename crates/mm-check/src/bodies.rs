@@ -76,7 +76,7 @@ impl Model<'_> {
         self.check_body_values(name, &body.facts, report);
         if let Some(by) = self.motion(body) {
             match self.parts.get(&by) {
-                None if self.is_lost(&by) => {}
+                None if self.is_lost_part(&by) => {}
                 None => self.error(report, "motion-source", Thing::Body(name), format!("is moved by '{by}', which does not exist")),
                 Some(part) if part.moves() == "nothing" => {
                     let message = format!("is moved by {by}, but {} with way '{}' does not compute motion", part.def.text("id"), way_name(&part.way));
@@ -148,7 +148,7 @@ impl Model<'_> {
     fn check_place(&self, path: &str, part: &Part, moved: &Moved, report: &mut Report) {
         let can = part.moves();
         let moves = moved.get(path).map_or(&[][..], Vec::as_slice);
-        if can != "nothing" && moves.is_empty() && !self.has_losses() {
+        if can != "nothing" && moves.is_empty() && !self.lost_movers.contains(path) {
             let message = format!("computes motion with way '{}', but no body is moved by it. Name it in 'motion', or set its way to none", way_name(&part.way));
             self.error(report, "motion-source", Thing::Part(path), message);
         }

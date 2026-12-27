@@ -254,7 +254,11 @@ impl Model<'_> {
             slots.iter().filter(|(file, _)| given.contains_key(*file)).filter_map(|(file, slot)| Some((file.as_str(), slot.str("importer")?.to_string()))).collect();
         importers.extend(run.map("settings_files").iter().map(|(file, importer)| (file.as_str(), importer.show())));
         for (file, importer) in importers {
-            if !self.libraries.values().all(|library| library.lacks_code("importers", &importer)) {
+            let is_known = self.libraries.values().any(|library| library.code("importers", &importer).is_some());
+            if !is_known && !self.libraries.values().all(|library| library.lacks_code("importers", &importer) == Some(Level::Error)) {
+                let message = format!("run.settings_files: nobody knows the importer '{importer}'. A library that could not be read may list it");
+                self.note(report, "unknown-behaviour", Thing::Part(path), message);
+            } else if is_known {
                 self.note(report, "settings-file", Thing::Part(path), format!("'{file}' was not read, because no importer can be run yet"));
             } else {
                 let message = format!("run.settings_files: importer '{importer}' is not listed in library.yaml under importers");

@@ -28,6 +28,7 @@ The lead of the project decided some points where a document and the program did
 - A finding about a library folder has the folder as its place, as it really is: without `..`, and with symbolic links followed. **[chosen for the repair of 27 December 2026]**
 - Such a path is shown from the folder in which the checker runs, always with `/`, and in full if the file is not below that folder. **[chosen for the repair of 27 December 2026]**
 - One mistake gives one finding: what only points at a part, a link or a library that could not be read gives none of its own, also not in variants, scenarios, tests, flows, `motion` and the local file. **[chosen for the repair of 27 December 2026]**
+- A missing way (`no-route`) and a part that moves no body are still told, if nothing that could not be read can be the reason. **[chosen for the repair of 27 December 2026]**
 - "Needs a library of its own" below means: the mistake is in a definition or in `library.yaml`, so a project with the core library alone cannot show it. **[code only]**
 
 ## `after-the-end`
@@ -39,7 +40,7 @@ The lead of the project decided some points where a document and the program did
 - An event exactly at the end of the duration still happens, so it is no mistake. **[design notes]**
 - For a test, the end of `during` is compared with the duration; the place is `scenarios.NAME.tests.TEST`, and a test of the project itself is compared with each scenario. **[code only]**
 - A `during` whose first time is later than its second is `bad-value` and not this rule, and two equal times are a moment and no mistake. **[decided 27 December 2026]**
-- Times below 0 are not reported. **[document: docs/checker/differences-from-the-reference.md]**
+- A time below 0 is `bad-value`, and not this rule. **[chosen for the repair of 27 December 2026]**
 - Two events that touch the same thing at one time are `events-clash`, and a time that cannot be read is `bad-value`. **[code only]**
 - Needs a scenario. **[code only]**
 
@@ -97,6 +98,7 @@ The lead of the project decided some points where a document and the program did
 - The short name `this` is reserved; the place is the file that uses it, and in a project nothing else is checked then. **[code only]**
 - A published library with a version, such as `some/lib@1.0`, is an error, because MechMesh cannot fetch libraries yet; the place is the file that names it. **[code only]**
 - The rest of a project with a published library is still checked, and the parts of that library give no finding about it. **[decided 27 December 2026]**
+- A protocol or an importer that no library in reach knows gives `not-checked`, with `unknown-protocol` or `unknown-behaviour`, because the library that could not be read may define it. **[chosen for the repair of 27 December 2026]**
 - The core library alone may say `builtin: true` about its code. **[document: library/library.yaml]**
 - A type with a short name that is not under `libraries` is `unknown-library`, and the same in `based_on` is `based-on`. **[code only]**
 - A folder inside a library that cannot be read, or a file of a library that leads out of it, is `library-file`. **[document: docs/checker/differences-from-the-reference.md]**
@@ -270,6 +272,7 @@ The lead of the project decided some points where a document and the program did
 - The unknown name is replaced by nothing, so other findings about the value can follow. **[code only]**
 - A command of the user such as `echo $(date)` is an error, and the message says how to write a plain `$(`. **[decided 27 December 2026]**
 - In variants, scenarios, flows and the world nothing is replaced, and a `$(` there is an error that says so; its place is the value that holds the `$(`. **[decided 27 December 2026]**
+- `$$(` is no mistake there either; a variant puts it in as a plain `$(`. A `$(` without a `)` behind it is plain text everywhere. **[chosen for the repair of 27 December 2026]**
 - Needs no second library, layout, lock or scenario. **[code only]**
 
 ## `unknown-type`
@@ -277,6 +280,7 @@ The lead of the project decided some points where a document and the program did
 - A component or a link has a type that its library does not have. **[code only]**
 - The place is the part or the link. **[code only]**
 - It is reported at each part or link that writes the type, but only once for a counted part, with the counted name (`wheel`) as the place. **[decided 27 December 2026]**
+- An assembly has the type once, so all copies of the assembly have one finding, with the counted names as the place: `robot/gps` for `robot1/gps` and `robot2/gps`. **[chosen for the repair of 27 December 2026]**
 - A definition file that exists but is broken is reported once, at the file, and the parts that use it give no finding with this rule. **[decided 27 December 2026]**
 - The type exists but is of the wrong kind, such as a link type for a component: `wrong-kind`. **[code only]**
 - A definition that is only a base for others is `base-only`. **[document: examples/broken/31-base-only.yaml]**
@@ -356,7 +360,7 @@ The lead of the project decided some points where a document and the program did
 - What looks like a unit is a list in `format/vocabulary/units.yaml`; the raised signs `·`, `⁻¹` and `²` are read, so `500 mN·m` is 0.5Nm. **[chosen for the repair of 27 December 2026]**
 - A minus sign directly before a number counts, as `-` and as `−`: `-40 °C` is no evidence for 40degC. **[chosen for the repair of 27 December 2026]**
 - The sign between two numbers (`3.0-3.6 V`) and after a letter (`Supply-3.3 V`) is a hyphen and no minus. **[chosen for the repair of 27 December 2026]**
-- If nobody can tell which of the two it is, as in `- 40 °C` or `3.0 -3.6 V`, the quote is evidence for both. **[chosen for the repair of 27 December 2026]**
+- If nobody can tell which of the two it is, as in `- 40 °C` or `3.0 -3.6 V`, or with an en dash, the quote is evidence for both. **[chosen for the repair of 27 December 2026]**
 - With `by: range`, `±` is read with its unit, also `%` and `ppm`, and also when it stands at the start of the next quoted line; the ends are the number less and more the tolerance, and the tolerance itself is no end. **[chosen for the repair of 27 December 2026]**
 - One unit at the end of a list counts for each number of the list. **[chosen for the repair of 27 December 2026]**
 - A number without a unit is a speed of data if the setting is one, also when only the base of the definition says its type. **[chosen for the repair of 27 December 2026]**

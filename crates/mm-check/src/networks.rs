@@ -114,7 +114,8 @@ impl Model<'_> {
     /// The size of an IPv6 network says less than that of an IPv4 network, and there are no rules for it yet.
     fn tell_ipv6(&self, link: &str, ports: &[PortName], report: &mut Report) {
         let is_ipv6 = |port: &PortName| self.ip_address(*port).is_some_and(|(address, _)| address.address.is_ipv6());
-        if ports.len() > 1 && ports.iter().any(is_ipv6) {
+        // One address alone has nothing to be compared with.
+        if ports.iter().filter(|port| self.ip_address(**port).is_some()).count() > 1 && ports.iter().any(is_ipv6) {
             self.note(report, "ip-networks-differ", Thing::Link(link), "IPv6 networks are not compared yet");
         }
     }

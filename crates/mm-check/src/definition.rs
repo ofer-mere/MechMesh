@@ -7,7 +7,7 @@ use crate::evidence::paths_of;
 use crate::library::Library;
 use crate::place::At;
 use crate::ports::expand_ports;
-use crate::report::Report;
+use crate::report::{Level, Report};
 use crate::values::{compare, overlay, weight};
 use crate::wording::{names, show_or_none};
 use indexmap::IndexMap;
@@ -124,8 +124,8 @@ impl Checker {
         self.check_setup(d, &ports, report, library);
         let ways = d.map("ways");
         for (slot, file) in d.get("payload").map(|p| p.map("files")).into_iter().flatten() {
-            if let Some(importer) = file.str("importer").filter(|i| library.lacks_code("importers", i)) {
-                report.error("unknown-behaviour", at, format!("file '{slot}': importer '{importer}' is not listed in library.yaml under importers"));
+            if let Some((importer, level)) = file.str("importer").and_then(|i| Some((i, library.lacks_code("importers", i)?))) {
+                report.add(level, "unknown-behaviour", at, format!("file '{slot}': importer '{importer}' is not listed in library.yaml under importers{}", or_unread(level)));
             }
             for way in file.strings("needed_by") {
                 if !ways.contains_key(way) {
@@ -305,8 +305,8 @@ impl Checker {
                 }
             }
             for (key, table) in [("behaviour", "behaviours"), ("adapter", "adapters")] {
-                if let Some(code) = way.str(key).filter(|c| library.lacks_code(table, c)) {
-                    report.error("unknown-behaviour", at, format!("way '{name}': {key} '{code}' is not listed in library.yaml under {table}"));
+                if let Some((code, level)) = way.str(key).and_then(|c| Some((c, library.lacks_code(table, c)?))) {
+                    report.add(level, "unknown-behaviour", at, format!("way '{name}': {key} '{code}' is not listed in library.yaml under {table}{}", or_unread(level)));
                 }
             }
             if way.text("kind") == "stepped" && d.text("kind") == "component" {
@@ -404,6 +404,11 @@ fn check_sharing(d: &Value, ports: &Map, report: &mut Report) {
             }
         }
     }
+}
+
+/// What a message adds if the answer is not sure.
+fn or_unread(level: Level) -> &'static str {
+    if level == Level::NotChecked { ". A library that could not be read may list it" } else { "" }
 }
 
 #[cfg(test)]
