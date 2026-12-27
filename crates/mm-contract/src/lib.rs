@@ -72,7 +72,7 @@ pub use system::{
     BadLine, BehaviourRef, BreakTest, BusRole, CanLine, Code, EthernetLine, I2cLine, LARGEST_START_OFFSET_NS, Line, LinkSpec, MessageSpec, Parity, PartSpec, PinRole, PortSpec,
     Pull, Rises, SerialLine, SignalLine, Slow, StopsAt, System, Unanswered,
 };
-pub use test::{Compare, How, Looked, Must, TestRecord, TestResult, TestSpec};
+pub use test::{Compare, How, Looked, Must, TestRecord, TestResult, TestSpec, Unit};
 pub use value::{BadNumber, BadWhole, Number, Value, Whole};
 
 /// The number of the contract between engine and part. Every change of a field raises it, also an added one.

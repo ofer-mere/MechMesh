@@ -186,3 +186,13 @@ fn an_error_carries_nothing_else() {
         assert!(text.contains("must carry nothing else") && text.ends_with("text"), "{text}");
     }
 }
+
+/// The judge has no table of units, so the size comes with the word. A size of 0 would be a division by 0.
+#[test]
+fn a_unit_brings_its_size() {
+    let unit = |word: &str, size: &str| Unit::new(word, ExactDecimal::parse(size).unwrap());
+    let shown = |value: i64, unit: Unit| (Decimal::from(value) / unit.size().get()).normalize().to_string() + unit.word();
+    assert_eq!(shown(389_000, unit("ms", "1000000").unwrap()), "0.389ms");
+    assert_eq!(shown(1, unit("%", "0.01").unwrap()), "100%");
+    assert_eq!([unit("ms", "0"), unit("ms", "-1")], [None, None]);
+}

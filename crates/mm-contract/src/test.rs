@@ -4,7 +4,7 @@
 //! The project's checker makes them, `mm-scenario` judges them, and the engine only writes their [`TestRecord`]s.
 
 use crate::{PortName, Value, strict};
-use mm_types::{Count, Time};
+use mm_types::{Count, Decimal, ExactDecimal, Time};
 use serde::{Deserialize, Serialize};
 
 /// One test. It has no written form, because it never leaves the program: the report has its own words.
@@ -15,9 +15,41 @@ pub struct TestSpec {
     /// This test counts only if the tests of these names passed; else it is invalid.
     pub needs: Vec<String>,
     pub how: How,
-    /// The unit in which the user wrote the value that is compared with, `deg/s`. The sentence of the result gives both values in it. None:
-    /// no unit was written, or the value has none.
-    pub unit: Option<String>,
+    /// The unit for the sentence of the result, which gives both values in it: see [`Unit`]. It is the one that the user wrote; of a
+    /// [`Compare::Between`] that of the lower end. A quantity that was written without a unit gets the base unit. None: the value has no unit,
+    /// it is a count, a text or a switch.
+    pub unit: Option<Unit>,
+}
+
+/// A unit, and how large it is. The checker fills it from the table of units; whoever prints a value needs no table.
+///
+/// | Word | `size` | Why |
+/// |---|---|---|
+/// | `ms` | 1000000 | a time is a [`Value::Whole`] in nanoseconds |
+/// | `%` | 0.01 | a share is a fraction from 0 to 1 |
+/// | `rpm` | 6 | all others are in the base unit of the vocabulary, here deg/s |
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Unit {
+    word: String,
+    size: ExactDecimal,
+}
+
+impl Unit {
+    /// `size`: one of this unit, as a [`Value`] counts it. None if it is not above 0, so that nobody divides by 0.
+    pub fn new(word: impl Into<String>, size: ExactDecimal) -> Option<Unit> {
+        (size.get() > Decimal::ZERO).then(|| Unit { word: word.into(), size })
+    }
+
+    /// As it is written, `deg/s`.
+    pub fn word(&self) -> &str {
+        &self.word
+    }
+
+    /// The number to print is the value divided by this. **Only for printing:** the division may round, and a comparison never uses it. If two
+    /// values differ and look the same, the sentence needs more digits.
+    pub fn size(&self) -> ExactDecimal {
+        self.size
+    }
 }
 
 impl TestSpec {

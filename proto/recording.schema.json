@@ -251,8 +251,8 @@
         "name": { "type": "string" },
         "result": { "enum": ["passed", "failed", "invalid"], "description": "invalid: the test could not be judged. That is not passed." },
         "looks": { "$ref": "contract.schema.json#/$defs/Count", "description": "How often it was looked at. A test sees nothing between two looks." },
-        "first_ns": { "$ref": "contract.schema.json#/$defs/Ns", "description": "The first moment that decided it." },
-        "value": { "$ref": "contract.schema.json#/$defs/Value", "description": "The value at that moment." }
+        "first_ns": { "$ref": "contract.schema.json#/$defs/Ns", "description": "The first moment that decided it. Missing: there was none, also for a test that had to hold once and never did." },
+        "value": { "$ref": "contract.schema.json#/$defs/Value", "description": "The value at that moment. Without first_ns the value at the last look." }
       }
     },
     "Run": {
