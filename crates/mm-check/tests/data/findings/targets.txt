@@ -39,7 +39,7 @@ examples/broken/31-base-only.yaml
 examples/broken/32-real-device-in-simulated-time.yaml
 examples/broken/33-no-graphics-card.yaml
 examples/broken/34-events-clash.yaml
-examples/broken/35-mass-changes-in-run.yaml
+examples/broken/35-step-rate-changes-in-run.yaml
 examples/broken/36-restart-kind.yaml
 examples/broken/37-setup-changes-unknown-value.yaml
 examples/broken/38-antenna-without-radio.yaml
@@ -195,8 +195,6 @@ library/components/mesh-radio.yaml
 library/components/message-server.yaml
 library/components/microcontroller-base.yaml
 library/components/microcontroller-board.yaml
-library/components/multibody-physics.yaml
-library/components/multirotor-physics.yaml
 library/components/network-router.yaml
 library/components/robotiq-2f85.yaml
 library/components/rockblock-9603.yaml
@@ -209,7 +207,6 @@ library/components/serial-to-ethernet.yaml
 library/components/telemetry-radio.yaml
 library/components/unlisted-sensor.yaml
 library/components/usb-camera.yaml
-library/components/wheeled-physics.yaml
 library/components/wifi-access-point.yaml
 library/links/can-bus.yaml
 library/links/ethercat-cable.yaml

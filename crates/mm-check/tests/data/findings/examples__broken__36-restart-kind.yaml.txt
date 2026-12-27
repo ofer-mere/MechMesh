@@ -1,6 +1,5 @@
-placeholder[generic-parts] examples/broken/36-restart-kind.yaml: 2 parts are generic. All their values are invented: physics, drive
-not-checked[body-mass] examples/broken/36-restart-kind.yaml robot: has no 'mass' and no 'model', so physics must invent how heavy it is
+placeholder[generic-parts] examples/broken/36-restart-kind.yaml: 1 parts are generic. All their values are invented: drive
 error[bad-value] examples/broken/36-restart-kind.yaml scenarios.one.events[1]: can-motor-drive can restart as cold, not as hot
-notice[cannot-run-yet] examples/broken/36-restart-kind.yaml: can be checked, but not run: the code of 2 parts does not exist yet (differential-drive, motor-drive)
-1 errors, 0 warnings, 1 not checked, 1 about invented values, 1 to know
+notice[cannot-run-yet] examples/broken/36-restart-kind.yaml: can be checked, but not run: the code of 1 parts does not exist yet (motor-drive)
+1 errors, 0 warnings, 0 not checked, 1 about invented values, 1 to know
 exit 1

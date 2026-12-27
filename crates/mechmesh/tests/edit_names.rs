@@ -218,7 +218,7 @@ bodies:
   top: { attached_to: thing, at: [0m, 0m, 1m], motion: fixed }
 components:
   computer: { type: lib/linux-computer, body: thing, at: [1m, 0m, 0m], run: { programs: { thing: echo thing } } }
-  thing: { type: lib/wheeled-physics }
+  thing: { type: lib/scripted-motion }
   wheel: { type: lib/can-motor-drive, count: 2, joint: j$(index), body: thing, settings: { node_id: $(index) }, copies: { wheel1: { body: thing } } }
   robot: { type: lib/field-robot, motion: { by: thing }, settings: { number: 1, code: ./agent }, set: { gps.accuracy: 4m } }
   gps: { type: lib/gps-receiver }

@@ -51,7 +51,7 @@ fn agrees_with_the_reference_checker() {
         }
     }
     assert!(wrong.is_empty(), "{} of {total} targets differ from the reference:\n{}", wrong.len(), wrong[..wrong.len().min(10)].join("\n"));
-    assert_eq!(total, 232);
+    assert_eq!(total, 229);
 }
 
 /// All expected files as one number (FNV-1a, 64 bits), so that a change of a single character shows.

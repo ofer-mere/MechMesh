@@ -65,7 +65,7 @@
   {
    "level": "placeholder",
    "rule": "generic-parts",
-   "text": "15 parts are generic. All their values are invented: physics, computer, switch, lidar, camera, imu, drive_left, drive_right, gps, gps_bridge, wifi, battery, safety_board, bumper, laptop",
+   "text": "15 parts are generic. All their values are invented: path, computer, switch, lidar, camera, imu, drive_left, drive_right, gps, gps_bridge, wifi, battery, safety_board, bumper, laptop",
    "file": "examples/ground-robot/project.yaml",
    "line": null,
    "variant": null,
@@ -117,7 +117,7 @@
   {
    "level": "notice",
    "rule": "cannot-run-yet",
-   "text": "can be checked, but not run: the code of 16 parts and 10 links does not exist yet (battery, can-bus, contact, differential-drive, distance-and-airtime, ethernet-switch, ethernet-wire, gnss-receiver, i2c-bus, imu-registers, lidar-udp, motor-drive, register-device, renode, serial-ip-bridge, signal-wire, test-pattern-camera, transparent-serial-radio, usb-wire, wifi-station)",
+   "text": "can be checked, but not run: the code of 16 parts and 10 links does not exist yet (battery, can-bus, contact, distance-and-airtime, ethernet-switch, ethernet-wire, gnss-receiver, i2c-bus, imu-registers, lidar-udp, motor-drive, path-from-file, register-device, renode, serial-ip-bridge, signal-wire, test-pattern-camera, transparent-serial-radio, usb-wire, wifi-station)",
    "file": "examples/ground-robot/project.yaml",
    "line": null,
    "variant": null,

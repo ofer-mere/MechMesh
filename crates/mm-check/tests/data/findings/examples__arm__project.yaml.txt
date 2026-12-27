@@ -1,10 +1,10 @@
 not-checked[weak-evidence] examples/arm/project.yaml gripper: robotiq-2f85: the quotes do not show these values. A person must judge them: registers, registers.position_and_current
 placeholder[invented-values] examples/arm/project.yaml gripper: robotiq-2f85 is a real part, but these values are invented: ports.bus.answer_delay, settings.activation_time
-placeholder[generic-parts] examples/arm/project.yaml: 14 parts are generic. All their values are invented: physics, controller, planner, joint1, joint2, joint3, joint4, joint5, joint6, wheel1, wheel2, force_sensor, wrist_camera, stop_button
+placeholder[generic-parts] examples/arm/project.yaml: 13 parts are generic. All their values are invented: controller, planner, joint1, joint2, joint3, joint4, joint5, joint6, wheel1, wheel2, force_sensor, wrist_camera, stop_button
 notice[generic-links] examples/arm/project.yaml: 10 links have a type with invented default values: ec1 (ethercat-cable), ec2 (ethercat-cable), ec3 (ethercat-cable), ec4 (ethercat-cable), ec5 (ethercat-cable), ec6 (ethercat-cable), wheel_can (can-bus), gripper_bus (rs485-bus), camera_usb (usb-cable), sensor_eth (ethernet-cable)
 not-checked[termination] examples/arm/project.yaml wheel_can: nobody says whether controller.can0 has a terminator
 not-checked[termination] examples/arm/project.yaml gripper_bus: nobody says whether controller.rs485 has a terminator
 accepted[silent] examples/arm/project.yaml force_sensor: has no way to run yet. It will be silent in a run (accepted: The planner of this test does not use the force sensor)
-notice[cannot-run-yet] examples/arm/project.yaml: can be checked, but not run: the code of 12 parts and 11 links does not exist yet (can-bus, contact, ethercat-servo, ethercat-wire, ethernet-wire, modbus-device, motor-drive, mujoco, rs485-bus, signal-wire, test-pattern-camera, usb-wire)
+notice[cannot-run-yet] examples/arm/project.yaml: can be checked, but not run: the code of 11 parts and 11 links does not exist yet (can-bus, contact, ethercat-servo, ethercat-wire, ethernet-wire, modbus-device, motor-drive, rs485-bus, signal-wire, test-pattern-camera, usb-wire)
 0 errors, 0 warnings, 3 not checked, 2 about invented values, 2 to know
 exit 0

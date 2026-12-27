@@ -13,7 +13,7 @@
   {
    "level": "placeholder",
    "rule": "generic-parts",
-   "text": "6 parts are generic. All their values are invented: physics, computer, drive_left, drive_right, gps, laptop",
+   "text": "5 parts are generic. All their values are invented: computer, drive_left, drive_right, gps, laptop",
    "file": "examples/draft4/project.yaml",
    "line": null,
    "variant": null,
@@ -65,7 +65,7 @@
   {
    "level": "notice",
    "rule": "cannot-run-yet",
-   "text": "can be checked, but not run: the code of 4 parts and 2 links does not exist yet (can-bus, differential-drive, distance-and-airtime, gnss-receiver, motor-drive)",
+   "text": "can be checked, but not run: the code of 3 parts and 2 links does not exist yet (can-bus, distance-and-airtime, gnss-receiver, motor-drive)",
    "file": "examples/draft4/project.yaml",
    "line": null,
    "variant": null,

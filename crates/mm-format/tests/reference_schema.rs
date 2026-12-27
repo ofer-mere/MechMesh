@@ -2,7 +2,8 @@
 //!
 //! `tests/data/schema_cases.jsonl` holds real MechMesh files as data, and damaged copies
 //! of them (a key removed or renamed, a value of another kind, and so on; made with a
-//! fixed seed). Each case has the findings of the reference: the Python package
+//! fixed seed). They are copies from that day: three definitions that left the library since then
+//! are in it as `outside-simulator-1` to `-3`. Each case has the findings of the reference: the Python package
 //! `jsonschema` with the same schema files. Place and words must be the same here.
 //!
 //! The order of findings may differ in one case: the reference walks a set of unknown

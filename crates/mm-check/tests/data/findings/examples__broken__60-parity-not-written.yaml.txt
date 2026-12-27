@@ -1,8 +1,7 @@
-placeholder[generic-parts] examples/broken/60-parity-not-written.yaml: 3 parts are generic. All their values are invented: physics, gripper, computer
+placeholder[generic-parts] examples/broken/60-parity-not-written.yaml: 2 parts are generic. All their values are invented: gripper, computer
 notice[generic-links] examples/broken/60-parity-not-written.yaml: 1 links have a type with invented default values: tool_bus (rs485-bus)
 warning[not-set] examples/broken/60-parity-not-written.yaml tool_bus: gripper.bus has parity even, but computer.rs485 has no parity. The usual value is none, and they would not understand each other
 not-checked[termination] examples/broken/60-parity-not-written.yaml tool_bus: nobody says whether computer.rs485, gripper.bus has a terminator
-not-checked[body-mass] examples/broken/60-parity-not-written.yaml arm: has no 'mass' and no 'model', so physics must invent how heavy it is
-notice[cannot-run-yet] examples/broken/60-parity-not-written.yaml: can be checked, but not run: the code of 2 parts and 1 links does not exist yet (gripper, mujoco, rs485-bus)
-0 errors, 1 warnings, 2 not checked, 1 about invented values, 2 to know
+notice[cannot-run-yet] examples/broken/60-parity-not-written.yaml: can be checked, but not run: the code of 1 parts and 1 links does not exist yet (gripper, rs485-bus)
+0 errors, 1 warnings, 1 not checked, 1 about invented values, 2 to know
 exit 0

@@ -9,6 +9,7 @@ placeholder_values: true
 shape: bus
 joins: [can]
 smallest_delay: 1us
+ports_notice_cut: false
 default_way: model
 ways:
   model: { kind: model, behaviour: can-bus, modelled: behaviour, checked: not-checked }

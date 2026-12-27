@@ -8,48 +8,6 @@
  },
  "parts": [
   {
-   "path": "physics",
-   "label": null,
-   "kind": "component",
-   "type": "lib/wheeled-physics",
-   "type_name": "Two-wheel drive physics",
-   "summary": "Moves robots from the torque of a left and a right wheel",
-   "inside": null,
-   "body": null,
-   "copy_of": null,
-   "way": {
-    "name": "simple",
-    "kind": "model"
-   },
-   "realism": {
-    "lowest": "behaviour",
-    "highest": "behaviour",
-    "aspects": [],
-    "checked": "not-checked",
-    "not_modelled": [
-     "wheel slip",
-     "friction in the bearings",
-     "contact between bodies"
-    ]
-   },
-   "invented": true,
-   "settings": [
-    {
-     "name": "step_rate",
-     "text": "1kHz",
-     "from": "type",
-     "invented": true
-    },
-    {
-     "name": "steps_per_exchange",
-     "text": "10",
-     "from": "type",
-     "invented": true
-    }
-   ],
-   "ports": []
-  },
-  {
    "path": "computer",
    "label": null,
    "kind": "component",
@@ -1556,8 +1514,8 @@
   {
    "path": "robot",
    "inside": null,
-   "motion": "moved",
-   "moved_by": "physics",
+   "motion": "fixed",
+   "moved_by": null,
    "attached_to": null
   },
   {

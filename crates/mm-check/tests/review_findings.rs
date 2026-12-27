@@ -115,7 +115,7 @@ fn a_missing_way_is_told_beside_a_lost_part() {
 
 #[test]
 fn a_part_that_moves_nothing_is_told_beside_a_lost_part() {
-    let rest = |lost: &str| format!("components:\n  p: {{ type: core/wheeled-physics }}\n  far: {{ type: core/no-such-part{lost} }}\n");
+    let rest = |lost: &str| format!("components:\n  p: {{ type: core/scripted-motion }}\n  far: {{ type: core/no-such-part{lost} }}\n");
     has(&check("moves-nothing", &rest("")), "error[motion-source] p: computes motion");
     has_not(&check("moves-lost", &rest(", motion: { by: p }")), "[motion-source]");
 }

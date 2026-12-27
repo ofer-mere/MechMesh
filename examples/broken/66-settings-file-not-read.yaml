@@ -1,5 +1,5 @@
 # expect-not-checked: settings-file
-# Broken on purpose: the prototype cannot read a settings file, and says so.
+# Broken on purpose: the checker cannot read a settings file, and says so.
 format: 1
 kind: project
 name: broken

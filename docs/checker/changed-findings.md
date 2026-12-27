@@ -1,12 +1,16 @@
 # Changed lines in the expected findings
 
-The files in `crates/mm-check/tests/data/findings/` say what the checker prints for each file of `library/` and `examples/`. The Python prototype wrote them. It is frozen now, and **the Rust checker is the reference**. So such a file changes only when somebody decides that the checker shall say something else, and each changed line is listed here with its reason.
+The files in `crates/mm-check/tests/data/findings/` say what the checker prints for each file of `library/` and `examples/`. The Python prototype wrote them. It is frozen now, and **the Rust checker is the reference**. So such a file changes only when somebody decides that the checker shall say something else, or changes the example itself, and each changed line is listed here with its reason.
 
-A test (`the_list_of_changes_is_complete` in `reference_findings.rs`) takes these entries back, one by one, and must then find exactly the lines that the prototype wrote. So no line can change without an entry, and no entry can be wrong.
+A test (`the_list_of_changes_is_complete` in `reference_findings.rs`) takes these entries back, one by one, and must then find exactly the lines that the prototype wrote. So no line can change without an entry, and no entry can be wrong. A new line that says "nothing" is a line that is gone: the entry then names the line that it stood before, or says that the whole file is gone.
 
 The files are written again with `cargo test -p mm-check --test reference_findings -- --ignored`.
 
-**Entries: 51.** All of them come from one decision of 27 December 2026: a link whose code does not exist yet counts in the notice `cannot-run-yet`, as a part does. Since milestone 1 the library lists `serial-wire` as built in, so the serial cable is not counted there any more; where a line is the prototype's again because of that, it has no entry. The other decisions of that day changed nothing in these files.
+**Entries: 114.** They come from these decisions of December 2026:
+
+- **A link whose code does not exist yet counts** in the notice `cannot-run-yet`, as a part does (27 December). Since milestone 1 the library lists `serial-wire` as built in, so the serial cable is not counted there any more; where a line is the prototype's again because of that, it has no entry. The other decisions about rules of that day changed nothing in these files.
+- **MechMesh simulates no motion** (26 December). So `wheeled-physics`, `multibody-physics` and `multirotor-physics` left the library with their code names (`differential-drive`, `rigid-body-thrust`, and the adapters `mujoco` and `gazebo`). In the examples a body now stands still or follows a written path. A broken example whose rule is about an outside simulator uses a stand-in from `examples/broken/stand-in`.
+- **Two broken examples say what they show** (27 December). `28-bus-without-order` had two mistakes and has one now. `35-mass-changes-in-run` was never about a mass and is called `35-step-rate-changes-in-run` now.
 
 ### examples/outside-library
 
@@ -16,21 +20,30 @@ The files are written again with `cargo test -p mm-check --test reference_findin
 
 ### examples/arm/project.yaml
 
+- old: `placeholder[generic-parts] examples/arm/project.yaml: 14 parts are generic. All their values are invented: physics, controller, planner, joint1, joint2, joint3, joint4, joint5, joint6, wheel1, wheel2, force_sensor, wrist_camera, stop_button`
+  - new: `placeholder[generic-parts] examples/arm/project.yaml: 13 parts are generic. All their values are invented: controller, planner, joint1, joint2, joint3, joint4, joint5, joint6, wheel1, wheel2, force_sensor, wrist_camera, stop_button`
+  - why: the physics part is gone, and its body stands still
 - old: `notice[cannot-run-yet] examples/arm/project.yaml: can be checked, but not run: the code of 12 parts does not exist yet (contact, ethercat-servo, modbus-device, motor-drive, mujoco, test-pattern-camera)`
-  - new: `notice[cannot-run-yet] examples/arm/project.yaml: can be checked, but not run: the code of 12 parts and 11 links does not exist yet (can-bus, contact, ethercat-servo, ethercat-wire, ethernet-wire, modbus-device, motor-drive, mujoco, rs485-bus, signal-wire, test-pattern-camera, usb-wire)`
-  - why: a link whose code does not exist yet counts too
+  - new: `notice[cannot-run-yet] examples/arm/project.yaml: can be checked, but not run: the code of 11 parts and 11 links does not exist yet (can-bus, contact, ethercat-servo, ethercat-wire, ethernet-wire, modbus-device, motor-drive, rs485-bus, signal-wire, test-pattern-camera, usb-wire)`
+  - why: a link whose code does not exist yet counts too; the physics part is gone, and its body stands still
 
 ### examples/draft4/project.yaml
 
+- old: `placeholder[generic-parts] examples/draft4/project.yaml: 6 parts are generic. All their values are invented: physics, computer, drive_left, drive_right, gps, laptop`
+  - new: `placeholder[generic-parts] examples/draft4/project.yaml: 5 parts are generic. All their values are invented: computer, drive_left, drive_right, gps, laptop`
+  - why: the physics part is gone, and its body stands still
 - old: `notice[cannot-run-yet] examples/draft4/project.yaml: can be checked, but not run: the code of 4 parts does not exist yet (differential-drive, gnss-receiver, motor-drive)`
-  - new: `notice[cannot-run-yet] examples/draft4/project.yaml: can be checked, but not run: the code of 4 parts and 2 links does not exist yet (can-bus, differential-drive, distance-and-airtime, gnss-receiver, motor-drive)`
-  - why: a link whose code does not exist yet counts too
+  - new: `notice[cannot-run-yet] examples/draft4/project.yaml: can be checked, but not run: the code of 3 parts and 2 links does not exist yet (can-bus, distance-and-airtime, gnss-receiver, motor-drive)`
+  - why: a link whose code does not exist yet counts too; the physics part is gone, and its body stands still
 
 ### examples/ground-robot/project.yaml
 
+- old: `placeholder[generic-parts] examples/ground-robot/project.yaml: 15 parts are generic. All their values are invented: physics, computer, switch, lidar, camera, imu, drive_left, drive_right, gps, gps_bridge, wifi, battery, safety_board, bumper, laptop`
+  - new: `placeholder[generic-parts] examples/ground-robot/project.yaml: 15 parts are generic. All their values are invented: path, computer, switch, lidar, camera, imu, drive_left, drive_right, gps, gps_bridge, wifi, battery, safety_board, bumper, laptop`
+  - why: a written path moves the body now, not a physics part
 - old: `notice[cannot-run-yet] examples/ground-robot/project.yaml: can be checked, but not run: the code of 16 parts does not exist yet (battery, contact, differential-drive, ethernet-switch, gnss-receiver, imu-registers, lidar-udp, motor-drive, register-device, renode, serial-ip-bridge, test-pattern-camera, transparent-serial-radio, wifi-station)`
-  - new: `notice[cannot-run-yet] examples/ground-robot/project.yaml: can be checked, but not run: the code of 16 parts and 10 links does not exist yet (battery, can-bus, contact, differential-drive, distance-and-airtime, ethernet-switch, ethernet-wire, gnss-receiver, i2c-bus, imu-registers, lidar-udp, motor-drive, register-device, renode, serial-ip-bridge, signal-wire, test-pattern-camera, transparent-serial-radio, usb-wire, wifi-station)`
-  - why: a link whose code does not exist yet counts too
+  - new: `notice[cannot-run-yet] examples/ground-robot/project.yaml: can be checked, but not run: the code of 16 parts and 10 links does not exist yet (battery, can-bus, contact, distance-and-airtime, ethernet-switch, ethernet-wire, gnss-receiver, i2c-bus, imu-registers, lidar-udp, motor-drive, path-from-file, register-device, renode, serial-ip-bridge, signal-wire, test-pattern-camera, transparent-serial-radio, usb-wire, wifi-station)`
+  - why: a link whose code does not exist yet counts too; a written path moves the body now, not a physics part
 
 ### examples/outside-library/project.yaml
 
@@ -40,9 +53,12 @@ The files are written again with `cargo test -p mm-check --test reference_findin
 
 ### examples/team/project.yaml
 
+- old: `placeholder[generic-parts] examples/team/project.yaml: 29 parts are generic. All their values are invented: physics, robot1/computer, robot1/gps, robot1/wheel1, robot1/wheel2, robot1/radio, robot2/computer, robot2/gps, robot2/wheel1, robot2/wheel2, robot2/radio, robot3/computer, robot3/gps, robot3/wheel1, robot3/wheel2, robot3/radio, robot4/computer, robot4/gps, robot4/wheel1, robot4/wheel2, robot4/radio, robot5/computer, robot5/gps, robot5/wheel1, robot5/wheel2, robot5/radio, station_radio, station, jammer`
+  - new: `placeholder[generic-parts] examples/team/project.yaml: 28 parts are generic. All their values are invented: robot1/computer, robot1/gps, robot1/wheel1, robot1/wheel2, robot1/radio, robot2/computer, robot2/gps, robot2/wheel1, robot2/wheel2, robot2/radio, robot3/computer, robot3/gps, robot3/wheel1, robot3/wheel2, robot3/radio, robot4/computer, robot4/gps, robot4/wheel1, robot4/wheel2, robot4/radio, robot5/computer, robot5/gps, robot5/wheel1, robot5/wheel2, robot5/radio, station_radio, station, jammer`
+  - why: the physics part is gone, and its body stands still
 - old: `notice[cannot-run-yet] examples/team/project.yaml: can be checked, but not run: the code of 23 parts does not exist yet (differential-drive, gnss-receiver, ip-mesh-radio, motor-drive, noise-source)`
-  - new: `notice[cannot-run-yet] examples/team/project.yaml: can be checked, but not run: the code of 23 parts and 12 links does not exist yet (can-bus, differential-drive, distance-and-airtime, ethernet-wire, gnss-receiver, ip-mesh-radio, motor-drive, noise-source)`
-  - why: a link whose code does not exist yet counts too
+  - new: `notice[cannot-run-yet] examples/team/project.yaml: can be checked, but not run: the code of 22 parts and 12 links does not exist yet (can-bus, distance-and-airtime, ethernet-wire, gnss-receiver, ip-mesh-radio, motor-drive, noise-source)`
+  - why: a link whose code does not exist yet counts too; the physics part is gone, and its body stands still
 
 ### examples/broken/08-wrong-unit.yaml
 
@@ -52,9 +68,18 @@ The files are written again with `cargo test -p mm-check --test reference_findin
 
 ### examples/broken/10-same-node-id.yaml
 
+- old: `placeholder[generic-parts] examples/broken/10-same-node-id.yaml: 3 parts are generic. All their values are invented: physics, drive_left, drive_right`
+  - new: `placeholder[generic-parts] examples/broken/10-same-node-id.yaml: 2 parts are generic. All their values are invented: drive_left, drive_right`
+  - why: the physics part is gone, and its body stands still
+- old: `not-checked[body-mass] examples/broken/10-same-node-id.yaml robot: has no 'mass' and no 'model', so physics must invent how heavy it is`
+  - new: nothing, it stood before `notice[cannot-run-yet] examples/broken/10-same-node-id.yaml: can be checked, but not run: the code of 2 parts and 1 links does not exist yet (can-bus, motor-drive)`
+  - why: nobody needs to know how heavy a body is that stands still
 - old: `notice[cannot-run-yet] examples/broken/10-same-node-id.yaml: can be checked, but not run: the code of 3 parts does not exist yet (differential-drive, motor-drive)`
-  - new: `notice[cannot-run-yet] examples/broken/10-same-node-id.yaml: can be checked, but not run: the code of 3 parts and 1 links does not exist yet (can-bus, differential-drive, motor-drive)`
-  - why: a link whose code does not exist yet counts too
+  - new: `notice[cannot-run-yet] examples/broken/10-same-node-id.yaml: can be checked, but not run: the code of 2 parts and 1 links does not exist yet (can-bus, motor-drive)`
+  - why: a link whose code does not exist yet counts too; the physics part is gone, and its body stands still
+- old: `1 errors, 0 warnings, 2 not checked, 1 about invented values, 2 to know`
+  - new: `1 errors, 0 warnings, 1 not checked, 1 about invented values, 2 to know`
+  - why: the lines above this one change the sum
 
 ### examples/broken/11-wrong-port-kind.yaml
 
@@ -74,6 +99,81 @@ The files are written again with `cargo test -p mm-check --test reference_findin
   - new: `notice[cannot-run-yet] examples/broken/16-loss-on-can.yaml: can be checked, but not run: the code of 2 parts and 1 links does not exist yet (can-bus, renode)`
   - why: a link whose code does not exist yet counts too
 
+### examples/broken/19-joined-bodies.yaml
+
+- old: `placeholder[generic-parts] examples/broken/19-joined-bodies.yaml: 2 parts are generic. All their values are invented: rover_physics, arm_physics`
+  - new: `placeholder[generic-parts] examples/broken/19-joined-bodies.yaml: 2 parts are generic. All their values are invented: rover_path, arm_path`
+  - why: a written path moves the body now, not a physics part
+- old: `not-checked[body-mass] examples/broken/19-joined-bodies.yaml rover: has no 'mass' and no 'model', so rover_physics must invent how heavy it is`
+  - new: nothing, it stood before `error[joined-bodies] examples/broken/19-joined-bodies.yaml arm: is moved by arm_path, but it rides on rover, which is moved by rover_path. Joined bodies push on each other, so one physics part must move both`
+  - why: nobody needs to know how heavy a body is that follows a written path
+- old: `not-checked[body-mass] examples/broken/19-joined-bodies.yaml arm: has no 'mass' and no 'model', so arm_physics must invent how heavy it is`
+  - new: nothing, it stood before `error[joined-bodies] examples/broken/19-joined-bodies.yaml arm: is moved by arm_path, but it rides on rover, which is moved by rover_path. Joined bodies push on each other, so one physics part must move both`
+  - why: nobody needs to know how heavy a body is that follows a written path
+- old: `error[joined-bodies] examples/broken/19-joined-bodies.yaml arm: is moved by arm_physics, but it rides on rover, which is moved by rover_physics. Joined bodies push on each other, so one physics part must move both`
+  - new: `error[joined-bodies] examples/broken/19-joined-bodies.yaml arm: is moved by arm_path, but it rides on rover, which is moved by rover_path. Joined bodies push on each other, so one physics part must move both`
+  - why: a written path moves the body now, not a physics part
+- old: `notice[cannot-run-yet] examples/broken/19-joined-bodies.yaml: can be checked, but not run: the code of 2 parts does not exist yet (differential-drive, mujoco)`
+  - new: `notice[cannot-run-yet] examples/broken/19-joined-bodies.yaml: can be checked, but not run: the code of 2 parts does not exist yet (path-from-file)`
+  - why: a written path moves the body now, not a physics part
+- old: `1 errors, 0 warnings, 2 not checked, 1 about invented values, 1 to know`
+  - new: `1 errors, 0 warnings, 0 not checked, 1 about invented values, 1 to know`
+  - why: the lines above this one change the sum
+
+### examples/broken/20-idle-motion-source.yaml
+
+- old: `placeholder[generic-parts] examples/broken/20-idle-motion-source.yaml: 2 parts are generic. All their values are invented: airframe, fc`
+  - new: `placeholder[generic-parts] examples/broken/20-idle-motion-source.yaml: 2 parts are generic. All their values are invented: path, fc`
+  - why: a written path moves the body now, not a physics part
+- old: `not-checked[body-mass] examples/broken/20-idle-motion-source.yaml drone: has no 'mass' and no 'model', so airframe must invent how heavy it is`
+  - new: nothing, it stood before `error[motion-source] examples/broken/20-idle-motion-source.yaml fc: computes motion with way 'sitl_own_physics', but no body is moved by it. Name it in 'motion', or set its way to none`
+  - why: nobody needs to know how heavy a body is that follows a written path
+- old: `notice[cannot-run-yet] examples/broken/20-idle-motion-source.yaml: can be checked, but not run: the code of 2 parts does not exist yet (ardupilot-sitl, rigid-body-thrust)`
+  - new: `notice[cannot-run-yet] examples/broken/20-idle-motion-source.yaml: can be checked, but not run: the code of 2 parts does not exist yet (ardupilot-sitl, path-from-file)`
+  - why: a written path moves the body now, not a physics part
+- old: `1 errors, 0 warnings, 3 not checked, 1 about invented values, 1 to know`
+  - new: `1 errors, 0 warnings, 2 not checked, 1 about invented values, 1 to know`
+  - why: the lines above this one change the sum
+
+### examples/broken/21-one-body-physics.yaml
+
+- old: `placeholder[generic-parts] examples/broken/21-one-body-physics.yaml: 1 parts are generic. All their values are invented: physics`
+  - new: `placeholder[generic-parts] examples/broken/21-one-body-physics.yaml: 1 parts are generic. All their values are invented: path`
+  - why: a written path moves the body now, not a physics part
+- old: `not-checked[body-mass] examples/broken/21-one-body-physics.yaml left: has no 'mass' and no 'model', so physics must invent how heavy it is`
+  - new: nothing, it stood before `error[motion-source] examples/broken/21-one-body-physics.yaml path: can move one body, but moves left, right`
+  - why: nobody needs to know how heavy a body is that follows a written path
+- old: `not-checked[body-mass] examples/broken/21-one-body-physics.yaml right: has no 'mass' and no 'model', so physics must invent how heavy it is`
+  - new: nothing, it stood before `error[motion-source] examples/broken/21-one-body-physics.yaml path: can move one body, but moves left, right`
+  - why: nobody needs to know how heavy a body is that follows a written path
+- old: `error[motion-source] examples/broken/21-one-body-physics.yaml physics: can move one body, but moves left, right`
+  - new: `error[motion-source] examples/broken/21-one-body-physics.yaml path: can move one body, but moves left, right`
+  - why: a written path moves the body now, not a physics part
+- old: `notice[cannot-run-yet] examples/broken/21-one-body-physics.yaml: can be checked, but not run: the code of 1 parts does not exist yet (rigid-body-thrust)`
+  - new: `notice[cannot-run-yet] examples/broken/21-one-body-physics.yaml: can be checked, but not run: the code of 1 parts does not exist yet (path-from-file)`
+  - why: a written path moves the body now, not a physics part
+- old: `1 errors, 0 warnings, 2 not checked, 1 about invented values, 1 to know`
+  - new: `1 errors, 0 warnings, 0 not checked, 1 about invented values, 1 to know`
+  - why: the lines above this one change the sum
+
+### examples/broken/25-outside-simulator-without-steps.yaml
+
+- old: `error[stepped-settings] 25-outside-simulator-without-steps: way 'gazebo' is an outside simulator, so the part needs the setting 'step_rate'`
+  - new: `error[stepped-settings] 25-outside-simulator-without-steps: way 'outside' is an outside simulator, so the part needs the setting 'step_rate'`
+  - why: the way is called 'outside', because the adapter of Gazebo left the library
+- old: `error[stepped-settings] 25-outside-simulator-without-steps: way 'gazebo' is an outside simulator, so the part needs the setting 'steps_per_exchange'`
+  - new: `error[stepped-settings] 25-outside-simulator-without-steps: way 'outside' is an outside simulator, so the part needs the setting 'steps_per_exchange'`
+  - why: the way is called 'outside', because the adapter of Gazebo left the library
+
+### examples/broken/28-bus-without-order.yaml
+
+- old: `error[schema] examples/broken/28-bus-without-order.yaml:3: file: 'ports_notice_cut' is a required property`
+  - new: nothing, it stood before `error[schema] examples/broken/28-bus-without-order.yaml:3: file: 'who_sends' is a required property`
+  - why: the file has only the mistake that its first line names
+- old: `2 errors, 0 warnings, 0 not checked, 0 about invented values, 0 to know`
+  - new: `1 errors, 0 warnings, 0 not checked, 0 about invented values, 0 to know`
+  - why: the line above this one changes the sum
+
 ### examples/broken/29-fault-not-declared.yaml
 
 - old: `notice[cannot-run-yet] examples/broken/29-fault-not-declared.yaml: can be checked, but not run: the code of 1 parts does not exist yet (imu-registers)`
@@ -82,9 +182,18 @@ The files are written again with `cargo test -p mm-check --test reference_findin
 
 ### examples/broken/30-chain-on-ordinary-cable.yaml
 
+- old: `placeholder[generic-parts] examples/broken/30-chain-on-ordinary-cable.yaml: 3 parts are generic. All their values are invented: physics, drive1, drive2`
+  - new: `placeholder[generic-parts] examples/broken/30-chain-on-ordinary-cable.yaml: 2 parts are generic. All their values are invented: drive1, drive2`
+  - why: the physics part is gone, and its body stands still
+- old: `not-checked[body-mass] examples/broken/30-chain-on-ordinary-cable.yaml arm: has no 'mass' and no 'model', so physics must invent how heavy it is`
+  - new: nothing, it stood before `error[tight-chain] examples/broken/30-chain-on-ordinary-cable.yaml wire: drive1 and drive2 pass frames on within a very short time. Join them with a link type that is a tight chain`
+  - why: nobody needs to know how heavy a body is that stands still
 - old: `notice[cannot-run-yet] examples/broken/30-chain-on-ordinary-cable.yaml: can be checked, but not run: the code of 3 parts does not exist yet (ethercat-servo, mujoco)`
-  - new: `notice[cannot-run-yet] examples/broken/30-chain-on-ordinary-cable.yaml: can be checked, but not run: the code of 3 parts and 1 links does not exist yet (ethercat-servo, ethernet-wire, mujoco)`
-  - why: a link whose code does not exist yet counts too
+  - new: `notice[cannot-run-yet] examples/broken/30-chain-on-ordinary-cable.yaml: can be checked, but not run: the code of 2 parts and 1 links does not exist yet (ethercat-servo, ethernet-wire)`
+  - why: a link whose code does not exist yet counts too; the physics part is gone, and its body stands still
+- old: `1 errors, 0 warnings, 1 not checked, 1 about invented values, 2 to know`
+  - new: `1 errors, 0 warnings, 0 not checked, 1 about invented values, 2 to know`
+  - why: the lines above this one change the sum
 
 ### examples/broken/34-events-clash.yaml
 
@@ -92,11 +201,50 @@ The files are written again with `cargo test -p mm-check --test reference_findin
   - new: `notice[cannot-run-yet] examples/broken/34-events-clash.yaml: can be checked, but not run: the code of 2 parts and 1 links does not exist yet (ethernet-switch, ethernet-wire)`
   - why: a link whose code does not exist yet counts too
 
+### examples/broken/35-step-rate-changes-in-run.yaml
+
+- old: `placeholder[generic-parts] examples/broken/35-mass-changes-in-run.yaml: 1 parts are generic. All their values are invented: physics`
+  - new: `placeholder[generic-parts] examples/broken/35-step-rate-changes-in-run.yaml: 1 parts are generic. All their values are invented: simulator`
+  - why: a stand-in for an outside simulator is in the place of the physics part; the file has a new name
+- old: `not-checked[body-mass] examples/broken/35-mass-changes-in-run.yaml robot: has no 'mass' and no 'model', so physics must invent how heavy it is`
+  - new: `not-checked[body-mass] examples/broken/35-step-rate-changes-in-run.yaml robot: has no 'mass' and no 'model', so simulator must invent how heavy it is`
+  - why: a stand-in for an outside simulator is in the place of the physics part; the file has a new name
+- old: `error[fixed-in-run] examples/broken/35-mass-changes-in-run.yaml scenarios.one.events[1]: 'physics.step_rate' cannot change during a run. Use a variant`
+  - new: `error[fixed-in-run] examples/broken/35-step-rate-changes-in-run.yaml scenarios.one.events[1]: 'simulator.step_rate' cannot change during a run. Use a variant`
+  - why: a stand-in for an outside simulator is in the place of the physics part; the file has a new name
+- old: `notice[cannot-run-yet] examples/broken/35-mass-changes-in-run.yaml: can be checked, but not run: the code of 1 parts does not exist yet (differential-drive)`
+  - new: `notice[cannot-run-yet] examples/broken/35-step-rate-changes-in-run.yaml: can be checked, but not run: the code of 1 parts does not exist yet (some-simulator)`
+  - why: a stand-in for an outside simulator is in the place of the physics part; the file has a new name
+
+### examples/broken/36-restart-kind.yaml
+
+- old: `placeholder[generic-parts] examples/broken/36-restart-kind.yaml: 2 parts are generic. All their values are invented: physics, drive`
+  - new: `placeholder[generic-parts] examples/broken/36-restart-kind.yaml: 1 parts are generic. All their values are invented: drive`
+  - why: the physics part is gone, and its body stands still
+- old: `not-checked[body-mass] examples/broken/36-restart-kind.yaml robot: has no 'mass' and no 'model', so physics must invent how heavy it is`
+  - new: nothing, it stood before `error[bad-value] examples/broken/36-restart-kind.yaml scenarios.one.events[1]: can-motor-drive can restart as cold, not as hot`
+  - why: nobody needs to know how heavy a body is that stands still
+- old: `notice[cannot-run-yet] examples/broken/36-restart-kind.yaml: can be checked, but not run: the code of 2 parts does not exist yet (differential-drive, motor-drive)`
+  - new: `notice[cannot-run-yet] examples/broken/36-restart-kind.yaml: can be checked, but not run: the code of 1 parts does not exist yet (motor-drive)`
+  - why: the physics part is gone, and its body stands still
+- old: `1 errors, 0 warnings, 1 not checked, 1 about invented values, 1 to know`
+  - new: `1 errors, 0 warnings, 0 not checked, 1 about invented values, 1 to know`
+  - why: the lines above this one change the sum
+
 ### examples/broken/42-parity-differs.yaml
 
+- old: `placeholder[generic-parts] examples/broken/42-parity-differs.yaml: 3 parts are generic. All their values are invented: physics, gripper, computer`
+  - new: `placeholder[generic-parts] examples/broken/42-parity-differs.yaml: 2 parts are generic. All their values are invented: gripper, computer`
+  - why: the physics part is gone, and its body stands still
+- old: `not-checked[body-mass] examples/broken/42-parity-differs.yaml arm: has no 'mass' and no 'model', so physics must invent how heavy it is`
+  - new: nothing, it stood before `notice[cannot-run-yet] examples/broken/42-parity-differs.yaml: can be checked, but not run: the code of 1 parts and 1 links does not exist yet (gripper, rs485-bus)`
+  - why: nobody needs to know how heavy a body is that stands still
 - old: `notice[cannot-run-yet] examples/broken/42-parity-differs.yaml: can be checked, but not run: the code of 2 parts does not exist yet (gripper, mujoco)`
-  - new: `notice[cannot-run-yet] examples/broken/42-parity-differs.yaml: can be checked, but not run: the code of 2 parts and 1 links does not exist yet (gripper, mujoco, rs485-bus)`
-  - why: a link whose code does not exist yet counts too
+  - new: `notice[cannot-run-yet] examples/broken/42-parity-differs.yaml: can be checked, but not run: the code of 1 parts and 1 links does not exist yet (gripper, rs485-bus)`
+  - why: a link whose code does not exist yet counts too; the physics part is gone, and its body stands still
+- old: `1 errors, 0 warnings, 2 not checked, 1 about invented values, 2 to know`
+  - new: `1 errors, 0 warnings, 1 not checked, 1 about invented values, 2 to know`
+  - why: the lines above this one change the sum
 
 ### examples/broken/43-not-the-intended-speed.yaml
 
@@ -118,9 +266,18 @@ The files are written again with `cargo test -p mm-check --test reference_findin
 
 ### examples/broken/46-direction-on-a-bus.yaml
 
+- old: `placeholder[generic-parts] examples/broken/46-direction-on-a-bus.yaml: 3 parts are generic. All their values are invented: physics, gripper, computer`
+  - new: `placeholder[generic-parts] examples/broken/46-direction-on-a-bus.yaml: 2 parts are generic. All their values are invented: gripper, computer`
+  - why: the physics part is gone, and its body stands still
+- old: `not-checked[body-mass] examples/broken/46-direction-on-a-bus.yaml arm: has no 'mass' and no 'model', so physics must invent how heavy it is`
+  - new: nothing, it stood before `notice[cannot-run-yet] examples/broken/46-direction-on-a-bus.yaml: can be checked, but not run: the code of 1 parts and 1 links does not exist yet (gripper, rs485-bus)`
+  - why: nobody needs to know how heavy a body is that stands still
 - old: `notice[cannot-run-yet] examples/broken/46-direction-on-a-bus.yaml: can be checked, but not run: the code of 2 parts does not exist yet (gripper, mujoco)`
-  - new: `notice[cannot-run-yet] examples/broken/46-direction-on-a-bus.yaml: can be checked, but not run: the code of 2 parts and 1 links does not exist yet (gripper, mujoco, rs485-bus)`
-  - why: a link whose code does not exist yet counts too
+  - new: `notice[cannot-run-yet] examples/broken/46-direction-on-a-bus.yaml: can be checked, but not run: the code of 1 parts and 1 links does not exist yet (gripper, rs485-bus)`
+  - why: a link whose code does not exist yet counts too; the physics part is gone, and its body stands still
+- old: `1 errors, 0 warnings, 2 not checked, 1 about invented values, 2 to know`
+  - new: `1 errors, 0 warnings, 1 not checked, 1 about invented values, 2 to know`
+  - why: the lines above this one change the sum
 
 ### examples/broken/48-queue-on-a-cable.yaml
 
@@ -136,16 +293,25 @@ The files are written again with `cargo test -p mm-check --test reference_findin
 
 ### examples/broken/60-parity-not-written.yaml
 
+- old: `placeholder[generic-parts] examples/broken/60-parity-not-written.yaml: 3 parts are generic. All their values are invented: physics, gripper, computer`
+  - new: `placeholder[generic-parts] examples/broken/60-parity-not-written.yaml: 2 parts are generic. All their values are invented: gripper, computer`
+  - why: the physics part is gone, and its body stands still
+- old: `not-checked[body-mass] examples/broken/60-parity-not-written.yaml arm: has no 'mass' and no 'model', so physics must invent how heavy it is`
+  - new: nothing, it stood before `notice[cannot-run-yet] examples/broken/60-parity-not-written.yaml: can be checked, but not run: the code of 1 parts and 1 links does not exist yet (gripper, rs485-bus)`
+  - why: nobody needs to know how heavy a body is that stands still
 - old: `notice[cannot-run-yet] examples/broken/60-parity-not-written.yaml: can be checked, but not run: the code of 2 parts does not exist yet (gripper, mujoco)`
-  - new: `notice[cannot-run-yet] examples/broken/60-parity-not-written.yaml: can be checked, but not run: the code of 2 parts and 1 links does not exist yet (gripper, mujoco, rs485-bus)`
-  - why: a link whose code does not exist yet counts too
+  - new: `notice[cannot-run-yet] examples/broken/60-parity-not-written.yaml: can be checked, but not run: the code of 1 parts and 1 links does not exist yet (gripper, rs485-bus)`
+  - why: a link whose code does not exist yet counts too; the physics part is gone, and its body stands still
+- old: `0 errors, 1 warnings, 2 not checked, 1 about invented values, 2 to know`
+  - new: `0 errors, 1 warnings, 1 not checked, 1 about invented values, 2 to know`
+  - why: the lines above this one change the sum
 
 ### examples/broken/62-limited-link-without-queue.yaml
 
-- old: `0 errors, 0 warnings, 2 not checked, 1 about invented values, 1 to know`
+- old: nothing
   - new: `notice[cannot-run-yet] examples/broken/62-limited-link-without-queue.yaml: can be checked, but not run: the code of 1 links does not exist yet (ethernet-wire)`
   - why: a link whose code does not exist yet counts too
-- old: nothing
+- old: `0 errors, 0 warnings, 2 not checked, 1 about invented values, 1 to know`
   - new: `0 errors, 0 warnings, 2 not checked, 1 about invented values, 2 to know`
   - why: the line above this one changes the sum
 
@@ -157,10 +323,10 @@ The files are written again with `cargo test -p mm-check --test reference_findin
 
 ### examples/broken/68-same-number-on-a-board.yaml
 
-- old: `1 errors, 0 warnings, 1 not checked, 2 about invented values, 1 to know`
+- old: nothing
   - new: `notice[cannot-run-yet] examples/broken/68-same-number-on-a-board.yaml: can be checked, but not run: the code of 1 links does not exist yet (can-bus)`
   - why: a link whose code does not exist yet counts too
-- old: nothing
+- old: `1 errors, 0 warnings, 1 not checked, 2 about invented values, 1 to know`
   - new: `1 errors, 0 warnings, 1 not checked, 2 about invented values, 2 to know`
   - why: the line above this one changes the sum
 
@@ -184,10 +350,10 @@ The files are written again with `cargo test -p mm-check --test reference_findin
 
 ### examples/broken/93-pause-gets-lost.yaml
 
-- old: `1 errors, 1 warnings, 0 not checked, 1 about invented values, 1 to know`
+- old: nothing
   - new: `notice[cannot-run-yet] examples/broken/93-pause-gets-lost.yaml: can be checked, but not run: the code of 1 links does not exist yet (rs485-bus)`
   - why: a link whose code does not exist yet counts too
-- old: nothing
+- old: `1 errors, 1 warnings, 0 not checked, 1 about invented values, 1 to know`
   - new: `1 errors, 1 warnings, 0 not checked, 1 about invented values, 2 to know`
   - why: the line above this one changes the sum
 
@@ -221,11 +387,50 @@ The files are written again with `cargo test -p mm-check --test reference_findin
   - new: `notice[cannot-run-yet] examples/broken/116-can-in-the-program-layer.yaml: can be checked, but not run: the code of 1 parts and 1 links does not exist yet (can-bus, motor-drive)`
   - why: a link whose code does not exist yet counts too
 
+### examples/broken/117-assembly-with-its-own-physics.yaml
+
+- old: `error[assembly-motion] examples/broken/117-assembly-with-its-own-physics.yaml base: an assembly cannot bring its own physics: two robots could then never push each other. Write motion: free. The project names the physics`
+  - new: `error[assembly-motion] examples/broken/117-assembly-with-its-own-physics.yaml robot/base: an assembly cannot bring its own physics: two robots could then never push each other. Write motion: free. The project names the physics`
+  - why: the assembly is in a library beside the example now, and a project uses it
+- old: `placeholder[generic-parts] examples/broken/117-assembly-with-its-own-physics.yaml: 1 parts are generic. All their values are invented: physics`
+  - new: `placeholder[generic-parts] examples/broken/117-assembly-with-its-own-physics.yaml: 1 parts are generic. All their values are invented: robot/simulator`
+  - why: a stand-in for an outside simulator is in the place of the physics part
+- old: nothing
+  - new: `notice[cannot-run-yet] examples/broken/117-assembly-with-its-own-physics.yaml: can be checked, but not run: the code of 1 parts does not exist yet (some-simulator)`
+  - why: a project says whether it can run; a lone definition did not
+- old: `1 errors, 0 warnings, 0 not checked, 1 about invented values, 0 to know`
+  - new: `1 errors, 0 warnings, 0 not checked, 1 about invented values, 1 to know`
+  - why: the lines above this one change the sum
+
 ### examples/broken/118-nobody-moves-the-robot.yaml
 
 - old: `notice[cannot-run-yet] examples/broken/118-nobody-moves-the-robot.yaml: can be checked, but not run: the code of 4 parts does not exist yet (gnss-receiver, ip-mesh-radio, motor-drive)`
   - new: `notice[cannot-run-yet] examples/broken/118-nobody-moves-the-robot.yaml: can be checked, but not run: the code of 4 parts and 2 links does not exist yet (can-bus, ethernet-wire, gnss-receiver, ip-mesh-radio, motor-drive)`
   - why: a link whose code does not exist yet counts too
+
+### examples/broken/119-switching-off-the-physics.yaml
+
+- old: `placeholder[generic-parts] examples/broken/119-switching-off-the-physics.yaml: 1 parts are generic. All their values are invented: physics`
+  - new: `placeholder[generic-parts] examples/broken/119-switching-off-the-physics.yaml: 1 parts are generic. All their values are invented: simulator`
+  - why: a stand-in for an outside simulator is in the place of the physics part
+- old: `error[motion-source] examples/broken/119-switching-off-the-physics.yaml scenarios.one.events[1]: 'physics' is physics and no device, so it cannot be switched off. The world would stand still`
+  - new: `error[motion-source] examples/broken/119-switching-off-the-physics.yaml scenarios.one.events[1]: 'simulator' is physics and no device, so it cannot be switched off. The world would stand still`
+  - why: a stand-in for an outside simulator is in the place of the physics part
+- old: `notice[cannot-run-yet] examples/broken/119-switching-off-the-physics.yaml: can be checked, but not run: the code of 1 parts does not exist yet (differential-drive)`
+  - new: `notice[cannot-run-yet] examples/broken/119-switching-off-the-physics.yaml: can be checked, but not run: the code of 1 parts does not exist yet (some-simulator)`
+  - why: a stand-in for an outside simulator is in the place of the physics part
+
+### examples/broken/130-how-heavy-is-it.yaml
+
+- old: `placeholder[generic-parts] examples/broken/130-how-heavy-is-it.yaml: 1 parts are generic. All their values are invented: physics`
+  - new: `placeholder[generic-parts] examples/broken/130-how-heavy-is-it.yaml: 1 parts are generic. All their values are invented: simulator`
+  - why: a stand-in for an outside simulator is in the place of the physics part
+- old: `not-checked[body-mass] examples/broken/130-how-heavy-is-it.yaml robot: has no 'mass' and no 'model', so physics must invent how heavy it is`
+  - new: `not-checked[body-mass] examples/broken/130-how-heavy-is-it.yaml robot: has no 'mass' and no 'model', so simulator must invent how heavy it is`
+  - why: a stand-in for an outside simulator is in the place of the physics part
+- old: `notice[cannot-run-yet] examples/broken/130-how-heavy-is-it.yaml: can be checked, but not run: the code of 1 parts does not exist yet (differential-drive)`
+  - new: `notice[cannot-run-yet] examples/broken/130-how-heavy-is-it.yaml: can be checked, but not run: the code of 1 parts does not exist yet (some-simulator)`
+  - why: a stand-in for an outside simulator is in the place of the physics part
 
 ### examples/broken/132-how-far-does-it-hear.yaml
 
@@ -235,37 +440,37 @@ The files are written again with `cargo test -p mm-check --test reference_findin
 
 ### examples/broken/138-second-input-gets-too-little.yaml
 
-- old: `1 errors, 2 warnings, 0 not checked, 0 about invented values, 0 to know`
+- old: nothing
   - new: `notice[cannot-run-yet] examples/broken/138-second-input-gets-too-little.yaml: can be checked, but not run: the code of 1 links does not exist yet (signal-wire)`
   - why: a link whose code does not exist yet counts too
-- old: nothing
+- old: `1 errors, 2 warnings, 0 not checked, 0 about invented values, 0 to know`
   - new: `1 errors, 2 warnings, 0 not checked, 0 about invented values, 1 to know`
   - why: the line above this one changes the sum
 
 ### examples/broken/150-two-ports-send-on-one-bus.yaml
 
-- old: `1 errors, 1 warnings, 1 not checked, 0 about invented values, 1 to know`
+- old: nothing
   - new: `notice[cannot-run-yet] examples/broken/150-two-ports-send-on-one-bus.yaml: can be checked, but not run: the code of 1 links does not exist yet (rs485-bus)`
   - why: a link whose code does not exist yet counts too
-- old: nothing
+- old: `1 errors, 1 warnings, 1 not checked, 0 about invented values, 1 to know`
   - new: `1 errors, 1 warnings, 1 not checked, 0 about invented values, 2 to know`
   - why: the line above this one changes the sum
 
 ### examples/broken/152-more-than-its-own-kind-stands.yaml
 
-- old: `1 errors, 2 warnings, 0 not checked, 0 about invented values, 0 to know`
+- old: nothing
   - new: `notice[cannot-run-yet] examples/broken/152-more-than-its-own-kind-stands.yaml: can be checked, but not run: the code of 1 links does not exist yet (signal-wire)`
   - why: a link whose code does not exist yet counts too
-- old: nothing
+- old: `1 errors, 2 warnings, 0 not checked, 0 about invented values, 0 to know`
   - new: `1 errors, 2 warnings, 0 not checked, 0 about invented values, 1 to know`
   - why: the line above this one changes the sum
 
 ### examples/broken/155-too-much-voltage-and-no-level.yaml
 
-- old: `1 errors, 2 warnings, 1 not checked, 0 about invented values, 0 to know`
+- old: nothing
   - new: `notice[cannot-run-yet] examples/broken/155-too-much-voltage-and-no-level.yaml: can be checked, but not run: the code of 1 links does not exist yet (signal-wire)`
   - why: a link whose code does not exist yet counts too
-- old: nothing
+- old: `1 errors, 2 warnings, 1 not checked, 0 about invented values, 0 to know`
   - new: `1 errors, 2 warnings, 1 not checked, 0 about invented values, 1 to know`
   - why: the line above this one changes the sum
 
@@ -283,9 +488,36 @@ The files are written again with `cargo test -p mm-check --test reference_findin
 
 ### examples/broken/164-loses-more-than-everything.yaml
 
-- old: `1 errors, 2 warnings, 0 not checked, 0 about invented values, 1 to know`
+- old: nothing
   - new: `notice[cannot-run-yet] examples/broken/164-loses-more-than-everything.yaml: can be checked, but not run: the code of 1 links does not exist yet (distance-and-airtime)`
   - why: a link whose code does not exist yet counts too
-- old: nothing
+- old: `1 errors, 2 warnings, 0 not checked, 0 about invented values, 1 to know`
   - new: `1 errors, 2 warnings, 0 not checked, 0 about invented values, 2 to know`
   - why: the line above this one changes the sum
+
+### library/components/multibody-physics.yaml
+
+- old: `0 errors, 0 warnings, 0 not checked, 0 about invented values, 0 to know`
+  - new: nothing, the file is gone
+  - why: MechMesh simulates no motion, so its physics parts left the library
+- old: `exit 0`
+  - new: nothing, the file is gone
+  - why: MechMesh simulates no motion, so its physics parts left the library
+
+### library/components/multirotor-physics.yaml
+
+- old: `0 errors, 0 warnings, 0 not checked, 0 about invented values, 0 to know`
+  - new: nothing, the file is gone
+  - why: MechMesh simulates no motion, so its physics parts left the library
+- old: `exit 0`
+  - new: nothing, the file is gone
+  - why: MechMesh simulates no motion, so its physics parts left the library
+
+### library/components/wheeled-physics.yaml
+
+- old: `0 errors, 0 warnings, 0 not checked, 0 about invented values, 0 to know`
+  - new: nothing, the file is gone
+  - why: MechMesh simulates no motion, so its physics parts left the library
+- old: `exit 0`
+  - new: nothing, the file is gone
+  - why: MechMesh simulates no motion, so its physics parts left the library
