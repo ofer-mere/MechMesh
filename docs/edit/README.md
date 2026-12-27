@@ -91,9 +91,9 @@ The tests are in `crates/mechmesh/tests/edit_*.rs`. Each compares files with cod
 
 By default the tests take one of several values and pairs of ports. `MECHMESH_ALL_EDITS=1` tries all; this takes long.
 
-Windows: the automatic tests do not run there. That includes the tests with a stopped program: the steps are the same there, but a stop at every call was tried only on Linux. Tried once by hand with a Windows build: the first six commands of this page, a removal, and 40 edits each from two programs at once, of which none was lost. The check that a lock is still our own is weaker there: it compares the time and the size of the file, because the standard library gives no number of a file.
+Windows: the automatic tests do not run there. That includes the tests with a stopped program: the steps are the same there, but a stop at every call was tried only on Linux. Tried once by hand with a Windows build: all commands of "Try it", a removal, a rename and its undo, a project file that is read-only, and 40 edits each from two programs at once, of which none was lost. The check that a lock is still our own is weaker there: it compares the time and the size of the file, because the standard library gives no number of a file.
 
-`scripts/measure-edit.sh` measures how long an edit takes. Measured with other programs at work on the PC, so not a final number: one `set` took 200 ms in a small project and 507 ms in one with 300 parts (middle of 20 starts, Windows build).
+`scripts/measure-edit.sh` measures how long an edit takes. Measured with other programs at work on the PC, so not a final number: one `set` took 191 and 205 ms in a small project, and 644 and 550 ms in one with 300 parts (middle of 20 starts, measured twice, Windows build).
 
 ## Known and open
 
