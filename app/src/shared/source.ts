@@ -45,7 +45,7 @@ export interface SystemSource {
 export type Answer<T> = { ok: T } | { error: string }
 
 /** What the menu asks the page to do. */
-export type MenuCommand = 'open-folder' | 'check-again'
+export type MenuCommand = 'open-folder' | 'check-again' | 'new-project' | 'undo' | 'redo'
 
 /** What the preload script gives to the page. */
 export interface Bridge {

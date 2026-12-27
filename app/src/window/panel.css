@@ -1,0 +1,43 @@
+/* The inputs of the card, the questions and the messages about changes. */
+.card { width: 372px; }
+.fields { display: grid; gap: 10px; }
+.group { display: grid; gap: 6px; }
+.group h4 { margin: 4px 0 0; font-size: 12px; font-weight: 600; color: var(--soft); }
+.field { display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: 10px; }
+.field > label { padding-top: 4px; color: var(--soft); overflow-wrap: anywhere; }
+.field.own > label { color: var(--ink); font-weight: 600; }
+.field input, .field select, .card .name, .field output { width: 100%; padding: 4px 7px; font: inherit; color: var(--ink); background: var(--panel); border: 1px solid var(--edge); border-radius: 4px; user-select: text; }
+.field output { display: block; border-color: transparent; background: none; padding-left: 0; overflow-wrap: anywhere; }
+.field input::placeholder { color: var(--soft); opacity: 1; font-style: italic; }
+.field select.usual { color: var(--soft); font-style: italic; }
+.field select option { color: var(--ink); font-style: normal; }
+.field [aria-invalid] { border-color: var(--error); }
+.field small { display: block; line-height: 1.35; }
+.field.missing .origin { color: var(--error); font-weight: 600; }
+.field .back { margin-left: 8px; font-size: 12px; }
+.field .at-field { display: flex; gap: 6px; margin-top: 3px; font-size: 12px; overflow-wrap: anywhere; }
+.field .in-variant { color: var(--ink); }
+.together { font-size: 12px; color: var(--soft); }
+.more-values { justify-self: start; }
+.card h2 .rename { margin-left: 10px; font-size: 12px; font-weight: 400; }
+.card .name { width: calc(100% - 28px); font-size: 17px; font-weight: 650; }
+.card .delete { margin-top: 8px; font-size: 12px; color: var(--error); }
+.card .look-only { padding: 6px 9px; border: 1px solid var(--hair); border-radius: 4px; color: var(--soft); }
+.copies { display: flex; gap: 6px; margin-top: 10px; }
+.copies [aria-pressed='true'] { background: var(--chosen); border-color: var(--focus); }
+
+.question { max-width: 620px; padding: 20px 22px; color: var(--ink); background: var(--box); border: 1px solid var(--edge); border-radius: 8px; box-shadow: 0 12px 40px #0005; user-select: text; }
+.question::backdrop { background: #0006; }
+.question h2 { font-size: 16px; font-weight: 650; overflow-wrap: anywhere; }
+.question p { margin-top: 10px; }
+.question ul { max-height: 40vh; margin-top: 6px; overflow-y: auto; border-block: 1px solid var(--hair); }
+.question li { padding: 5px 0; overflow-wrap: anywhere; }
+.question .where, .question .said { color: var(--soft); }
+.question .answers { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
+.question .button.primary { padding: 5px 11px; font-size: 13px; }
+.button.danger { color: var(--error); }
+
+.messages { position: absolute; left: 14px; bottom: 58px; z-index: 11; display: flex; align-items: flex-start; gap: 12px; max-width: min(560px, calc(100% - 420px)); padding: 10px 14px; background: var(--box); border: 1px solid var(--edge); border-radius: 6px; box-shadow: 0 6px 24px #0003; overflow-wrap: anywhere; user-select: text; }
+.messages.refused { border-color: var(--error); }
+.messages.refused p:first-child { color: var(--error); }
+.messages .button { flex: none; }

@@ -1,35 +1,17 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { hiddenBy } from '../map/drawing'
-import type { Thing } from '../map/things'
+import { PROJECT, type Thing } from '../map/things'
 import { kindOf, motionWords, nameOf, realismWords, SHAPE, WAY } from '../map/words'
 import type { Finding } from '../shared/findings.gen'
-import type { Link, Part, Port, SystemView, Value } from '../shared/system-view.gen'
+import type { Link, Part, Port, SystemView } from '../shared/system-view.gen'
+import { useEditStore } from './edit-store'
 import { Mark, Meter } from './Mark'
+import { CopiesSwitch, DeleteButton, Title } from './panel/Actions'
+import { Fields } from './panel/Fields'
+import { groupsOf, namedKey } from './panel/values'
+import { subject, usePanel } from './panel/panel-store'
+import './panel.css'
 import { partOfPort, useStore } from './store'
-
-const FROM: Record<Value['from'], string> = {
-  project: 'written in the project',
-  assembly: 'written in the assembly',
-  type: 'factory value',
-  setting: 'follows from a setting',
-}
-
-function Values({ values }: { values: readonly Value[] }) {
-  if (values.length === 0) return null
-  return (
-    <dl className="values">
-      {values.map((v) => (
-        <div key={v.name}>
-          <dt>{v.name}</dt>
-          <dd>
-            {v.text}
-            <small>{v.invented ? 'invented' : FROM[v.from]}</small>
-          </dd>
-        </div>
-      ))}
-    </dl>
-  )
-}
 
 function Realism({ of }: { of: Part | Link }) {
   const words = realismWords(of.way, of.realism)
@@ -69,7 +51,8 @@ function Go({ to, children }: { to: Thing; children: React.ReactNode }) {
   )
 }
 
-function PortFacts({ part, port, open, linkOf }: { part: Part; port: Port; open: boolean; linkOf: Link | undefined }) {
+/** `on`: the part whose values are changed. For all copies at once it is the counted name. */
+function PortFacts({ part, on, port, open, linkOf, findings }: { part: Part; on: string; port: Port; open: boolean; linkOf: Link | undefined; findings: readonly Finding[] }) {
   return (
     <details open={open}>
       <summary>
@@ -82,7 +65,7 @@ function PortFacts({ part, port, open, linkOf }: { part: Part; port: Port; open:
         {port.label && <>. Printed on the case: {port.label}</>}
         {port.stands_for && <>. Inside: {port.stands_for.part.slice(part.path.length + 1)}.{port.stands_for.port}</>}
       </p>
-      <Values values={port.values} />
+      <Fields on={{ kind: 'port', path: `${on}.${port.name}` }} facts={port.values} findings={findings} />
       {port.not_known.length > 0 && <p>Nobody found: {port.not_known.join(', ')}.</p>}
     </details>
   )
@@ -90,6 +73,9 @@ function PortFacts({ part, port, open, linkOf }: { part: Part; port: Port; open:
 
 export function Card({ view, findings }: { view: SystemView; findings: readonly Finding[] }) {
   const { chosen, finding, choose, opened, toggleAssembly } = useStore()
+  const { editable, why, values, library } = useEditStore()
+  const allOf = usePanel((s) => s.allOf)
+  const ofProject = useMemo(() => (editable ? groupsOf(values, library, PROJECT) : null), [editable, values, library])
   if (!chosen) return null
 
   const onPart = chosen.kind === 'port' ? partOfPort(chosen.path) : chosen.kind === 'part' ? chosen.path : null
@@ -107,6 +93,11 @@ export function Card({ view, findings }: { view: SystemView; findings: readonly 
     return view.links.find((l) => l.ends.some((e) => e.part === real.part && e.port === real.port))
   }
 
+  const on = subject(view, chosen, allOf)
+  const looking = !editable ? why : values?.complete === false ? 'The values of this project cannot be shown one by one, so they cannot be changed here.' : null
+  const facts = part?.settings ?? link?.settings ?? []
+  const shows = library?.classes.find((c) => c.id === link?.class)?.shows_realism ?? true
+
   return (
     <aside className="card" aria-label="About the chosen thing" key={`${chosen.kind}:${chosen.path}`}>
       <button type="button" className="shut" aria-label="Close" title="Close (Esc)" onClick={() => { choose(null) }}>
@@ -114,31 +105,35 @@ export function Card({ view, findings }: { view: SystemView; findings: readonly 
       </button>
       {part && (
         <>
-          <h2>{nameOf(part)}</h2>
+          <Title on={on} shown={on.path === part.path ? nameOf(part) : `all of ${on.path}`} />
           <p className="kind">{kindOf(part)}</p>
           {part.summary && <p>{part.summary}.</p>}
         </>
       )}
       {link && (
         <>
-          <h2>{nameOf(link)}</h2>
+          <Title on={on} shown={nameOf(link)} />
           <p className="kind">{link.type_name ?? `${link.type} was not found`}</p>
           {link.summary && <p>{link.summary}.</p>}
         </>
       )}
       {body && (
         <>
-          <h2>{nameOf({ path: body.path, label: null })}</h2>
+          <Title on={on} shown={nameOf({ path: body.path, label: null })} />
           <p className="kind">Body</p>
         </>
       )}
       {chosen.kind === 'project' && (
         <>
-          <h2>{view.project.name ?? 'The project file'}</h2>
+          <Title on={on} shown={view.project.name ?? 'The project file'} />
           <p className="kind">The whole project</p>
           {view.project.description && <p>{view.project.description}.</p>}
         </>
       )}
+
+      {editable && part?.copy_of && <CopiesSwitch part={part} />}
+      {editable && chosen.kind !== 'project' && <DeleteButton on={on} />}
+      {looking !== null && <p className="look-only">{looking}</p>}
 
       {mine.length > 0 && (
         <section className="mine">
@@ -148,6 +143,7 @@ export function Card({ view, findings }: { view: SystemView; findings: readonly 
               <p>
                 {chosen.kind === 'project' && f.place && <strong>{f.place} </strong>}
                 <Long text={f.text} />
+                <Named finding={f} name={chosen.kind === 'project' ? null : namedKey(f.text, ofProject)} />
                 <small>
                   {f.rule}
                   {f.variant !== null && `, with variant ${f.variant}`}
@@ -173,20 +169,15 @@ export function Card({ view, findings }: { view: SystemView; findings: readonly 
             <div><dt>name</dt><dd>{part.path}</dd></div>
             <div><dt>type</dt><dd>{part.type}</dd></div>
             {part.copy_of && <div><dt>copy</dt><dd>number {part.copy_of.number} of {part.copy_of.path}</dd></div>}
-            {part.body !== null && <div><dt>sits on</dt><dd>{view.bodies.some((b) => b.path === part.body) ? <Go to={{ kind: 'body', path: part.body }}>{part.body}</Go> : part.body}</dd></div>}
+            {!editable && part.body !== null && <div><dt>sits on</dt><dd>{view.bodies.some((b) => b.path === part.body) ? <Go to={{ kind: 'body', path: part.body }}>{part.body}</Go> : part.body}</dd></div>}
           </dl>
           {part.kind !== 'assembly' && part.kind !== 'not-found' && <Realism of={part} />}
-          {part.settings.length > 0 && (
-            <section>
-              <h3>Settings</h3>
-              <Values values={part.settings} />
-            </section>
-          )}
+          <Settings on={on} facts={facts} findings={findings} />
           {part.ports.length > 0 && (
             <section>
               <h3>Ports</h3>
               {part.ports.map((p) => (
-                <PortFacts key={p.name} part={part} port={p} open={chosen.kind === 'port' && chosen.path === `${part.path}.${p.name}`} linkOf={linkAt(part.path, p)} />
+                <PortFacts key={p.name} part={part} on={on.path} port={p} findings={findings} open={chosen.kind === 'port' && chosen.path === `${part.path}.${p.name}`} linkOf={linkAt(part.path, p)} />
               ))}
             </section>
           )}
@@ -212,13 +203,8 @@ export function Card({ view, findings }: { view: SystemView; findings: readonly 
               {link.lost_ends.map((e) => <li key={e}>{e} <small className="bad">does not exist</small></li>)}
             </ul>
           </section>
-          {link.class !== 'power' && <Realism of={link} />}
-          {link.settings.length > 0 && (
-            <section>
-              <h3>Settings</h3>
-              <Values values={link.settings} />
-            </section>
-          )}
+          {shows && <Realism of={link} />}
+          <Settings on={on} facts={facts} findings={findings} />
         </>
       )}
       {body && (
@@ -228,6 +214,7 @@ export function Card({ view, findings }: { view: SystemView; findings: readonly 
           {body.attached_to !== null && <div><dt>rides on</dt><dd>{body.attached_to}</dd></div>}
         </dl>
       )}
+      {body && <Settings on={on} facts={[]} findings={findings} />}
       {chosen.kind === 'project' && (
         <>
           <dl className="values">
@@ -236,9 +223,33 @@ export function Card({ view, findings }: { view: SystemView; findings: readonly 
             {view.variants.length > 0 && <div><dt>variants</dt><dd>{view.variants.join(', ')}</dd></div>}
             {view.scenarios.length > 0 && <div><dt>scenarios</dt><dd>{view.scenarios.join(', ')}</dd></div>}
           </dl>
+          <Settings on={on} facts={[]} findings={findings} open />
         </>
       )}
     </aside>
+  )
+}
+
+/** The values of the thing itself. Without any, nothing is drawn. */
+function Settings(props: React.ComponentProps<typeof Fields>) {
+  const editable = useEditStore((s) => s.editable && s.values?.complete === true)
+  if (!editable && props.facts.length === 0) return null
+  return (
+    <section>
+      <h3>{editable ? 'Values' : 'Settings'}</h3>
+      <Fields {...props} />
+    </section>
+  )
+}
+
+/** A finding here can name a value of the whole project. Then a click leads to that value. */
+function Named({ finding, name }: { finding: Finding; name: string | null }) {
+  if (name === null || finding.on.kind === 'project') return null
+  return (
+    <>
+      {' '}
+      <Go to={PROJECT}>Set {name}</Go>
+    </>
   )
 }
 

@@ -142,13 +142,26 @@ function menu() {
     {
       label: '&File',
       submenu: [
+        { id: 'new-project', label: '&New project…', accelerator: 'CmdOrCtrl+N', click: tell('new-project') },
         { id: 'open-folder', label: '&Open folder…', accelerator: 'CmdOrCtrl+O', click: tell('open-folder') },
         { id: 'check-again', label: '&Check again', accelerator: 'F5', click: tell('check-again') },
         { type: 'separator' },
         { role: process.platform === 'darwin' ? 'close' : 'quit' },
       ],
     },
-    { label: '&Edit', submenu: [{ role: 'copy' }, { role: 'selectAll' }] },
+    {
+      label: '&Edit',
+      submenu: [
+        // The page acts on the keys of these two itself: in a text input they belong to the text.
+        { id: 'undo', label: '&Undo', accelerator: 'CmdOrCtrl+Z', registerAccelerator: false, click: tell('undo') },
+        { id: 'redo', label: '&Redo', accelerator: 'CmdOrCtrl+Shift+Z', registerAccelerator: false, click: tell('redo') },
+        { type: 'separator' },
+        { role: 'cut' },
+        { role: 'copy' },
+        { role: 'paste' },
+        { role: 'selectAll' },
+      ],
+    },
     {
       label: '&View',
       submenu: [

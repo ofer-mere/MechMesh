@@ -23,6 +23,8 @@ interface State {
   chosen: Thing | null
   /** The finding that led there, as its number in the list. */
   finding: number | null
+  /** The name under which the chosen thing comes back after a rename. */
+  follow: Thing | null
   /** Counts up each time the map must bring the chosen thing into view. */
   reveal: number
   start: () => Promise<void>
@@ -96,6 +98,7 @@ export const useStore = create<State>()((set, get) => {
     opened: NOTHING_OPEN,
     chosen: null,
     finding: null,
+    follow: null,
     reveal: 0,
 
     async start() {
@@ -124,7 +127,7 @@ export const useStore = create<State>()((set, get) => {
     },
 
     take(result) {
-      const { view: before, chosen } = get()
+      const { view: before, chosen, follow } = get()
       if (!('view' in result)) {
         if (before) set({ view: { ...before, layout: result.layout } })
         return
@@ -134,7 +137,8 @@ export const useStore = create<State>()((set, get) => {
         view,
         findings: onTheMap(view, result.findings),
         checkedAt: new Date(),
-        chosen: !view.readable ? PROJECT : chosen && isOnMap(view, chosen) ? chosen : null,
+        chosen: !view.readable ? PROJECT : chosen && isOnMap(view, chosen) ? chosen : chosen && follow && isOnMap(view, follow) ? follow : null,
+        follow: null,
         finding: null,
       })
     },
