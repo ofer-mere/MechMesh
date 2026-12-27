@@ -151,7 +151,7 @@ fn c8_one_identifier_twice() {
 }
 
 #[test]
-#[ignore = "waits for W7a"]
+#[ignore = "waits for W6: the reader of path files in mm-world"]
 fn c9_the_path_file() {
     check("c09", 2);
 }
@@ -206,7 +206,6 @@ fn c5_a_thousand_entries() {
 /// C5: at most 200,000 points of paths in a project, counted after the copies are written out: two robots with one file of 100,000 points, and one cart
 /// with one point more. The error names the number and the largest file (ruling W3-12 in `M3-open-readings.md`).
 #[test]
-#[ignore = "waits for W7a"]
 fn c5_points_of_all_paths() {
     let place = |points: usize| {
         let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("m3_points_{points}"));
