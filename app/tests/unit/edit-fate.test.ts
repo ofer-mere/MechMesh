@@ -157,6 +157,20 @@ describe('what the page alone must not be trusted with', () => {
     expect(await edits.reading(folder, () => Promise.resolve(2))).toBe(2)
   })
 
+  it('a project that could not be read again takes no change, whatever the page asks', async () => {
+    const { edits, folder, open } = await opened('unread', {})
+    writeFileSync(join(folder, 'project.yaml'), 'format: 1\n# by hand\n')
+    g.project('unread', { mode: 'fail' })
+    expect(await edits.apply(OPS)).toMatchObject({ kind: 'refused', refusal: { code: 'changed-since' }, reread: null, unread: { message: expect.stringContaining('can only be looked at') as string } })
+    const sent = requests(folder).length
+    expect(edits.state()).toMatchObject({ editable: false, undo: null })
+    await expect(edits.apply(OPS)).rejects.toThrow('can only be looked at')
+    expect(requests(folder)).toHaveLength(sent)
+    g.project('unread')
+    await open(folder)
+    expect(await edits.apply(OPS)).toMatchObject({ kind: 'done' })
+  })
+
   it('half a character, a circle: refused before a program starts, in our own words', async () => {
     const { edits, folder } = await opened('half', {})
     const before = calls(folder).length
