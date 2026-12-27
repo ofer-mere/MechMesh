@@ -94,8 +94,11 @@ describe('the stand-in engine', () => {
   it.each(['good', 'not-trusted', 'trust-changed', 'crash', 'floods', 'refuses'])('in the mode %s every line has the form of the schema', async (mode) => {
     const folder = project(mode, { flood: 2000 })
     const calls = every.map((c) => ('start' in c ? { start: { ...c.start, out: join(folder, 'out') } } : c))
-    const all = await lines(folder, mode === 'not-trusted' ? [{ hello: { version: 0 } }, { trust: { ask: 'secret-5f1c' } }, ...calls] : mode === 'floods' ? [{ hello: { version: 0 } }, { start: { ...TEN } }, watch] : calls, mode === 'good' ? ['state', 'text', 'traffic'] : mode === 'crash' ? ['life'] : mode === 'floods' ? ['traffic'] : [])
-    expect(all.length).toBeGreaterThan(calls.length - 5)
+    const sent = mode === 'not-trusted' ? [{ hello: { version: 0 } }, { trust: { ask: 'secret-5f1c' } }, ...calls] : mode === 'floods' ? [{ hello: { version: 0 } }, { start: { ...TEN } }, watch] : calls
+    const all = await lines(folder, sent, mode === 'good' ? ['state', 'text', 'traffic'] : mode === 'crash' ? ['life'] : mode === 'floods' ? ['traffic'] : [])
+    // Every call has its answer, so there are at least as many lines as calls. How many events come beside them depends
+    // on how fast the PC is, and is no rule (the old bound of 'more than 10' failed once on a busy PC with exactly 10).
+    expect(all.length).toBeGreaterThanOrEqual(sent.length)
     for (const line of all) {
       const check = says(line)
       expect(check(line), JSON.stringify([line, check.errors]).slice(0, 600)).toBe(true)
@@ -333,11 +336,13 @@ describe('trust', () => {
     const folder = project('not-trusted')
     let yes: (y: boolean) => void = () => undefined
     const runs = await runsOn(folder, { trust: () => new Promise((done) => { yes = done }) })
-    const start = runs.start(TEN)
+    // The listener stands before anything else happens: if the run is ended while the answer to 'hello' is still on its
+    // way, the start fails at once, and a failure that nobody listens to yet would count as a fault of the whole test run.
+    const failed = expect(runs.start(TEN)).rejects.toThrow('The run was ended.')
     await expect.poll(() => existsSync(join(folder, 'engine-calls.jsonl')) && names(folder).length).toBe(1)
     await runs.end()
     yes(true)
-    await expect(start).rejects.toThrow('The run was ended.')
+    await failed
     expect(names(folder)).toEqual(['hello'])
   })
 
