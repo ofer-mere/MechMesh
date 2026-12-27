@@ -9,13 +9,15 @@
 //! | [`ChildHost`] | One process for each part: a built-in one, or a file of a library written in Python |
 //! | [`Router`] | Sends each message to the host of its part |
 //! | [`Script`], [`judge`] | A program of the project that asks for events, or that judges a recording. It is no part |
+//! | [`fence`] | Starts a program inside walls that Linux enforces, with a keeper beside it if wanted |
 //!
 //! **Only behaviours that are compiled into the program run without a question.** Everything else needs a [`Permit`], and
 //! only [`Store::permits`] makes one, after the user has said yes.
 
-#![forbid(unsafe_code)]
+#![deny(unsafe_code)] // One module may: `fence::kernel`. The architecture test names it
 
 mod child;
+pub mod fence;
 mod fingerprint;
 mod group;
 mod inside;

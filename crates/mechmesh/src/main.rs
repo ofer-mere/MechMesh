@@ -3,6 +3,7 @@
 mod compare;
 mod edit;
 mod engine;
+mod fenced;
 mod fits;
 mod library;
 mod new;
@@ -59,6 +60,9 @@ enum Command {
     /// One built-in part in a process of its own. Only the engine starts this.
     #[command(hide = true)]
     PartHost(part_host::Args),
+    /// Start a program inside limits that Linux enforces. Only the engine starts this.
+    #[command(hide = true)]
+    Fenced(fenced::Args),
     /// Print where a link from one port may end, and why not elsewhere, as JSON.
     Fits {
         /// A project file, or a folder with a project.yaml.
@@ -140,6 +144,7 @@ fn main() -> ExitCode {
         Command::Engine(args) => engine::engine(args),
         Command::Trust(args) => trust::trust(&args),
         Command::PartHost(args) => part_host::part_host(&args),
+        Command::Fenced(args) => fenced::fenced(&args),
         Command::Fits { target, from, without, folders } => fits::run(&target, &from, without.as_deref(), &mut folders.checker()),
         Command::Library { target, folders } => library::run(&target, &mut folders.checker()),
         Command::New { folder, name, json } => new::run(&folder, name.as_deref(), json),

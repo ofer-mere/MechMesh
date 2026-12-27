@@ -14,7 +14,19 @@ serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
 
+# The fence (`src/fence`). `libc` gives the numbers and forms for the few kernel calls that no crate offers.
+[target.'cfg(all(target_os = "linux", target_arch = "x86_64"))'.dependencies]
+landlock.workspace = true
+libc.workspace = true
+nix = { workspace = true, features = ["personality"] }
+rustix = { workspace = true, features = ["event", "fs", "net", "process", "stdio", "thread"] }
+syscalls.workspace = true
+
 # These tests start their own program again as a child, so they have a main of their own.
 [[test]]
 name = "children"
+harness = false
+
+[[test]]
+name = "fence"
 harness = false

@@ -39,11 +39,16 @@ mm-session = { path = "crates/mm-session" }
 clap = { version = "4", features = ["derive"] }
 sha2 = "0.10"
 indexmap = "2"
+landlock = "0.4"
+libc = "0.2"
+nix = { version = "0.31", default-features = false }
 regex = "1"
+rustix = { version = "1", default-features = false, features = ["std"] }
 rust_decimal = { version = "1", default-features = false, features = ["std"] }
 saphyr-parser = "0.4"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order", "arbitrary_precision"] }
+syscalls = { version = "0.8", default-features = false }
 
 # Our own code stays easy to debug. The packages we use are built fast, because the
 # reading of text, patterns and fingerprints would make the tests slow otherwise.
