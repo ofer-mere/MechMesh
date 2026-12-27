@@ -75,7 +75,7 @@ fn shown(key: &[String], value: &Value) -> String {
 }
 
 /// The thing and the key that a change goes to.
-fn place_of(put: &Put) -> Option<(Thing, Vec<String>)> {
+pub(crate) fn place_of(put: &Put) -> Option<(Thing, Vec<String>)> {
     let key = |words: &[&str]| words.iter().map(ToString::to_string).collect::<Vec<_>>();
     let (kind, path, key) = match put {
         Put::Nowhere => return None,
@@ -95,7 +95,7 @@ fn place_of(put: &Put) -> Option<(Thing, Vec<String>)> {
 }
 
 /// The path by which `set` of an assembly could name this value.
-fn path_of(on: &Thing, key: &[String]) -> String {
+pub(crate) fn path_of(on: &Thing, key: &[String]) -> String {
     let words = if key[0] == "settings" { &key[1..] } else { key };
     let thing = match (on.kind, on.path.rsplit_once('/')) {
         ("body", Some((assembly, name))) => format!("{assembly}/bodies.{name}"),

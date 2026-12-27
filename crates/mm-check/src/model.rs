@@ -35,7 +35,7 @@ const MAX_MEMORY: usize = 512 * 1024 * 1024;
 pub(crate) const MAX_ASSEMBLIES: usize = 16;
 
 /// Names with a meaning of their own at the top of a project.
-const RESERVED_TOP: [&str; 3] = ["world", "bodies", "time"];
+pub(crate) const RESERVED_TOP: [&str; 3] = ["world", "bodies", "time"];
 
 static NOTHING: LazyLock<Value> = LazyLock::new(Value::new_map);
 

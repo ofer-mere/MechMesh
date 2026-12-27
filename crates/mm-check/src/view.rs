@@ -587,7 +587,7 @@ fn unreadable(file: &str) -> Json {
 /// A project as a program draws it: the system, and what the checker found.
 pub struct View {
     file: String,
-    system: Json,
+    pub(crate) system: Json,
     report: Report,
     /// `values-1` and `files-1`, written out.
     values: String,

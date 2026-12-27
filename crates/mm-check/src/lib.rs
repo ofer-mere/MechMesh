@@ -8,6 +8,7 @@ mod air;
 mod bodies;
 pub mod checker;
 pub mod definition;
+pub mod edit;
 pub mod evidence;
 pub mod files;
 mod fit;

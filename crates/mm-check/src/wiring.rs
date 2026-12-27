@@ -13,7 +13,7 @@ use std::sync::Arc;
 pub(crate) const MAX_ENDS: usize = 10_000;
 
 /// The four shapes of a link.
-const SHAPES: [&str; 4] = ["cable", "bus", "air", "service"];
+pub(crate) const SHAPES: [&str; 4] = ["cable", "bus", "air", "service"];
 
 /// `part.port`: the part, which can be a path, and the port.
 pub(crate) fn split_port(reference: &str) -> (&str, &str) {

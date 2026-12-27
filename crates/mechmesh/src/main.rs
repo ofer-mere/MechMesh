@@ -1,7 +1,9 @@
 //! The MechMesh command line.
 
+mod edit;
 mod fits;
 mod library;
+mod new;
 
 use clap::{Args, Parser, Subcommand};
 use mm_check::{Checker, Places, Report, View, resolve};
@@ -45,6 +47,19 @@ enum Command {
         #[command(flatten)]
         folders: Folders,
     },
+    /// Make a new project: a folder with a project.yaml.
+    New {
+        /// The new folder, or an empty one.
+        folder: PathBuf,
+        /// The name of the project. Default: made from the name of the folder.
+        #[arg(long)]
+        name: Option<String>,
+        /// Print the answer as JSON.
+        #[arg(long)]
+        json: bool,
+    },
+    /// Change a project. Only the lines that must change are changed.
+    Edit(edit::Edit),
     /// Print everything that can be added to a project, as JSON: parts, links, and the values that each thing can have.
     Library {
         /// A project file, or a folder with a project.yaml.
@@ -98,6 +113,8 @@ fn main() -> ExitCode {
         },
         Command::Fits { target, from, without, folders } => fits::run(&target, &from, without.as_deref(), &mut folders.checker()),
         Command::Library { target, folders } => library::run(&target, &mut folders.checker()),
+        Command::New { folder, name, json } => new::run(&folder, name.as_deref(), json),
+        Command::Edit(edit) => edit::run(edit),
     }
 }
 

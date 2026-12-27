@@ -26,7 +26,7 @@ const TAKEN: &str = "port-used-twice";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 #[serde(rename_all = "kebab-case")]
-enum Verdict {
+pub(crate) enum Verdict {
     Fits,
     Mistake,
     No,
@@ -42,7 +42,7 @@ struct LinkType<'m> {
 #[derive(Serialize)]
 struct PossibleEnd {
     on: Thing,
-    verdict: Verdict,
+    pub(crate) verdict: Verdict,
     types: Vec<String>,
     text: Option<String>,
 }
@@ -57,38 +57,38 @@ struct Fits<'m> {
 }
 
 /// What the checker says about a link of one type.
-struct Judged {
-    verdict: Verdict,
+pub(crate) struct Judged {
+    pub(crate) verdict: Verdict,
     /// The finding behind the verdict.
-    why: Option<Finding>,
+    pub(crate) why: Option<Finding>,
 }
 
 /// A port as a link of the project names it, and the port of a part that this means.
-struct End {
-    reference: String,
-    inside: String,
+pub(crate) struct End {
+    pub(crate) reference: String,
+    pub(crate) inside: String,
 }
 
-struct Question<'m> {
+pub(crate) struct Question<'m> {
     model: &'m Model<'m>,
     project: &'m Value,
-    uses: Used<'m>,
+    pub(crate) uses: Used<'m>,
     /// Each link type of the libraries, as the project writes it.
-    types: Vec<(String, &'m Value)>,
+    pub(crate) types: Vec<(String, &'m Value)>,
     /// The name of the port that an assembly hands on, by the port inside.
     outer: HashMap<String, &'m str>,
     /// Which types of link do not join a type of port with the first port. It depends on nothing else.
     apart: RefCell<HashSet<(usize, String)>>,
     /// A name that no link has.
-    name: String,
+    pub(crate) name: String,
 }
 
 /// The findings that count: errors, and probable mistakes.
-fn faults(report: &Report) -> impl Iterator<Item = &Finding> {
+pub(crate) fn faults(report: &Report) -> impl Iterator<Item = &Finding> {
     report.items().iter().filter(|finding| matches!(finding.level, Level::Error | Level::Warning))
 }
 
-fn judge<'r>(faults: impl Iterator<Item = &'r Finding>) -> Judged {
+pub(crate) fn judge<'r>(faults: impl Iterator<Item = &'r Finding>) -> Judged {
     let mut why: Option<(u8, &Finding)> = None;
     for finding in faults {
         let weight = match finding.level {
@@ -110,7 +110,7 @@ fn judge<'r>(faults: impl Iterator<Item = &'r Finding>) -> Judged {
 }
 
 /// A new link of this type between two ports. A service can take each port on several sides.
-fn new_links(type_: &str, d: &Value, a: &str, b: &str) -> Vec<Value> {
+pub(crate) fn new_links(type_: &str, d: &Value, a: &str, b: &str) -> Vec<Value> {
     let shape = d.text("shape");
     let link = |ports: Value| Value::Map([(shape.to_string(), Value::from(type_)), ("ports".to_string(), ports)].into_iter().collect());
     let list = |ports: &[&str]| Value::List(ports.iter().map(|port| Value::from(*port)).collect());
@@ -124,7 +124,7 @@ fn new_links(type_: &str, d: &Value, a: &str, b: &str) -> Vec<Value> {
 }
 
 /// This link with one port more. A service can take it on several sides.
-fn with_one_more(link: &Value, port: &str) -> Vec<Value> {
+pub(crate) fn with_one_more(link: &Value, port: &str) -> Vec<Value> {
     let add = |sides: &[&str]| {
         let mut link = link.clone();
         let ports = sides.iter().try_fold(link.get_mut("ports")?, |at, side| at.get_mut(side))?;
@@ -139,7 +139,7 @@ fn with_one_more(link: &Value, port: &str) -> Vec<Value> {
 }
 
 impl<'m> Question<'m> {
-    fn new(model: &'m Model<'m>, project: &'m Value) -> Question<'m> {
+    pub(crate) fn new(model: &'m Model<'m>, project: &'m Value) -> Question<'m> {
         let mut outer = HashMap::new();
         for name in model.exposed.keys().filter(|name| !name.contains('/')) {
             outer.entry(behind(model, name).to_string()).or_insert(name.as_str());
@@ -160,7 +160,7 @@ impl<'m> Question<'m> {
     }
 
     /// How a link of the project names this port. The error says why it cannot.
-    fn end(&self, port: &str) -> Result<End, String> {
+    pub(crate) fn end(&self, port: &str) -> Result<End, String> {
         let inside = behind(self.model, port).to_string();
         let reference = if !port.contains('/') { Some(port) } else { self.outer.get(&inside).copied() };
         match reference {
@@ -170,7 +170,7 @@ impl<'m> Question<'m> {
     }
 
     /// All that the checker says about this link, if it is the last one of the project.
-    fn check(&self, path: &str, link: &Value, uses: &Used) -> Report {
+    pub(crate) fn check(&self, path: &str, link: &Value, uses: &Used) -> Report {
         let mut report = Report::new();
         if let Some(built) = self.model.build_link("", path, link, &self.model.libraries, &mut report) {
             self.model.check_one_link(path, &built, uses, &mut report);
@@ -187,12 +187,12 @@ impl<'m> Question<'m> {
         self.model.checker.port_type(self.type_of_port(port)).map_or("", |type_| type_.text("medium"))
     }
 
-    fn uses_without(&self, path: &str) -> Used<'_> {
+    pub(crate) fn uses_without(&self, path: &str) -> Used<'_> {
         self.uses.iter().filter(|(_, link)| **link != path).map(|(port, link)| (*port, *link)).collect()
     }
 
     /// The sentence for a person. The name of the link that does not exist must not be in it.
-    fn sentence(&self, why: &Finding, ends: &[&End]) -> String {
+    pub(crate) fn sentence(&self, why: &Finding, ends: &[&End]) -> String {
         let taken = |end: &&&End| self.uses.get(&split_port(end.inside.as_str())).map(|link| format!("{} is already on {link}", end.reference));
         match ends.iter().find_map(|end| taken(&end)) {
             Some(sentence) if why.rule == TAKEN => sentence,
@@ -201,7 +201,7 @@ impl<'m> Question<'m> {
     }
 
     /// Can a new link join these two ports, and which type of link?
-    fn new_link(&self, a: &End, b: &End) -> (Verdict, Vec<String>, Option<String>) {
+    pub(crate) fn new_link(&self, a: &End, b: &End) -> (Verdict, Vec<String>, Option<String>) {
         let mut found: Vec<((Verdict, bool, bool), usize, Judged)> = Vec::new();
         for (n, (type_, d)) in self.types.iter().enumerate() {
             let key = (n, self.type_of_port(&b.inside).to_string());
@@ -228,7 +228,7 @@ impl<'m> Question<'m> {
     }
 
     /// Can this port join a link that is there? Only what is new counts: the link may have mistakes already.
-    fn on_link(&self, a: &End, path: &str) -> (Verdict, Vec<String>, Option<String>) {
+    pub(crate) fn on_link(&self, a: &End, path: &str) -> (Verdict, Vec<String>, Option<String>) {
         let no = |text: String| (Verdict::No, Vec::new(), Some(text));
         if let Some((assembly, _)) = path.split_once('/') {
             return no(format!("{path} is inside {assembly}. A project cannot add a port to it"));
@@ -291,7 +291,7 @@ impl<'m> Question<'m> {
 }
 
 /// The port of a part that this name means. An assembly hands on a port of a part inside it.
-fn behind<'n>(model: &'n Model, mut port: &'n str) -> &'n str {
+pub(crate) fn behind<'n>(model: &'n Model, mut port: &'n str) -> &'n str {
     // Each step leads one assembly further inside, so this ends.
     while let Some(inside) = model.exposed.get(port) {
         port = inside;
@@ -300,7 +300,7 @@ fn behind<'n>(model: &'n Model, mut port: &'n str) -> &'n str {
 }
 
 /// Is there such a port, on a part or handed on by an assembly?
-fn port_exists(model: &Model, name: &str) -> Result<(), Refused> {
+pub(crate) fn port_exists(model: &Model, name: &str) -> Result<(), Refused> {
     let (part, port) = split_port(name);
     let no = |text: String| Err(Refused::new("no-such-thing", text));
     if let Some(copies) = model.groups.get(part) {

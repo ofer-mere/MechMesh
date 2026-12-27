@@ -27,7 +27,7 @@ const CUT: &str = "cut";
 const LISTS: [(&str, &str); 4] = [("baud", "speeds"), ("bitrate", "speeds"), ("protocol", "protocols"), ("address", "addresses")];
 
 static COMMON: LazyLock<Json> = LazyLock::new(|| schema(include_str!("../../../format/schema/common.schema.json")));
-static PROJECT: LazyLock<Json> = LazyLock::new(|| schema(include_str!("../../../format/schema/project.schema.json")));
+pub(crate) static PROJECT: LazyLock<Json> = LazyLock::new(|| schema(include_str!("../../../format/schema/project.schema.json")));
 
 fn schema(text: &str) -> Json {
     serde_json::from_str(text).expect("a built-in schema file is valid JSON")
