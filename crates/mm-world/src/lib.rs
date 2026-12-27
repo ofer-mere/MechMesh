@@ -120,11 +120,10 @@ impl fmt::Display for BadBodies {
 }
 impl std::error::Error for BadBodies {}
 
-/// The length of the straight way between two places, in nanometres.
-fn distance(from: &Pose, to: &Pose) -> f64 {
+/// The square of the length of the straight way between two places, in nanometres. Exact.
+fn distance_squared(from: &Pose, to: &Pose) -> u128 {
     let square = |a: Whole, b: Whole| u128::from(a.get().abs_diff(b.get())).pow(2);
-    let sum = square(from.east, to.east) + square(from.north, to.north) + square(from.up, to.up);
-    (sum as f64).sqrt()
+    square(from.east, to.east) + square(from.north, to.north) + square(from.up, to.up)
 }
 
 /// Nanometres in metres, exactly.
@@ -244,7 +243,7 @@ impl Body {
         if from == to {
             return Some(0.0);
         }
-        let way = distance(&self.source.pose(from).ok()?, &self.source.pose(to).ok()?);
+        let way = (distance_squared(&self.source.pose(from).ok()?, &self.source.pose(to).ok()?) as f64).sqrt();
         Some(way / (to.ns() - from.ns()) as f64)
     }
 }

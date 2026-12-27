@@ -1,4 +1,4 @@
-use crate::{Nanometres, NotYet, PositionSource, distance};
+use crate::{Nanometres, NotYet, PositionSource, distance_squared};
 use mm_contract::{PathPoint, Pose, Whole};
 use mm_types::Time;
 use mm_types::time::is_number_text;
@@ -59,7 +59,7 @@ impl WrittenPath {
         let mut ways = vec![0];
         let mut way = 0;
         for pair in points.windows(2) {
-            way += distance(&pair[0].pose, &pair[1].pose).round() as u128;
+            way += nearest_root(distance_squared(&pair[0].pose, &pair[1].pose));
             ways.push(way);
         }
         Ok(WrittenPath { corners: points.iter().map(|point| point.at).collect(), points, ways })
@@ -103,6 +103,13 @@ impl PositionSource for WrittenPath {
     fn corners(&self) -> Vec<Time> {
         self.corners.clone()
     }
+}
+
+/// The square root, to the nearest whole number.
+fn nearest_root(n: u128) -> u128 {
+    let root = n.isqrt();
+    // (root + 1/2)^2 is root^2 + root + 1/4
+    root + u128::from(n - root * root > root)
 }
 
 const NO_POINT: &str = "a path needs at least one point";
@@ -239,6 +246,14 @@ mod tests {
         assert_eq!(said("1,0,0,1e3,0,0,0"), r#"line 2: up must be written without an exponent, not "1e3""#);
         assert!(said(&format!("1,{},0,0,0,0,0", "é".repeat(100))).ends_with("..."));
         assert_eq!(said(&"0".repeat(1025)), "line 2: it has 1025 bytes, and a line has at most 1024");
+    }
+
+    #[test]
+    fn roots() {
+        assert_eq!([0, 1, 2, 3, 6, 7, 12, 13].map(nearest_root), [0, 1, 1, 2, 2, 3, 3, 4]);
+        // More digits than a floating number has
+        let large = (1u128 << 54) + 1;
+        assert_eq!([large * large, large * large + large, large * large + large + 1].map(nearest_root), [large, large, large + 1]);
     }
 
     /// Longer than 2^53 nanometres in all: the way is not known, and the place still is.
