@@ -10,7 +10,7 @@ import { findProgram, type Where } from './find-program'
 import { FixtureSource } from './fixture-source'
 import { ProgramSource } from './program-source'
 import { recentFolders, remember } from './recent'
-import { runnableExamples } from './run-folders'
+import { lookOnly, runnableExamples } from './run-folders'
 import { joinRuns } from './run-ipc'
 
 // The page comes from this address inside the app. It is no file: address, so the page cannot read files.
@@ -48,7 +48,7 @@ async function startPage(): Promise<StartPage> {
 async function open(folder: string) {
   const isExample = prepared.has(folder)
   if (!isExample && !projects.has(folder)) throw new Error('This folder was not chosen by you, so it is not opened.')
-  const view = await (isExample ? edits.openExample(folder) : edits.open(folder))
+  const view = await (isExample ? edits.openExample(folder) : edits.open(folder, lookOnly(where, APP, folder)))
   await runs.opened(isExample ? null : folder)
   if (!isExample) await remember(recentFile(), folder).catch(() => undefined) // a list that cannot be written is no reason to fail
   return view

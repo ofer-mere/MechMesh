@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { afterAll, describe, expect, it, vi } from 'vitest'
+import { lookOnly } from '../../src/shell/run-folders'
 import { APP, calls, ground, shell } from './edit-setup'
 
 const g = ground('edit-ipc-test')
@@ -279,5 +280,35 @@ describe.skipIf(REAL === undefined)('editing with the real program', () => {
     expect(await s.edits.outside()).toMatchObject({ message: expect.stringContaining('changed outside') as string, undo: null, redo: null })
     expect(yaml(folder)).toBe(outside)
     expect(await s.edits.apply({ ops: [{ remove: { things: [{ kind: 'part', path: 'nothing' }] } }] })).toMatchObject({ kind: 'refused', refusal: { code: 'no-such-thing' } })
+  })
+})
+
+describe('examples that come with MechMesh', () => {
+  const where = { env: { MECHMESH_BIN: join(APP, 'tests/stand-in/mechmesh.mjs') }, beside: [] }
+  const REPO = resolve(APP, '..')
+  it.each([
+    [join(REPO, 'examples/first-run'), true],
+    [join(REPO, 'examples/broken/anything'), true],
+    [join(APP, 'tests/stand-in/examples/first-run'), true],
+    [join(REPO, 'examples/../examples/arm'), true],
+    [join(APP, 'samples/remote-rover'), false],
+    [join(REPO, 'examples-of-mine/first-run'), false],
+    [g.root, false],
+  ])('%s: look-only %s', (folder, only) => {
+    expect(lookOnly(where, APP, folder) !== null).toBe(only)
+    if (process.platform === 'win32') expect(lookOnly(where, APP, folder.toUpperCase()) !== null).toBe(only && !folder.includes('anything'))
+  })
+
+  it('a project that can only be looked at has its parts list, and takes no change', async () => {
+    const folder = g.project('example')
+    const s = shell()
+    await s.edits.all.open(folder, 'Because it is an example.')
+    expect(s.edits.state()).toMatchObject({ editable: false, why: 'Because it is an example.', values: null })
+    await expect(s.edits.apply({ ops: [op] })).rejects.toThrow('Because it is an example.')
+    await expect(s.edits.undo()).rejects.toThrow('Because it is an example.')
+    expect((await s.edits.library()).form).toBe('library-1')
+    writeFileSync(join(folder, 'project.yaml'), 'format: 1\n# by hand\n')
+    expect(await s.edits.outside()).toMatchObject({ result: {}, undo: null })
+    expect(s.edits.state().editable).toBe(false) // also after it was read again
   })
 })

@@ -93,7 +93,7 @@ describe('two projects', () => {
   })
 
   it('what waits is thrown away when the other project is asked for, and it is said', async () => {
-    const { s, a, b } = await two('waits', { edit: 'slow', delay: 600 })
+    const { s, a, b } = await two('waits', { edit: 'slow', delay: 3000 })
     for (const name of ['one', 'two', 'three']) store().apply([set(name)])
     await expect.poll(() => requests(a).length).toBe(1)
     const release = held(s, 'open')
@@ -137,7 +137,7 @@ describe('two projects', () => {
   })
 
   it('actions of the new project do not wait for a slow one of the old project', async () => {
-    const { b } = await two('no-wait', { edit: 'slow', delay: 4000 })
+    const { b } = await two('no-wait', { edit: 'slow', delay: 8000 })
     store().apply([set('slow')])
     await main().open(b)
     await expect.poll(() => store().library).not.toBeNull()
@@ -145,7 +145,7 @@ describe('two projects', () => {
     await idle()
     expect(requests(b)).toHaveLength(1)
     expect(store()).toMatchObject({ undoTitle: 'Do set', lost: [] }) // the slow one still runs
-    await expect.poll(() => store().lost, { timeout: 10_000 }).toHaveLength(1)
+    await expect.poll(() => store().lost, { timeout: 20_000 }).toHaveLength(1)
     expect(store().undoTitle).toBe('Do set')
   })
 

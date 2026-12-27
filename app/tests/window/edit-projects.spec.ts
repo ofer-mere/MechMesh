@@ -1,8 +1,8 @@
 // In a real window: what is done on one project never lands in another one that is being opened.
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { expect, test } from '@playwright/test'
-import { APP, start } from './open'
+import { APP, STAND_IN, start } from './open'
 
 const requests = (folder: string) => {
   const file = resolve(folder, 'stand-in-calls.jsonl')
@@ -50,5 +50,45 @@ test('an edit every 2 ms while another project opens: none of them lands there',
   expect(requests(b).filter((l) => l.includes('meant for 0'))).toEqual([])
   expect(requests(a).filter((l) => l.includes('meant for 1'))).toEqual([])
   expect(runs.some((r) => r.stale > 0)).toBe(true) // else the moment was never reached
+  await app.close()
+})
+
+test('an example that comes with the app can be opened, and nothing can change it', async () => {
+  // A program with its examples beside it, as in an installed app. It is a copy, so that a fault here changes no file of ours.
+  const root = resolve(APP, '../.cache/tmp/edit-example')
+  rmSync(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 })
+  const program = resolve(root, 'app/tests/stand-in/mechmesh.mjs')
+  mkdirSync(resolve(program, '../examples'), { recursive: true })
+  for (const name of ['app/fixtures', 'proto']) cpSync(resolve(APP, '..', name), resolve(root, name), { recursive: true })
+  cpSync(STAND_IN, program)
+  const example = resolve(program, '../examples/first-run')
+  cpSync(resolve(APP, 'tests/stand-in/examples/first-run'), example, { recursive: true })
+  writeFileSync(resolve(example, 'project.yaml.mechmesh-new'), 'a lock')
+  writeFileSync(resolve(example, 'stand-in.json'), JSON.stringify({ fixture: 'team' }))
+  const content = () => Object.fromEntries(readdirSync(example, { recursive: true, withFileTypes: true }).filter((e) => e.isFile() && !e.name.startsWith('stand-in-')).map((e) => [e.name, readFileSync(resolve(e.parentPath, e.name), 'utf8')]))
+  const before = content()
+  const { app, page } = await start(undefined, { MECHMESH_BIN: program, MECHMESH_USER_DATA: resolve(root, 'app-data') })
+  const said = await page.evaluate<{ state: { editable: boolean; why: string; values: unknown }; answers: { error?: string }[]; library: { ok?: object } }>(`(async () => {
+    const m = window.mechmesh
+    const [example] = (await m.startPage()).ok.runnable
+    const opened = await m.open(example.folder)
+    if (opened.error) throw new Error(opened.error)
+    const state = (await m.edit.state()).ok
+    const on = { kind: 'part', path: 'gps' }
+    const ops = [
+      { 'add-part': { type: 'lib/gps-receiver', name: 'x' } }, { 'add-body': { name: 'x' } }, { connect: { ports: [on, on] } }, { replug: { link: on, from: on, to: on } },
+      { disconnect: { link: on, port: on } }, { set: { on, key: ['baud'], typed: '1' } }, { unset: { on, key: ['baud'] } }, { rename: { on, name: 'x' } },
+      { remove: { things: [on], with_uses: true } }, { place: { places: [{ on, at: [1, 2] }] } },
+    ]
+    const answers = []
+    for (const op of ops) answers.push(await m.edit.apply([op], state.project))
+    for (const what of ['undo', 'redo', 'breakLock']) answers.push(await m.edit[what](state.project))
+    return { state, answers, library: await m.edit.library(state.project) }
+  })()`)
+  expect(said.state).toMatchObject({ editable: false, why: expect.stringContaining('It can be run but not changed.'), values: null })
+  expect(said.answers).toHaveLength(13)
+  for (const answer of said.answers) expect(answer.error).toContain('make a new project, or open a copy')
+  expect(said.library.ok).toBeDefined()
+  expect(content()).toEqual(before)
   await app.close()
 })
