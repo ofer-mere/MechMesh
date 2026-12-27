@@ -84,9 +84,36 @@ fn steered(way: usize, place: &Place, project: &Path, out: &Path) -> usize {
 
 #[test]
 fn twelve_of_twelve_steered_runs() {
+    twelve("quiet");
+}
+
+/// `cargo test -p mechmesh --test engine_same -- --ignored under_load`
+#[test]
+#[ignore = "it keeps all processors of the PC busy"]
+fn twelve_of_twelve_steered_runs_under_load() {
+    let stop = std::sync::atomic::AtomicBool::new(false);
+    std::thread::scope(|scope| {
+        for _ in 0..2 * std::thread::available_parallelism().map_or(1, usize::from) {
+            scope.spawn(|| {
+                let mut n = 0u64;
+                while !stop.load(std::sync::atomic::Ordering::Relaxed) {
+                    n = std::hint::black_box(n.wrapping_mul(31).wrapping_add(7));
+                }
+            });
+        }
+        // Also when a run fails, so that the threads end
+        let done = std::panic::catch_unwind(|| twelve("load"));
+        stop.store(true, std::sync::atomic::Ordering::Relaxed);
+        if let Err(why) = done {
+            std::panic::resume_unwind(why);
+        }
+    });
+}
+
+fn twelve(word: &str) {
     for project in projects() {
         let name = project.file_name().unwrap().to_str().unwrap().to_string();
-        let place = Place::new(&format!("same-{name}"));
+        let place = Place::new(&format!("same-{word}-{name}"));
         place.trust_known(&project);
         let plain = bytes(&place.recorded(&project, "plain", &[], 0));
         let mut equal = 0;

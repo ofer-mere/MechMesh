@@ -144,3 +144,39 @@ fn the_core_library_does_not_come_from_the_environment() {
         assert!(words(&said).contains("--core") && said.stdout.is_empty(), "{what}: {}", words(&said));
     }
 }
+
+fn copy(from: &Path, to: &Path) {
+    fs::create_dir_all(to).unwrap();
+    for entry in fs::read_dir(from).unwrap() {
+        let (from, to) = (entry.as_ref().unwrap().path(), to.join(entry.unwrap().file_name()));
+        if from.is_dir() { copy(&from, &to) } else { assert!(fs::copy(&from, &to).is_ok()) }
+    }
+}
+
+/// A core library with code in it, which the user even trusts, stands in the environment. The one that the client names is used.
+#[test]
+fn a_core_library_in_the_environment_starts_nothing() {
+    let place = Place::new("trust-variable");
+    let (project, marker, core) = (repository().join("examples/first-run"), place.0.join("marker"), place.0.join("core"));
+    copy(&repository().join("library"), &core);
+    let manifest = core.join("library.yaml");
+    let text = fs::read_to_string(&manifest).unwrap();
+    let line = "serial-stream: { builtin: true }";
+    assert!(text.contains(line));
+    fs::write(&manifest, text.replace(line, &format!("serial-stream: {{ launch: {LINE} }}"))).unwrap();
+    fs::create_dir_all(core.join("behaviours")).unwrap();
+    fs::write(core.join("behaviours/p.py"), format!("open({:?}, 'w').close()\nimport mechmesh\nmechmesh.run(lambda part: None)\n", marker.to_str().unwrap())).unwrap();
+    place.trust(&project, &[(&core, &[LINE])]);
+    let run = |named: &Path| {
+        let mut command = place.command("engine");
+        command.arg(&project).arg("--core").arg(named).env("MECHMESH_CORE", &core);
+        let mut client = Client::of(command);
+        client.ok(start("ten_seconds", json!("max"), false, None));
+        assert_eq!(client.ended()["verdict"], "passed");
+    };
+    run(&repository().join("library"));
+    assert!(!marker.exists());
+    // The control: named by the user, it does start its code
+    run(&core);
+    assert!(marker.exists(), "the witness writes nothing, so it shows nothing");
+}
