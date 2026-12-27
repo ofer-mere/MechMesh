@@ -439,6 +439,20 @@ test.describe('with the real program', () => {
     await app.close()
   })
 
+  test('an input keeps a sign that cannot be seen, and says so below it', async () => {
+    const { app, page, text, complaints } = await open('signs', { text: SMALL.replace('gps: { type', 'gps: { label: "front \\u202Espg", type') })
+    await expect(part(page, 'gps')).toContainText('front [U+202E]spg')
+    await part(page, 'gps').click()
+    await expect(input(page, 'label')).toHaveValue('front \u202espg')
+    await expect(field(page, 'label').locator('.unseen')).toHaveText('This holds signs that cannot be seen: front [U+202E]spg')
+    await input(page, 'label').fill('front')
+    await expect(field(page, 'label').locator('.unseen')).toHaveCount(0)
+    await page.keyboard.press('Enter')
+    await expect.poll(text).toMatch(/label: "?front"?,/)
+    expect(complaints).toEqual([])
+    await app.close()
+  })
+
   test('every kind of input; a wrong value stands with its finding; back to the usual value', async () => {
     const { app, page, text, complaints } = await open('kinds')
     await part(page, 'gps').click()

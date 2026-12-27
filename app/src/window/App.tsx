@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { PROJECT } from '../map/things'
 import { countLine, worst } from '../map/words'
+import { visible } from '../map/visible'
 import { Card } from './Card'
 import { FindingsPanel } from './FindingsPanel'
 import { MapView } from './MapView'
@@ -68,13 +69,13 @@ export function App() {
           All projects
         </button>
         <button type="button" className="project" aria-pressed={chosen?.kind === 'project'} title="Show what is known about the whole project" onClick={() => { choose(PROJECT) }}>
-          <h1>{view.project.name ?? 'This file cannot be read'}</h1>
+          <h1>{visible(view.project.name) ?? 'This file cannot be read'}</h1>
           {level && <Mark level={level} count={whole.length} title={`${whole.length} about the whole project`} />}
         </button>
-        <span className="file" title={example ? view.project.file : folder}>
-          {example ? view.project.file : folder}
+        <span className="file" title={example ? visible(view.project.file) : visible(folder)}>
+          {example ? visible(view.project.file) : visible(folder)}
         </span>
-        <span className="counts" data-testid="counts">{countLine(findings.counts)}</span>
+        <span className="counts" data-testid="counts">{visible(countLine(findings.counts))}</span>
         {!example && (
           <>
             <span className="when" role="status">
@@ -102,7 +103,7 @@ export function App() {
         <Editing />
         {problem !== null && (
           <div className="problem" role="alert">
-            <p>{problem}</p>
+            <p>{visible(problem)}</p>
             <button type="button" className="button" onClick={dismiss}>
               Close
             </button>

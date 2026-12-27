@@ -1,11 +1,12 @@
 import { useId, useMemo, useRef, useState } from 'react'
 import type { Thing } from '../../map/things'
+import { hidesSigns, visible } from '../../map/visible'
 import type { Finding } from '../../shared/findings.gen'
 import type { Value } from '../../shared/system-view.gen'
 import { useEditStore } from '../edit-store'
 import { Mark } from '../Mark'
 import { useStore } from '../store'
-import { Facts } from './Facts'
+import { Facts, Unseen } from './Facts'
 import { at, giveUp, send, sendAgain, useTyped } from './typed-store'
 import { emptied, exact, findingsAt, groupsOf, hintOf, isOwn, opsFor, ORIGIN, type Group, type Row } from './values'
 
@@ -73,14 +74,14 @@ function GroupInputs({ on, group, rows, all, facts, findings }: { on: Thing; gro
     <div
       className="group"
       role="group"
-      aria-label={group.key.join('.') || undefined}
+      aria-label={visible(group.key.join('.')) || undefined}
       onBlur={(e) => {
         if (document.activeElement === e.target) return // the whole window lost the focus: the person is not done here
         if (group.together && e.currentTarget.contains(e.relatedTarget)) return
         sendDrafts()
       }}
     >
-      {group.key.length > 0 && group.key.join() !== 'settings' && <h4>{group.key.join('.')}</h4>}
+      {group.key.length > 0 && group.key.join() !== 'settings' && <h4>{visible(group.key.join('.'))}</h4>}
       {rows.map((row) => {
         const sent = typed.find((t) => t.row === row.id)
         return (
@@ -175,39 +176,40 @@ function RowInput({ on, row, invented, findings, typed, draft, refused, waiting,
         }
       }}
     >
-      <label htmlFor={value.can_set ? id : undefined} title={field.help ?? undefined}>
-        {row.name}
+      <label htmlFor={value.can_set ? id : undefined} title={visible(field.help) ?? undefined}>
+        {visible(row.name)}
       </label>
       <div>
-        {!value.can_set ? <output>{value.text ?? '–'}</output> : <Input row={row} on={on} input={input} type={type} choose={choose} forget={forget} newBody={newBody} />}
+        {!value.can_set ? <output>{visible(value.text) ?? '–'}</output> : <Input row={row} on={on} input={input} type={type} choose={choose} forget={forget} newBody={newBody} />}
+        {value.can_set && <Unseen text={input.text} />}
         <small id={`${id}-about`}>
-          <span className="origin">{says}</span>
-          {value.can_set && hint !== null && `, ${hint}`}
+          <span className="origin">{visible(says)}</span>
+          {value.can_set && hint !== null && `, ${visible(hint)}`}
           {own && value.can_set && !field.needed && reset && (
             // Tab goes from input to input. With the keyboard, an empty input does the same as this button.
             <button type="button" className="go back" tabIndex={-1} onClick={reset}>
-              Back to {field.default ?? 'not set'}
+              Back to {visible(field.default) ?? 'not set'}
             </button>
           )}
         </small>
         {refused !== null && (
           <p id={`${id}-refused`} className="not-saved" role="status">
-            <strong>Not saved.</strong> {refused}{' '}
+            <strong>Not saved.</strong> {visible(refused)}{' '}
             <button type="button" className="go" title="Escape does the same" onClick={forget}>
               Back to what the file says
             </button>
           </p>
         )}
-        {!value.can_set && value.why_not !== null && <small className="why">{value.why_not}.</small>}
+        {!value.can_set && value.why_not !== null && <small className="why">{visible(value.why_not)}.</small>}
         {value.variants.map((v) => (
           <small key={v.variant} className="in-variant">
-            The variant {v.variant} sets it to {v.text}.
+            The variant {visible(v.variant)} sets it to {visible(v.text)}.
           </small>
         ))}
         {findings.map((f, i) => (
           <p key={i} className="at-field">
             <Mark level={f.level} />
-            <span>{f.text}</span>
+            <span>{visible(f.text)}</span>
           </p>
         ))}
       </div>
@@ -240,14 +242,14 @@ function Input({ row: { field }, on, input, type, choose, forget, newBody }: Inp
         autoComplete="off"
         spellCheck={false}
         value={input.text}
-        placeholder={input.usual ?? ''}
+        placeholder={visible(input.usual) ?? ''}
         list={field.choices.length > 0 ? `${input.id}-list` : undefined}
         onChange={(e) => { type(e.target.value) }}
       />
       {field.choices.length > 0 && (
         <datalist id={`${input.id}-list`}>
           {field.choices.map((c) => (
-            <option key={c} value={c} />
+            <option key={c} value={c} label={hidesSigns(c) ? visible(c) : undefined} />
           ))}
         </datalist>
       )}
@@ -285,11 +287,11 @@ function Select({ text, usual, choices, type, choose, extra, ...rest }: SelectPr
         else choose(e.target.value)
       }}
     >
-      <option value="">{usual === null ? 'not set' : `usual: ${usual}`}</option>
-      {text !== '' && !choices.includes(text) && <option value={text}>{text}</option>}
+      <option value="">{usual === null ? 'not set' : `usual: ${visible(usual)}`}</option>
+      {text !== '' && !choices.includes(text) && <option value={text}>{visible(text)}</option>}
       {choices.map((c) => (
         <option key={c} value={c}>
-          {words(c)}
+          {visible(words(c))}
         </option>
       ))}
       {extra}

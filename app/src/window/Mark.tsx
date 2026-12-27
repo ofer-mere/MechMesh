@@ -1,4 +1,5 @@
 import { LEVELS, type Level } from '../map/words'
+import { visible } from '../map/visible'
 
 /** The sign of a level. Each level has its own shape, so that colour is never needed to tell them apart. */
 const SHAPE: Record<Level, React.ReactNode> = {
@@ -43,8 +44,8 @@ const SHAPE: Record<Level, React.ReactNode> = {
 export function Mark({ level, count, title }: { level: Level; count?: number; title?: string }) {
   const one = LEVELS.find((l) => l.level === level)?.one ?? level
   return (
-    <span className={`mark ${level}`} data-level={level} title={title ?? one}>
-      <svg viewBox="0 0 16 16" role="img" aria-label={one}>
+    <span className={`mark ${level}`} data-level={level} title={visible(title) ?? visible(one)}>
+      <svg viewBox="0 0 16 16" role="img" aria-label={visible(one)}>
         {SHAPE[level]}
       </svg>
       {count !== undefined && count > 1 && <span className="count">{count}</span>}

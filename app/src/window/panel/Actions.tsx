@@ -1,7 +1,9 @@
 import type { Thing } from '../../map/things'
+import { visible } from '../../map/visible'
 import type { Part } from '../../shared/system-view.gen'
 import { useEditStore } from '../edit-store'
 import type { Thing as Exact } from '../../shared/values.gen'
+import { Unseen } from './Facts'
 import { lastWord, remove, rename, startRenaming, usePanel } from './panel-store'
 import { at, giveUp, NAME, useTyped, type Typed } from './typed-store'
 import { exact } from './values'
@@ -12,11 +14,11 @@ export function Title({ on, shown }: { on: Thing; shown: string }) {
   const renaming = usePanel((s) => s.renaming)
   const refused = useTyped((s) => s.typed).find((t) => t.why !== null && at(exact(on), NAME)(t))
   const name = on.kind === 'project' ? shown : lastWord(on.path)
-  if (!editable) return <h2>{shown}</h2>
+  if (!editable) return <h2>{visible(shown)}</h2>
   if (renaming || refused) return <NameInput key={`${name} ${String(renaming)}`} on={exact(on)} name={name} refused={refused} active={renaming} />
   return (
     <div className="title">
-      <h2>{shown}</h2>
+      <h2>{visible(shown)}</h2>
       <button type="button" className="go rename" title="Give it another name (F2)" onClick={startRenaming}>
         Rename
       </button>
@@ -58,11 +60,12 @@ function NameInput({ on, name, refused, active }: { on: Exact; name: string; ref
         }
       }}
     />
+    <Unseen text={before} />
     {refused && (
       <p id="name-refused" className="not-saved" role="status">
-        <strong>Not saved.</strong> {refused.why}{' '}
+        <strong>Not saved.</strong> {visible(refused.why)}{' '}
         <button type="button" className="go" title="Escape does the same" onClick={back}>
-          Back to {name}
+          Back to {visible(name)}
         </button>
       </p>
     )}
@@ -77,7 +80,7 @@ export function CopiesSwitch({ part }: { part: Part }) {
   const { path } = part.copy_of
   const button = (words: string, value: string | null) => (
     <button type="button" className="button" aria-pressed={(allOf === path) === (value === path)} onClick={() => { usePanel.setState({ allOf: value }) }}>
-      {words}
+      {visible(words)}
     </button>
   )
   return (
@@ -91,7 +94,7 @@ export function CopiesSwitch({ part }: { part: Part }) {
 export function DeleteButton({ on }: { on: Thing }) {
   return (
     <button type="button" className="go delete" title="Delete it (Delete key)" onClick={remove}>
-      Delete {lastWord(on.path)}
+      Delete {visible(lastWord(on.path))}
     </button>
   )
 }

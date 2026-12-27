@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { LEVELS, MEANING } from '../map/words'
+import { visible } from '../map/visible'
 import type { Finding, Findings } from '../shared/findings.gen'
 import { Mark } from './Mark'
 import { useStore } from './store'
@@ -38,9 +39,9 @@ export function FindingsPanel({ findings }: { findings: Findings }) {
         <div ref={list} className="list" role="listbox" tabIndex={0} aria-label="Findings. Arrow keys move, Enter shows the place on the map" aria-activedescendant={here === undefined ? undefined : `finding-${here}`} onKeyDown={onKey}>
           {groups.map((g) => (
             <div role="group" aria-labelledby={`group-${g.level}`} key={g.level}>
-              <h3 id={`group-${g.level}`} title={MEANING[g.level]}>
+              <h3 id={`group-${g.level}`} title={visible(MEANING[g.level])}>
                 <Mark level={g.level} />
-                {g.title}
+                {visible(g.title)}
                 <span className="number">{g.list.length}</span>
               </h3>
               {g.list.map(({ finding: f, number }) => (
@@ -57,10 +58,10 @@ export function FindingsPanel({ findings }: { findings: Findings }) {
                   }}
                 >
                   <div className="place">
-                    {placeWords(f)}
-                    {f.variant !== null && <span className="variant">variant {f.variant}</span>}
+                    {visible(placeWords(f))}
+                    {f.variant !== null && <span className="variant">variant {visible(f.variant)}</span>}
                   </div>
-                  <div className="text">{f.text}</div>
+                  <div className="text">{visible(f.text)}</div>
                 </div>
               ))}
             </div>

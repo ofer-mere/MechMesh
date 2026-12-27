@@ -1,5 +1,5 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 import { fixtures } from '../fixtures'
 import { APP, pictures, settled, start } from './open'
 
@@ -91,6 +91,54 @@ test('pictures: dark, a chosen part, an opened assembly, the key', async () => {
   await team.page.waitForTimeout(300)
   await team.page.screenshot({ path: `${pictures}team-opened.png` })
   await team.app.close()
+})
+
+/** Signs that change what a person sees: in any text of the page, or in a word that is read out or shown at the mouse. */
+const unseen = (page: Page) =>
+  page.evaluate(() => {
+    const signs = /[\u061c\u200b-\u200f\u2028-\u202e\u2060\u2066-\u2069\ufeff]/
+    const all: string[] = []
+    const nodes = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
+    while (nodes.nextNode()) all.push(nodes.currentNode.textContent ?? '')
+    for (const e of document.querySelectorAll('*')) for (const a of ['title', 'aria-label', 'placeholder', 'label', 'alt']) all.push(e.getAttribute(a) ?? '')
+    return all.filter((t) => signs.test(t))
+  })
+
+test('signs that turn or hide letters are written out, wherever a text of the project stands', async () => {
+  const { view, findings } = get('broken-09-baud-mismatch')
+  const evil = 'photo_\u202egnp.exe\u200b\u2028'
+  const seen = 'photo_[U+202E]gnp.exe[U+200B][U+2028]'
+  const folder = test.info().outputPath('signs')
+  mkdirSync(folder, { recursive: true })
+  const values = <T extends { name: string; text: string }>(all: T[]) => all.map((v) => ({ ...v, name: `${v.name} ${evil}`, text: evil }))
+  writeFileSync(
+    `${folder}/view.json`,
+    JSON.stringify({
+      ...view,
+      project: { ...view.project, name: evil, description: evil },
+      parts: view.parts.map((p) => ({ ...p, label: evil, type_name: evil, summary: evil, settings: values(p.settings), ports: p.ports.map((x) => ({ ...x, label: evil, role: evil, values: values(x.values), not_known: [evil] })) })),
+      links: view.links.map((l) => ({ ...l, label: evil, type_name: evil, summary: evil, settings: values(l.settings), lost_ends: [evil] })),
+      variants: [evil],
+      scenarios: [evil, 'other'],
+    }),
+  )
+  writeFileSync(`${folder}/findings.json`, JSON.stringify({ ...findings, findings: findings.findings.map((f) => ({ ...f, text: evil, place: evil, variant: evil })) }))
+  const { app, page, complaints } = await start(folder)
+  await settled(page)
+  await expect(page.locator('h1')).toHaveText(seen)
+  await expect(page.locator('[data-finding="0"] .text')).toHaveText(seen)
+  await expect(page.locator('.react-flow .part strong').first()).toHaveText(seen)
+  expect(await unseen(page)).toEqual([])
+  for (const place of ['[data-finding="0"]', '.react-flow .part .head', '.wire-label', '.bar .project']) {
+    await page.locator(place).first().click()
+    await expect(page.locator('.card')).toContainText(seen)
+    await page.locator('.card details').evaluateAll((all) => { for (const d of all) (d as HTMLDetailsElement).open = true })
+    expect(await unseen(page), place).toEqual([])
+    if (place.includes('.part')) await page.screenshot({ path: `${pictures}signs.png` })
+    await page.keyboard.press('Escape')
+  }
+  expect(complaints).toEqual([])
+  await app.close()
 })
 
 test('a project from a stranger stays text, and the page is locked in', async () => {

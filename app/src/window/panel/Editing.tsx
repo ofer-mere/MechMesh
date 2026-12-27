@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import { useEditStore } from '../edit-store'
 import { Question } from '../Question'
 import { onKey } from './panel-store'
+import { visible } from '../../map/visible'
 
 /** What belongs to changing a project and to no single thing: the keys, the questions and the messages. */
 export function Editing() {
@@ -34,8 +35,8 @@ export function Messages() {
       )}
       {lost.map((text, i) => (
         <div key={i} className="lost refused" role="alert">
-          <p>{text}</p>
-          <button type="button" className="button" aria-label={`Close: ${text}`} onClick={() => { dismissLost(i) }}>
+          <p>{visible(text)}</p>
+          <button type="button" className="button" aria-label={`Close: ${visible(text)}`} onClick={() => { dismissLost(i) }}>
             Close
           </button>
         </div>
@@ -43,9 +44,9 @@ export function Messages() {
       {now && (
         <div className={message === null ? '' : 'refused'} role={message === null ? 'status' : 'alert'}>
           <div>
-            {message !== null && <p>{message}</p>}
+            {message !== null && <p>{visible(message)}</p>}
             {notes.map((n, i) => (
-              <p key={i}>{n}</p>
+              <p key={i}>{visible(n)}</p>
             ))}
             {message !== null && details !== null && <Details text={details} />}
           </div>
@@ -64,7 +65,7 @@ function Details({ text }: { text: string }) {
   return (
     <details>
       <summary>Details</summary>
-      <p className="as-written">{text}</p>
+      <p className="as-written">{visible(text)}</p>
     </details>
   )
 }
@@ -75,10 +76,10 @@ export function UndoButtons() {
   return (
     <>
       {running && <span className="when" role="status">Saving…</span>}
-      <button type="button" className="quiet" disabled={undoTitle === null} title={undoTitle === null ? 'Nothing to undo' : `Undo: ${undoTitle} (Ctrl+Z)`} onClick={undo}>
+      <button type="button" className="quiet" disabled={undoTitle === null} title={undoTitle === null ? 'Nothing to undo' : `Undo: ${visible(undoTitle)} (Ctrl+Z)`} onClick={undo}>
         Undo
       </button>
-      <button type="button" className="quiet" disabled={redoTitle === null} title={redoTitle === null ? 'Nothing to redo' : `Redo: ${redoTitle} (Ctrl+Shift+Z)`} onClick={redo}>
+      <button type="button" className="quiet" disabled={redoTitle === null} title={redoTitle === null ? 'Nothing to redo' : `Redo: ${visible(redoTitle)} (Ctrl+Shift+Z)`} onClick={redo}>
         Redo
       </button>
     </>

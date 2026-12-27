@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { hiddenBy, linkHasNode } from '../map/drawing'
 import { PROJECT, type Thing } from '../map/things'
 import { kindOf, motionWords, nameOf, realismWords, SHAPE, WAY } from '../map/words'
+import { visible } from '../map/visible'
 import type { Finding } from '../shared/findings.gen'
 import type { Link, Part, Port, SystemView } from '../shared/system-view.gen'
 import { useDrawStore } from './draw-store'
@@ -22,10 +23,10 @@ function Realism({ of }: { of: Part | Link }) {
       <h3>How realistic</h3>
       <p className="realism">
         {r && <Meter lowest={r.lowest} highest={r.highest} />}
-        {words.model}
-        {words.checked && `, ${words.checked}`}
+        {visible(words.model)}
+        {words.checked && `, ${visible(words.checked)}`}
       </p>
-      {of.way && <p>Runs as {WAY[of.way.kind]}.</p>}
+      {of.way && <p>Runs as {visible(WAY[of.way.kind])}.</p>}
       {of.invented && <p>All values of this type are invented.</p>}
       {r && r.aspects.length > 0 && (
         <dl className="values">
@@ -37,7 +38,7 @@ function Realism({ of }: { of: Part | Link }) {
           ))}
         </dl>
       )}
-      {r && r.not_modelled.length > 0 && <p>Not modelled: {r.not_modelled.join(', ')}.</p>}
+      {r && r.not_modelled.length > 0 && <p>Not modelled: {visible(r.not_modelled.join(', '))}.</p>}
     </section>
   )
 }
@@ -57,17 +58,17 @@ function PortFacts({ part, on, port, open, linkOf, findings }: { part: Part; on:
   return (
     <details open={open}>
       <summary>
-        <span>{port.name}</span>
-        <small>{port.type}</small>
+        <span>{visible(port.name)}</span>
+        <small>{visible(port.type)}</small>
       </summary>
       <p>
-        {linkOf ? <>On <Go to={{ kind: 'link', path: linkOf.path }}>{nameOf(linkOf)}</Go></> : 'No link uses this port'}
-        {port.role && <>. It is the {port.role}</>}
-        {port.label && <>. Printed on the case: {port.label}</>}
-        {port.stands_for && <>. Inside: {port.stands_for.part.slice(part.path.length + 1)}.{port.stands_for.port}</>}
+        {linkOf ? <>On <Go to={{ kind: 'link', path: linkOf.path }}>{visible(nameOf(linkOf))}</Go></> : 'No link uses this port'}
+        {port.role && <>. It is the {visible(port.role)}</>}
+        {port.label && <>. Printed on the case: {visible(port.label)}</>}
+        {port.stands_for && <>. Inside: {visible(port.stands_for.part.slice(part.path.length + 1))}.{visible(port.stands_for.port)}</>}
       </p>
       <Fields on={{ kind: 'port', path: `${on}.${port.name}` }} facts={port.values} findings={findings} />
-      {port.not_known.length > 0 && <p>Nobody found: {port.not_known.join(', ')}.</p>}
+      {port.not_known.length > 0 && <p>Nobody found: {visible(port.not_known.join(', '))}.</p>}
     </details>
   )
 }
@@ -107,15 +108,15 @@ export function Card({ view, findings }: { view: SystemView; findings: readonly 
       {part && (
         <>
           <Title on={on} shown={on.path === part.path ? nameOf(part) : `all of ${on.path}`} />
-          <p className="kind">{kindOf(part)}</p>
-          {part.summary && <p>{part.summary}.</p>}
+          <p className="kind">{visible(kindOf(part))}</p>
+          {part.summary && <p>{visible(part.summary)}.</p>}
         </>
       )}
       {link && (
         <>
           <Title on={on} shown={nameOf(link)} />
-          <p className="kind">{link.type_name ?? `${link.type} was not found`}</p>
-          {link.summary && <p>{link.summary}.</p>}
+          <p className="kind">{visible(link.type_name) ?? `${visible(link.type)} was not found`}</p>
+          {link.summary && <p>{visible(link.summary)}.</p>}
         </>
       )}
       {body && (
@@ -128,13 +129,13 @@ export function Card({ view, findings }: { view: SystemView; findings: readonly 
         <>
           <Title on={on} shown={view.project.name ?? 'The project file'} />
           <p className="kind">The whole project</p>
-          {view.project.description && <p>{view.project.description}.</p>}
+          {view.project.description && <p>{visible(view.project.description)}.</p>}
         </>
       )}
 
       {editable && part?.copy_of && <CopiesSwitch part={part} />}
       {editable && chosen.kind !== 'project' && <DeleteButton on={on} />}
-      {looking !== null && <p className="look-only">{looking}</p>}
+      {looking !== null && <p className="look-only">{visible(looking)}</p>}
 
       {mine.length > 0 && (
         <section className="mine">
@@ -142,11 +143,11 @@ export function Card({ view, findings }: { view: SystemView; findings: readonly 
             <div key={number} className={number === finding ? 'current' : ''}>
               <Mark level={f.level} />
               <p>
-                {chosen.kind === 'project' && f.place && <strong>{f.place} </strong>}
+                {chosen.kind === 'project' && f.place && <strong>{visible(f.place)} </strong>}
                 <Long text={f.text} />
                 <small>
-                  {f.rule}
-                  {f.variant !== null && `, with variant ${f.variant}`}
+                  {visible(f.rule)}
+                  {f.variant !== null && `, with variant ${visible(f.variant)}`}
                   {f.line !== null && `, line ${f.line}`}
                 </small>
                 <Named finding={f} name={chosen.kind === 'project' ? null : namedKey(f.text, ofProject)} />
@@ -167,10 +168,10 @@ export function Card({ view, findings }: { view: SystemView; findings: readonly 
             </p>
           )}
           <dl className="values">
-            <div><dt>name</dt><dd>{part.path}</dd></div>
-            <div><dt>type</dt><dd>{part.type}</dd></div>
-            {part.copy_of && <div><dt>copy</dt><dd>number {part.copy_of.number} of {part.copy_of.path}</dd></div>}
-            {!editable && part.body !== null && <div><dt>sits on</dt><dd>{view.bodies.some((b) => b.path === part.body) ? <Go to={{ kind: 'body', path: part.body }}>{part.body}</Go> : part.body}</dd></div>}
+            <div><dt>name</dt><dd>{visible(part.path)}</dd></div>
+            <div><dt>type</dt><dd>{visible(part.type)}</dd></div>
+            {part.copy_of && <div><dt>copy</dt><dd>number {part.copy_of.number} of {visible(part.copy_of.path)}</dd></div>}
+            {!editable && part.body !== null && <div><dt>sits on</dt><dd>{view.bodies.some((b) => b.path === part.body) ? <Go to={{ kind: 'body', path: part.body }}>{visible(part.body)}</Go> : visible(part.body)}</dd></div>}
           </dl>
           <Settings on={on} facts={facts} findings={findings} />
           {part.ports.length > 0 && (
@@ -187,22 +188,22 @@ export function Card({ view, findings }: { view: SystemView; findings: readonly 
       {link && (
         <>
           <dl className="values">
-            <div><dt>name</dt><dd>{link.path}</dd></div>
-            <div><dt>shape</dt><dd>{SHAPE[link.shape]}</dd></div>
-            <div><dt>type</dt><dd>{link.type}</dd></div>
+            <div><dt>name</dt><dd>{visible(link.path)}</dd></div>
+            <div><dt>shape</dt><dd>{visible(SHAPE[link.shape])}</dd></div>
+            <div><dt>type</dt><dd>{visible(link.type)}</dd></div>
           </dl>
           <section>
             <h3>Joins</h3>
             <ul className="ends">
               {link.ends.map((e, i) => (
                 <li key={i}>
-                  <Go to={{ kind: 'port', path: `${e.part}.${e.port}` }}>{e.part}.{e.port}</Go>
-                  {e.side !== null && <small>{e.side} side</small>}
+                  <Go to={{ kind: 'port', path: `${e.part}.${e.port}` }}>{visible(e.part)}.{visible(e.port)}</Go>
+                  {e.side !== null && <small>{visible(e.side)} side</small>}
                   {!e.fits && <small className="bad">does not fit</small>}
                   <PlugElsewhere link={link} end={i} />
                 </li>
               ))}
-              {link.lost_ends.map((e) => <li key={e}>{e} <small className="bad">does not exist</small></li>)}
+              {link.lost_ends.map((e) => <li key={e}>{visible(e)} <small className="bad">does not exist</small></li>)}
             </ul>
           </section>
           <Settings on={on} facts={facts} findings={findings} />
@@ -211,19 +212,19 @@ export function Card({ view, findings }: { view: SystemView; findings: readonly 
       )}
       {body && (
         <dl className="values">
-          <div><dt>motion</dt><dd>{motionWords(body)}</dd></div>
-          {body.moved_by !== null && <div><dt>moved by</dt><dd>{view.parts.some((p) => p.path === body.moved_by) ? <Go to={{ kind: 'part', path: body.moved_by }}>{body.moved_by}</Go> : body.moved_by}</dd></div>}
-          {body.attached_to !== null && <div><dt>rides on</dt><dd>{body.attached_to}</dd></div>}
+          <div><dt>motion</dt><dd>{visible(motionWords(body))}</dd></div>
+          {body.moved_by !== null && <div><dt>moved by</dt><dd>{view.parts.some((p) => p.path === body.moved_by) ? <Go to={{ kind: 'part', path: body.moved_by }}>{visible(body.moved_by)}</Go> : visible(body.moved_by)}</dd></div>}
+          {body.attached_to !== null && <div><dt>rides on</dt><dd>{visible(body.attached_to)}</dd></div>}
         </dl>
       )}
       {body && <Settings on={on} facts={[]} findings={findings} />}
       {chosen.kind === 'project' && (
         <>
           <dl className="values">
-            <div><dt>file</dt><dd>{view.project.file}</dd></div>
+            <div><dt>file</dt><dd>{visible(view.project.file)}</dd></div>
             {view.readable && <div><dt>holds</dt><dd>{view.parts.length} parts, {view.links.length} links, {view.bodies.length} bodies</dd></div>}
-            {view.variants.length > 0 && <div><dt>variants</dt><dd>{view.variants.join(', ')}</dd></div>}
-            {view.scenarios.length > 0 && <div><dt>scenarios</dt><dd>{view.scenarios.join(', ')}</dd></div>}
+            {view.variants.length > 0 && <div><dt>variants</dt><dd>{visible(view.variants.join(', '))}</dd></div>}
+            {view.scenarios.length > 0 && <div><dt>scenarios</dt><dd>{visible(view.scenarios.join(', '))}</dd></div>}
           </dl>
           <Settings on={on} facts={[]} findings={findings} open />
         </>
@@ -238,7 +239,7 @@ function PlugElsewhere({ link, end }: { link: Link; end: number }) {
   const [from, stays] = [link.ends[end], link.ends[1 - end]].map((e) => e && `${e.part}.${e.port}`)
   if (!editable || linkHasNode(link) || link.inside !== null || from === undefined || stays === undefined) return null
   return (
-    <button type="button" className="go plug" aria-label={`Plug the end at ${from} into another port`} title="Plug this end into another port. The cable keeps its values" onClick={() => { useDrawStore.getState().openList(stays, { link: link.path, type: link.type, from }) }}>
+    <button type="button" className="go plug" aria-label={`Plug the end at ${visible(from)} into another port`} title="Plug this end into another port. The cable keeps its values" onClick={() => { useDrawStore.getState().openList(stays, { link: link.path, type: link.type, from }) }}>
       Plug elsewhere…
     </button>
   )
@@ -259,16 +260,16 @@ function Settings(props: React.ComponentProps<typeof Fields>) {
 /** A finding here can name a value of the whole project. Then a click leads to that value. */
 function Named({ finding, name }: { finding: Finding; name: string | null }) {
   if (name === null || finding.on.kind === 'project') return null
-  return <Go to={PROJECT}>Set {name}</Go>
+  return <Go to={PROJECT}>Set {visible(name)}</Go>
 }
 
 /** Some findings name every part of a project. They start short. */
 function Long({ text }: { text: string }) {
   const [all, setAll] = useState(false)
-  if (text.length <= 260 || all) return text
+  if (text.length <= 260 || all) return visible(text)
   return (
     <>
-      {text.slice(0, 200)}…{' '}
+      {visible(text.slice(0, 200))}…{' '}
       <button type="button" className="go" onClick={() => { setAll(true) }}>
         Show all
       </button>

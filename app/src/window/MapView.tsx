@@ -24,6 +24,7 @@ import { freeSpot } from '../map/place'
 import type { Thing } from '../map/things'
 import { ORDER, type Judged } from '../map/verdicts'
 import { kindOf, motionWords, nameOf, portHint, realismWords, SHAPE, worst, type Level } from '../map/words'
+import { visible } from '../map/visible'
 import type { Finding } from '../shared/findings.gen'
 import type { Operation } from '../shared/editing'
 import type { Layout, Link, SystemView } from '../shared/system-view.gen'
@@ -72,8 +73,8 @@ const PartNode = memo(function PartNode({ data: { box, marks, chosen } }: NodePr
       <Hidden />
       <div className="head">
         <div className="names">
-          <strong title={part.path}>{nameOf(part)}</strong>
-          <span title={part.type}>{kindOf(part)}</span>
+          <strong title={visible(part.path)}>{visible(nameOf(part))}</strong>
+          <span title={visible(part.type)}>{visible(kindOf(part))}</span>
         </div>
         {mark && <Mark {...mark} />}
       </div>
@@ -94,9 +95,9 @@ const PartNode = memo(function PartNode({ data: { box, marks, chosen } }: NodePr
               }}
             >
               {judged && <Sign verdict={judged.verdict} />}
-              <span className="port">{p.name}</span>
+              <span className="port">{visible(p.name)}</span>
               {m ? <Mark {...m} /> : null}
-              <span className="hint" title={p.type}>{portHint(p)}</span>
+              <span className="hint" title={visible(p.type)}>{visible(portHint(p))}</span>
             </li>
           )
         })}
@@ -115,8 +116,8 @@ const PartNode = memo(function PartNode({ data: { box, marks, chosen } }: NodePr
           <span className="realism" title="How much is modelled, and how that was checked">
             {part.realism && <Meter lowest={part.realism.lowest} highest={part.realism.highest} />}
             <span>
-              {words.model}
-              {words.checked && <span className="checked">, {words.checked}</span>}
+              {visible(words.model)}
+              {words.checked && <span className="checked">, {visible(words.checked)}</span>}
             </span>
           </span>
         )}
@@ -155,7 +156,7 @@ function Unfolded({ box, verdicts }: { box: PartBox; verdicts: ReadonlyMap<strin
       {open.map(({ name, path, judged }) => (
         <li key={name} className={`verdict ${judged.verdict}`} data-port={path}>
           <Sign verdict={judged.verdict} />
-          <span className="port">{name}</span>
+          <span className="port">{visible(name)}</span>
         </li>
       ))}
       <li className="rest">{all === null ? 'Asking which ports fit…' : `${all.length - open.length} unused ports cannot be joined`}</li>
@@ -168,11 +169,11 @@ const LinkNode = memo(function LinkNode({ data: { box, marks, chosen, quiet } }:
   const mark = marks.get(box.id)
   const judged = useVerdicts()?.get(box.id)
   return (
-    <div className={`hub ${link.shape} ${quiet ? 'quiet-line' : ''}${chosen === box.id ? ' chosen' : ''}${judged ? ` verdict ${judged.verdict}` : ''}`} data-link={link.path} title={link.type}>
+    <div className={`hub ${link.shape} ${quiet ? 'quiet-line' : ''}${chosen === box.id ? ' chosen' : ''}${judged ? ` verdict ${judged.verdict}` : ''}`} data-link={link.path} title={visible(link.type)}>
       <Hidden />
       {judged && <Sign verdict={judged.verdict} />}
-      <strong>{nameOf(link)}</strong>
-      <span>{link.type_name ?? SHAPE[link.shape]}</span>
+      <strong>{visible(nameOf(link))}</strong>
+      <span>{visible(link.type_name) ?? visible(SHAPE[link.shape])}</span>
       {mark && <Mark {...mark} />}
     </div>
   )
@@ -185,8 +186,8 @@ const AssemblyNode = memo(function AssemblyNode({ data: { box, marks, chosen } }
     <div className={`frame assembly${chosen === box.id ? ' chosen' : ''}`} data-part={box.part.path}>
       <Hidden />
       <div className="tab">
-        <strong>{nameOf(box.part)}</strong>
-        <span>{kindOf(box.part)}</span>
+        <strong>{visible(nameOf(box.part))}</strong>
+        <span>{visible(kindOf(box.part))}</span>
         {mark && <Mark {...mark} />}
         <button type="button" className="open nodrag" onClick={(e) => { e.stopPropagation(); toggleAssembly(box.part.path) }}>
           Close
@@ -202,9 +203,9 @@ const BodyNode = memo(function BodyNode({ data: { box, marks, chosen } }: NodePr
   return (
     <div className={`frame body${box.open ? ' loose' : ''}${chosen === box.id ? ' chosen' : ''}`} data-body={body.path}>
       <div className="tab">
-        <strong>{nameOf({ path: body.path, label: null })}</strong>
+        <strong>{visible(nameOf({ path: body.path, label: null }))}</strong>
         <span>
-          {motionWords(body)}
+          {visible(motionWords(body))}
         </span>
         {mark && <Mark {...mark} />}
       </div>
@@ -287,7 +288,7 @@ const LineEdge = memo(function LineEdge({ data }: EdgeProps<Edge<LineData>>) {
             onClick={(e) => { e.stopPropagation(); useStore.getState().choose({ kind: 'link', path: link.path }) }}
           >
             {cable && mark && <Mark {...mark} />}
-            {line.side ?? (cable ? nameOf(link) : '')}
+            {visible(line.side) ?? (cable ? visible(nameOf(link)) : '')}
             {!line.fits && <em>does not fit</em>}
           </div>
         </EdgeLabelRenderer>
@@ -369,7 +370,7 @@ function toFlow(drawing: Drawing, marks: Marks, chosen: Thing | null, chosenBox:
     zIndex: box.kind === 'part' || box.kind === 'link' ? 1000 : i - drawing.boxes.length,
     // Only what changes for this box, so that the others are not drawn again.
     data: { box, marks, quiet: box.kind === 'link' && isQuiet(box.link), chosen: chosenBox === box.id ? (chosen?.kind === 'port' && now?.startsWith(`port:${box.id.slice(5)}.`) ? now : box.id) : null },
-    ariaLabel: box.kind === 'part' || box.kind === 'assembly' ? `Part ${nameOf(box.part)}` : box.kind === 'link' ? `${SHAPE[box.link.shape]} ${nameOf(box.link)}` : `Body ${box.body.path}`,
+    ariaLabel: box.kind === 'part' || box.kind === 'assembly' ? `Part ${visible(nameOf(box.part))}` : box.kind === 'link' ? `${visible(SHAPE[box.link.shape])} ${visible(nameOf(box.link))}` : `Body ${visible(box.body.path)}`,
   }))
   const own = (link: Link) => now === `link:${link.path}`
   const touches = (line: Line) => own(line.link) || (chosen?.kind === 'port' && line.ends.some((n) => { const e = line.link.ends[n]; return e !== undefined && `${e.part}.${e.port}` === chosen.path }))
@@ -384,7 +385,7 @@ function toFlow(drawing: Drawing, marks: Marks, chosen: Thing | null, chosenBox:
       target: line.ends.length === 2 ? box(e[1]) : linkId(line.link.path),
       data: { line, mark: marks.get(`link:${line.link.path}`), chosen: chosenLine, quiet: isQuiet(line.link) },
       zIndex: chosenLine ? 900 : 500,
-      ariaLabel: `${SHAPE[line.link.shape]} ${nameOf(line.link)}`,
+      ariaLabel: `${visible(SHAPE[line.link.shape])} ${visible(nameOf(line.link))}`,
       focusable: line.ends.length === 2, // a bus, an air and a service are reached at their node
     }
   })
@@ -577,7 +578,7 @@ function Tools({ placed }: { placed: boolean }) {
       <p className="said" role="status">
         {said !== null && (
           <>
-            <Sign verdict="no" /> <span><strong>Not joined.</strong> {said}</span>
+            <Sign verdict="no" /> <span><strong>Not joined.</strong> {visible(said)}</span>
             <button type="button" className="button" onClick={() => { useDrawStore.setState({ said: null }) }}>Close</button>
           </>
         )}
@@ -601,7 +602,7 @@ function Legend() {
   const line = (cls: string, words: string) => (
     <li key={words}>
       <svg viewBox="0 0 44 10" aria-hidden="true"><path className={`wire ${cls}`} d="M1 5h42" /></svg>
-      {words}
+      {visible(words)}
     </li>
   )
   return (

@@ -1,4 +1,5 @@
 import { countLine } from '../map/words'
+import { visible } from '../map/visible'
 import { useEditStore } from './edit-store'
 import { Messages } from './panel/Editing'
 import { useStore } from './store'
@@ -14,9 +15,9 @@ export function Start() {
       {all.map((e) => (
         <li key={e.folder}>
           <button type="button" data-example={e.name} disabled={busy} onClick={() => void open(e.folder)}>
-            <strong>{e.name.replace(/^broken-\d+-/, '').replaceAll('-', ' ')}</strong>
-            <span>{e.file}</span>
-            <span className={e.counts.error ? 'has-errors' : ''}>{countLine(e.counts)}</span>
+            <strong>{visible(e.name.replace(/^broken-\d+-/, '').replaceAll('-', ' '))}</strong>
+            <span>{visible(e.file)}</span>
+            <span className={e.counts.error ? 'has-errors' : ''}>{visible(countLine(e.counts))}</span>
           </button>
         </li>
       ))}
@@ -35,11 +36,11 @@ export function Start() {
         </button>
         <span role="status">{busy && first !== null ? 'Checking the project. This can take up to a minute.' : first?.noProgram ? '' : 'Or drop the folder on this window. It is the folder that holds project.yaml.'}</span>
       </div>
-      {problem !== null && <p role="alert">{problem}</p>}
+      {problem !== null && <p role="alert">{visible(problem)}</p>}
       <Messages />
       {first !== null && first.noProgram !== null && (
         <p className="no-program">
-          <strong>Your own projects cannot be opened yet.</strong> {first.noProgram} The examples below work without it.
+          <strong>Your own projects cannot be opened yet.</strong> {visible(first.noProgram)} The examples below work without it.
         </p>
       )}
       {first !== null && first.recent.length > 0 && (
@@ -49,8 +50,8 @@ export function Start() {
             {first.recent.map((r) => (
               <li key={r.folder}>
                 <button type="button" data-recent={r.name} disabled={busy} onClick={() => void open(r.folder)}>
-                  <strong className="as-written">{r.name}</strong>
-                  <span className="path">{r.folder}</span>
+                  <strong className="as-written">{visible(r.name)}</strong>
+                  <span className="path">{visible(r.folder)}</span>
                 </button>
               </li>
             ))}

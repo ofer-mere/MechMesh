@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { realismWords } from '../map/words'
 import type { PartType } from '../map/putting'
+import { visible } from '../map/visible'
 import { useDrawStore } from './draw-store'
 import { useEditStore } from './edit-store'
 import { Meter } from './Mark'
@@ -61,8 +62,8 @@ export function PartsList() {
             {library === null && <p>The parts of the library are not there yet.</p>}
             {library !== null && order.length === 0 && <p>No part has these words.</p>}
             {groups.map(([group, parts]) => (
-              <div role="group" aria-label={title(group)} key={group}>
-                <h3>{title(group)}</h3>
+              <div role="group" aria-label={visible(title(group))} key={group}>
+                <h3>{visible(title(group))}</h3>
                 {parts.map((p) => {
                   const n = order.indexOf(p)
                   return (
@@ -81,11 +82,11 @@ export function PartsList() {
                       onClick={() => { setAt(n) }}
                       onDoubleClick={() => { add?.(p.type) }}
                     >
-                      <strong>{p.name}</strong>
-                      {p.summary !== null && <span>{p.summary}</span>}
+                      <strong>{visible(p.name)}</strong>
+                      {p.summary !== null && <span>{visible(p.summary)}</span>}
                       <small className="realism">
                         {p.realism && <Meter lowest={p.realism.lowest} highest={p.realism.highest} />}
-                        {p.realism ? realismWords(null, p.realism).model : 'not known'}
+                        {p.realism ? visible(realismWords(null, p.realism).model) : 'not known'}
                         {p.placeholder_values && ', invented values'}
                       </small>
                     </div>

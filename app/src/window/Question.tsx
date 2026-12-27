@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react'
 import type { Operation } from '../shared/editing'
 import { sendAgain } from './panel/typed-store'
 import { useEditStore, type Question as Asked } from './edit-store'
+import { visible } from '../map/visible'
 
 type Use = Extract<Asked['refusal'], { uses: unknown }>['uses'][number]
 const usesOf = (refusal: Asked['refusal']): readonly Use[] => ('uses' in refusal ? refusal.uses : [])
@@ -37,7 +38,7 @@ function Dialog({ question }: { question: Asked }) {
     <ul>
       {some.map((u, i) => (
         <li key={i}>
-          <span className="where">{u.file}, line {u.line}</span> {u.text}
+          <span className="where">{visible(u.file)}, line {u.line}</span> {visible(u.text)}
         </li>
       ))}
     </ul>
@@ -57,7 +58,7 @@ function Dialog({ question }: { question: Asked }) {
     >
       {question.kind === 'has-uses' ? (
         <>
-          <h2 id="question-title">{refusal.text}</h2>
+          <h2 id="question-title">{visible(refusal.text)}</h2>
           {goes.length > 0 && <p>These lines will be removed too:</p>}
           {goes.length > 0 && list(goes)}
           {stays.length > 0 && <p>These lines stay, because the file belongs to one PC. Change them yourself:</p>}
@@ -68,10 +69,10 @@ function Dialog({ question }: { question: Asked }) {
         <>
           <h2 id="question-title">Another MechMesh may be writing this project. Remove the lock?</h2>
           <p>Remove it only if no other MechMesh is open with this project.</p>
-          <p className="said">{refusal.text}</p>
+          <p className="said">{visible(refusal.text)}</p>
         </>
       )}
-      {message !== null && message !== refusal.text && <p>{message}</p>}
+      {message !== null && message !== refusal.text && <p>{visible(message)}</p>}
       <div className="answers">
         <button type="button" className="button primary" autoFocus onClick={no}>
           {question.kind === 'has-uses' ? 'Keep everything' : 'No'}

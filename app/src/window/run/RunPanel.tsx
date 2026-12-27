@@ -3,8 +3,9 @@ import { useStore } from '../store'
 import { notShown, useRun } from './run-store'
 import { rowsOf, type Arrival, type Row } from './traffic'
 import { LIFE, moment, sign, valueText } from './words'
+import { visible } from '../../map/visible'
 
-const count = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString('en')} ${n === 1 ? one : many}`
+const count = (n: number, one: string, many = `${one}s`) => visible(`${n.toLocaleString('en')} ${n === 1 ? one : many}`)
 
 /** Neighbours with the same fate are one piece of text. */
 function Bytes({ row, write, between }: { row: Extract<Row, { kind: 'sent' }>; write: (byte: number) => string; between: string }) {
@@ -15,10 +16,10 @@ function Bytes({ row, write, between }: { row: Extract<Row, { kind: 'sent' }>; w
     if (last?.lost === lost) last.text += between + write(b)
     else parts.push({ lost, text: (i > 0 ? between : '') + write(b) })
   })
-  return parts.map((p, i) => (p.lost ? <del key={i} title="Lost on the way">{p.text}</del> : <span key={i}>{p.text}</span>))
+  return parts.map((p, i) => (p.lost ? <del key={i} title="Lost on the way">{visible(p.text)}</del> : <span key={i}>{visible(p.text)}</span>))
 }
 
-function fate(a: Arrival, now: number): string {
+function fate(a: Arrival, now: number) {
   const lost = a.lost > 0 ? `, ${count(a.lost, 'byte')} lost` : ''
   if (a.open === 0) return `arrived ${moment(a.last_ns)}${lost}`
   return a.last_ns > now ? `on the way, expected ${moment(a.last_ns)}${lost}` : `no arrival seen yet${lost}`
@@ -46,20 +47,20 @@ function Traffic() {
   return (
     <section className="traffic" aria-label="Traffic">
       <h2>
-        Traffic of {link}
+        Traffic of {visible(link)}
         {counters && (
           <small data-testid="counters">
             {counters.sent.toLocaleString('en')} sent, {counters.delivered.toLocaleString('en')} arrived, {counters.lost.toLocaleString('en')} lost, {counters.in_flight.toLocaleString('en')} on the way
           </small>
         )}
       </h2>
-      {trafficProblem !== null && <p role="alert">{trafficProblem}</p>}
+      {trafficProblem !== null && <p role="alert">{visible(trafficProblem)}</p>}
       {missing > 0 && (
         <p className="missing">
           <strong data-testid="missing">{count(missing, 'record is', 'records are')} not shown here.</strong> They came too fast or are too old. The recording holds all of them.
         </p>
       )}
-      <div ref={list} className="rows" tabIndex={0} role="region" aria-label={`Records of ${link}`} onScroll={(e) => { const t = e.currentTarget; atEnd.current = t.scrollHeight - t.scrollTop - t.clientHeight < 24 }}>
+      <div ref={list} className="rows" tabIndex={0} role="region" aria-label={`Records of ${visible(link)}`} onScroll={(e) => { const t = e.currentTarget; atEnd.current = t.scrollHeight - t.scrollTop - t.clientHeight < 24 }}>
         {rows.length === 0 && trafficProblem === null ? (
           <p className="hint">Nothing has been sent yet.</p>
         ) : (
@@ -72,14 +73,14 @@ function Traffic() {
                 r.kind === 'gap' ? (
                   <tr key={r.key} className="gap"><td colSpan={5}>{count(r.count, 'record')} left out here</td></tr>
                 ) : r.kind === 'arrived' ? (
-                  <tr key={r.key} data-row="arrived"><td /><td>→ {r.to}</td><td colSpan={2} className="hint">what was sent is not shown</td><td>{r.lost > 0 ? `${count(r.lost, 'byte')} lost, ` : ''}arrived {moment(r.time_ns)}</td></tr>
+                  <tr key={r.key} data-row="arrived"><td /><td>→ {visible(r.to)}</td><td colSpan={2} className="hint">what was sent is not shown</td><td>{r.lost > 0 ? `${count(r.lost, 'byte')} lost, ` : ''}arrived {moment(r.time_ns)}</td></tr>
                 ) : (
                   <tr key={r.key} data-row="sent" data-from={r.from}>
                     <td>{moment(r.time_ns)}</td>
-                    <td>{r.from}{r.arrivals.map((a) => <span key={a.to}> → {a.to}</span>)}</td>
+                    <td>{visible(r.from)}{r.arrivals.map((a) => <span key={a.to}> → {visible(a.to)}</span>)}</td>
                     <td className="text"><Bytes row={r} write={sign} between="" /></td>
                     <td className="hex"><Bytes row={r} write={(b) => b.toString(16).padStart(2, '0')} between=" " /></td>
-                    <td>{r.arrivals.map((a) => <div key={a.to}>{r.arrivals.length > 1 && `${a.to}: `}{fate(a, now)}</div>)}</td>
+                    <td>{r.arrivals.map((a) => <div key={a.to}>{r.arrivals.length > 1 && `${visible(a.to)}: `}{visible(fate(a, now))}</div>)}</td>
                   </tr>
                 ),
               )}
@@ -95,7 +96,7 @@ function Parts() {
   const { state, lives, texts, textsLeftOut } = useRun()
   const choose = useStore((s) => s.choose)
   const outputs = Object.entries(state?.outputs ?? {}).filter(([, values]) => Object.keys(values).length > 0)
-  const name = (part: string) => <button type="button" className="go" onClick={() => { choose({ kind: 'part', path: part }) }}>{part}</button>
+  const name = (part: string) => <button type="button" className="go" onClick={() => { choose({ kind: 'part', path: part }) }}>{visible(part)}</button>
   return (
     <section className="parts" aria-label="Parts">
       {lives.length > 0 && (
@@ -103,8 +104,8 @@ function Parts() {
           <h2>{count(lives.length, 'part is', 'parts are')} gone</h2>
           {lives.map((l, i) => (
             <p key={i} data-life={l.part}>
-              {name(l.part)} {LIFE[l.what]} at {moment(l.time_ns)}{l.kind !== undefined && ` (${l.kind})`}
-              {l.text !== '' && <span className="said">{l.text}</span>}
+              {name(l.part)} {LIFE[l.what]} at {moment(l.time_ns)}{l.kind !== undefined && ` (${visible(l.kind)})`}
+              {l.text !== '' && <span className="said">{visible(l.text)}</span>}
             </p>
           ))}
         </div>
@@ -115,7 +116,7 @@ function Parts() {
         <div key={part} data-outputs={part}>
           <h3>{name(part)}</h3>
           <dl className="values">
-            {Object.entries(values).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{valueText(v)}</dd></div>)}
+            {Object.entries(values).map(([k, v]) => <div key={k}><dt>{visible(k)}</dt><dd>{visible(valueText(v))}</dd></div>)}
           </dl>
         </div>
       ))}
@@ -123,7 +124,7 @@ function Parts() {
         <>
           <h2>What the parts printed</h2>
           {textsLeftOut > 0 && <p className="missing">{count(textsLeftOut, 'text')} left out before these.</p>}
-          {texts.map((t, i) => <p key={i} data-text={t.part}><small>{moment(t.time_ns)}</small> {t.part}: <span className="said">{t.text}</span></p>)}
+          {texts.map((t, i) => <p key={i} data-text={t.part}><small>{moment(t.time_ns)}</small> {visible(t.part)}: <span className="said">{visible(t.text)}</span></p>)}
         </>
       )}
     </section>
@@ -138,7 +139,7 @@ export function RunPanel() {
     <>
       {problem !== null && (
         <div className="run-problem" role="alert">
-          <p>{problem}</p>
+          <p>{visible(problem)}</p>
           <button type="button" className="button" onClick={dismiss}>Close</button>
         </div>
       )}

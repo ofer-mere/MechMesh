@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { portHint } from '../map/words'
 import { ORDER, VERDICTS, type Plug } from '../map/verdicts'
+import { visible } from '../map/visible'
 import type { SystemView } from '../shared/system-view.gen'
 import { useDrawStore, useVerdicts } from './draw-store'
 import { useEditStore } from './edit-store'
@@ -63,11 +64,11 @@ export function ConnectList({ view, path, plug }: { view: SystemView; path: stri
     <dialog ref={dialog} className="connect" aria-label={plug ? 'Plug into another port' : 'Connect to'} onClose={(e) => { if (!e.currentTarget.open) closeList() }} onKeyDown={onKey}>
       <header>
         <h2>{plug ? 'Plug' : 'Connect'}</h2>
-        {plug && <p>the end of {plug.link} at {plug.from}. The other end stays at {path}</p>}
+        {plug && <p>the end of {visible(plug.link)} at {visible(plug.from)}. The other end stays at {visible(path)}</p>}
         {part && !plug && (
           <select aria-label="Port" value={port ?? ''} onChange={(e) => { setPort(e.target.value); setAsked(null); setAt(0) }}>
             {part.ports.map((p) => (
-              <option key={p.name} value={`${part.path}.${p.name}`}>{part.path}.{p.name} ({portHint(p)})</option>
+              <option key={p.name} value={`${part.path}.${p.name}`}>{visible(part.path)}.{visible(p.name)} ({visible(portHint(p))})</option>
             ))}
           </select>
         )}
@@ -85,8 +86,8 @@ export function ConnectList({ view, path, plug }: { view: SystemView; path: stri
             {rows.map(({ kind, path: end, judged }, n) => (
               <li key={`${kind}:${end}`} id={`end-${n}`} role="option" aria-selected={n === here} aria-disabled={judged.verdict === 'no'} className={`verdict ${judged.verdict}`} data-end-of={end} onClick={() => { take(n) }}>
                 <Sign verdict={judged.verdict} />
-                <strong>{end}</strong>
-                <span>{judged.text ?? VERDICTS[judged.verdict]}</span>
+                <strong>{visible(end)}</strong>
+                <span>{visible(judged.text) ?? visible(VERDICTS[judged.verdict])}</span>
               </li>
             ))}
           </ul>

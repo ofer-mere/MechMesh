@@ -1,14 +1,15 @@
+import { visible, type Visible } from '../../map/visible'
 import type { Speed, State } from '../../shared/run'
 
 /** 1041666 -> "0.001 041 666 s". All nine places, so that no two moments look the same. */
-export function moment(ns: number): string {
+export function moment(ns: number): Visible {
   const whole = Math.floor(ns / 1e9)
   const rest = String(ns - whole * 1e9).padStart(9, '0')
-  return `${whole}.${rest.slice(0, 3)}\u202f${rest.slice(3, 6)}\u202f${rest.slice(6)} s`
+  return visible(`${whole}.${rest.slice(0, 3)}\u202f${rest.slice(3, 6)}\u202f${rest.slice(6)} s`)
 }
 
 /** A length of time without needless places: 10000000000 -> "10 s". */
-export const duration = (ns: number) => `${ns / 1e9} s`
+export const duration = (ns: number) => visible(`${ns / 1e9} s`)
 
 /** The places of the speed control: 0.0001, 0.0002, 0.0005, 0.001 ... 1000. Each has its exact number. */
 export const SPEEDS: readonly number[] = [...[-4, -3, -2, -1, 0, 1, 2].flatMap((e) => [1, 2, 5].map((n) => Number(`${n}e${e}`))), 1000]

@@ -1,4 +1,5 @@
 import { keyOf, VERDICTS, type Verdict } from '../map/verdicts'
+import { visible } from '../map/visible'
 import { useDrawStore, useVerdicts } from './draw-store'
 
 /** Each verdict has its own shape, so that colour is never needed to tell them apart. */
@@ -25,7 +26,7 @@ const SHAPE: Record<Verdict, React.ReactNode> = {
 
 export function Sign({ verdict }: { verdict: Verdict }) {
   return (
-    <svg className={`sign ${verdict}`} data-verdict={verdict} viewBox="0 0 16 16" role="img" aria-label={VERDICTS[verdict]}>
+    <svg className={`sign ${verdict}`} data-verdict={verdict} viewBox="0 0 16 16" role="img" aria-label={visible(VERDICTS[verdict])}>
       {SHAPE[verdict]}
     </svg>
   )
@@ -51,8 +52,8 @@ export function Pulling() {
         <div className={`pull-words ${judged?.verdict ?? ''}`} role="status" style={{ top: Math.min(to.y + 18, window.innerHeight - 110), ...(left ? { right: window.innerWidth - to.x + 14 } : { left: to.x + 18 }) }}>
           {judged && <Sign verdict={judged.verdict} />}
           <p>
-            <strong>{words}</strong>
-            {judged?.text != null && <span>{judged.text}</span>}
+            <strong>{visible(words)}</strong>
+            {judged?.text != null && <span>{visible(judged.text)}</span>}
           </p>
         </div>
       )}
