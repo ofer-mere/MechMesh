@@ -25,6 +25,19 @@ impl Part for Numbers {
     }
 }
 
+/// Two parts that list these outputs, on no cable. Their behaviour has a name of the core library, and [`make`] stands for its code.
+const FILES: [(&str, &str); 3] = [
+    (
+        "project.yaml",
+        "format: 1\nkind: project\nname: floats\nlibraries: { mine: ./parts }\nworld: { start: \"2026-06-01T10:00:00Z\", seed: 1 }\ncomponents: { reader: { type: mine/numbers }, sensor: { type: mine/numbers } }\nscenarios: { s: { duration: 1s } }\n",
+    ),
+    ("parts/library.yaml", "format: 1\nkind: library\nname: test/parts\nversion: 0.1.0\nlicense: Apache-2.0\nlibraries: { core: core }\n"),
+    (
+        "parts/components/numbers.yaml",
+        "format: 1\nkind: component\nid: numbers\nname: Numbers\nsummary: For a test\nplaceholder_values: true\nports: { uart: { type: uart, level: 3.3V, baud: 9600, protocol: x-text-lines } }\noutputs: { sum: { type: number }, small: { type: number }, large: { type: number }, minus_zero: { type: number } }\ndefault_way: model\nways: { model: { kind: model, behaviour: serial-stream, modelled: traffic, checked: not-checked } }\n",
+    ),
+];
+
 /// Every built-in part of the project is this one.
 fn make(_: &str) -> Result<Box<dyn Part>, String> {
     Ok(Box::new(Numbers))
@@ -38,10 +51,15 @@ fn main() {
     }
     let place = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("floats-{}", std::process::id()));
     let root = PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."));
+    for (file, text) in FILES {
+        let file = place.join("project").join(file);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(file, text).unwrap();
+    }
     let recording = |processes: Processes, name: &str| {
         let mut checker = Checker::new(Places { core: root.join("library"), root: root.clone(), sources: None });
         let lists = Lists { part: make, ..Lists::default() };
-        let prepared = prepare(&root.join("examples/first-run"), &mut checker, &Wishes::default(), &lists).unwrap();
+        let prepared = prepare(&place.join("project"), &mut checker, &Wishes::default(), &lists).unwrap();
         let mut how = How::new();
         (how.processes, how.out) = (processes, Some(place.join(name)));
         let report = run(prepared, &how, &lists).unwrap();

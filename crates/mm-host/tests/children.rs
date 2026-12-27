@@ -25,6 +25,12 @@ fn main() {
             }
         }
         ["engine", what, folder] => engine_to_be_killed(what, Path::new(folder)),
+        ["version", library] => {
+            let starts = Starts::new(Path::new(library), [Launch::new(Path::new(library), "python3 a.py").unwrap()]).unwrap();
+            let store = Store::of_the_user().unwrap();
+            store.give(&starts, &starts.ask(), UserSaidYes::to_the_question()).unwrap();
+            println!("{:?}", python_version(&store.permits(&starts).unwrap()[0]));
+        }
         ["try", project, library, line, marker] => println!("{}", run_if_trusted(Path::new(project), Path::new(library), line, Path::new(marker))),
         _ if env::var_os("MM_HOST_TEST").is_none() => {
             // The same again, with a store for trust marks of its own. A program cannot safely change its own environment
@@ -75,6 +81,8 @@ fn run_tests(words: &[&str]) {
             ("stored_translations_never_run", stored_translations_never_run),
             ("nothing_starts_without_a_yes", nothing_starts_without_a_yes),
             ("a_python3_of_the_library_is_not_found", a_python3_of_the_library_is_not_found),
+            ("only_listed_outputs_are_taken", only_listed_outputs_are_taken),
+            ("the_version_does_not_wait_for_what_the_interpreter_left", the_version_does_not_wait_for_what_the_interpreter_left),
             ("round_trip", round_trip),
         ]);
     }
@@ -1026,6 +1034,44 @@ fn nothing_starts_without_a_yes() {
     Store::of_the_user().unwrap().take_back(&project).unwrap();
     assert!(refused(&permit).contains("taken back") && python_version(&permit).is_err());
     assert!(!marker.exists());
+}
+
+/// An interpreter can be a script that starts something else first. That one holds the output open long after the version was said.
+fn the_version_does_not_wait_for_what_the_interpreter_left() {
+    let library = scratch("version/lib");
+    let python = library.with_file_name("python3");
+    fs::write(library.join("a.py"), MARKER).unwrap();
+    fs::write(&python, "#!/bin/sh\nsleep 25 &\nexec /usr/bin/env python3 \"$@\"\n").unwrap();
+    Command::new("chmod").arg("+x").arg(&python).status().unwrap();
+    let began = Instant::now();
+    let mut asked = itself(&["version", library.to_str().unwrap()]).env("MECHMESH_PYTHON", &python).stdout(Stdio::piped()).spawn().unwrap();
+    let mut said = String::new();
+    BufReader::new(asked.stdout.take().unwrap()).read_line(&mut said).unwrap();
+    asked.wait().unwrap();
+    assert!(said.starts_with("Ok(\"3.") && began.elapsed() < Duration::from_secs(15), "{said} after {:?}", began.elapsed());
+}
+
+/// `with_outputs`: the same in all hosts, and a child is ended.
+fn only_listed_outputs_are_taken() {
+    let known = |names: &[&str]| -> Outputs { [(ME, names.iter().map(|n| n.to_string()).collect())].into() };
+    let code = "import mechmesh\nmechmesh.run(lambda part: part.on_bytes('uart', lambda data: part.output('speed', 1)))\n";
+    let mut host = python("unlisted", code).with_outputs(known(&["height"]));
+    done(say(&mut host, start()));
+    let (kind, text) = crash(say(&mut host, advance(5, b"x")));
+    assert!(kind == "broke-contract" && text.contains("it put out \"speed\", and the definition lists no such output"), "{kind}: {text}");
+    assert_eq!(left(), []);
+    let mut host = python("listed", code).with_outputs(known(&["height", "speed"]));
+    done(say(&mut host, start()));
+    assert_eq!(done(say(&mut host, advance(5, b"x"))).outputs.len(), 1);
+    // The built-in part puts out x0 to x3
+    for (names, ok) in [(vec!["x0", "x1", "x2", "x3"], true), (vec!["x0", "x1", "x3"], false)] {
+        let hosts: [Box<dyn Host>; 2] =
+            [Box::new(InProcess::new([(ME, "floats".to_string())], make).with_outputs(known(&names))), Box::new(host_of(Program::built_in("floats")).with_outputs(known(&names)))];
+        for mut host in hosts {
+            let reply = say(&mut *host, start());
+            if ok { drop(done(reply)) } else { assert!(crash(reply).1.contains("\"x2\"")) }
+        }
+    }
 }
 
 fn a_python3_of_the_library_is_not_found() {

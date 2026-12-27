@@ -8,7 +8,7 @@ use mm_contract::{CrashKind, FromPart, Host, Numbered, PartId, Refuse, Reply, Re
 use mm_types::Count;
 use std::collections::BTreeMap;
 use std::ffi::OsString;
-use std::io::{self, Read, Write};
+use std::io::{self, BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, SyncSender, TryRecvError, channel, sync_channel};
@@ -136,10 +136,10 @@ pub fn python_version(permit: &Permit) -> Result<String, String> {
     let status = end_by(&mut child, Instant::now() + Duration::from_secs(10));
     let (told, said) = channel();
     if let Some(out) = child.stdout.take().filter(|_| status.is_some_and(|s| s.success())) {
-        // An interpreter that is a script can leave a program behind that holds the output open. Nobody waits for that one
+        // An interpreter that is a script can leave a program behind that holds the output open. So one line is read, and not to the end
         let read = move || {
             let mut said = String::new();
-            let _ = told.send(out.take(100).read_to_string(&mut said).map(|_| said));
+            let _ = told.send(BufReader::new(out.take(100)).read_line(&mut said).map(|_| said));
         };
         spawn("reads the version of Python", read).map_err(|e| failed(e.to_string()))?;
     }

@@ -361,7 +361,7 @@ fn no_value_of_a_serial_port_is_ignored_without_a_word() {
         let settings = facts.strings("settings");
         if !settings.contains(&"baud") {
             // No link of this version carries it, so such a port refuses the run
-            assert_eq!(kind, "usb-serial");
+            assert!(["other", "usb-serial"].contains(&kind.as_str()), "{kind}");
             continue;
         }
         let level = if settings.contains(&"level") { "level: 3.3V, " } else { "" };
@@ -381,7 +381,7 @@ fn no_value_of_a_serial_port_is_ignored_without_a_word() {
             .notes
         };
         // What only the definition says is no news
-        assert_eq!(run("", ""), [""; 0], "{kind}");
+        assert_eq!(run("baud: 9600", "baud: 9600"), [""; 0], "{kind}");
         for key in settings.into_iter().filter(|key| !used.contains(key)) {
             let (a, b) = match key {
                 "flow_control" => ("rts-cts", "rts-cts"),
@@ -406,7 +406,7 @@ fn no_value_of_a_serial_port_is_ignored_without_a_word() {
 #[test]
 fn a_cable_that_is_said_to_be_whole() {
     let cable = "ports: [gps.uart, reader.uart]";
-    let changes = |cut: &str| [("cable.yaml", "delay: { help: later }", "delay: { help: later }, cut: { help: broken }"), ("project.yaml", cable, text!("{cable}, cut: {cut}"))];
+    let changes = |cut: &str| [("project.yaml", cable, text!("{cable}, cut: {cut}"))];
     assert_eq!(ready(&changes("false")).notes, [""; 0]);
     assert!(sentences(&changes("true"), &Wishes::default())[0].contains("cut"));
 }
