@@ -167,6 +167,10 @@ impl Checker {
                 return Err(format!("{} is below the lowest allowed value {}", value.show(), least.show()));
             }
         }
+        if type_ == "time" {
+            // Simulated time knows no part of a nanosecond, so a run could not use the value.
+            self.units.nanoseconds(value)?;
+        }
         Ok(read)
     }
 
@@ -311,6 +315,7 @@ mod tests {
         let c = checker();
         let error = |value: Value, type_: &str, spec: &str| c.check_value(&value, type_, Some(&data(spec))).unwrap_err();
         assert_eq!(c.check_value(&"3300mV".into(), "voltage", None).unwrap(), c.check_value(&"3.3V".into(), "voltage", None).unwrap());
+        assert_eq!(error("0.5ns".into(), "time", "min: 0s"), "'0.5ns' is not a whole number of nanoseconds");
         assert_eq!(error("5ms".into(), "time", "min: 10ms"), "5ms is below the lowest allowed value 10ms");
         assert_eq!(error("5s".into(), "time", "max: 10ms"), "5s is above the highest allowed value 10ms");
         assert_eq!(error(Value::Int(300), "whole", "max: 255"), "300 is above the highest allowed value 255");

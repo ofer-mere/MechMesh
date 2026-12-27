@@ -1,0 +1,4 @@
+errors
+error | bad-value | project.yaml a.u | "a serial port has 1, 1.5 or 2 stop bits, not 1.25"
+error | bad-value | project.yaml b.u | "a serial port has 1, 1.5 or 2 stop bits, not 1.25"
+error | bad-value | project.yaml wire | "'0.5ns' is not a whole number of nanoseconds"

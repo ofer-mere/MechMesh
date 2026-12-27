@@ -1,0 +1,9 @@
+format: 1
+kind: project
+name: p
+libraries: { core: core }
+world: { start: "2026-06-01T10:00:00Z", seed: 1 }
+components:
+  a: { type: unknown, has_ports: { u: { type: uart, level: 3.3V, baud: 9600, stop_bits: 1.5 } } }
+  b: { type: unknown, has_ports: { u: { type: uart, level: 3.3V, baud: 9600, stop_bits: 1.5 } } }
+links: { wire: { cable: core/serial-cable, ports: [a.u, b.u], delay: 1ns } }
