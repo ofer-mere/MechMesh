@@ -27,7 +27,10 @@ The lead of the project decided some points where a document and the program did
 - A finding about a whole other file (a layout, a lock, a local file, a `library.yaml`, a definition file) has that file as its place, and a mistake in the shape of a file has the line behind a colon: `project.layout.yaml`, `lib/components/gps.yaml:12`. **[chosen for the repair of 27 December 2026]**
 - A finding about a library folder has the folder as its place, as it really is: without `..`, and with symbolic links followed. **[chosen for the repair of 27 December 2026]**
 - Such a path is shown from the folder in which the checker runs, always with `/`, and in full if the file is not below that folder. **[chosen for the repair of 27 December 2026]**
+- The folder in which the checker runs is `.`, so no place of a finding about a folder is empty. **[chosen for the repair of 27 December 2026]**
+- Signs of a file that would change what a person sees are written out in the line of a finding, such as `\n` and `\u{202e}`: control characters, signs that turn the direction of the text, signs without a width, and the two that break a line (U+2028, U+2029). **[decided 27 December 2026]**
 - One mistake gives one finding: what only points at a part, a link or a library that could not be read gives none of its own, also not in variants, scenarios, tests, flows, `motion` and the local file. **[chosen for the repair of 27 December 2026]**
+- One thing that is missing gives one finding for each part that needs it, and the finding names all reasons: a part that receives satellites and reads its place has one `needs-origin`, and no `world-value` that asks for the origin again. **[decided 27 December 2026]**
 - A missing way (`no-route`) and a part that moves no body are still told, if nothing that could not be read can be the reason. **[chosen for the repair of 27 December 2026]**
 - "Needs a library of its own" below means: the mistake is in a definition or in `library.yaml`, so a project with the core library alone cannot show it. **[code only]**
 
@@ -92,7 +95,7 @@ The lead of the project decided some points where a document and the program did
 ## `library`
 
 - A project or a `library.yaml` names a library that cannot be used, or a library claims something that only the core library may claim. **[code only]**
-- A folder that does not exist or has no `library.yaml` is reported with that folder as the place. **[code only]**
+- A folder that does not exist or has no `library.yaml` is reported with that folder as the place; the message says which of the two it is and names the folder as a path that can be opened, and for the core library it adds the three ways to say where it is (`--core`, `MECHMESH_CORE`, a folder `library` in the current folder). **[decided 27 December 2026]**
 - `libraries` may name any folder, also one outside the folder of the project such as `../my-library`. **[chosen for the repair of 27 December 2026]**
 - Libraries that use each other in a circle, or a library that uses itself, are reported with the folder as the place; a wrong `builtin` has the `library.yaml` as its place. **[code only]**
 - The short name `this` is reserved; the place is the file that uses it, and in a project nothing else is checked then. **[code only]**
@@ -152,9 +155,10 @@ The lead of the project decided some points where a document and the program did
 - The definition says it with `reads` or `writes`, and so does the `writes` of the way that is used; the place is the part. **[code only]**
 - The `reads` of the way that is used count in the same way. **[decided 27 December 2026]**
 - A part with `way: none` is not reported. **[code only]**
-- A part that itself moves bodies, such as a physics simulator, is not reported. **[code only]**
+- A part that itself moves bodies, such as an outside simulator or a written path, is not reported. **[code only]**
 - A `body` that does not exist is `unknown-body`. **[code only]**
 - A `joint` or `frame` on a part without a body gives a `warning` with this rule, but `joint: none` and `frame: none` do not. **[decided 27 December 2026]**
+- A part with both gives one warning that names both. **[decided 27 December 2026]**
 - Needs no second library, layout, lock or scenario. **[code only]**
 
 ## `port-used-twice`

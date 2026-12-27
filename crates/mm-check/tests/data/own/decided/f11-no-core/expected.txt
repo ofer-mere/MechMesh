@@ -1,0 +1,2 @@
+errors
+error | library | no-core | "./no-core" "--core" "MECHMESH_CORE" "library"

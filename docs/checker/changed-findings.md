@@ -6,12 +6,14 @@ A test (`the_list_of_changes_is_complete` in `reference_findings.rs`) takes thes
 
 The files are written again with `cargo test -p mm-check --test reference_findings -- --ignored`.
 
-**Entries: 114.** They come from these decisions of December 2026:
+**Entries: 118.** They come from these decisions of December 2026:
 
 - **A link whose code does not exist yet counts** in the notice `cannot-run-yet`, as a part does (27 December). Since milestone 1 the library lists `serial-wire` as built in, so the serial cable is not counted there any more; where a line is the prototype's again because of that, it has no entry. The other decisions about rules of that day changed nothing in these files.
 - **MechMesh simulates no motion** (26 December). So `wheeled-physics`, `multibody-physics` and `multirotor-physics` left the library with their code names (`differential-drive`, `rigid-body-thrust`, and the adapters `mujoco` and `gazebo`). In the examples a body now stands still or follows a written path. A broken example whose rule is about an outside simulator uses a stand-in from `examples/broken/stand-in`.
 - **Two broken examples say what they show** (27 December). `28-bus-without-order` had two mistakes and has one now. `35-mass-changes-in-run` was never about a mass and is called `35-step-rate-changes-in-run` now.
 - **Three more files have a name that fits their content** (27 December): `21-one-body-physics` is `21-one-path-two-bodies`, `117-assembly-with-its-own-physics` is `117-assembly-with-its-own-simulator`, and `119-switching-off-the-physics` is `119-switching-off-the-simulator`.
+- **One thing that is missing gives one finding for one part** (27 December, decision 27). A part that needs `world.origin` for two reasons has one finding that names both.
+- **The word physics left the sentences that are also true for a written path** (27 December). They say "the part that moves it" or "moves a body" now.
 
 ### examples/outside-library
 
@@ -106,14 +108,14 @@ The files are written again with `cargo test -p mm-check --test reference_findin
   - new: `placeholder[generic-parts] examples/broken/19-joined-bodies.yaml: 2 parts are generic. All their values are invented: rover_path, arm_path`
   - why: a written path moves the body now, not a physics part
 - old: `not-checked[body-mass] examples/broken/19-joined-bodies.yaml rover: has no 'mass' and no 'model', so rover_physics must invent how heavy it is`
-  - new: nothing, it stood before `error[joined-bodies] examples/broken/19-joined-bodies.yaml arm: is moved by arm_path, but it rides on rover, which is moved by rover_path. Joined bodies push on each other, so one physics part must move both`
+  - new: nothing, it stood before `error[joined-bodies] examples/broken/19-joined-bodies.yaml arm: is moved by arm_path, but it rides on rover, which is moved by rover_path. Joined bodies push on each other, so one part must move both`
   - why: nobody needs to know how heavy a body is that follows a written path
 - old: `not-checked[body-mass] examples/broken/19-joined-bodies.yaml arm: has no 'mass' and no 'model', so arm_physics must invent how heavy it is`
-  - new: nothing, it stood before `error[joined-bodies] examples/broken/19-joined-bodies.yaml arm: is moved by arm_path, but it rides on rover, which is moved by rover_path. Joined bodies push on each other, so one physics part must move both`
+  - new: nothing, it stood before `error[joined-bodies] examples/broken/19-joined-bodies.yaml arm: is moved by arm_path, but it rides on rover, which is moved by rover_path. Joined bodies push on each other, so one part must move both`
   - why: nobody needs to know how heavy a body is that follows a written path
 - old: `error[joined-bodies] examples/broken/19-joined-bodies.yaml arm: is moved by arm_physics, but it rides on rover, which is moved by rover_physics. Joined bodies push on each other, so one physics part must move both`
-  - new: `error[joined-bodies] examples/broken/19-joined-bodies.yaml arm: is moved by arm_path, but it rides on rover, which is moved by rover_path. Joined bodies push on each other, so one physics part must move both`
-  - why: a written path moves the body now, not a physics part
+  - new: `error[joined-bodies] examples/broken/19-joined-bodies.yaml arm: is moved by arm_path, but it rides on rover, which is moved by rover_path. Joined bodies push on each other, so one part must move both`
+  - why: a written path moves the body now, not a physics part; the word physics left the sentence, because it is also true for a written path
 - old: `notice[cannot-run-yet] examples/broken/19-joined-bodies.yaml: can be checked, but not run: the code of 2 parts does not exist yet (differential-drive, mujoco)`
   - new: `notice[cannot-run-yet] examples/broken/19-joined-bodies.yaml: can be checked, but not run: the code of 2 parts does not exist yet (path-from-file)`
   - why: a written path moves the body now, not a physics part
@@ -286,6 +288,18 @@ The files are written again with `cargo test -p mm-check --test reference_findin
   - new: `notice[cannot-run-yet] examples/broken/48-queue-on-a-cable.yaml: can be checked, but not run: the code of 2 parts and 1 links does not exist yet (ethernet-switch, ethernet-wire)`
   - why: a link whose code does not exist yet counts too
 
+### examples/broken/49-gps-without-a-place.yaml
+
+- old: `error[needs-origin] examples/broken/49-gps-without-a-place.yaml gps: receives positioning satellites, so world.origin must say where on Earth the world is`
+  - new: `error[needs-origin] examples/broken/49-gps-without-a-place.yaml gps: receives positioning satellites and reads its place on Earth, so world.origin must say where on Earth the world is`
+  - why: one missing origin is one mistake, and gives one finding for one part
+- old: `error[needs-origin] examples/broken/49-gps-without-a-place.yaml gps: reads its place on Earth, so world.origin must say where the world is`
+  - new: nothing, it stood before `notice[cannot-run-yet] examples/broken/49-gps-without-a-place.yaml: can be checked, but not run: the code of 1 parts does not exist yet (gnss-receiver)`
+  - why: one missing origin is one mistake, and gives one finding for one part
+- old: `2 errors, 0 warnings, 1 not checked, 1 about invented values, 1 to know`
+  - new: `1 errors, 0 warnings, 1 not checked, 1 about invented values, 1 to know`
+  - why: the line above this one changes the sum
+
 ### examples/broken/55-shared-pins.yaml
 
 - old: `notice[cannot-run-yet] examples/broken/55-shared-pins.yaml: can be checked, but not run: the code of 1 parts does not exist yet (ardupilot-sitl)`
@@ -391,8 +405,8 @@ The files are written again with `cargo test -p mm-check --test reference_findin
 ### examples/broken/117-assembly-with-its-own-simulator.yaml
 
 - old: `error[assembly-motion] examples/broken/117-assembly-with-its-own-physics.yaml base: an assembly cannot bring its own physics: two robots could then never push each other. Write motion: free. The project names the physics`
-  - new: `error[assembly-motion] examples/broken/117-assembly-with-its-own-simulator.yaml robot/base: an assembly cannot bring its own physics: two robots could then never push each other. Write motion: free. The project names the physics`
-  - why: the assembly is in a library beside the example now, and a project uses it; the file has a new name
+  - new: `error[assembly-motion] examples/broken/117-assembly-with-its-own-simulator.yaml robot/base: an assembly cannot bring the part that moves it: two robots could then never push each other. Write motion: free. The project names the part that moves it`
+  - why: the assembly is in a library beside the example now, and a project uses it; the file has a new name; the word physics left the sentence, because it is also true for a written path
 - old: `placeholder[generic-parts] examples/broken/117-assembly-with-its-own-physics.yaml: 1 parts are generic. All their values are invented: physics`
   - new: `placeholder[generic-parts] examples/broken/117-assembly-with-its-own-simulator.yaml: 1 parts are generic. All their values are invented: robot/simulator`
   - why: a stand-in for an outside simulator is in the place of the physics part; the file has a new name
@@ -405,6 +419,9 @@ The files are written again with `cargo test -p mm-check --test reference_findin
 
 ### examples/broken/118-nobody-moves-the-robot.yaml
 
+- old: `error[motion-source] examples/broken/118-nobody-moves-the-robot.yaml robot: nobody says who moves its body 'robot/base'. Write motion: { by: <the physics part> } on this assembly, or motion: fixed`
+  - new: `error[motion-source] examples/broken/118-nobody-moves-the-robot.yaml robot: nobody says who moves its body 'robot/base'. Write motion: { by: <the part that moves it> } on this assembly, or motion: fixed`
+  - why: the word physics left the sentence, because it is also true for a written path
 - old: `notice[cannot-run-yet] examples/broken/118-nobody-moves-the-robot.yaml: can be checked, but not run: the code of 4 parts does not exist yet (gnss-receiver, ip-mesh-radio, motor-drive)`
   - new: `notice[cannot-run-yet] examples/broken/118-nobody-moves-the-robot.yaml: can be checked, but not run: the code of 4 parts and 2 links does not exist yet (can-bus, ethernet-wire, gnss-receiver, ip-mesh-radio, motor-drive)`
   - why: a link whose code does not exist yet counts too
@@ -415,8 +432,8 @@ The files are written again with `cargo test -p mm-check --test reference_findin
   - new: `placeholder[generic-parts] examples/broken/119-switching-off-the-simulator.yaml: 1 parts are generic. All their values are invented: simulator`
   - why: a stand-in for an outside simulator is in the place of the physics part; the file has a new name
 - old: `error[motion-source] examples/broken/119-switching-off-the-physics.yaml scenarios.one.events[1]: 'physics' is physics and no device, so it cannot be switched off. The world would stand still`
-  - new: `error[motion-source] examples/broken/119-switching-off-the-simulator.yaml scenarios.one.events[1]: 'simulator' is physics and no device, so it cannot be switched off. The world would stand still`
-  - why: a stand-in for an outside simulator is in the place of the physics part; the file has a new name
+  - new: `error[motion-source] examples/broken/119-switching-off-the-simulator.yaml scenarios.one.events[1]: 'simulator' moves a body and is no device, so it cannot be switched off. The world would stand still`
+  - why: a stand-in for an outside simulator is in the place of the physics part; the file has a new name; the word physics left the sentence, because it is also true for a written path
 - old: `notice[cannot-run-yet] examples/broken/119-switching-off-the-physics.yaml: can be checked, but not run: the code of 1 parts does not exist yet (differential-drive)`
   - new: `notice[cannot-run-yet] examples/broken/119-switching-off-the-simulator.yaml: can be checked, but not run: the code of 1 parts does not exist yet (some-simulator)`
   - why: a stand-in for an outside simulator is in the place of the physics part; the file has a new name

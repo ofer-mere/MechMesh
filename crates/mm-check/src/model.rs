@@ -622,7 +622,8 @@ impl<'a> Model<'a> {
                 self.error(report, "motion-source", Thing::Body(&path), "'free' is only for an assembly. Here write fixed, or by: the part that moves it");
             }
             if matches!(motion, Motion::By(_)) && scope.is_assembly {
-                let message = "an assembly cannot bring its own physics: two robots could then never push each other. Write motion: free. The project names the physics";
+                let message =
+                    "an assembly cannot bring the part that moves it: two robots could then never push each other. Write motion: free. The project names the part that moves it";
                 self.error(report, "assembly-motion", Thing::Body(&path), message);
             }
             let facts = self.substitute(body, Known { values, settings: definition.map("settings") }, Thing::Body(&path), report);
@@ -736,7 +737,7 @@ impl<'a> Model<'a> {
             return;
         }
         if matches!(motion, Some(Motion::By(_))) && scope.is_assembly {
-            self.error(report, "assembly-motion", Thing::Part(path), "an assembly cannot name the physics. Write motion: free");
+            self.error(report, "assembly-motion", Thing::Part(path), "an assembly cannot name the part that moves it. Write motion: free");
         }
         let mover = match motion {
             Some(Motion::Free) => self.moved_by.get(scope.prefix).cloned().unwrap_or(Some(Motion::Free)),
@@ -814,7 +815,7 @@ links: { l: { cable: lib/patch, ports: [one.net, two.net] } }",
                 "error[bad-value] p two/computer.eth: address: '10.0.0.300/24' does not appear to be an IPv4 or IPv6 interface",
                 "not-checked[termination] p one/bus: nobody says whether one/wheel1.can, one/wheel2.can has a terminator",
                 "not-checked[termination] p two/bus: nobody says whether two/wheel1.can, two/wheel2.can has a terminator",
-                "error[motion-source] p two: nobody says who moves its body 'two/base'. Write motion: { by: <the physics part> } on this assembly, or motion: fixed",
+                "error[motion-source] p two: nobody says who moves its body 'two/base'. Write motion: { by: <the part that moves it> } on this assembly, or motion: fixed",
             ]
         );
     }

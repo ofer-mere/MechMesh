@@ -52,7 +52,7 @@
   {
    "level": "error",
    "rule": "motion-source",
-   "text": "nobody says who moves its body 'robot/base'. Write motion: { by: <the physics part> } on this assembly, or motion: fixed",
+   "text": "nobody says who moves its body 'robot/base'. Write motion: { by: <the part that moves it> } on this assembly, or motion: fixed",
    "file": "examples/broken/118-nobody-moves-the-robot.yaml",
    "line": null,
    "variant": null,
