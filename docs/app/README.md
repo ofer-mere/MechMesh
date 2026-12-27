@@ -151,8 +151,8 @@ While 10,000 records a second arrived for 30 seconds, the longest time between t
 
 | Check | Result |
 |---|---|
-| Unit tests, all of the app | 412 pass, one is for Linux only |
-| Tests in the real window, all of the app, with the stand-ins and with the real program | 88 of 88 in one run, and one more that was added after it. The test of the archive is skipped, because it needs an unpacked archive |
+| Unit tests, all of the app | 424 pass, five times in a row; one is for Linux only |
+| Tests in the real window, all of the app, with the stand-ins and with the real program | 105 of 105 in one run. The test of the archive is skipped, because it needs an unpacked archive |
 
 [Drawing a project](drawing.md#what-is-proven) says what these tests do. The bytes of the project file are compared after each step, a value typed just before the window closes is in the file, and what was refused or lost is said and stays until you close the message.
 
