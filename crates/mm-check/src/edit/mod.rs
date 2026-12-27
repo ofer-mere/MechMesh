@@ -293,6 +293,11 @@ fn no_project_name(name: &str) -> String {
     format!("'{name}' is no name for a project. Use lowercase letters, digits and '-', and start with a letter or a digit")
 }
 
+/// Does this have the form of a patch? The error is a plain sentence. Whether it fits the files is asked later.
+pub fn check_patch(patch: &serde_json::Value) -> Result<(), String> {
+    Patch::deserialize(patch).map(drop).map_err(|e| format!("the patch in it cannot be read: {e}"))
+}
+
 impl Checker {
     /// What a person means with a name at the command line: `gps`, `gps.uart`, `gps_computer`, or `body:robot` when two
     /// things have the name.

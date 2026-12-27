@@ -5,7 +5,7 @@ use crate::fail;
 use crate::library::print_answer;
 use clap::{Args, Subcommand};
 use mm_check::Checker;
-use mm_check::edit::{answer_of, break_lock};
+use mm_check::edit::{answer_of, break_lock, check_patch};
 use serde_json::{Value as Json, json};
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
@@ -153,13 +153,30 @@ pub fn run(edit: Edit) -> ExitCode {
         },
         (Some(operation), None, false) => {
             let removes = matches!(operation, Operation::Remove { .. });
+            let answer_file = if let Operation::TakeBack { answer } = &operation { Some(answer.clone()) } else { None };
             match request_of(operation, &target, &mut checker) {
-                Ok(request) => show(checker.edit(&target, &request.to_string(), dry_run, &mut wait), json, removes, |ok| done(ok, dry_run)),
+                Ok(request) => {
+                    show(checker.edit(&target, &request.to_string(), dry_run, &mut wait).map(|answer| with_the_file(answer, answer_file.as_deref())), json, removes, |ok| {
+                        done(ok, dry_run)
+                    })
+                }
                 Err(why) => fail(&why),
             }
         }
         _ => fail("give one operation, or --request, or --break-lock"),
     }
+}
+
+/// A patch that does not fit is a fault of the file that the person named.
+fn with_the_file((answer, is_ok): (String, bool), file: Option<&Path>) -> (String, bool) {
+    let Some(file) = file.filter(|_| !is_ok) else { return (answer, is_ok) };
+    let mut read: Json = serde_json::from_str(&answer).unwrap_or_default();
+    if read["error"]["code"] != "bad-patch" {
+        return (answer, is_ok);
+    }
+    let text = format!("{}: {}", file.display(), words(&read["error"]["text"]));
+    read["error"]["text"] = json!(text);
+    (read.to_string(), is_ok)
 }
 
 /// Symbolic links are not followed here: the edit itself refuses a project file that is one.
@@ -180,7 +197,20 @@ fn read(file: &Path) -> Result<String, String> {
     read.map(|_| text).map_err(|e| format!("{} cannot be read: {e}", file.display()))
 }
 
+/// The answer of an earlier edit holds the patch that takes it back.
+fn take_back(file: &Path) -> Result<Json, String> {
+    let no_answer = |why: &str| format!("{} is no answer of an edit: {why}", file.display());
+    let mut answer: Json = serde_json::from_str(&read(file)?).map_err(|e| no_answer(&e.to_string()))?;
+    let patch = answer.pointer_mut("/ok/patch").map(Json::take).filter(|patch| !patch.is_null());
+    let patch = patch.ok_or_else(|| no_answer("it has no patch, so there is nothing to undo"))?;
+    check_patch(&patch).map_err(|why| no_answer(&why))?;
+    Ok(json!({ "form": "edit-1", "take_back": patch }))
+}
+
 fn request_of(operation: Operation, target: &Path, checker: &mut Checker) -> Result<Json, String> {
+    if let Operation::TakeBack { answer } = &operation {
+        return take_back(answer);
+    }
     let mut thing = |name: &str| checker.thing_called(target, name).map(|thing| json!(thing));
     let port = |name: &String| json!({ "kind": "port", "path": name.strip_prefix("port:").unwrap_or(name) });
     let link = |name: &String| json!({ "kind": "link", "path": name.strip_prefix("link:").unwrap_or(name) });
@@ -216,15 +246,7 @@ fn request_of(operation: Operation, target: &Path, checker: &mut Checker) -> Res
             };
             json!({ "place": { "places": [{ "on": thing(&on.unwrap_or_default())?, "at": [number(x)?, number(y)?] }] } })
         }
-        Operation::TakeBack { answer: file } => {
-            let text = read(&file)?;
-            let mut answer: Json = serde_json::from_str(&text).map_err(|e| format!("{} is no answer of an edit: {e}", file.display()))?;
-            let patch = answer.pointer_mut("/ok/patch").map(Json::take).filter(|patch| !patch.is_null());
-            let Some(patch) = patch else {
-                return Err(format!("{} is no answer of an edit: it has no patch, so there is nothing to undo", file.display()));
-            };
-            return Ok(json!({ "form": "edit-1", "take_back": patch }));
-        }
+        Operation::TakeBack { .. } => return Err("take-back stands alone".to_string()),
     };
     // What the person did not say is left out.
     let op: serde_json::Map<String, Json> = op.as_object().into_iter().flatten().map(|(name, facts)| (name.clone(), without_nothing(facts))).collect();
