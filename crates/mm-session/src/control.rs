@@ -349,9 +349,13 @@ fn outcome<S>(driven: &Drive<S>, verdict: Option<Verdict>) -> Outcome {
     }
 }
 
-/// A path as the user reads it.
+/// A path as the user reads it: on Windows without the mark that a resolved path carries there.
 fn shown(path: &Path) -> String {
-    path.display().to_string()
+    let text = path.display().to_string();
+    match text.strip_prefix(r"\\?\") {
+        Some(usual) if usual.as_bytes().get(1) == Some(&b':') => usual.to_string(),
+        _ => text,
+    }
 }
 
 fn cannot(why: &CannotStart) -> Fault {

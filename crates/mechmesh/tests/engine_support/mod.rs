@@ -155,6 +155,15 @@ impl Drop for Client {
     }
 }
 
+/// Waits until the run is over, without reading a line of what the engine says.
+pub fn wait_for_the_report(out: &Path) {
+    let began = Instant::now();
+    while !out.join("report.json").exists() {
+        assert!(began.elapsed() < PATIENCE, "the run waits for its client");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
 /// A start of the whole length of a scenario.
 pub fn start(scenario: &str, speed: Json, paused: bool, out: Option<&Path>) -> Json {
     let mut start = json!({ "scenario": scenario, "speed": speed, "paused": paused });

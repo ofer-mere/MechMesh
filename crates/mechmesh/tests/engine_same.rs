@@ -67,9 +67,7 @@ fn steered(way: usize, place: &Place, project: &Path, out: &Path) -> usize {
                 client.send(state());
                 acts += 1;
             }
-            while !out.join("report.json").exists() {
-                std::thread::sleep(Duration::from_millis(5));
-            }
+            wait_for_the_report(out);
         }
         // As the app does it: real pictures of a run that goes at ten times the real time
         _ => {

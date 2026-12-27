@@ -234,6 +234,10 @@ impl<'c, S: Sink> Run<'c, S> {
                     };
                     self.measure_from(now);
                     self.mode = Mode::Stepping { id, until };
+                    // One instant cannot be interrupted, so it is worked through before anybody asks for something else
+                    if step == Step::Instant(True) {
+                        self.instant()?;
+                    }
                 } else {
                     self.answer(Answer::Error(Some(id), not_paused()));
                 }
@@ -312,7 +316,7 @@ impl<'c, S: Sink> Run<'c, S> {
             // The error of the instant says more than the one of the end, which follows from it
             Err(NotFinished { error: last, sink, .. }) => Drive { lives, error: error.or(Some(last)), summary: None, sink },
         };
-        (driven, Rest { client, state, open: open.into_iter().chain(by).collect() })
+        (driven, Rest { client, state, open: open.into_iter().chain(by.filter(|by| Some(*by) != open)).collect() })
     }
 }
 

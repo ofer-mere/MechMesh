@@ -98,6 +98,14 @@ fn steps() {
         times.push(state["time_ns"].as_u64().unwrap());
     }
     assert!(times.windows(2).all(|t| t[0] < t[1]), "{times:?}");
+    // Calls that come at once are done one after the other
+    let ids = [client.send(json!({ "step": { "instant": true } })), client.send(json!({ "step": { "instant": true } }))];
+    for id in ids {
+        let answer = client.answer();
+        assert_eq!(answer["id"], json!(id), "{answer}");
+        times.push(answer["ok"]["time_ns"].as_u64().unwrap());
+    }
+    assert!(times.windows(2).all(|t| t[0] < t[1]), "{times:?}");
     // To a moment with nothing in it: the last instant before it. Then to the end
     let there = client.ok(json!({ "step": { "to_ns": 3 * SECOND } }));
     let time = there["time_ns"].as_u64().unwrap();

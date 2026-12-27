@@ -6,7 +6,6 @@ mod run_support;
 use engine_support::*;
 use run_support::*;
 use serde_json::{Value as Json, json};
-use std::time::Duration;
 
 /// Records shown + skipped = records in the recording, for a client that reads and for one that reads nothing for a while.
 #[test]
@@ -21,9 +20,7 @@ fn no_record_is_left_out_in_silence() {
         client.send(json!({ "resume": {} }));
         if sleeps {
             // The run ends although nobody reads: it never waits for a client
-            while !out.join("report.json").exists() {
-                std::thread::sleep(Duration::from_millis(10));
-            }
+            wait_for_the_report(&out);
         }
         assert_eq!(client.ended()["verdict"], "passed");
         let (code, _, events) = client.close();
@@ -100,9 +97,7 @@ fn a_part_that_prints_all_the_time() {
     let mut client = Client::new(&place, &project);
     let out = place.0.join("out");
     client.send(start("s", json!("max"), false, Some(&out)));
-    while !out.join("report.json").exists() {
-        std::thread::sleep(Duration::from_millis(10));
-    }
+    wait_for_the_report(&out);
     client.ended();
     let texts = client.of_kind("text");
     let skipped: u64 = texts.iter().map(|t| t["skipped"].as_u64().unwrap()).sum();
