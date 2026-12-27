@@ -1,0 +1,135 @@
+# The settings of the board's kernel: our list. Apache-2.0.
+#
+# A line is "on NAME", "off NAME" or "set NAME NUMBER". The names are those of the Linux kernel, without CONFIG_.
+# The list is laid over the kernel's own start settings for User Mode Linux (x86_64_defconfig); the kernel's own
+# tool then fills in what follows from it. build.sh compares the complete result by its fingerprint.
+# The settings are frozen (board/README.md): a change here makes another kernel, and then every measurement
+# that rests on this one must be repeated.
+
+# 1. Repeatable runs: no random numbers of the PC, one processor, simulated time, one file.
+off UML_RANDOM
+off HW_RANDOM
+off MODULES
+off SMP
+on UML_TIME_TRAVEL_SUPPORT
+off RAID6_PQ_BENCHMARK
+on HIGH_RES_TIMERS
+on NO_HZ_IDLE
+
+# 2. No door to the PC's files. HOSTFS shows the PC's folders inside the board. BLK_DEV_UBD, the disk driver of
+#    User Mode Linux, takes a file with the name root_fs from the folder where the kernel starts.
+off HOSTFS
+off BLK_DEV_UBD
+
+# 3. Files come as disks that the controller serves.
+on VIRTIO_BLK
+on MISC_FILESYSTEMS
+on SQUASHFS
+on SQUASHFS_ZSTD
+on OVERLAY_FS
+
+# 4. What programs expect of Linux.
+on TMPFS
+on DEVTMPFS
+on PROC_FS
+on SYSFS
+on CONFIGFS_FS
+on NAMESPACES
+on NET_NS
+on IPC_NS
+on UTS_NS
+on PID_NS
+on USER_NS
+on SYSVIPC
+on POSIX_MQUEUE
+on FUTEX
+on EPOLL
+on EVENTFD
+on SIGNALFD
+on TIMERFD
+on SHMEM
+on AIO
+on IO_URING
+on MEMBARRIER
+on INOTIFY_USER
+on NULL_CHAN
+off XTERM_CHAN
+on PTY_CHAN
+on PANIC_ON_OOPS
+on MCONSOLE
+on MAGIC_SYSRQ
+
+# 5. Network, and link emulation inside a board.
+on NET
+on INET
+on PACKET
+on UNIX
+on IPV6
+on IP_MULTICAST
+on VETH
+on BRIDGE
+on DUMMY
+on TUN
+on NET_SCHED
+on NET_SCH_NETEM
+on NET_SCH_TBF
+on NET_SCH_INGRESS
+on NET_CLS
+on NET_CLS_MATCHALL
+on NET_CLS_ACT
+on NET_ACT_GACT
+on NET_ACT_MIRRED
+on TCP_CONG_ADVANCED
+on TCP_CONG_CUBIC
+on ETHTOOL_NETLINK
+
+# 6. Ways to the devices that the controller plays: virtio, and PCI over virtio. Linux has assigned no device
+#    number to the second one; 1234 is our choice.
+on VIRTIO_MENU
+on UML_PCI_OVER_VIRTIO
+set UML_PCI_OVER_VIRTIO_DEVICE_ID 1234
+on VIRTIO_UML
+on VIRTIO_NET
+on VIRTIO_CONSOLE
+on OF
+on PCI
+
+# 7. Devices. The fake serial driver of User Mode Linux (SSL) also claims the name ttyS, so it goes out and the
+#    driver of the real chip (8250) comes in, with eight ports.
+off SSL
+on SERIAL_8250
+on SERIAL_8250_PCI
+off SERIAL_8250_EXAR
+off SERIAL_8250_CONSOLE
+set SERIAL_8250_NR_UARTS 8
+set SERIAL_8250_RUNTIME_UARTS 8
+on CAN
+on CAN_RAW
+on CAN_BCM
+on CAN_ISOTP
+on CAN_DEV
+on CAN_NETLINK
+on CAN_CALC_BITTIMING
+on CAN_CTUCANFD
+on CAN_CTUCANFD_PCI
+on CAN_VCAN
+on GPIOLIB
+on GPIO_CDEV
+on GPIO_VIRTIO
+on I2C
+on I2C_CHARDEV
+on I2C_VIRTIO
+on SPI
+on SPI_MASTER
+on SPI_SPIDEV
+on SPI_VIRTIO
+on PWM
+on PWM_PCA9685
+on USB_SUPPORT
+on USB
+on USB_ACM
+on USB_SERIAL
+on USB_SERIAL_FTDI_SIO
+on USB_SERIAL_CP210X
+on USBIP_CORE
+on USBIP_VHCI_HCD
