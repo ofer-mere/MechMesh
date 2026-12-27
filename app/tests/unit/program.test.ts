@@ -73,12 +73,22 @@ describe('ProgramSource', () => {
     ['not-utf8', 'it is not JSON text in UTF-8'],
     ['wrong-shape', 'it does not have the form system-view-1 (at “/parts”'],
     ['other-version', 'it has the form “system-view-2”, but this app reads “system-view-1”'],
-    ['extra-key', 'it must hold a view and findings, and nothing else'],
+    ['extra-key', 'it must hold a view and findings, may hold values and files, and nothing else'],
     ['fail', 'It said: mechmesh: the core library was not found'],
   ])('an answer of the kind %s gives a plain error', async (mode, words) => {
     const s = source()
     await expect(s.open(project(`bad-${mode}`, mode))).rejects.toThrow(words)
     await expect(s.check()).rejects.toThrow('Open a project first.')
+  })
+
+  it.each(['with-values', 'with-files', 'with-values-files'])('accepts an answer of the kind %s', async (mode) => {
+    const s = source()
+    expect(await s.open(project(mode, mode))).toEqual(fixture('team').view)
+    expect(await s.check()).toEqual(fixture('team').findings)
+  })
+
+  it('still refuses another member beside values and files', async () => {
+    await expect(source().open(project('values-files-extra', 'values-files-extra'))).rejects.toThrow('and nothing else')
   })
 
   it('a bad answer leaves the last good one', async () => {

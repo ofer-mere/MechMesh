@@ -7,6 +7,7 @@
 // Without it the answer is that of the fixture with the name of the folder.
 //
 // The modes: ok, slow (no answer), not-json, not-utf8, wrong-shape, other-version, extra-key,
+// with-values, with-files, with-values-files, values-files-extra (one more member beside those two),
 // huge (a very large answer), fail (exit code 2 and a sentence).
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
@@ -54,6 +55,10 @@ function answer(argv) {
   if (how.mode === 'wrong-shape') both.view.parts = 'many'
   if (how.mode === 'other-version') both.view.form = 'system-view-2'
   if (how.mode === 'extra-key') both.extra = true
+  // Only the names count: the app does not look into these two yet.
+  if (['with-values', 'with-values-files', 'values-files-extra'].includes(how.mode)) both.values = { form: 'values-1', things: [] }
+  if (['with-files', 'with-values-files', 'values-files-extra'].includes(how.mode)) both.files = { form: 'files-1', files: {} }
+  if (how.mode === 'values-files-extra') both.extra = true
   process.stdout.write(JSON.stringify(both) + '\n')
 }
 
