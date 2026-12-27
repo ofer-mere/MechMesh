@@ -79,6 +79,7 @@
         "level": { "$ref": "#/$defs/quantity" },
         "accepts_level": { "type": "array", "items": { "$ref": "#/$defs/quantity" }, "minItems": 2, "maxItems": 2, "description": "Signal voltages an input may get: lowest and highest" },
         "pull": { "enum": ["up", "down"] },
+        "stops_at": { "enum": ["low", "high"], "description": "This input stops something, and at this level" },
         "select": { "type": "integer", "minimum": 0 },
         "baud": { "$ref": "#/$defs/quantityOrRate" },
         "bitrate": { "$ref": "#/$defs/quantityOrRate" },
@@ -100,7 +101,7 @@
         "parity": { "type": "string" },
         "stop_bits": { "type": "number" },
         "flow_control": { "type": "string" },
-        "send_queue": { "$ref": "#/$defs/quantity" },
+        "send_queue": { "$ref": "#/$defs/quantity", "description": "How much can wait here, the piece on the wire included. A CAN frame counts as 16 bytes" },
         "receive_buffer": { "$ref": "#/$defs/quantity" },
         "timeout": { "$ref": "#/$defs/quantity" },
         "answer_delay": { "$ref": "#/$defs/quantity" },
@@ -187,6 +188,45 @@
         "unknown": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "#/$defs/name" } }
       }
     },
+    "standIn": {
+      "description": "What a stand-in computer sends: a written list, not the user's code. It counts in the way whose behaviour is stand-in. Each entry has one thing to do that fits its port. Something to send has 'every' or 'at'",
+      "type": "object", "minProperties": 1, "propertyNames": { "$ref": "#/$defs/name" },
+      "additionalProperties": {
+        "type": "object", "additionalProperties": false, "required": ["port"],
+        "properties": {
+          "port": { "$ref": "#/$defs/name", "description": "A port of this part" },
+          "every": { "$ref": "#/$defs/timeInList", "description": "Send first at 'from', then once in each period, as long as the moment is before 'until'" },
+          "from": { "$ref": "#/$defs/timeInList", "default": "0s", "description": "Only with 'every'. All times count from the start of the part plus its start offset" },
+          "until": { "$ref": "#/$defs/timeInList", "description": "Only with 'every'. Nothing is sent at this moment or later" },
+          "at": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/timeInList" }, "description": "Send at these moments" },
+          "text": { "type": "string", "description": "A serial port sends this text" },
+          "data": { "type": "string", "description": "A serial port sends these bytes, each as two hexadecimal digits: \"01 A0\"" },
+          "can": {
+            "description": "A CAN frame", "type": "object", "additionalProperties": false, "required": ["id"],
+            "properties": { "id": { "$ref": "#/$defs/numberInList" }, "data": { "type": "string", "description": "0 to 8 bytes, each as two hexadecimal digits" } }
+          },
+          "replace": { "const": true, "description": "Only with 'can': throw away what still waits in this port with the same identifier" },
+          "ethernet": {
+            "description": "An Ethernet frame", "type": "object", "additionalProperties": false, "required": ["type"],
+            "properties": {
+              "to": { "$ref": "#/$defs/text", "description": "A port of the project: component.port" },
+              "mac": { "$ref": "#/$defs/text", "description": "Or an address, for example 02:1b:00:3c:4d:5e" },
+              "type": { "$ref": "#/$defs/numberInList", "description": "What the frame holds. 0x88B5 is for experiments" },
+              "size": { "$ref": "#/$defs/numberInList", "description": "So many bytes after the type. Those that 'data' does not give are zero" },
+              "data": { "type": "string", "description": "The bytes after the type, each as two hexadecimal digits" }
+            }
+          },
+          "i2c": {
+            "description": "A request to a device: write these bytes, then read so many", "type": "object", "additionalProperties": false, "required": ["address"],
+            "properties": { "address": { "$ref": "#/$defs/numberInList" }, "write": { "type": "string", "description": "Bytes, each as two hexadecimal digits" }, "read": { "$ref": "#/$defs/numberInList" } }
+          },
+          "level": { "enum": ["high", "low"], "description": "An output pin drives this level from now on" }
+        },
+        "dependentRequired": { "replace": ["can"] }
+      }
+    },
+    "timeInList": { "anyOf": [ { "$ref": "#/$defs/quantity" }, { "$ref": "#/$defs/substitution" } ] },
+    "numberInList": { "anyOf": [ { "type": "integer", "minimum": 0 }, { "$ref": "#/$defs/substitution" } ] },
     "component": {
       "type": "object", "additionalProperties": false, "required": ["type"],
       "patternProperties": { "^x-": {} },
@@ -207,6 +247,7 @@
         "settings": { "$ref": "#/$defs/settings" },
         "ports": { "$ref": "#/$defs/portValues" },
         "run": { "$ref": "#/$defs/run" },
+        "stand_in": { "$ref": "#/$defs/standIn" },
         "count": { "type": "integer", "minimum": 1, "maximum": 1000 },
         "copies": { "type": "object", "propertyNames": { "$ref": "#/$defs/name" }, "additionalProperties": { "$ref": "#/$defs/copy" } },
         "set": { "$ref": "#/$defs/overrides", "description": "Only for an assembly: changes to parts inside it" },
@@ -214,7 +255,8 @@
       },
       "allOf": [
         { "if": { "properties": { "type": { "const": "unknown" } } }, "then": { "required": ["has_ports"], "not": { "anyOf": [ { "required": ["way"] }, { "required": ["run"] }, { "required": ["settings"] } ] } } },
-        { "if": { "required": ["copies"] }, "then": { "required": ["count"] } }
+        { "if": { "required": ["copies"] }, "then": { "required": ["count"] } },
+        { "if": { "type": "object", "required": ["stand_in"], "properties": { "type": { "const": "unknown" } } }, "then": { "not": { "required": ["stand_in"] } } }
       ]
     },
     "components": { "type": "object", "propertyNames": { "$ref": "#/$defs/name" }, "additionalProperties": { "$ref": "#/$defs/component" } },
