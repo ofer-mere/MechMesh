@@ -235,3 +235,40 @@ fn another_count() {
     // The number is refused by its own rule, not by this one.
     work.refuses(&count("0"), "would-be-unreadable");
 }
+
+/// The eight pairs of the review that `check` calls an error. The edit is done, and the answer says it.
+#[test]
+fn a_link_with_a_mistake_brings_a_note() {
+    let parts = ["linux-computer", "gps-receiver", "linux-computer", "battery", "bosch-bmp388", "ebyte-e22-400t22s", "ethernet-lidar"];
+    let names = ["computer", "gps", "second", "battery", "bosch_bmp388", "ebyte_e22_400t22s", "ethernet_lidar"];
+    let all: String = names.iter().zip(parts).map(|(name, type_)| format!("  {name}: {{ type: lib/{type_} }}\n")).collect();
+    let head = "format: 1\nkind: project\nname: x\nlibraries: { lib: core }\nworld: { start: \"2026-06-01T10:00:00Z\", seed: 1 }\n";
+    let mut work = Work::new("whole-mistakes", &format!("{head}components:\n{all}links: {{}}\n"));
+    let first = Files::read(&work.file);
+    let pairs = [
+        ("battery.regulated", "ethernet_lidar.power", "battery.regulated gives 5V..5.2V, ethernet_lidar.power accepts 9V..27V"),
+        ("battery.regulated", "bosch_bmp388.power", "accepts 1.65V..3.6V"),
+        ("computer.uart1", "gps.uart", "baud must be the same everywhere"),
+        ("gps.uart", "ebyte_e22_400t22s.uart", "must be the same everywhere"),
+        ("gps.uart", "second.uart0", "baud must be the same everywhere"),
+        ("computer.power", "ebyte_e22_400t22s.power", "needs exactly one source"),
+        ("second.wlan0", "ebyte_e22_400t22s.antenna", "no common protocol"),
+        ("gps.uart", "second.uart1", "baud must be the same everywhere"),
+    ];
+    for (a, b, words) in pairs {
+        let answer = work.does(&json!({ "connect": { "ports": [on("port", a), on("port", b)] } }));
+        let notes = answer["notes"].as_array().unwrap();
+        let says = |note: &Json| note.as_str().is_some_and(|note| note.contains(words) && note.ends_with(". `mechmesh check` reports it"));
+        assert!(notes.iter().any(says), "{a} {b}: {notes:?}");
+        first.write(&work.file);
+    }
+    // A link that fits has nothing to say. Then one end moves to a port with another speed.
+    let ports = json!([on("port", "computer.uart0"), on("port", "second.uart0")]);
+    assert_eq!(work.does(&json!({ "connect": { "ports": ports, "name": "wire" } }))["notes"], json!([]));
+    let answer = work.does(&json!({ "replug": { "link": on("link", "wire"), "from": on("port", "second.uart0"), "to": on("port", "gps.uart") } }));
+    assert!(answer["notes"][0].as_str().is_some_and(|note| note.contains("baud must be the same") && note.ends_with("`mechmesh check` reports it")), "{answer}");
+    first.write(&work.file);
+    let output = run(work.file.parent().unwrap(), &["edit", ".", "connect", "battery.regulated", "ethernet_lidar.power"]);
+    assert_eq!(output.status.code(), Some(0));
+    assert!(said(&output).contains("\n  Note: battery.regulated gives 5V..5.2V, ethernet_lidar.power accepts 9V..27V. `mechmesh check` reports it"), "{}", said(&output));
+}
