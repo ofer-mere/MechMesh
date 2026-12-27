@@ -140,7 +140,7 @@ describe('editing in the shell', () => {
 
   // Its answer is taken when it comes: see edit-fate.test.ts.
   it('a program that never answers stays, and blocks only its own project', async () => {
-    const { edits, folder, open } = await opened('never', { edit: 'never' }, { milliseconds: 500 })
+    const { edits, folder, open } = await opened('never', { edit: 'never' }, { milliseconds: 5000 })
     const over = await edits.apply({ ops: [op] })
     const [call] = requests(folder)
     expect(over).toMatchObject({ kind: 'working', message: expect.stringContaining(`end the process ${call?.pid ?? 0} in the list`) as string })

@@ -78,7 +78,7 @@ describe('the program wrote, but its answer cannot be used', () => {
 
 describe('over the time limit', () => {
   it('the answer is taken when it comes: the step can be undone', async () => {
-    const { edits, folder, one } = await opened('late', { edit: 'slow', delay: 3000 }, { milliseconds: 1500 })
+    const { edits, folder, one } = await opened('late', { edit: 'slow', delay: 8000 }, { milliseconds: 5000 })
     expect(await edits.apply(OPS)).toMatchObject({ kind: 'working', undo: 'Do set' })
     expect(yaml(folder)).toBe(one)
     expect(await edits.outside()).toBeNull()
@@ -89,7 +89,7 @@ describe('over the time limit', () => {
   })
 
   it('and when another project is open by then, the person hears that it was made', async () => {
-    const { edits, open } = await opened('late-away', { edit: 'slow', delay: 3000 }, { milliseconds: 1500 })
+    const { edits, open } = await opened('late-away', { edit: 'slow', delay: 8000 }, { milliseconds: 5000 })
     const number = edits.state().project
     expect(await edits.apply(OPS)).toMatchObject({ kind: 'working' })
     await open(g.project('late-other'))
@@ -97,7 +97,7 @@ describe('over the time limit', () => {
   })
 
   it('a program that never ends: its number is named, one folder is held by all its programs, and ending it gives the project back', async () => {
-    const { edits, folder, open } = await opened('hang', { edit: 'never' }, { milliseconds: 1500 })
+    const { edits, folder, open } = await opened('hang', { edit: 'never' }, { milliseconds: 5000 })
     const over = await edits.apply(OPS)
     const pid = requests(folder).at(-1)?.pid ?? 0
     pids.push(pid)
@@ -150,7 +150,7 @@ describe('what the page alone must not be trusted with', () => {
     const again = program.read(a, 'again')
     const older = program.read(b)
     const ended = Promise.allSettled([again, older, program.read(c)])
-    expect((await ended).map((r) => r.status)).toEqual(['fulfilled', 'rejected', 'fulfilled'])
+    expect((await ended).map((r) => (r.status === 'rejected' ? String(r.reason) : r.status))).toEqual(['fulfilled', 'Error: The check was stopped.', 'fulfilled'])
   })
 
   it('at most 100 calls wait for one folder', async () => {
@@ -235,10 +235,10 @@ describe('the store', () => {
   })
 
   it('over the time limit nothing that waits is lost', async () => {
-    const folder = await inStore('store-late', { edit: 'slow', delay: 3000 }, { milliseconds: 1500 })
+    const folder = await inStore('store-late', { edit: 'slow', delay: 8000 }, { milliseconds: 5000 })
     store().apply([set('a')])
     store().apply([set('b')])
-    await expect.poll(() => store().message).toContain('It is left to finish')
+    await expect.poll(() => store().message, { timeout: 20_000 }).toContain('It is left to finish')
     expect(store()).toMatchObject({ running: true, waiting: 1 })
     g.project('store-late')
     await idle()

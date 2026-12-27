@@ -59,9 +59,18 @@ export class ProgramSource implements SystemSource {
    */
   async read(folder: string, why: 'open' | 'again' = 'open'): Promise<Read> {
     const target = resolve(folder) // a full path, so it can never be read as an option
-    await isProjectFolder(target)
-    const { view, findings, values, files } = read(await this.run(target, why === 'open' ? why : `${why} ${target}`))
-    return { folder: target, view, findings, values: values ?? null, files: files ?? null }
+    // Before the first wait, so that of two readings always the newer one stays.
+    const path = why === 'open' ? why : `${why} ${target}`
+    this.running.get(path)?.abort()
+    const running = new AbortController()
+    this.running.set(path, running)
+    try {
+      await isProjectFolder(target)
+      const { view, findings, values, files } = read(await this.run(target, running.signal))
+      return { folder: target, view, findings, values: values ?? null, files: files ?? null }
+    } finally {
+      if (this.running.get(path) === running) this.running.delete(path)
+    }
   }
 
   /** Makes this the open project. */
@@ -91,14 +100,11 @@ export class ProgramSource implements SystemSource {
     for (const one of this.running.values()) one.abort()
   }
 
-  private run(folder: string, path: string): Promise<Buffer> {
+  private run(folder: string, signal: AbortSignal): Promise<Buffer> {
     const found = findProgram(this.where)
     if ('problem' in found) throw new Error(found.problem)
     const { program } = found
     const core = findCore(this.where, program, this.appFolder)
-    this.running.get(path)?.abort()
-    const running = new AbortController()
-    this.running.set(path, running)
     const { milliseconds, bytes } = this.limits
     return new Promise((done, fail) => {
       // No shell: the folder is one argument, whatever signs its name holds.
@@ -116,10 +122,9 @@ export class ProgramSource implements SystemSource {
             maxBuffer: bytes,
             killSignal: 'SIGKILL',
             windowsHide: true,
-            signal: running.signal,
+            signal,
           },
           (error, stdout, stderr) => {
-            if (this.running.get(path) === running) this.running.delete(path)
             if (error) fail(new Error(why(error, stderr.toString('utf8'), this.limits)))
             else done(stdout)
           },
