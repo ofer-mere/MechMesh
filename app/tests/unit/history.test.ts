@@ -65,17 +65,18 @@ describe('the history', () => {
     expect(history.peek('undo')).toBeUndefined() // 'one' is gone
     history.push('four', patch('x'))
     expect(history.push('huge', patch('a'.repeat(1000)))).toBe(false)
+    history.clear()
     expect(history.titles()).toEqual({ undo: null, redo: null })
     expect(MOST).toEqual({ steps: 200, bytes: 64 * 1024 * 1024 })
   })
 
-  it('when another step than the one that was sent is on top, the history is gone', () => {
+  it('when another step than the one that was sent is on top, nothing moves, and it says so', () => {
     const history = new History()
     history.push('one', patch('x'))
     const sent = top(history)
     history.push('two', patch('x'))
     expect(history.moved('undo', sent, patch('x'))).toBe(false)
-    expect(history.titles()).toEqual({ undo: null, redo: null })
+    expect(history.titles()).toEqual({ undo: 'two', redo: null }) // Edits.forget clears it, and says so
   })
 
   it('with few bytes and patches of many sizes: never above the limits, and what stays are the nearest steps', () => {
@@ -95,6 +96,7 @@ describe('the history', () => {
         const tooLarge = bytes(p) > limit.bytes
         if (what === 0) {
           expect(history.push(`${run}.${i}`, p)).toBe(!tooLarge)
+          if (tooLarge) history.clear()
           undone = []
           done = tooLarge ? [] : [...done, `${run}.${i}`]
         } else {

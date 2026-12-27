@@ -53,7 +53,8 @@ const UNREAD = 'The project cannot be read any more, so it can only be looked at
 const COULD_NOT = 'The mechmesh program could not do its work.'
 const NOT_ALLOWED = 'This request is not allowed: it must hold a list of operations, and nothing else.'
 const ASK_AGAIN = 'The project changed while this question was open. Ask again.'
-const CHANGED = 'The file was changed outside. Earlier steps can no longer be undone here.'
+const NO_MORE = 'Earlier steps can no longer be undone here.'
+const CHANGED = `The file was changed outside. ${NO_MORE}`
 
 /** Everything about changing a project, without a window: joinEdits gives it its channels. */
 export class Edits {
@@ -61,6 +62,7 @@ export class Edits {
   private readonly limits: Limits
   /** The project and the files that the history fits. */
   private fitsTo = ''
+  private fitsFolder = ''
   /** The folders with a writing program whose work is not taken in yet, each with these programs. */
   private readonly writing = new Map<string, Set<Writer>>()
   /** What becomes of a change whose program is over its time limit, by the number of the project. */
@@ -69,6 +71,8 @@ export class Edits {
   private readonly asked = new Map<string, Running>()
   private lockedSeen: string | null = null
   /** The last question that a refusal became, and the project and files that it was about. */
+  /** Why the history was cleared or shortened, until an answer has taken it to the page. */
+  private forgotten: string | null = null
   private listed = { number: 0, about: '' }
   /** The last reading or writing of each folder, for which the next one waits, and how many there are. */
   private readonly turns = new Map<string, { last: Promise<unknown>; count: number }>()
@@ -187,10 +191,10 @@ export class Edits {
   state(): EditState {
     const { number } = this.shown
     const why = this.whyNot()
-    if (why !== null) return { project: number, editable: false, why, values: null, question: null, undo: null, redo: null }
+    if (why !== null) return { project: number, editable: false, why, forgotten: null, values: null, question: null, undo: null, redo: null }
     const project = this.project()
     this.sync(project)
-    return { project: number, editable: true, why: null, values: project.values, question: this.listed.about === key(project) ? this.listed.number : null, ...this.history.titles() }
+    return { project: number, editable: true, why: null, forgotten: this.takeForgotten(), values: project.values, question: this.listed.about === key(project) ? this.listed.number : null, ...this.history.titles() }
   }
 
   /** `request` is what the page sent: `{ops}` or `{ops, answers}`. It never names a folder, `made_for` or `take_back`. */
@@ -290,15 +294,13 @@ export class Edits {
       const { read, unread } = await this.readAgain(folder, number, true)
       return this.is(number) ? { kind: 'refused', refusal: answer.error, reread: read, unread, ...this.titles() } : STALE
     }
-    const { title, names, gone, patch, result } = answer.ok
-    const notes = [...answer.ok.notes]
+    const { title, names, gone, notes, patch, result } = answer.ok
     this.tools.program.update(result)
-    let kept = true
     if (step !== null) {
-      if (!this.history.moved(what as Direction, step, patch)) notes.push('Earlier steps can no longer be undone here.')
-    } else kept = this.history.push(title, patch)
+      if (!this.history.moved(what as Direction, step, patch)) this.forget(NO_MORE)
+    } else if (!this.history.push(title, patch)) this.forget(`This step is too large to keep, so it cannot be undone. ${NO_MORE}`)
     this.fitsTo = key(this.project())
-    return { kind: 'done', done: { title, names, notes, gone, result }, kept, ...this.titles() }
+    return { kind: 'done', done: { title, names, notes, gone, result }, forgotten: this.takeForgotten(), ...this.titles() }
   }
 
   /** What became of the change whose program was over its time limit, however long that takes. */
@@ -400,8 +402,22 @@ export class Edits {
   /** The history fits one state of one project. After another one was read, it is gone. */
   private sync(project: OpenProject) {
     if (key(project) === this.fitsTo) return
-    this.history.clear()
+    this.forget(this.fitsFolder === project.folder ? CHANGED : null)
     this.fitsTo = key(project)
+    this.fitsFolder = project.folder
+  }
+
+  /** The only place that clears the history. `why` goes to the person with the next answer. null: another project. */
+  private forget(why: string | null) {
+    const { undo, redo } = this.history.titles()
+    this.history.clear()
+    this.forgotten = why !== null && (undo !== null || redo !== null || this.forgotten !== null) ? why : null
+  }
+
+  private takeForgotten() {
+    const { forgotten } = this
+    this.forgotten = null
+    return forgotten
   }
 
   /**
@@ -422,8 +438,9 @@ export class Edits {
     if (!this.is(number)) return { read: null, unread: null, changed }
     this.shown = { ...this.shown, unread: null }
     this.tools.program.take(read)
-    if (forget) this.history.clear()
+    if (forget) this.forget(CHANGED)
     this.sync(read)
+    this.forgotten = null // who asked for this reading says it in the same breath
     const { view, findings, values, files } = read
     return { read: files && { view, findings, values: values ?? { form: 'values-1', complete: false, things: [] }, files }, unread: null, changed }
   }

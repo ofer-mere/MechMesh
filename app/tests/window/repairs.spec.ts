@@ -56,7 +56,7 @@ test('B2: a large project closes only when everything is written, also while the
   await page.locator('.bar .project').click()
   // The question of the system cannot be clicked by a test. That it came is enough: then nothing was lost in silence.
   await app.evaluate(({ dialog }) => {
-    dialog.showMessageBox = (() => Promise.resolve({ response: 0, checkboxChecked: false })) as unknown as typeof dialog.showMessageBox
+    dialog.showMessageBox = () => Promise.resolve({ response: 0, checkboxChecked: false })
   })
   await field(page, 'world.seed').fill('5')
   await page.keyboard.press('Tab')
@@ -94,3 +94,17 @@ for (const way of ['the focus', 'Check again', 'nothing'] as const)
     await quiet(page)
     expect(g.text()).toBe(more)
   })
+
+test('B4: "Check again" after a change from outside says that the history is gone', async () => {
+  const g = robot('b4')
+  const { page } = await start(g.folder, g.env)
+  await settled(page)
+  await page.locator('.bar .project').click()
+  await field(page, 'world.seed').fill('5')
+  await page.keyboard.press('Enter')
+  await quiet(page)
+  writeFileSync(g.file, g.text().replace('seed: 5', 'seed: 7'))
+  await page.getByRole('button', { name: 'Check again' }).click()
+  await expect(page.getByText('The file was changed outside. Earlier steps can no longer be undone here.')).toBeVisible()
+  await expect(page.getByTitle('Nothing to undo')).toBeVisible()
+})

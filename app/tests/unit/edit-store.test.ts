@@ -157,6 +157,20 @@ describe('the store for editing', () => {
     expect(calls(folder).at(-1)?.argv).toContain('--break-lock')
   })
 
+  it('"Check again" says that the history is gone when the files were changed, and says nothing when they were not', async () => {
+    const { folder } = await opened('again')
+    store().apply([set('a')])
+    await idle()
+    await main().checkAgain()
+    await idle()
+    await expect.poll(() => store().undoTitle).toBe('Do set')
+    expect(store().lost).toEqual([])
+    appendFileSync(join(folder, 'project.yaml'), '# from outside\n')
+    await main().checkAgain()
+    await expect.poll(() => store().undoTitle).toBeNull()
+    expect(store().lost).toEqual(['The file was changed outside. Earlier steps can no longer be undone here.'])
+  })
+
   it('a question is gone when the project was read again and is not the same, and stays when it is', async () => {
     const { folder } = await opened('asked', { edit: 'has-uses' })
     const remove: Operation[] = [{ remove: { things: [{ kind: 'part', path: 'gps' }] } }]

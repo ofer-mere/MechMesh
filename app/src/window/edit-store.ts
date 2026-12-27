@@ -236,9 +236,8 @@ export const useEditStore = create<EditStore>()((set, get) => {
       const titles = { undoTitle: outcome.undo, redoTitle: outcome.redo }
       if (outcome.kind === 'done') {
         take(outcome.done.result)
-        const notes = [...outcome.done.notes]
-        if (!outcome.kept) notes.push('This step is too large to keep, so it cannot be undone.')
-        set({ ...titles, notes, message: null, details: null })
+        set({ ...titles, notes: outcome.done.notes, message: null, details: null })
+        if (outcome.forgotten !== null) lose(outcome.forgotten, null, false)
         return
       }
       const { reread, unread } = outcome
@@ -421,6 +420,7 @@ export const useEditStore = create<EditStore>()((set, get) => {
       }
       try {
         const state = await ok(bridge().state())
+        if (at === project && state.forgotten !== null) lose(state.forgotten, null, false) // the shell says it only once
         if (old() || leaving()) return // while another project is opened, this may be the state of that one
         const { editable, why, values, undo, redo } = state
         number = state.project

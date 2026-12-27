@@ -24,6 +24,8 @@ export interface EditState extends Titles {
   editable: boolean
   why: string | null
   values: Values | null
+  /** Why steps can no longer be undone, if it was not said yet: the page says it once. */
+  forgotten: string | null
   /** The number of the last question whose list is still true. null: none, or the project was changed since. */
   question: number | null
 }
@@ -40,8 +42,8 @@ export type Outcome = Titles &
     | {
         kind: 'done'
         done: Pick<Done, 'title' | 'names' | 'notes' | 'gone' | 'result'>
-        /** false: this step is too large to keep, so it cannot be undone, and neither can the earlier ones. */
-        kept: boolean
+        /** Why steps can no longer be undone or redone since this one. null: they still can. */
+        forgotten: string | null
       }
     /** Nothing was written. `reread`: the files were changed outside; this is the project as it is now. */
     | {
