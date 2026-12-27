@@ -101,10 +101,21 @@ pub trait Link: Send {
     /// part begins with its own pull and with `Up`.
     ///
     /// **`Plug { inside: false }` at a port that asks:** its request that waits or is on the bus counts as lost, and the link says nothing
-    /// about it, now or later. The side of the part ends it: see [`Response`](crate::Response). A request that such a port offers is sent and lost.
+    /// about it, now or later. The side of the part ends it: see [`Response`](crate::Response). Only the `QueueFull` of a request that was
+    /// refused before still comes, at its time.
+    ///
+    /// **What a port whose plug is out offers,** of whatever kind, counts as sent and lost, and is recorded with the reason [`Why::Cut`] as a
+    /// [`Dropped`]; bytes on a serial cable as a `tx` and an `rx` in which all are lost. It is no [`NoLinkRecord`](crate::NoLinkRecord): that is
+    /// for a port that no link joins.
     ///
     /// `Power { on: false }`: what waits in this port is dropped with [`Why::NoPower`], its pins are open, and a request to it ends as
-    /// `DeviceSilent`. What it has on the wire at this moment ends there: each kind of link says whether that is lost. What arrives there from now on is lost.
+    /// `DeviceSilent`. What arrives there from now on is lost.
+    ///
+    /// **What a port has on the wire when it loses its power at `t`.** An item whose last bit had left the port before `t` (a piece of bytes, a
+    /// frame, a level) arrives as usual. What was being sent at `t` is cut, also if its last bit leaves exactly at `t`: nothing of it is
+    /// delivered, no part of a frame, no byte of the piece and no broken byte, and all of it counts as lost, with an `rx` that says so at the
+    /// moment at which it would have arrived. It is never sent again. This is so for every kind of link: MechMesh models no electrical faults.
+    /// A request of this port is broken off: see [`drops`](Link::drops).
     ///
     /// `Power { on: true }` at `t`: **until the end of the instant `t` the port still counts as one without power.** What arrives there at `t` is
     /// lost and counted as lost: a [`Delivery`] without items. From `t` + 1 ns on it takes what arrives. A sending of the part at `t`, in the
@@ -152,6 +163,10 @@ pub trait Link: Send {
     /// Only for an item that has no `rx` and will have none: one that was never on the wire, or one that went back into its port after a cut
     /// and is given up there. Each counts as lost in [`counters`](Link::counters) from now on. A serial cable gives none: what it loses has an
     /// `rx` that says so.
+    ///
+    /// **One exception: a request that was on the bus** when its asker was unplugged ([`Why::Cut`]) or lost its power ([`Why::NoPower`]). It has
+    /// a `tx` with the same `n`, and an `rx` if the device had got it already; the end of its exchange is what will never come. One that
+    /// still waited is dropped with the same reason and has no `tx`.
     fn drops(&mut self, t: Time, out: &mut Vec<Dropped>) {
         let _ = (t, out);
     }
@@ -163,8 +178,8 @@ pub trait Link: Send {
     /// **A value of one port has the key `<full name of the port>.<name>`:** `left/drive.can.dropped`. A value of the whole link has its name
     /// alone. No name of a definition has a dot, so the two cannot be mixed up.
     ///
-    /// **`up`:** a link that can say whether it works gives a switch with this name. Whoever shows a link reads it there, and takes a link
-    /// without it as working.
+    /// **`up`:** a kind of link that can be cut or stuck gives a switch with this name: false while it is so, else true. That is every kind that
+    /// takes [`LinkChange::Cut`]. A link without this output counts as up.
     fn outputs(&self, t: Time, out: &mut BTreeMap<String, Value>) {
         let _ = (t, out);
     }
@@ -184,7 +199,7 @@ impl Report {
     }
 }
 
-/// An item that a link gave up: see [`Link::drops`].
+/// An item that a link gave up: see [`Link::drops`]. It counts as lost.
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Dropped {
@@ -208,9 +223,9 @@ pub enum Why {
     QueueFull,
     /// The sender gave a newer one in its place.
     Replaced,
-    /// It was offered while the link was cut or the plug was out.
+    /// It was offered while the link was cut or the plug was out. Or it is a request that had not ended when its asker was unplugged.
     Cut,
-    /// The port lost its power, or has none.
+    /// The port lost its power, or has none. It waited there, or it is a request that had not ended.
     NoPower,
     /// Lost by luck, before it was on the wire.
     Loss,

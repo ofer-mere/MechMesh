@@ -161,7 +161,7 @@
         "in_flight": { "$ref": "contract.schema.json#/$defs/Count" },
         "lost": { "$ref": "contract.schema.json#/$defs/Count" },
         "sent": { "$ref": "contract.schema.json#/$defs/Count" },
-        "up": { "type": "boolean", "description": "false: the link is cut. Missing: true." },
+        "up": { "type": "boolean", "description": "false: the link says that it does not work now, for example because it is cut. Missing: true. A kind of link that can be cut or stuck says it." },
         "outputs": { "$ref": "contract.schema.json#/$defs/Values", "description": "What this type of link measures: the load of a bus, the level of a wire, the mean delay. Missing: nothing." }
       }
     },

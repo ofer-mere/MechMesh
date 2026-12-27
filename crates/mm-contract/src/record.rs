@@ -337,7 +337,8 @@ impl fmt::Display for CrashKind {
     }
 }
 
-/// A part sent something on a port that is not connected. Nobody carries it, so it is lost at once. The run goes on, and the
+/// A part sent something on a port that no link joins. A port with a link whose plug is out is another thing: the link records what is lost
+/// there, see [`Link::change`](crate::Link::change). Nobody carries what this record names, so it is lost at once. The run goes on, and the
 /// verdict does not change.
 ///
 /// It is written in step 4, in the instant of its `at`, before every `tx` of that instant, in the order (full name of the
@@ -436,7 +437,7 @@ impl ReportRecord {
     }
 }
 
-/// A link gave up an item: see [`Dropped`].
+/// A link gave up an item: see [`Dropped`]. Most have no `tx`; a request that was broken off on the bus has one with the same `n`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 #[non_exhaustive]

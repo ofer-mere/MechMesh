@@ -235,7 +235,7 @@
     },
     "Drop": {
       "type": "object", "additionalProperties": false, "required": ["time_ns", "link", "n", "from", "why"],
-      "description": "An item that never got onto the link. It has no tx, and it counts as lost. It can stand in step 1, 2 or 4.",
+      "description": "An item that a link gave up. It counts as lost. It has no tx, or it is one that went back into its port after a cut, or a request that was broken off on the bus because its asker was unplugged (cut) or lost its power (no_power): these have a tx with the same n. It can stand in step 1, 2 or 4.",
       "properties": {
         "time_ns": { "$ref": "contract.schema.json#/$defs/Ns" },
         "link": { "type": "string" },
@@ -379,7 +379,7 @@
     },
     "NoLink": {
       "type": "object", "additionalProperties": false, "required": ["time_ns", "from", "item"],
-      "description": "Step 4: a part sent something on a port that is not connected. It is lost at once. This is no error.",
+      "description": "Step 4: a part sent something on a port that no link joins. It is lost at once. This is no error. What is sent on a port whose plug is out is recorded by its link: as a drop, or for bytes as a tx and an rx in which all are lost.",
       "properties": {
         "time_ns": { "$ref": "contract.schema.json#/$defs/Ns" },
         "from": { "$ref": "contract.schema.json#/$defs/PortName" },
