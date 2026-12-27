@@ -11,11 +11,10 @@ use std::process::Command;
 /// The part writes the file `marker` as the first thing that it does.
 fn witness(place: &Place, name: &str) -> (PathBuf, PathBuf) {
     let marker = place.0.join(format!("{name}-marker"));
-    let project = place.python_part(name, "    pass", "scenarios: { s: { duration: 1s } }");
+    let project = place.untrusted_part(name, "    pass", "scenarios: { s: { duration: 1s } }");
     let file = project.join("parts/behaviours/p.py");
     let code = fs::read_to_string(&file).unwrap();
     fs::write(&file, format!("open({:?}, 'w').close()\n{code}", marker.to_str().unwrap())).unwrap();
-    let _ = fs::remove_file(place.0.join("config/trust.json"));
     (project, marker)
 }
 
@@ -26,7 +25,7 @@ fn starts_nothing(place: &Place, project: &Path, marker: &Path, core: &Path) -> 
         assert_eq!(said.status.code(), Some(0), "{what}: {}", words(&said));
     }
     let out = place.0.join("never");
-    let said = place.command("run").arg(project).arg("--core").arg(core).arg("--python-helper").arg(repository().join("python")).arg("--out").arg(&out).output().unwrap();
+    let said = place.command("run").arg(project).arg("--core").arg(core).arg("--out").arg(&out).output().unwrap();
     assert_eq!(said.status.code(), Some(2), "{}", words(&said));
     assert!(!marker.exists() && !out.exists(), "{}", words(&said));
     words(&said)
@@ -39,7 +38,7 @@ fn core() -> PathBuf {
 /// The control: with the mark, the same project does write the file.
 fn starts_when_trusted(place: &Place, project: &Path, marker: &Path, folders: &[(&Path, &[&str])], core: &Path) {
     place.trust(project, folders);
-    let said = place.command("run").arg(project).arg("--core").arg(core).arg("--python-helper").arg(repository().join("python")).output().unwrap();
+    let said = place.command("run").arg(project).arg("--core").arg(core).output().unwrap();
     assert_eq!(said.status.code(), Some(0), "{}", words(&said));
     assert!(marker.exists(), "the witness writes nothing, so it shows nothing");
 }
@@ -51,7 +50,7 @@ fn a_library_inside_the_project() {
     let place = Place::new("inside");
     let (project, marker) = witness(&place, "p1");
     let said = starts_nothing(&place, &project, &marker, &core());
-    for part in [LINE, project.join("parts").to_str().unwrap(), "python3", "mechmesh trust"] {
+    for part in [mm_host::TRUSTING_MEANS, LINE, project.join("parts").to_str().unwrap(), "python3", "mechmesh trust"] {
         assert!(said.contains(part), "{part}: {said}");
     }
     starts_when_trusted(&place, &project, &marker, &[(&project.join("parts"), &[LINE])], &core());
@@ -87,7 +86,7 @@ fn a_launch_line_that_came_after_the_mark() {
     place.trust(&project, &[(&project.join("parts"), &["python3 behaviours/old.py"])]);
     starts_nothing(&place, &project, &marker, &core());
     // And a mark for a project in another folder is none for this one
-    place.trust(&place.0, &[(&project.join("parts"), &[LINE])]);
+    place.trust(&place.0.join("tmp"), &[(&project.join("parts"), &[LINE])]);
     starts_nothing(&place, &project, &marker, &core());
     starts_when_trusted(&place, &project, &marker, &[(&project.join("parts"), &[LINE])], &core());
 }
@@ -149,8 +148,8 @@ fn a_folder_that_brings_its_own_core_library() {
     let mut run = place.command("run");
     run.arg(&project).arg("--core").arg(core());
     let said = here(run);
-    assert_eq!(said.status.code(), Some(2), "{}", words(&said));
-    assert!(!witness.exists() && words(&said).contains("--python-helper"), "{}", words(&said));
+    assert_eq!(said.status.code(), Some(0), "with the helper of MechMesh: {}", words(&said));
+    assert!(witness.exists());
 
     // The control: named by the user, this core library does start its code
     fs::remove_dir_all(folder.join("python")).unwrap();

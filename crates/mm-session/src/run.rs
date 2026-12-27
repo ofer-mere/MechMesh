@@ -102,7 +102,7 @@ fn host(prepared: &Prepared, how: &How, lists: &Lists, permits: &[Permit]) -> Re
             }
             (Code::Files { .. }, _) => {
                 let launch = prepared.launches.get(&id).ok_or_else(|| format!("this is a fault in MechMesh, not in the project: {} has no launch line", part.name))?;
-                children.push((id, trusted::program(launch, permits, how.helper.as_deref())?));
+                children.push((id, trusted::program(launch, permits)?));
                 "in a process of its own, written in Python"
             }
         };

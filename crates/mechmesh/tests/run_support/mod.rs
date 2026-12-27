@@ -1,6 +1,7 @@
 //! What the tests of whole runs share: they start the real program, as a user does.
 #![allow(dead_code, reason = "each test file uses its own part of this")]
 
+use mm_host::{Launch, Starts, Store, UserSaidYes};
 use serde_json::{Value as Json, json};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -45,7 +46,7 @@ impl Place {
 
     pub fn run(&self, project: &Path) -> Command {
         let mut command = self.command("run");
-        command.arg(project).arg("--core").arg(repository().join("library")).arg("--python-helper").arg(repository().join("python"));
+        command.arg(project).arg("--core").arg(repository().join("library"));
         command
     }
 
@@ -61,15 +62,17 @@ impl Place {
         self.command("compare").arg(a).arg(b).output().unwrap()
     }
 
-    /// Writes down that the user has said yes, as `mechmesh trust` does. `folders` are those with a launch line in use.
+    /// Does what `mechmesh trust` does after a yes. `folders` are those with a launch line in use. The marks belong to a process with
+    /// `MECHMESH_CONFIG`, so this program starts itself for it: see [`the_user_says_yes`].
     pub fn trust(&self, project: &Path, folders: &[(&Path, &[&str])]) {
-        let real = |p: &Path| p.canonicalize().unwrap().to_str().unwrap().to_string();
-        let lines: serde_json::Map<String, Json> = folders.iter().map(|(folder, lines)| (real(folder), json!(lines))).collect();
-        let file = self.0.join("config/trust.json");
-        let mut marks: Json = fs::read(&file).map_or_else(|_| json!({ "trust": 1, "projects": {} }), |bytes| serde_json::from_slice(&bytes).unwrap());
-        marks["projects"][real(project)] = Json::Object(lines);
-        fs::create_dir_all(file.parent().unwrap()).unwrap();
-        fs::write(file, marks.to_string()).unwrap();
+        let said = Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "run_support::the_user_says_yes", "--ignored"])
+            .env("MECHMESH_CONFIG", self.0.join("config"))
+            .env("MM_TEST_YES", json!([project, folders]).to_string())
+            .env_remove("MECHMESH_PYTHON")
+            .output()
+            .unwrap();
+        assert!(said.status.success() && words(&said).contains("1 passed"), "{}", words(&said));
     }
 
     /// Trusts one of the projects of [`projects`], if it needs that.
@@ -81,8 +84,8 @@ impl Place {
         }
     }
 
-    /// A project with one Python part `p` on no link that runs `code`, trusted. `more` stands at the end of the project file.
-    pub fn python_part(&self, name: &str, code: &str, more: &str) -> PathBuf {
+    /// A project with one Python part `p` on no link that runs `code`. The user was not asked about it. `more` stands at the end of the project file.
+    pub fn untrusted_part(&self, name: &str, code: &str, more: &str) -> PathBuf {
         let project = self.0.join(name);
         self.write(&format!("{name}/project.yaml"), &format!("{HEAD}libraries: {{ lib: core, mine: ./parts }}\ncomponents: {{ p: {{ type: mine/p }} }}\n{more}\n"));
         self.write(
@@ -94,6 +97,12 @@ impl Place {
             "format: 1\nkind: component\nid: p\nname: P\nsummary: For a test\nplaceholder_values: true\nports: { uart: { type: uart, level: 3.3V, baud: 9600 } }\noutputs: { a: { type: number }, b: { type: number }, c: { type: number }, d: { type: number } }\ndefault_way: model\nways: { model: { kind: model, behaviour: p, modelled: behaviour, checked: not-checked } }\n",
         );
         self.write(&format!("{name}/parts/behaviours/p.py"), &format!("import mechmesh, os\n\ndef build(part):\n{code}\n\nmechmesh.run(build)\n"));
+        project
+    }
+
+    /// The same, and the user has said yes.
+    pub fn python_part(&self, name: &str, code: &str, more: &str) -> PathBuf {
+        let project = self.untrusted_part(name, code, more);
         self.trust(&project, &[(&project.join("parts"), &["python3 behaviours/p.py"])]);
         project
     }
@@ -146,3 +155,14 @@ pub const WAYS: [&[&str]; 6] = [
     &["--processes", "each", "--order", "reversed"],
     &["--processes", "each", "--order", "shuffled:11"],
 ];
+
+/// Not a test: [`Place::trust`] starts this program again with only this.
+#[test]
+#[ignore = "a helper of the other tests. Alone it does nothing"]
+fn the_user_says_yes() {
+    let Ok(what) = std::env::var("MM_TEST_YES") else { return };
+    let (project, folders): (PathBuf, Vec<(PathBuf, Vec<String>)>) = serde_json::from_str(&what).unwrap();
+    let launches = folders.iter().flat_map(|(folder, lines)| lines.iter().map(|line| Launch::new(folder, line).unwrap()));
+    let starts = Starts::new(&project, launches).unwrap();
+    Store::of_the_user().unwrap().give(&starts, &starts.ask(), UserSaidYes::to_the_question()).unwrap();
+}

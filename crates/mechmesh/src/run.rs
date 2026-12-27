@@ -3,7 +3,7 @@
 use crate::{fail, print};
 use mm_check::{Checker, Places, resolve};
 use mm_contract::Verdict;
-use mm_host::Starts;
+use mm_host::{Starts, TRUSTING_MEANS};
 use mm_session::{CannotStart, How, Lists, Order, Processes, Report, Wishes, prepare};
 use mm_types::{Time, Units, Value};
 use std::io::{self, ErrorKind, Write};
@@ -29,9 +29,6 @@ pub struct Args {
     /// The folder of the core library. Default: the folder library beside this program.
     #[arg(long)]
     core: Option<PathBuf>,
-    /// The folder with run_part.py, which runs parts written in Python. Default: the folder python beside this program.
-    #[arg(long, value_name = "FOLDER")]
-    python_helper: Option<PathBuf>,
     /// The order in which the engine calls parts and visits links: by-name, reversed or shuffled:<number>. For tests: it must change nothing.
     #[arg(long, hide = true, default_value = "by-name", value_parser = order)]
     order: Order,
@@ -82,7 +79,6 @@ pub fn run(args: Args) -> ExitCode {
             InProcesses::Each => Processes::Each,
         },
         order: args.order,
-        helper: args.python_helper.map(|folder| resolve(&folder)).or_else(|| beside_the_program("python")),
         out: args.out,
     };
     let done = prepare(&resolve(&args.project), &mut checker, &wishes, &lists).and_then(|prepared| {
@@ -119,7 +115,7 @@ fn ask(starts: &Starts, project: &Path) -> String {
     if let Some(python) = starts.interpreter() {
         text += &format!("\nWith the program: {}", one(python));
     }
-    text + &format!("\nThis code runs with your rights. MechMesh does not fence it in yet.\nIf you want that: mechmesh trust {}", one(project))
+    text + &format!("\nThis code runs with your rights. MechMesh does not fence it in yet.\n{TRUSTING_MEANS}\nIf you want that: mechmesh trust {}", one(project))
 }
 
 fn tell(report: &Report, out: Option<&Path>) -> io::Result<()> {

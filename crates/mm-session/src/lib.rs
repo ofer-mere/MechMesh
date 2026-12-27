@@ -66,9 +66,6 @@ pub enum Processes {
 pub struct How {
     pub processes: Processes,
     pub order: Order,
-    /// The folder with `run_part.py`, for parts written in Python. **From beside the program or from a choice of the user,** never from a
-    /// project, the current folder or a library.
-    pub helper: Option<PathBuf>,
     /// A new or an empty folder for the recording and the report. Without it nothing is stored.
     pub out: Option<PathBuf>,
 }
@@ -76,7 +73,7 @@ pub struct How {
 impl How {
     /// In one process, in the order of the names, and nothing is stored.
     pub fn new() -> How {
-        How { processes: Processes::One, order: Order::ByName, helper: None, out: None }
+        How { processes: Processes::One, order: Order::ByName, out: None }
     }
 }
 

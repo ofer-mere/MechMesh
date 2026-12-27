@@ -80,12 +80,12 @@ fn the_same_crash_in_two_folders_gives_equal_recordings() {
     assert!(text(&a).contains("/here/parts") && text(&b).contains("/somewhere/else/parts"), "the texts must differ, or this shows nothing: {}", text(&a));
 }
 
-/// Processes whose parent is `parent`, from /proc.
-fn children_of(parent: u32) -> Vec<u32> {
-    let stat = |pid: u32| std::fs::read_to_string(format!("/proc/{pid}/stat")).ok();
-    let parent_of = |pid| stat(pid)?.rsplit_once(") ")?.1.split(' ').nth(1)?.parse::<u32>().ok();
+/// The built-in parts of this engine: processes with `part-host` in their command line, from /proc.
+fn built_in_parts_of(engine: u32) -> Vec<u32> {
+    let read = |pid: u32, what: &str| std::fs::read_to_string(format!("/proc/{pid}/{what}")).unwrap_or_default();
+    let parent = |pid| read(pid, "stat").rsplit_once(") ").and_then(|(_, rest)| rest.split(' ').nth(1)?.parse::<u32>().ok());
     let all = std::fs::read_dir("/proc").unwrap().filter_map(|e| e.ok()?.file_name().to_str()?.parse().ok());
-    all.filter(|pid| parent_of(*pid) == Some(parent)).collect()
+    all.filter(|pid| parent(*pid) == Some(engine) && read(*pid, "cmdline").contains("part-host")).collect()
 }
 
 fn is_running(pid: u32) -> bool {
@@ -100,19 +100,30 @@ fn wait_for(what: &str, mut is_so: impl FnMut() -> bool) {
     }
 }
 
-/// Ctrl-C goes to the process group of the engine. Every part has a group of its own, and ends with the engine.
+/// Ctrl-C goes to the process group of the engine only. What must end with it: a built-in part, a part in Python, and a program that this
+/// part has started.
 #[test]
 fn ctrl_c_leaves_no_part_and_no_last_line() {
-    let project = repository().join("examples/first-run-python");
     let place = Place::new("ctrl-c");
-    place.trust_known(&project);
+    let numbers = place.0.join("numbers");
+    // The program would end by itself after ten minutes, if this test ever fails
+    let code = format!(
+        "    import subprocess\n    other = subprocess.Popen(['sleep', '600'])\n    with open({:?}, 'w') as file:\n        print(os.getpid(), other.pid, file=file)\n    part.every(1000, lambda: part.output('a', part.now_ns))",
+        numbers.to_str().unwrap()
+    );
+    let project = place.python_part("runs-on", &code, "");
+    let file = project.join("project.yaml");
+    let text = std::fs::read_to_string(&file).unwrap();
+    std::fs::write(&file, text.replace("type: mine/p }", "type: mine/p }, sensor: { type: lib/line-sensor }")).unwrap();
     for name in ["a", "b"] {
         let out = place.0.join(name);
         let mut engine =
             place.run(&project).args(["--for", "2400h", "--processes", "each", "--out"]).arg(&out).process_group(0).stdout(Stdio::null()).stderr(Stdio::null()).spawn().unwrap();
         wait_for("a recording", || std::fs::metadata(out.join("recording.jsonl")).is_ok_and(|f| f.len() > 20_000));
-        let parts = children_of(engine.id());
-        assert_eq!(parts.len(), 2, "a sensor and a reader");
+        let mut parts = built_in_parts_of(engine.id());
+        assert_eq!(parts.len(), 1, "the sensor");
+        parts.extend(std::fs::read_to_string(&numbers).unwrap().split_whitespace().map(|n| n.parse::<u32>().unwrap()));
+        assert!(parts.len() == 3 && parts.iter().all(|pid| is_running(*pid)), "{parts:?}");
         let sent = Command::new("bash").args(["-c", &format!("kill -INT -- -{}", engine.id())]).status().unwrap();
         assert!(sent.success());
         assert_eq!(engine.wait().unwrap().code(), None, "it ended by the signal");
