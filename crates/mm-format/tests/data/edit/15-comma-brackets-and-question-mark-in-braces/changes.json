@@ -1,0 +1,1 @@
+{"changes": [{"put": ["components","gps","a"], "value": "left, right"}, {"put": ["components","gps","b"], "value": "is it so?"}, {"put": ["components","gps","c"], "value": "a [1]"}, {"put": ["components","gps","d"], "value": "{x}"}], "covers": ["put-value"]}

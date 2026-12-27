@@ -1,0 +1,7 @@
+format: 1
+kind: project
+name: t
+components:
+  gps:
+    type: lib/gps-receiver
+    ports: { eth0: { address: 192.168.1.2/24 }, uart: { baud: 9600 } }

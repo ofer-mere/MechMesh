@@ -60,16 +60,43 @@ impl std::fmt::Display for Step {
 #[derive(Clone, Debug, Default)]
 pub struct Lines(Option<Place>);
 
-/// The line of one value, and the places of the values in it.
+/// How a key or a value is written.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Style {
+    Plain,
+    SingleQuoted,
+    DoubleQuoted,
+    /// Text over several lines, after `|` or `>`.
+    BlockText,
+    /// A map in `{ }` or a list in `[ ]`.
+    Brackets,
+    /// A map or a list with one entry on each line.
+    Block,
+    /// A map without brackets inside a list with brackets: `[a: 1]`.
+    Pair,
+}
+
+/// Where a key or a value stands in the text, in bytes, as the parser says it. The start is exact.
+/// The end is not: a comment may be counted in. `spans.rs` finds the real end; nobody else should use this one.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Raw {
+    pub from: usize,
+    pub to: usize,
+    pub style: Style,
+}
+
+/// The line of one value, its place in the text, and the places of the values in it.
 /// This has the form of the data. A table with full paths would hold a long key once for each value below it.
 #[derive(Clone, Debug)]
-struct Place {
+pub(crate) struct Place {
     line: usize,
-    below: Below,
+    pub key: Option<Raw>,
+    pub value: Raw,
+    pub below: Below,
 }
 
 #[derive(Clone, Debug)]
-enum Below {
+pub(crate) enum Below {
     Nothing,
     Items(Vec<Place>),
     Keys(IndexMap<String, Place>),
@@ -86,6 +113,16 @@ impl Place {
 }
 
 impl Lines {
+    /// The place of the whole data, with all others in it.
+    pub(crate) fn place(self) -> Option<Place> {
+        self.0
+    }
+
+    /// Is the whole data a map or list without brackets around it?
+    pub(crate) fn in_block_style(&self) -> bool {
+        self.0.as_ref().is_some_and(|place| place.value.style == Style::Block)
+    }
+
     /// The line of exactly this path.
     pub fn get(&self, path: &[Step]) -> Option<usize> {
         path.iter().try_fold(self.0.as_ref()?, |place, step| place.step(step)).map(|place| place.line)
@@ -165,19 +202,21 @@ fn plain(text: &str, line: usize) -> Result<Value, StrictError> {
     if text == "true" || text == "false" {
         return Ok(Value::Bool(text == "true"));
     }
-    if WHOLE.is_match(text) {
+    // Every form below begins with one of these. Most texts do not, and are not compared with the patterns.
+    let number_like = text.starts_with(|c| "+-.0123456789".contains(c));
+    if number_like && WHOLE.is_match(text) {
         return match text.parse::<i128>() {
             Ok(n) => Ok(Value::Int(n)),
             Err(_) => refuse(line, format!("'{text}' is too large for a whole number")),
         };
     }
-    if HEX.is_match(text) {
+    if number_like && HEX.is_match(text) {
         return match i128::from_str_radix(&text[2..], 16) {
             Ok(n) => Ok(Value::Int(n)),
             Err(_) => refuse(line, format!("'{text}' is too large for a whole number")),
         };
     }
-    if DECIMAL.is_match(text) {
+    if number_like && DECIMAL.is_match(text) {
         return match Decimal::from_str_exact(text) {
             Ok(d) => Ok(Value::Dec(d)),
             Err(_) => refuse(line, format!("'{text}' has more digits than MechMesh can keep exactly")),
@@ -186,10 +225,11 @@ fn plain(text: &str, line: usize) -> Result<Value, StrictError> {
     if text.is_empty() {
         return refuse(line, "empty value. Remove the key, or write \"\" for empty text");
     }
-    if WORDS.contains(&text.to_lowercase().as_str()) {
+    // None of the words is longer than five letters.
+    if text.len() <= 5 && WORDS.contains(&text.to_lowercase().as_str()) {
         return refuse(line, format!("'{text}' is read as true, false or nothing by some parsers. Write true or false, or put text in quotes"));
     }
-    if LOOKALIKE.is_match(text) {
+    if number_like && LOOKALIKE.is_match(text) {
         return refuse(line, format!("'{text}' is read as a number, time or date by some parsers. Put it in quotes if it is text, or write a plain decimal number"));
     }
     Ok(Value::Text(text.to_string()))
@@ -247,9 +287,21 @@ impl Reader<'_> {
         self.text.get(from..).is_some_and(|rest| rest.starts_with(bracket))
     }
 
-    /// The line on which the next key or item starts. Nothing if `end` closes the list or map here.
-    fn next_line(&mut self, end: &Event) -> Option<usize> {
-        self.events.next_if(|found| found.event == *end).map_or_else(|| Some(self.events.peek().map_or(0, |found| found.line)), |_| None)
+    /// The line on which the next key or item starts. If `end` closes the list or map here: where the parser says that it ends.
+    fn next_line(&mut self, end: &Event) -> Result<usize, usize> {
+        match self.events.next_if(|found| found.event == *end) {
+            Some(found) => Err(found.to),
+            None => Ok(self.events.peek().map_or(0, |found| found.line)),
+        }
+    }
+
+    /// How a list or map is written that starts here.
+    fn style(&self, brackets: bool) -> Style {
+        match (brackets, self.flow) {
+            (true, _) => Style::Brackets,
+            (false, 0) => Style::Block,
+            (false, _) => Style::Pair,
+        }
     }
 
     /// Read one value with everything in it. [`parse`] has limited the depth, so this cannot overflow the stack.
@@ -257,7 +309,7 @@ impl Reader<'_> {
         let Some(Found { event, from, to, line }) = self.events.next() else {
             return refuse(0, "not valid YAML: a value was expected here");
         };
-        let place = |below: Below| Place { line, below };
+        let place = |style: Style, to: usize, below: Below| Place { line, key: None, value: Raw { from, to, style }, below };
         let (anchor, tag) = match &event {
             Event::Alias(_) => return refuse(line, format!("references (*{}) are not allowed", self.name_at(from, '*'))),
             Event::Scalar(_, _, anchor, tag) => (*anchor, tag.as_ref()),
@@ -272,8 +324,14 @@ impl Reader<'_> {
         }
         match event {
             Event::Scalar(value, style, ..) => {
+                let written_as = match style {
+                    ScalarStyle::Plain => Style::Plain,
+                    ScalarStyle::SingleQuoted => Style::SingleQuoted,
+                    ScalarStyle::DoubleQuoted => Style::DoubleQuoted,
+                    ScalarStyle::Literal | ScalarStyle::Folded => Style::BlockText,
+                };
                 if style != ScalarStyle::Plain {
-                    return Ok((Value::Text(value.into_owned()), place(Below::Nothing)));
+                    return Ok((Value::Text(value.into_owned()), place(written_as, to, Below::Nothing)));
                 }
                 // the parser gives "~" for a value that is not there at all
                 let written = if from == to { "" } else { value.as_ref() };
@@ -283,31 +341,40 @@ impl Reader<'_> {
                 if self.flow > 0 && written.contains('?') {
                     return refuse(line, format!("'{written}': inside [ ] or {{ }}, text with a question mark is not read in the same way by all parsers. Put it in quotes"));
                 }
-                Ok((plain(written, line)?, place(Below::Nothing)))
+                Ok((plain(written, line)?, place(written_as, to, Below::Nothing)))
             }
             Event::SequenceStart(..) => {
                 let flow = self.opens_with(from, '[');
+                let style = self.style(flow);
                 self.flow += usize::from(flow);
                 let (mut out, mut places) = (Vec::new(), Vec::new());
-                while self.next_line(&Event::SequenceEnd).is_some() {
+                let end = loop {
+                    if let Err(end) = self.next_line(&Event::SequenceEnd) {
+                        break end;
+                    }
                     let (item, at) = self.node()?;
                     out.push(item);
                     places.push(at);
-                }
+                };
                 self.flow -= usize::from(flow);
-                Ok((Value::List(out), place(Below::Items(places))))
+                Ok((Value::List(out), place(style, end, Below::Items(places))))
             }
             _ => {
                 let flow = self.opens_with(from, '{');
+                let style = self.style(flow);
                 self.flow += usize::from(flow);
                 let (mut out, mut places) = (Map::new(), IndexMap::new());
-                while let Some(key_line) = self.next_line(&Event::MappingEnd) {
+                let end = loop {
+                    let key_line = match self.next_line(&Event::MappingEnd) {
+                        Ok(line) => line,
+                        Err(end) => break end,
+                    };
                     if self.events.peek().is_some_and(|found| matches!(&found.event, Event::Scalar(v, ..) if v == "<<")) {
                         return refuse(key_line, "merge keys (<<) are not allowed");
                     }
-                    let key = match self.node()?.0 {
-                        Value::Text(key) => key,
-                        other => return refuse(key_line, format!("the key '{}' is not text. Put it in quotes or rename it", other.show())),
+                    let (key, key_at) = match self.node()? {
+                        (Value::Text(key), at) => (key, at.value),
+                        (other, _) => return refuse(key_line, format!("the key '{}' is not text. Put it in quotes or rename it", other.show())),
                     };
                     let slot = match out.entry(key.clone()) {
                         Entry::Occupied(e) => return refuse(key_line, format!("the key '{}' appears twice", e.key())),
@@ -316,10 +383,10 @@ impl Reader<'_> {
                     let (value, at) = self.node()?;
                     slot.insert(value);
                     // A value counts as written where its key is.
-                    places.insert(key, Place { line: key_line, ..at });
-                }
+                    places.insert(key, Place { line: key_line, key: Some(key_at), ..at });
+                };
                 self.flow -= usize::from(flow);
-                Ok((Value::Map(out), place(Below::Keys(places))))
+                Ok((Value::Map(out), place(style, end, Below::Keys(places))))
             }
         }
     }

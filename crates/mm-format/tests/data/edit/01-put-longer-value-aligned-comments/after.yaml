@@ -1,0 +1,11 @@
+format: 1
+kind: project
+name: t
+components:
+  gps:
+    type: lib/gps-receiver
+    ports:
+      uart:
+        baud: 115200      # the receiver
+      pps:
+        baud: 9600      # unused

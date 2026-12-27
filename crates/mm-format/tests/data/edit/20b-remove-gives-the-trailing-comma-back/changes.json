@@ -1,0 +1,1 @@
+{"changes": [{"remove": ["components","gps","body"]}], "covers": ["remove-inline"], "takes": ["body: robot, "]}

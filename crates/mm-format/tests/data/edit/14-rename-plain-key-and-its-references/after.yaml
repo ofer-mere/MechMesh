@@ -1,0 +1,7 @@
+format: 1
+kind: project
+name: t
+components:
+  front_gps: { type: lib/gps-receiver }
+links:
+  net: { cable: lib/serial-cable, ports: [front_gps.uart, pc.uart0] }

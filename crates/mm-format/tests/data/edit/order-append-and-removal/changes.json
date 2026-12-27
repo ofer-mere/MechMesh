@@ -1,0 +1,1 @@
+{"changes": [{"append": ["scenarios","s","events"], "value": {"at": "6s", "note": "f"}}, {"remove": ["scenarios","s","events",1]}], "covers": ["new-entry","remove-block"], "takes": ["      - { at: 2s, note: b }\n"]}

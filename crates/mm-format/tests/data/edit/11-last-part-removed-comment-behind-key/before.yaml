@@ -1,0 +1,7 @@
+format: 1
+kind: project
+name: t
+components:  # parts
+  gps: { type: lib/gps-receiver }
+
+links: {}

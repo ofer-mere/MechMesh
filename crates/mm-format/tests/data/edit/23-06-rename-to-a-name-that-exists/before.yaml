@@ -1,0 +1,6 @@
+format: 1
+kind: project
+name: t
+components:
+  gps: { type: lib/gps-receiver }
+  pc: { type: lib/linux-computer }

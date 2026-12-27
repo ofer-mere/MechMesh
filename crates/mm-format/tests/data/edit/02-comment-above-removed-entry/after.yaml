@@ -1,0 +1,10 @@
+format: 1
+kind: project
+name: t
+components:
+  gps: { type: lib/gps-receiver }
+
+  # the spare, kept on the shelf
+  # bought in May
+
+  computer: { type: lib/linux-computer }

@@ -1,0 +1,1 @@
+{"changes": [{"put": ["components","gps","label"], "value": "115200"}, {"put": ["components","gps","a"], "value": "yes"}, {"put": ["components","gps","b"], "value": "2026-06-01"}, {"put": ["components","gps","c"], "value": ""}, {"put": ["components","gps","d"], "value": "null"}], "covers": ["put-value"]}

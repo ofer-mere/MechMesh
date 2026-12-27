@@ -1,0 +1,10 @@
+format: 1
+kind: project
+name: t
+components:
+  gps:
+    type: lib/gps-receiver
+    label: Front
+  battery: { type: lib/battery }
+
+links: {}
