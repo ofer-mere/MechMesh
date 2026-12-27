@@ -77,23 +77,36 @@ fn a_client_is_told_that_the_recording_is_gone() {
     assert!(state["text"].as_str().unwrap().contains("removed or moved"), "{state}");
 }
 
-#[test]
-fn a_disk_that_is_full_from_the_first_byte() {
-    let place = Place::new("full");
-    let out = place.0.join("out");
+/// Runs the first example, and no file of the program can get longer than this many blocks of the shell (512 or 1024 bytes).
+fn with_files_up_to(place: &Place, blocks: u32, out: &Path) -> Output {
     let run = place.run(&projects()[0]);
-    // No file of this program can get a byte
     let mut limited = Command::new("sh");
-    limited.args(["-c", "trap '' XFSZ; ulimit -f 0; exec \"$0\" \"$@\""]).arg(run.get_program()).args(run.get_args()).arg("--out").arg(&out);
+    limited.args(["-c", &format!("trap '' XFSZ; ulimit -f {blocks}; exec \"$0\" \"$@\"")]).arg(run.get_program()).args(run.get_args()).arg("--out").arg(out);
     for (name, value) in run.get_envs() {
         match value {
             Some(value) => limited.env(name, value),
             None => limited.env_remove(name),
         };
     }
-    let said = limited.output().unwrap();
+    limited.output().unwrap()
+}
+
+#[test]
+fn a_disk_that_is_full() {
+    let place = Place::new("full");
+    // From the first byte: there is no report either, and no empty file with its name
+    let out = place.0.join("nothing");
+    let said = with_files_up_to(&place, 0, &out);
     assert_eq!(said.status.code(), Some(1), "{}", words(&said));
     assert!(words(&said).contains("the report could not be written: ") && !words(&said).contains("the report are in"), "{}", words(&said));
+    assert!(!out.join("report.json").exists());
+    // In the middle of the recording: the report has room and tells it
+    let out = place.0.join("half");
+    let said = with_files_up_to(&place, 20, &out);
+    assert_eq!(said.status.code(), Some(1), "{}", words(&said));
+    assert!(words(&said).contains("the recording cannot be written") && words(&said).contains("did not finish"), "{}", words(&said));
+    assert!(report(&out)["error"].as_str().unwrap().contains("the recording cannot be written"));
+    assert_eq!(place.compare(&out, &out).status.code(), Some(2));
 }
 
 /// The code of the run counts, and not that of the last sentence about it.
@@ -181,6 +194,13 @@ fn an_output_that_the_definition_does_not_list() {
     place.write("built-in/parts/library.yaml", library);
     place.write("built-in/parts/components/p.yaml", part);
     place.write("built-in/project.yaml", &format!("{HEAD}{project}"));
+    // The control: a part that is based on another one has the outputs of that one, without a word about them
+    let based = part.lines().filter(|line| !["ports", "outputs", "default_way", "ways"].iter().any(|key| line.starts_with(key))).collect::<Vec<_>>().join("\n");
+    place.write("based/parts/library.yaml", library);
+    place.write("based/parts/components/p.yaml", &format!("{based}\nbased_on: core/line-reader\n"));
+    place.write("based/project.yaml", &format!("{HEAD}{project}"));
+    let ran = records(&place.recorded(&place.0.join("based"), "based-out", &[], 0));
+    assert!(of_kind(&ran, "part").any(|r| r["name"] == "p" && r["outputs"].get("last_line").is_some()), "{ran:?}");
     for (project, processes, output) in [(&python, "one", "speed"), (&built_in, "one", "lines_received"), (&built_in, "each", "lines_received")] {
         let out = place.recorded(project, &format!("{output}-{processes}"), &["--processes", processes], 1);
         let records = records(&out);

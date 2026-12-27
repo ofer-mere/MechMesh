@@ -136,5 +136,5 @@ Not tried by anybody:
 
 - a long run, hours of simulated time or many parts;
 - how exactly a run keeps its speed when the PC is busy;
-- a disk that is really full (the tests set a limit for the size of files instead), and a power cut;
+- a disk that is really full (the tests limit the size of files instead), and a power cut;
 - the automatic tests of the program on Windows. The app ran `examples/first-run` there with the real program. **Parts in Python run on Linux only**; on Windows the program says so and starts nothing.

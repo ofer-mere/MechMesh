@@ -44,8 +44,13 @@ impl Folder {
     /// Writes a new file beside the recording: into the folder that was opened at the start, wherever that is now. If it does not lie where the
     /// user's path says afterwards, that is an error too.
     pub fn write_new(&self, name: &str, bytes: &[u8]) -> Result<(), String> {
-        let mut file = File::create_new(self.inside(name)).map_err(|e| e.to_string())?;
-        file.write_all(bytes).and_then(|()| file.flush()).map_err(|e| e.to_string())?;
+        let path = self.inside(name);
+        let mut file = File::create_new(&path).map_err(|e| e.to_string())?;
+        file.write_all(bytes).and_then(|()| file.flush()).map_err(|e| {
+            // Half a file would look like a whole one
+            let _ = fs::remove_file(&path);
+            e.to_string()
+        })?;
         if self.names(name, &file) { Ok(()) } else { Err("the folder was removed or moved during the run".into()) }
     }
 
