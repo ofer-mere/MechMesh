@@ -1,0 +1,17 @@
+format: 1
+kind: component
+id: python-reader
+name: Line reader in Python
+summary: Counts bytes and lines, and shows the last line
+placeholder_values: true
+ports:
+  uart: { type: uart, level: 3.3V, baud: 9600, protocol: x-text-lines }
+settings:
+  copy_to: { type: text, default: "", help: File that also gets every line. Empty means none }
+outputs:
+  bytes_received: { type: whole }
+  lines_received: { type: whole }
+  last_line: { type: text }
+default_way: model
+ways:
+  model: { kind: model, behaviour: read-lines, modelled: behaviour, checked: not-checked }

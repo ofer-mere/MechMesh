@@ -1,0 +1,20 @@
+# Two sensors send at the same moments, over two equal cables, to two ports of one part. So
+# both lines arrive in the same instant, and the names decide the order (exact rule 8.4).
+#
+# Every order gives another answer here, and only one is right: by the names of the
+# receiving ports, a before b. By the cables (wire_1, wire_2) or by the senders (s1, s2) it
+# would be b before a.
+format: 1
+kind: project
+name: tie
+libraries: { lib: core, mine: ./order-parts }
+world: { start: "2026-06-01T10:00:00Z", seed: 1 }
+components:
+  s1: { type: lib/line-sensor, start_offset: 0s }
+  s2: { type: lib/line-sensor, start_offset: 0s }
+  judge: { type: mine/order-reader }
+links:
+  wire_1: { cable: lib/serial-cable, ports: [s1.uart, judge.b] }
+  wire_2: { cable: lib/serial-cable, ports: [s2.uart, judge.a] }
+scenarios:
+  two_seconds: { duration: 2s }
