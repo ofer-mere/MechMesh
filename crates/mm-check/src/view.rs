@@ -11,17 +11,23 @@ use crate::model::{Body, End, Libraries, Link, Model, Motion, Part};
 use crate::paths::Put;
 use crate::place::{At, On};
 use crate::report::{Finding, Level, Report};
+use crate::values_out::no_values;
 use crate::wiring::{MAX_ENDS, split_port};
 use mm_types::value::show_decimal;
 use mm_types::{Map, Value};
 use serde_json::{Value as Json, json};
+use sha2::{Digest, Sha256};
 use std::cell::Cell;
 use std::collections::{HashMap, HashSet};
 use std::io::{self, Write};
-use std::path::Path;
-use std::sync::Arc;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, LazyLock};
 
-const REALISM: &str = include_str!("../../../format/vocabulary/realism.yaml");
+/// The levels of realism from low to high, and the aspects, in the order of the vocabulary.
+static REALISM: LazyLock<Value> = LazyLock::new(|| {
+    let text = include_str!("../../../format/vocabulary/realism.yaml");
+    mm_format::load(text).unwrap_or_else(|e| panic!("the built-in vocabulary file realism.yaml cannot be read: {e}")).0
+});
 
 /// The view of a system can have about so many bytes. One text of a definition stands at every part of its type,
 /// so a small file can ask for a view that fills the memory.
@@ -32,55 +38,112 @@ const NOT_A_VALUE: [&str; 7] = ["type", "base", "role", "roles", "label", "count
 
 const LEVELS: [Level; 6] = [Level::Error, Level::Warning, Level::NotChecked, Level::Placeholder, Level::Notice, Level::Accepted];
 
-/// Who says a value.
+/// Who says a value. `as_str` has the words of both forms, `system-view-1` and `values-1`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Who {
+pub(crate) enum Who {
+    /// The project file, at this thing.
     Project,
+    /// The project file, at the counted name that stands for this copy too.
+    AllCopies,
     Assembly,
     Type,
     /// It follows from another setting.
     Setting,
+    /// There is no value.
+    Nobody,
 }
 
 impl Who {
     /// The author of what stands directly in the project (`None`), or inside this assembly.
-    fn writes_in(assembly: Option<&str>) -> Who {
+    pub(crate) fn writes_in(assembly: Option<&str>) -> Who {
         if assembly.is_some() { Who::Assembly } else { Who::Project }
     }
 
-    fn as_str(self) -> &'static str {
+    pub(crate) fn as_str(self) -> &'static str {
         match self {
             Who::Project => "project",
+            Who::AllCopies => "all-copies",
             Who::Assembly => "assembly",
             Who::Type => "type",
             Who::Setting => "setting",
+            Who::Nobody => "nobody",
         }
+    }
+
+    /// The word of the system view, which does not tell one copy from all copies.
+    fn in_view(self) -> &'static str {
+        if self == Who::AllCopies { Who::Project.as_str() } else { self.as_str() }
     }
 }
 
 /// Values that `set` of an assembly has changed: the port or the direction (empty for the thing itself), the name, and who did it.
 type Changed = HashMap<(String, String), Who>;
 
+/// The group in [`Changed`] for a value of the thing itself that is no setting: who moves it, and how it runs. No port has this name.
+const ITSELF: &str = ".";
+
+/// The value behind a key with several words.
+pub(crate) fn nested<'v>(of: &'v Value, key: &[&str]) -> Option<&'v Value> {
+    key.iter().try_fold(of, |at, word| at.get(word))
+}
+
 /// A part or an assembly as it is written.
-struct DrawnPart {
-    written: Value,
+pub(crate) struct DrawnPart {
+    pub written: Value,
+    /// Only for a copy: what the project wrote for this one alone.
+    own: Value,
     /// The assembly that holds it.
-    inside: Option<String>,
+    pub inside: Option<String>,
     /// The counted name, and which copy this is.
-    copy_of: Option<(String, i128)>,
+    pub copy_of: Option<(String, i128)>,
     /// The definition that its type names, whatever kind it has.
-    def: Option<Arc<Value>>,
+    pub def: Option<Arc<Value>>,
     /// Only for an assembly: its settings, with the defaults.
-    settings: Map,
+    pub settings: Map,
     changed: Changed,
 }
 
+impl DrawnPart {
+    /// Who wrote the value with this key. Nothing if nobody did, so that the usual one counts.
+    pub(crate) fn who(&self, key: &[&str]) -> Option<Who> {
+        let changed = match key {
+            ["settings", name] => who_changed(&self.changed, "", name),
+            ["ports", port, name] => who_changed(&self.changed, port, name),
+            [name] => who_changed(&self.changed, ITSELF, name),
+            _ => None,
+        };
+        changed.or_else(|| nested(&self.written, key).map(|_| self.writer(key)))
+    }
+
+    fn writer(&self, key: &[&str]) -> Who {
+        let is_shared = self.inside.is_none() && self.copy_of.is_some() && nested(&self.own, key).is_none();
+        if is_shared { Who::AllCopies } else { Who::writes_in(self.inside.as_deref()) }
+    }
+
+    /// Does this value of a port follow from a setting of the part?
+    pub(crate) fn follows(&self, port: &Value, key: &[&str]) -> bool {
+        key == ["frequency"] && port.has("channels")
+    }
+
+    /// [`DrawnPart::who`] for the key of a port.
+    pub(crate) fn who_of_port(&self, part: &Part, port_name: &str, key: &[&str]) -> Option<Who> {
+        let port = &part.ports[port_name];
+        if self.follows(port, key) {
+            return Some(Who::Setting);
+        }
+        // Ports that the project makes itself: all of a part of unknown type, and those from a pin pool.
+        let is_made = self.def.is_none() || part.def.has("pin_pool");
+        let at = |group: &'static str, name: &str| self.who(&[&[group, name], key].concat());
+        at("ports", port_name).or_else(|| if is_made { at("has_ports", port.text("base")) } else { None })
+    }
+}
+
 /// A link as it is written.
-struct DrawnLink {
-    written: Value,
-    inside: Option<String>,
-    shape: &'static str,
-    def: Option<Arc<Value>>,
+pub(crate) struct DrawnLink {
+    pub written: Value,
+    pub inside: Option<String>,
+    pub shape: &'static str,
+    pub def: Option<Arc<Value>>,
     /// Every port that it names, also those that its type cannot join.
     ends: Vec<End>,
     /// The names that lead to no port.
@@ -88,11 +151,27 @@ struct DrawnLink {
     changed: Changed,
 }
 
+impl DrawnLink {
+    /// Who wrote the value with this key. Nothing if nobody did.
+    pub(crate) fn who(&self, key: &[&str]) -> Option<Who> {
+        let (changed, is_written) = match key {
+            ["type"] => (None, true),
+            ["way"] => (who_changed(&self.changed, ITSELF, "way"), self.written.has("way")),
+            ["settings", name] | [name] => (who_changed(&self.changed, "", name), nested(&self.written, key).is_some()),
+            ["from", sender, name] => (who_changed(&self.changed, sender, name), nested(&self.written, key).is_some()),
+            _ => (None, nested(&self.written, key).is_some()),
+        };
+        changed.or(is_written.then(|| Who::writes_in(self.inside.as_deref())))
+    }
+}
+
 /// What the project wrote. In the order of the file, and an assembly stands before the parts inside it.
 #[derive(Default)]
 pub(crate) struct Drawing {
-    parts: indexmap::IndexMap<String, DrawnPart>,
-    links: indexmap::IndexMap<String, DrawnLink>,
+    pub parts: indexmap::IndexMap<String, DrawnPart>,
+    pub links: indexmap::IndexMap<String, DrawnLink>,
+    /// The values of bodies that `set` of an assembly has changed, by the path of the body and the key.
+    bodies: Changed,
     /// About how many bytes the ends of the links need.
     size: usize,
 }
@@ -104,17 +183,36 @@ impl Drawing {
         }
     }
 
+    /// Remember what the project wrote for one copy alone.
+    pub(crate) fn know_copies(&mut self, project: &Value) {
+        for (path, part) in &mut self.parts {
+            if let (None, Some((counted, _))) = (&part.inside, &part.copy_of) {
+                part.own = nested(project, &["components", counted, "copies", path]).cloned().unwrap_or_else(Value::new_map);
+            }
+        }
+    }
+
+    pub(crate) fn who_changed_body(&self, body: &str, key: &str) -> Option<Who> {
+        who_changed(&self.bodies, body, key)
+    }
+
     /// `set` of the assembly `prefix` has changed a value.
     pub(crate) fn set(&mut self, put: &Put, prefix: &str) {
         // The assembly stands in the project itself, or inside another one that then wrote this `set`.
         let who = Who::writes_in(prefix.strip_suffix('/').and_then(|assembly| assembly.rsplit_once('/')).map(|(outer, _)| outer));
+        let (way, motion) = ("way".to_string(), "motion".to_string());
         let (changed, group, key) = match put {
+            Put::PartWay { part } => (self.parts.get_mut(part).map(|p| &mut p.changed), ITSELF, &way),
+            Put::AssemblyMotion { assembly, .. } => (self.parts.get_mut(assembly).map(|p| &mut p.changed), ITSELF, &motion),
+            Put::LinkWay { link } => (self.links.get_mut(link).map(|l| &mut l.changed), ITSELF, &way),
+            Put::BodyMotion { body } => (Some(&mut self.bodies), body.as_str(), &motion),
+            Put::BodyFault { body, fault } => (Some(&mut self.bodies), body.as_str(), fault),
             Put::PartSetting { part, setting } => (self.parts.get_mut(part).map(|p| &mut p.changed), "", setting),
             Put::PortSetting { part, port, key } => (self.parts.get_mut(part).map(|p| &mut p.changed), port.as_str(), key),
             Put::LinkSetting { link, setting } => (self.links.get_mut(link).map(|l| &mut l.changed), "", setting),
             Put::LinkCondition { link, condition } => (self.links.get_mut(link).map(|l| &mut l.changed), "", condition),
             Put::LinkDirection { link, sender, condition } => (self.links.get_mut(link).map(|l| &mut l.changed), sender.as_str(), condition),
-            _ => return,
+            Put::Nowhere | Put::TimeMode => return,
         };
         if let Some(changed) = changed {
             changed.insert((group.to_string(), key.clone()), who);
@@ -138,6 +236,7 @@ impl Model<'_> {
         let Some(drawing) = &mut self.drawing else { return };
         let part = DrawnPart {
             written: written.clone(),
+            own: Value::new_map(),
             inside: prefix.strip_suffix('/').map(str::to_string),
             copy_of: copy.map(|(counted, number)| (format!("{prefix}{counted}"), number)),
             def: definition(written.text("type"), libraries),
@@ -210,8 +309,6 @@ fn as_number(value: &Value) -> Option<Json> {
 struct Pen<'m> {
     model: &'m Model<'m>,
     drawing: &'m Drawing,
-    /// The levels of realism from low to high, and the aspects, in the order of the vocabulary.
-    realism: Value,
     /// The values of each definition that nobody measured, by the address of the definition.
     guessed: HashMap<*const Value, HashSet<String>>,
     room: Cell<Option<usize>>,
@@ -219,9 +316,8 @@ struct Pen<'m> {
 
 impl<'m> Pen<'m> {
     fn new(model: &'m Model<'m>, drawing: &'m Drawing) -> Pen<'m> {
-        let realism = mm_format::load(REALISM).unwrap_or_else(|e| panic!("the built-in vocabulary file realism.yaml cannot be read: {e}")).0;
         let guessed = model.parts.values().map(|part| (Arc::as_ptr(&part.def), invented(&part.def, &Map::new()).into_iter().collect())).collect();
-        Pen { model, drawing, realism, guessed, room: Cell::new(MAX_VIEW.checked_sub(drawing.size)) }
+        Pen { model, drawing, guessed, room: Cell::new(MAX_VIEW.checked_sub(drawing.size)) }
     }
 
     /// Count bytes of the answer.
@@ -256,7 +352,7 @@ impl<'m> Pen<'m> {
     }
 
     fn value(&self, name: &str, value: &Value, who: Who, invented: bool) -> Json {
-        json!({ "name": self.text(name), "text": self.text(&as_text(value)), "from": who.as_str(), "invented": invented && who == Who::Type })
+        json!({ "name": self.text(name), "text": self.text(&as_text(value)), "from": who.in_view(), "invented": invented && who == Who::Type })
     }
 
     fn way(&self, name: Option<&str>, d: &Value) -> Json {
@@ -269,38 +365,16 @@ impl<'m> Pen<'m> {
     }
 
     fn realism(&self, way: Option<&str>, d: &Value) -> Json {
-        let Some(way) = way.and_then(|name| d.map("ways").get(name)) else { return Json::Null };
-        let Some(modelled) = way.get("modelled") else { return Json::Null };
-        let used: Vec<&str> = modelled.as_map().map_or_else(|| vec![way.text("modelled")], |aspects| aspects.values().filter_map(Value::as_str).collect());
-        let from_low: Vec<&String> = self.realism.map("levels").keys().filter(|level| used.contains(&level.as_str())).collect();
-        let (Some(lowest), Some(highest)) = (from_low.first(), from_low.last()) else { return Json::Null };
-        let aspects = self.realism.map("aspects").keys().filter_map(|name| Some((name, modelled.str(name)?)));
-        json!({
-            "lowest": lowest,
-            "highest": highest,
-            "aspects": self.list(40, aspects, |(name, level)| json!({ "name": name, "level": level })),
-            "checked": way.str("checked").unwrap_or("not-checked"),
-            "not_modelled": self.list(3, way.list("not_modelled"), |what| self.text(&as_text(what))),
-        })
+        let facts = way.and_then(|name| d.map("ways").get(name));
+        let words = facts.map_or(&[][..], |way| way.list("not_modelled")).iter().map(|what| 5 + as_text(what).len());
+        self.spend(40 * facts.map_or(0, |way| way.map("modelled").len()) + words.sum::<usize>());
+        if self.is_full() { Json::Null } else { realism(way, d) }
     }
 
     fn port(&self, name: &str, path: &str, part: &Part, port_name: &str, stands_for: bool) -> Json {
         let (port, d) = (&part.ports[port_name], &part.def);
         let (base, drawn) = (port.text("base"), &self.drawing.parts[path]);
-        let own = |group: &str, name: &str, key: &str| drawn.written.map(group).get(name).is_some_and(|port| port.has(key));
-        // Ports that the project makes itself: all of a part of unknown type, and those from a pin pool.
-        let is_made = drawn.def.is_none() || d.has("pin_pool");
-        let who = |key: &str| {
-            if key == "frequency" && port.has("channels") {
-                Who::Setting
-            } else if let Some(who) = who_changed(&drawn.changed, port_name, key) {
-                who
-            } else if own("ports", port_name, key) || is_made && own("has_ports", base, key) {
-                Who::writes_in(drawn.inside.as_deref())
-            } else {
-                Who::Type
-            }
-        };
+        let who = |key: &str| drawn.who_of_port(part, port_name, &[key]).unwrap_or(Who::Type);
         let is_invented = |key: &str| d.flag("placeholder_values") || self.guessed[&Arc::as_ptr(d)].contains(&format!("ports.{base}.{key}"));
         let type_ = self.model.type_of(port);
         let facts = port.as_map().into_iter().flatten().filter(|(key, _)| !NOT_A_VALUE.contains(&key.as_str()) && !key.starts_with("x-"));
@@ -338,9 +412,7 @@ impl<'m> Pen<'m> {
         let part = self.model.parts.get(path);
         // With the chosen version, if the part could be used.
         let d = part.map(|part| &part.def).filter(|_| drawn.def.is_some()).or(drawn.def.as_ref()).map_or(&nothing, Arc::as_ref);
-        let who = |key: &str| {
-            who_changed(&drawn.changed, "", key).unwrap_or_else(|| if written.map("settings").contains_key(key) { Who::writes_in(drawn.inside.as_deref()) } else { Who::Type })
-        };
+        let who = |key: &str| drawn.who(&["settings", key]).unwrap_or(Who::Type);
         let guessed = part.map(|part| &self.guessed[&Arc::as_ptr(&part.def)]);
         let is_invented = |key: &str| d.flag("placeholder_values") || guessed.is_some_and(|guessed| guessed.contains(&format!("settings.{key}")));
         let is_assembly = self.model.assemblies.contains_key(path);
@@ -460,6 +532,23 @@ impl<'m> Pen<'m> {
     }
 }
 
+/// The realism labels of one way to run, as the system view has them. Null if there are none.
+pub(crate) fn realism(way: Option<&str>, d: &Value) -> Json {
+    let Some(way) = way.and_then(|name| d.map("ways").get(name)) else { return Json::Null };
+    let Some(modelled) = way.get("modelled") else { return Json::Null };
+    let used: Vec<&str> = modelled.as_map().map_or_else(|| vec![way.text("modelled")], |aspects| aspects.values().filter_map(Value::as_str).collect());
+    let from_low: Vec<&String> = REALISM.map("levels").keys().filter(|level| used.contains(&level.as_str())).collect();
+    let (Some(lowest), Some(highest)) = (from_low.first(), from_low.last()) else { return Json::Null };
+    let aspects = REALISM.map("aspects").keys().filter_map(|name| Some(json!({ "name": name, "level": modelled.str(name)? })));
+    json!({
+        "lowest": lowest,
+        "highest": highest,
+        "aspects": aspects.collect::<Vec<_>>(),
+        "checked": way.str("checked").unwrap_or("not-checked"),
+        "not_modelled": way.list("not_modelled").iter().map(as_text).collect::<Vec<_>>(),
+    })
+}
+
 /// A name in an assembly, with the path of the assembly in front.
 fn in_scope(assembly: Option<&str>, name: &str) -> String {
     assembly.map_or_else(|| name.to_string(), |assembly| format!("{assembly}/{name}"))
@@ -500,6 +589,9 @@ pub struct View {
     file: String,
     system: Json,
     report: Report,
+    /// `values-1` and `files-1`, written out.
+    values: String,
+    files: Json,
 }
 
 /// The names of the things in a system view, to find out whether something is there.
@@ -516,7 +608,7 @@ impl View {
         &self.report
     }
 
-    /// Write `{"view": ..., "findings": ...}` and one line break.
+    /// Write `{"view": ..., "findings": ..., "values": ..., "files": ...}` and one line break.
     pub fn write(&self, out: &mut impl Write) -> io::Result<()> {
         write!(out, "{{\"view\":{},\"findings\":{{\"form\":\"findings-1\",\"file\":{},\"counts\":{{", self.system, Json::from(self.file.as_str()))?;
         for (n, level) in LEVELS.into_iter().enumerate() {
@@ -528,7 +620,7 @@ impl View {
         for (n, finding) in self.report.items().iter().enumerate() {
             write!(out, "{}{}", if n > 0 { "," } else { "" }, drawn.finding(finding))?;
         }
-        out.write_all(b"]}}\n")
+        writeln!(out, "]}},\"values\":{},\"files\":{}}}", self.values, self.files)
     }
 
     fn drawn(&self) -> Drawn<'_> {
@@ -573,34 +665,81 @@ impl Drawn<'_> {
     }
 }
 
+/// The fingerprint of a file: sha256 over its bytes.
+// To be replaced by the function of mm-format that the text editor brings.
+fn fingerprint(bytes: &[u8]) -> String {
+    let mut out = "sha256:".to_string();
+    for byte in Sha256::digest(bytes) {
+        out.push_str(&format!("{byte:02x}"));
+    }
+    out
+}
+
+/// The files of a project while a question about it is answered.
+pub(crate) struct Held {
+    /// `files-1`.
+    pub files: Json,
+    paths: Vec<PathBuf>,
+}
+
 impl Checker {
+    /// Read the files of the project once, so that the whole answer is about the same bytes as the fingerprints.
+    pub(crate) fn hold(&mut self, path: &Path) -> Held {
+        let name = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
+        let layout = name.strip_suffix(".yaml").map(|name| format!("{name}.layout.yaml"));
+        let (mut files, mut paths) = (serde_json::Map::new(), Vec::new());
+        for name in std::iter::once(name.clone()).chain(layout) {
+            let file = path.with_file_name(&name);
+            // A symbolic link may lead out of the folder. Whether it can be used is the question of its rule, so it stays as it is.
+            let bytes = if self.look(&file).is_some_and(|is_link| !is_link || file == path) { self.bytes(&file).ok() } else { None };
+            files.insert(name, bytes.as_deref().map(fingerprint).into());
+            if let Some(bytes) = bytes.filter(|_| !self.is_instead(&file)) {
+                self.read_instead(&file, Some(bytes));
+                paths.push(file);
+            }
+        }
+        Held { files: json!({ "form": "files-1", "files": files }), paths }
+    }
+
+    pub(crate) fn release(&mut self, held: &Held) {
+        for path in &held.paths {
+            self.read_from_disk(path);
+        }
+    }
+
     /// Check the project in `path`, a project file or a folder with a `project.yaml`, and write it out for a program that draws it.
     ///
     /// A project with errors, or one that cannot be read, has a view too. The error is a plain sentence:
     /// there is no such file, or it holds something else than a project.
     pub fn view(&mut self, path: &Path) -> Result<View, String> {
-        let is_folder = path.is_dir();
-        let path = if is_folder { path.join("project.yaml") } else { path.to_path_buf() };
-        let file = self.show(&path);
-        if !path.is_file() {
-            return Err(if is_folder { format!("this folder has no project.yaml: {}", file.trim_end_matches("project.yaml")) } else { format!("there is no such file: {file}") });
-        }
+        let path = self.project_file(path)?;
+        let held = self.hold(&path);
+        let view = self.view_of(&path, &held);
+        self.release(&held);
+        view
+    }
+
+    fn view_of(&mut self, path: &Path, held: &Held) -> Result<View, String> {
+        let file = self.show(path);
         let mut report = Report::new();
-        let mut system = None;
-        let data = self.read(&path, &mut report).map(|(data, _)| data);
-        if let Some(project) = data.filter(|data| is_in_part_folder(&path) || self.has_kind_of_its_name(&path, data, &mut report)) {
+        let (mut system, mut values) = (None, no_values());
+        let data = self.read(path, &mut report).map(|(data, _)| data);
+        if let Some(project) = data.filter(|data| is_in_part_folder(path) || self.has_kind_of_its_name(path, data, &mut report)) {
             if project.text("kind") != "project" {
                 return Err(format!("{file} is a file of kind {}, not a project", project.text("kind")));
             }
-            if let Some((mut model, layout)) = self.check_project(&path, &project, true, &mut report) {
-                let drawing = model.drawing.take().unwrap_or_default();
+            if let Some((mut model, layout)) = self.check_project(path, &project, true, &mut report) {
+                let mut drawing = model.drawing.take().unwrap_or_default();
+                drawing.know_copies(&project);
                 system = Pen::new(&model, &drawing).system(&file, &project, layout.as_ref());
-                if system.is_none() {
+                if system.is_some() {
+                    values = model.checker.values_of(&model, &drawing, &project);
+                } else {
                     let message = format!("the drawing of this system needs more than {} MiB when every assembly and every count is written out", MAX_VIEW / 1024 / 1024);
                     report.error("too-large", At::file(&file), message);
                 }
             }
         }
-        Ok(View { system: system.unwrap_or_else(|| unreadable(&file)), file, report })
+        Ok(View { system: system.unwrap_or_else(|| unreadable(&file)), file, report, values, files: held.files.clone() })
     }
 }

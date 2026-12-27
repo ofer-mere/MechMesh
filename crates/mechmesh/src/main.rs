@@ -1,5 +1,7 @@
 //! The MechMesh command line.
 
+mod library;
+
 use clap::{Args, Parser, Subcommand};
 use mm_check::{Checker, Places, Report, View, resolve};
 use std::io::{self, BufWriter, ErrorKind, Write};
@@ -23,8 +25,15 @@ enum Command {
         #[command(flatten)]
         folders: Folders,
     },
-    /// Print one project for a program that draws it, as JSON: the system written out, and the findings. The form is described in proto/.
+    /// Print one project for a program that draws it, as JSON: the system written out, the findings, the values of every thing, and the fingerprints of its files. The form is described in proto/.
     View {
+        /// A project file, or a folder with a project.yaml.
+        target: PathBuf,
+        #[command(flatten)]
+        folders: Folders,
+    },
+    /// Print everything that can be added to a project, as JSON: parts, links, and the values that each thing can have.
+    Library {
         /// A project file, or a folder with a project.yaml.
         target: PathBuf,
         #[command(flatten)]
@@ -74,6 +83,7 @@ fn main() -> ExitCode {
             },
             Err(why) => fail(&why),
         },
+        Command::Library { target, folders } => library::run(&target, &mut folders.checker()),
     }
 }
 

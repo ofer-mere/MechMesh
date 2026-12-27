@@ -66,6 +66,9 @@ fn every_fixture_of_the_app() {
         assert!(output.stderr.is_empty());
         assert_eq!(output.stdout.iter().filter(|b| **b == b'\n').count(), 1, "{name}: one line, with one line break at its end");
         let mut is: Json = serde_json::from_slice(&output.stdout).unwrap();
+        // Two more answers stand beside them, and tests/library.rs looks at the values.
+        let [values, files] = ["values", "files"].map(|name| is.as_object_mut().unwrap().remove(name).unwrap());
+        assert_eq!((&values["form"], &files["form"]), (&Json::from("values-1"), &Json::from("files-1")), "{name}");
         plain(&mut is);
         plain(&mut wanted);
         differences(&name, &is, &wanted, &mut wrong);

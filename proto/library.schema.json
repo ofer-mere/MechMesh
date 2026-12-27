@@ -57,7 +57,7 @@
       "properties": {
         "name": { "type": "string", "minLength": 1 },
         "count": { "type": ["integer", "null"], "minimum": 1, "description": "null: one port with this name. Else the ports are called name1, name2 and so on." },
-        "type": { "type": "string", "description": "A port type of the vocabulary." },
+        "type": { "type": ["string", "null"], "description": "A port type of the vocabulary. null: an assembly hands on a port that is not there." },
         "class": { "oneOf": [{ "$ref": "#/$defs/Word" }, { "type": "null" }], "description": "null: the type is not known, or it can be more than one." },
         "fields": { "$ref": "#/$defs/Fields", "description": "Only those about which this port says more than the general fields of a port." }
       }

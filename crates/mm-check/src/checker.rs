@@ -56,6 +56,8 @@ pub struct Checker {
     /// The spellings of units that count in quotes.
     pub(crate) written: WrittenUnits,
     pub places: Places,
+    /// Texts that count in the place of what is on the disk, by the path of the file. Nothing: as if there were no such file.
+    instead: HashMap<PathBuf, Option<Vec<u8>>>,
     /// The libraries that were read, by their folder.
     pub(crate) libraries: HashMap<PathBuf, Loading>,
     /// About how many bytes their definitions take.
@@ -97,7 +99,7 @@ impl Checker {
         let quantities = all_units.get("quantities").cloned().unwrap_or_else(Value::new_map);
         let units = Units::from_value(&quantities).unwrap_or_else(|e| panic!("the built-in vocabulary file units.yaml is wrong: {e}"));
         let places = Places { root: resolve(&places.root), core: resolve(&places.core), sources: places.sources };
-        Checker { schemas: Schemas::built_in(), vocab, protocols: Protocols::from_vocabulary(&words), quantities, units, written, places, libraries: HashMap::new(), memory: 0 }
+        Checker { schemas: Schemas::built_in(), vocab, protocols: Protocols::from_vocabulary(&words), quantities, units, written, places, instead: HashMap::new(), libraries: HashMap::new(), memory: 0 }
     }
 
     /// A path for a finding: from the root folder on, with `/`. A path outside the root is shown in full.
@@ -110,10 +112,44 @@ impl Checker {
         }
     }
 
+    /// From now on, this text counts as the content of the file, whatever is on the disk. Nothing: there is no such file.
+    /// So a project can be checked as it would be after a change, before anything is written.
+    pub fn read_instead(&mut self, path: &Path, text: Option<Vec<u8>>) {
+        self.instead.insert(path.to_path_buf(), text);
+    }
+
+    /// From now on, the file on the disk counts again.
+    pub(crate) fn read_from_disk(&mut self, path: &Path) {
+        self.instead.remove(path);
+    }
+
+    pub(crate) fn is_instead(&self, path: &Path) -> bool {
+        self.instead.contains_key(path)
+    }
+
+    /// The bytes of a file of the project or of a definition. Every such file is read here and nowhere else.
+    pub(crate) fn bytes(&self, path: &Path) -> Result<Vec<u8>, NotRead> {
+        match self.instead.get(path) {
+            Some(Some(text)) if text.len() as u64 > MAX_YAML => Err(NotRead::TooLarge(format!("the file would be larger than {} MiB, and that is the limit for a file of this kind", MAX_YAML / 1024 / 1024))),
+            Some(Some(text)) => Ok(text.clone()),
+            Some(None) => Err(NotRead::Unreadable("there is no such file".to_string())),
+            None => read_file(path, MAX_YAML),
+        }
+    }
+
+    /// Is there anything with this name? The answer says whether it is a symbolic link.
+    pub(crate) fn look(&self, path: &Path) -> Option<bool> {
+        match self.instead.get(path) {
+            Some(text) => text.as_ref().map(|_| false),
+            // Not `exists`, because a link that leads nowhere is no missing file.
+            None => path.symlink_metadata().ok().map(|facts| facts.is_symlink()),
+        }
+    }
+
     /// Strict reading and the shape check. Returns the data and its lines, or nothing after reporting why.
     pub fn read(&self, path: &Path, report: &mut Report) -> Option<(Value, Lines)> {
         let at = At::file(&self.show(path));
-        let (rule, why) = match read_file(path, MAX_YAML).map(String::from_utf8) {
+        let (rule, why) = match self.bytes(path).map(String::from_utf8) {
             Ok(Ok(text)) => return self.read_text(at, &text, report),
             Ok(Err(_)) => ("yaml", "the file cannot be read as UTF-8 text: stream did not contain valid UTF-8".to_string()),
             Err(NotRead::Unreadable(why)) => ("yaml", format!("the file cannot be read as UTF-8 text: {why}")),

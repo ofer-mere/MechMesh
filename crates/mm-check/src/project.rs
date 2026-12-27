@@ -151,7 +151,7 @@ impl Checker {
         let mut layout = None;
         for kind in ["layout", "lock", "local"] {
             let helper = path.with_file_name(format!("{name}.{kind}.yaml"));
-            if !helper.exists() {
+            if self.look(&helper).is_none() {
                 continue;
             }
             let Some((data, _)) = self.read(&helper, report) else { continue };

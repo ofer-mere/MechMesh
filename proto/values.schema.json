@@ -7,7 +7,7 @@
   "properties": {
     "form": { "const": "values-1", "description": "Name and version of this form. A reader refuses any other value." },
     "complete": { "type": "boolean", "description": "false: the project could not be read, or its values are too many to send. 'things' is then empty, and nothing can be changed in a panel." },
-    "things": { "type": "array", "items": { "$ref": "#/$defs/ThingValues" }, "description": "One entry for each thing of the system view, and one for each counted name, which stands for all its copies." }
+    "things": { "type": "array", "items": { "$ref": "#/$defs/ThingValues" }, "description": "One entry for each thing of the system view, and one for each counted name, which stands for all its copies. A port that an assembly hands on has the values of the port inside, and they are set there." }
   },
   "$defs": {
     "Thing": {
@@ -25,9 +25,10 @@
       "description": "Which value of a thing, as a list of names: [\"settings\", \"rate\"]. Never one text with dots, because a name can hold a dot itself."
     },
     "ThingValues": {
-      "type": "object", "additionalProperties": false, "required": ["on", "values"],
+      "type": "object", "additionalProperties": false, "required": ["on", "type", "values"],
       "properties": {
         "on": { "$ref": "#/$defs/Thing" },
+        "type": { "type": ["string", "null"], "description": "Which entry of the library answer has the fields of this thing; for a port, the entry of its part. Inside an assembly it can differ from the type in the system view, which is written as in the file of the assembly. null: only the general fields count." },
         "values": { "type": "array", "items": { "$ref": "#/$defs/Value" }, "description": "Each key at most once. For each key the library answer has a field that says what can be typed." }
       }
     },

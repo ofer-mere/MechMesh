@@ -18,6 +18,7 @@ pub mod library;
 mod links;
 pub mod model;
 mod networks;
+pub mod offer;
 mod paths;
 pub mod place;
 mod placing;
@@ -32,6 +33,7 @@ mod scenarios;
 #[cfg(test)]
 mod testing;
 pub mod values;
+mod values_out;
 pub mod view;
 mod wiring;
 pub mod wording;
@@ -39,5 +41,6 @@ mod written_units;
 
 pub use checker::{Checker, Places, resolve};
 pub use library::Library;
+pub use offer::Refused;
 pub use report::{Finding, Level, Report};
 pub use view::View;
