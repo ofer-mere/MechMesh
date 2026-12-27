@@ -252,7 +252,8 @@ fn bad_bodies(make: Make) {
 
 // ---- a source that does not know yet: the trait alone -----------------------------------------------------------------------------------
 
-/// Knows only what it was told so far, as the source of milestone 10. `Bodies` has no way yet to take one (progress file of M3-W3, "For the lead").
+/// Knows only what it was told so far, as the source of milestone 10. `Bodies` cannot take one yet: that constructor comes with
+/// milestone 10, its first user (ruling W3-2 in `M3-open-readings.md`).
 struct Told(Vec<(Time, Pose)>);
 
 impl PositionSource for Told {
