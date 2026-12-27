@@ -58,6 +58,22 @@ process.exitCode = r.status
 `,
   )
 
+const alive = (pid: number) => {
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch {
+    return false
+  }
+}
+/** Closes the window as its button does. Playwright's own close waits for the programs too. */
+const shut = async (app: ElectronApplication) => {
+  const pid = await app.evaluate(({ BrowserWindow }) => {
+    setTimeout(() => BrowserWindow.getAllWindows()[0]?.close())
+    return process.pid
+  })
+  return () => alive(pid)
+}
 const field = (page: Page, name: string) => page.locator(`[data-field="${name}"]`)
 const input = (page: Page, name: string) => field(page, name).locator('input')
 const quiet = (page: Page) => expect(page.getByText('Saving…')).toHaveCount(0)
@@ -336,6 +352,89 @@ test.describe('with the real program', () => {
     await page.keyboard.type('20min')
     await page.keyboard.press('Tab')
     await expect.poll(text, { timeout: 20_000 }).toContain('settings: { rate: 10Hz, accuracy: 3m, drift_time: 20min }')
+    expect(complaints).toEqual([])
+    await app.close()
+  })
+
+  for (const left of [true, false])
+    test(`type, Tab, type${left ? ', Tab' : ''}, close at once: both values are in the file`, async () => {
+      const { app, page, text } = await open(`close-${String(left)}`, { bin: (root) => slowly(root, 1500) })
+      await part(page, 'gps').click()
+      await input(page, 'rate').click()
+      await page.keyboard.type('10Hz')
+      await page.keyboard.press('Tab')
+      await page.keyboard.type('2m')
+      if (left) await page.keyboard.press('Tab')
+      expect(text()).toBe(SMALL)
+      const isOpen = await shut(app)
+      await expect(page.getByText('2 changes are still being saved. The window closes by itself.')).toBeVisible()
+      await expect.poll(isOpen, { timeout: 30_000 }).toBe(false)
+      expect(text()).toContain('settings: { rate: 10Hz, accuracy: 2m }')
+    })
+
+  test('a value that is refused while the window closes keeps it open, and what was lost stays until it is read', async () => {
+    const { app, page, text, file, complaints } = await open('close-refused', { bin: (root) => slowly(root, 1500) })
+    await part(page, 'gps').click()
+    await input(page, 'rate').click()
+    await page.keyboard.type('10Hz')
+    await page.keyboard.press('Tab')
+    await page.keyboard.type('2m')
+    await page.keyboard.press('Tab')
+    const theirs = SMALL.replace('# the receiver', '# theirs')
+    writeFileSync(file, theirs)
+    const isOpen = await shut(app)
+    const lost = page.locator('.messages .lost')
+    await expect(lost).toHaveCount(2, { timeout: 20_000 })
+    await expect(lost.nth(0)).toContainText('The file was changed outside. Earlier steps can no longer be undone here, and this change was not made. 1 further action was not done.')
+    await expect(lost.nth(1)).toContainText('The window stayed open, because something that you asked for was not done.')
+    await expect(page.getByText('The window closes by itself')).toHaveCount(0)
+    expect(isOpen()).toBe(true)
+    expect(text()).toBe(theirs)
+    // What was typed is still there. One more change that is done takes no message away.
+    await expect(input(page, 'rate')).toHaveValue('10Hz')
+    await expect(input(page, 'accuracy')).toHaveValue('2m')
+    await expect(field(page, 'accuracy').locator('.not-saved')).toContainText('1 further action was not done')
+    await input(page, 'rate').focus()
+    await page.keyboard.press('Enter')
+    await expect.poll(text, { timeout: 20_000 }).toContain('rate: 10Hz')
+    await quiet(page)
+    await expect(lost).toHaveCount(2)
+    await page.screenshot({ path: `${pictures}lost.png` })
+    await lost.nth(0).getByRole('button').click()
+    await expect(lost).toHaveCount(1)
+    await expect(lost).toContainText('The window stayed open')
+    await lost.getByRole('button').click()
+    await expect(lost).toHaveCount(0)
+    expect(complaints).toEqual([])
+    await app.close()
+  })
+
+  test('a program that breaks down: our sentence, and what it wrote stands behind "Details" as text', async () => {
+    const wrote = "thread 'main' panicked at <img src=x>"
+    const { app, page, text, complaints } = await open('details', {
+      bin: (root) => {
+        const file = slowly(root, 0)
+        writeFileSync(file, readFileSync(file, 'utf8').replace("if (process.argv[2] === 'edit')", `if (process.argv[2] === 'edit') { process.stderr.write(${JSON.stringify(wrote)}); process.exit(101) }\nif (process.argv[2] === 'edit')`))
+        return file
+      },
+    })
+    await part(page, 'gps').click()
+    await input(page, 'rate').fill('10Hz')
+    await page.keyboard.press('Enter')
+    const details = page.locator('.messages details')
+    await expect(details).toHaveCount(1)
+    await expect(page.getByText(wrote)).toBeHidden()
+    await details.getByText('Details').click()
+    await expect(details.locator('.as-written')).toHaveText(wrote)
+    await expect(page.getByRole('alert')).toHaveCount(1)
+    await expect(page.getByRole('alert').locator('p').first()).not.toContainText('panicked')
+    expect(await page.locator('.app img').count()).toBe(0)
+    await expect(input(page, 'rate')).toHaveValue('10Hz')
+    await expect(field(page, 'rate').locator('.not-saved')).toBeVisible()
+    await page.screenshot({ path: `${pictures}details.png` })
+    expect(text()).toBe(SMALL)
+    await page.getByRole('alert').getByRole('button', { name: 'Close' }).click()
+    await expect(details).toHaveCount(0)
     expect(complaints).toEqual([])
     await app.close()
   })

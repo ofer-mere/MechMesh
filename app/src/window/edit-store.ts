@@ -270,6 +270,8 @@ export const useEditStore = create<EditStore>()((set, get) => {
 
   if (typeof window !== 'undefined')
     maybe().onClosing?.((saving) => {
+      // What stands in an input and was not left yet is sent too: at the first question, and before the window would close.
+      if (saving !== null && (get().closing === null || count.unfinished === 0) && typeof document !== 'undefined' && document.activeElement instanceof HTMLElement) document.activeElement.blur()
       if (saving === null) {
         set({ closing: null })
         lose('The window stayed open, because something that you asked for was not done.', null, false)
