@@ -483,9 +483,10 @@ pub type Outputs = BTreeMap<String, BTreeMap<String, Value>>;
 #[serde(from = "WrittenLinkState", into = "WrittenLinkState")]
 pub struct LinkState {
     pub counters: Counters,
-    /// False while it is cut.
+    /// The link's output with the name `up` if it has one, else true. So a cut cable that cannot say it is `true` here.
     pub up: bool,
-    /// What the engine and the session measure at this link: `Engine::link_outputs`, the delays and the share that arrived.
+    /// What the engine and the session measure at this link: `Engine::link_outputs`, the delays and the share that arrived. A value of one port
+    /// has the key `<full name of the port>.<name>`.
     pub outputs: BTreeMap<String, Value>,
 }
 

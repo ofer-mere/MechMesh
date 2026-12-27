@@ -7,7 +7,7 @@
 use crate::Speed;
 use crate::lines::given;
 pub use crate::lines::{Files, LifeEvent, LinkState, Reason, VerdictWord};
-use mm_contract::{AskedRecord, TestResult, Value};
+use mm_contract::{Asked, AskedRecord, TestResult, Value};
 use mm_types::{Count, Seed, Time};
 use serde::{Deserialize, Deserializer, Serialize, Serializer, de::Error};
 use std::collections::BTreeMap;
@@ -64,6 +64,15 @@ pub struct ReportFile {
     pub events: Vec<AskedRecord>,
     /// The events by hand, each as one line for `events` of a scenario. Pasted into the project file they give the same run.
     pub by_hand: Vec<String>,
+    /// The events of the file whose moment lies after the end. They did nothing.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub too_late: Vec<Asked>,
+    /// Given exactly when MechMesh made this scenario itself, to break every link.
+    #[serde(default, deserialize_with = "given", skip_serializing_if = "none")]
+    pub generated: Option<GeneratedPart>,
+    /// The links that the generated scenario cannot break, each with a sentence that says why.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub not_broken: Vec<NotBrokenLink>,
     pub links: BTreeMap<String, LinkState>,
     pub lives: Vec<LifeEvent>,
     pub notes: Vec<String>,
@@ -86,6 +95,42 @@ impl Serialize for ReportFile {
     fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
         ReportFile::serialize(self, s)
     }
+}
+
+/// What the generated scenario did.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GeneratedPart {
+    /// By moment.
+    pub stretches: Vec<StretchLine>,
+}
+
+/// One link in one state for some time.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StretchLine {
+    pub link: String,
+    pub kind: StretchWord,
+    #[serde(rename = "from_ns")]
+    pub from: Time,
+    #[serde(rename = "to_ns")]
+    pub to: Time,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum StretchWord {
+    Slow,
+    Normal,
+    Cut,
+    Repaired,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NotBrokenLink {
+    pub link: String,
+    pub why: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -249,7 +294,7 @@ mod tests {
     #[test]
     fn the_samples_of_milestone_3() {
         assert_eq!(check::<Actions>("actions/actions"), (2, 5));
-        assert_eq!(check::<ReportFile>("report/report"), (2, 5));
+        assert_eq!(check::<ReportFile>("report/report"), (3, 8));
         assert_eq!(check::<Tests>("tests/tests"), (1, 2));
         assert_eq!(check::<CallLine>("control/call"), (4, 2));
         assert_eq!(check::<Answer>("control/answer"), (6, 3));
