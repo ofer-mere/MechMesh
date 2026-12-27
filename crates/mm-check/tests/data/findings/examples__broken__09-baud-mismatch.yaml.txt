@@ -2,6 +2,6 @@ placeholder[generic-parts] examples/broken/09-baud-mismatch.yaml: 2 parts are ge
 notice[generic-links] examples/broken/09-baud-mismatch.yaml: 1 links have a type with invented default values: gps_cable (serial-cable)
 error[must-match] examples/broken/09-baud-mismatch.yaml gps_cable: baud must be the same everywhere: gps.uart has 38400, bridge.serial has 115200
 not-checked[sky] examples/broken/09-baud-mismatch.yaml gps: world.sky.positioning is not given, so nobody knows which satellites it will see
-notice[cannot-run-yet] examples/broken/09-baud-mismatch.yaml: can be checked, but not run: the code of 2 parts and 1 links does not exist yet (gnss-receiver, serial-ip-bridge, serial-wire)
+notice[cannot-run-yet] examples/broken/09-baud-mismatch.yaml: can be checked, but not run: the code of 2 parts does not exist yet (gnss-receiver, serial-ip-bridge)
 1 errors, 0 warnings, 1 not checked, 1 about invented values, 2 to know
 exit 1
