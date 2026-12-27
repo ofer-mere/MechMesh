@@ -1,5 +1,5 @@
-import { useEffect, useRef } from 'react'
 import type { Operation } from '../shared/editing'
+import { Ask } from './Ask'
 import { sendAgain } from './panel/typed-store'
 import { useEditStore, type Question as Asked } from './edit-store'
 import { visible } from '../map/visible'
@@ -17,12 +17,6 @@ export function Question() {
 function Dialog({ question }: { question: Asked }) {
   const { apply, breakLock, closeQuestion, message } = useEditStore()
   const { refusal, ops, asked } = question
-  const dialog = useRef<HTMLDialogElement>(null)
-  useEffect(() => {
-    const shown = dialog.current
-    shown?.showModal()
-    return () => { shown?.close() }
-  }, [])
   const no = closeQuestion
   const yes = () => {
     no()
@@ -45,20 +39,17 @@ function Dialog({ question }: { question: Asked }) {
   )
   const goes = uses.filter((u) => u.goes)
   const stays = uses.filter((u) => !u.goes)
+  const removes = question.kind === 'has-uses'
   return (
-    <dialog
-      ref={dialog}
-      className="question"
-      aria-labelledby="question-title"
-      onCancel={(e) => {
-        e.preventDefault()
-        no()
-      }}
-      onKeyDown={(e) => { e.stopPropagation() }} // the keys of the window behind it do nothing now
+    <Ask
+      title={removes ? refusal.text : 'Another MechMesh may be writing this project. Remove the lock?'}
+      no={removes ? 'Keep everything' : 'No'}
+      yes={removes ? 'Remove them all' : ops.length > 0 ? 'Remove the lock and try again' : 'Remove the lock'}
+      onNo={no}
+      onYes={yes}
     >
-      {question.kind === 'has-uses' ? (
+      {removes ? (
         <>
-          <h2 id="question-title">{visible(refusal.text)}</h2>
           {goes.length > 0 && <p>These lines will be removed too:</p>}
           {goes.length > 0 && list(goes)}
           {stays.length > 0 && <p>These lines stay, because the file belongs to one PC. Change them yourself:</p>}
@@ -67,20 +58,11 @@ function Dialog({ question }: { question: Asked }) {
         </>
       ) : (
         <>
-          <h2 id="question-title">Another MechMesh may be writing this project. Remove the lock?</h2>
           <p>Remove it only if no other MechMesh is open with this project.</p>
           <p className="said">{visible(refusal.text)}</p>
         </>
       )}
       {message !== null && message !== refusal.text && <p>{visible(message)}</p>}
-      <div className="answers">
-        <button type="button" className="button primary" autoFocus onClick={no}>
-          {question.kind === 'has-uses' ? 'Keep everything' : 'No'}
-        </button>
-        <button type="button" className="button danger" onClick={yes}>
-          {question.kind === 'has-uses' ? 'Remove them all' : ops.length > 0 ? 'Remove the lock and try again' : 'Remove the lock'}
-        </button>
-      </div>
-    </dialog>
+    </Ask>
   )
 }

@@ -1,8 +1,8 @@
 // What an independent reader found in the window (27 December 2026), one test for each finding, with the real program.
-import { readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
-import { drawingGround, hold, middle, REAL, settled, shut, slowly, start } from './open'
+import { between, drawingGround, hold, middle, REAL, settled, shut, slowly, start } from './open'
 
 test.skip(REAL === undefined, 'MECHMESH_REAL_BIN names no real mechmesh program')
 
@@ -166,4 +166,69 @@ test('S2: Ctrl+Z more often than there are steps does nothing, and Ctrl+Y after 
   await quiet(page)
   await expect.poll(g.text).toContain('seed: 5')
   await expect(page.getByRole('alert')).toHaveCount(0)
+})
+
+const WRONG = 'format: 1\nkind: layout\ncomponents:\n  gps:\n    at: ["a", {}]\n'
+const offer = (page: Page) => page.getByRole('button', { name: 'Throw the drawing away and arrange again' })
+
+test('S4: a drawing that cannot be read: the window says which file and why, and asks before it gives the drawing up', async () => {
+  const g = robot('s4')
+  writeFileSync(g.layout, WRONG)
+  const { page } = await start(g.folder, g.env)
+  await settled(page)
+  const trouble = page.locator('.layout-trouble')
+  await expect(trouble).toContainText("project.layout.yaml, line 5: components.gps.at.0: 'a' is not of type 'number'")
+  await expect(page.locator('.findings')).toContainText('Line 5 of project.layout.yaml')
+  await offer(page).click()
+  const question = page.locator('dialog.question')
+  await expect(question).toContainText('Nothing of the project itself changes.')
+  await question.getByRole('button', { name: 'Keep the file' }).click()
+  await expect(question).toHaveCount(0)
+  expect(readFileSync(g.layout, 'utf8')).toBe(WRONG)
+  // The program of 27 December 2026 refuses to forget what it cannot read. Its sentence is shown, and nothing is lost.
+  // When it can do it, this ends in the same state as the next test, and these lines go.
+  await offer(page).click()
+  await question.getByRole('button', { name: 'Throw it away' }).click()
+  await expect(page.locator('.messages .refused', { hasText: 'project.layout.yaml cannot be read' })).toHaveCount(1)
+  expect(readFileSync(g.layout, 'utf8')).toBe(WRONG)
+  expect(g.text()).toBe(ROBOT)
+})
+
+test('S4: with a program that can forget such a drawing, the boxes can be moved again', async () => {
+  const g = robot('s4-forgets')
+  writeFileSync(g.layout, WRONG)
+  // Stands for that program: it puts a drawing there that can be read, and then lets the real one forget it.
+  const bin = between(
+    resolve(g.folder, '..'),
+    `import { spawnSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import { readFileSync, writeFileSync } from 'node:fs'
+let input = process.argv.includes('--request') ? readFileSync(0, 'utf8') : ''
+if (input.includes('"forget":true')) {
+  const good = 'format: 1\\nkind: layout\\ncomponents:\\n  gps: { at: [1, 2] }\\n'
+  writeFileSync(${JSON.stringify(g.layout)}, good)
+  const request = JSON.parse(input)
+  request.made_for['project.layout.yaml'] = 'sha256:' + createHash('sha256').update(good).digest('hex')
+  input = JSON.stringify(request)
+}
+const env = { ...process.env }
+delete env.ELECTRON_RUN_AS_NODE
+const r = spawnSync(${JSON.stringify(REAL ?? '')}, process.argv.slice(2), { input, env, maxBuffer: 1 << 28 })
+process.stdout.write(r.stdout)
+process.stderr.write(r.stderr)
+process.exitCode = r.status
+`,
+  )
+  const { page } = await start(g.folder, { ...g.env, MECHMESH_BIN: bin })
+  await settled(page)
+  await offer(page).click()
+  await page.locator('dialog.question').getByRole('button', { name: 'Throw it away' }).click()
+  await expect(page.locator('.layout-trouble')).toHaveCount(0)
+  await expect(page.locator('.findings')).not.toContainText('project.layout.yaml')
+  await quiet(page)
+  const at = await middle(page, '[data-part="gps"] .head')
+  await hold(page, at, { x: at.x + 200, y: at.y + 60 })
+  await page.mouse.up()
+  await expect.poll(() => existsSync(g.layout) && readFileSync(g.layout, 'utf8')).toContain('gps')
+  expect(g.text()).toBe(ROBOT)
 })
