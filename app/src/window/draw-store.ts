@@ -139,6 +139,15 @@ function under({ x, y }: Point): Pick<Pull, 'over' | 'part'> {
 
 const FAR = 4 // so many pixels make a drag out of a click
 
+/** The end of a line is no click, also when the mouse is let go where it went down: it must not open a card. */
+function noClick() {
+  const swallow = (c: MouseEvent) => { c.stopPropagation() }
+  const done = () => { setTimeout(() => { window.removeEventListener('click', swallow, true) }) } // the click comes right after
+  window.addEventListener('click', swallow, true)
+  window.addEventListener('pointerup', done, { once: true })
+  window.addEventListener('pointercancel', done, { once: true })
+}
+
 /**
  * The mouse went down on a port or on the end of a cable. A line begins as soon as the mouse has moved a little; until
  * then it may be a click. `start` is the place that stays: the port, or the other end of the cable.
@@ -159,6 +168,7 @@ export function pullFrom(e: React.PointerEvent, start: Element, port: string, pl
     if (!begun) {
       if (Math.hypot(to.x - first.x, to.y - first.y) < FAR) return
       begun = true
+      noClick()
       store.begin({ port, plug, from: from(to), to })
     }
     store.move({ from: from(to), to, ...under(to) })

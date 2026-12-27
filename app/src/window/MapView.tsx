@@ -63,7 +63,7 @@ const PartNode = memo(function PartNode({ data: { box, marks, chosen } }: NodePr
   const words = realismWords(part.way, part.realism)
   const editable = useEditStore((s) => s.editable)
   const verdicts = useVerdicts()
-  const from = useEditStore((s) => s.drag?.port)
+  const from = useEditStore((s) => (s.drag && partOfPort(s.drag.port) === part.path ? s.drag.port : null)) // only this box is drawn again
   const isOver = useDrawStore((s) => s.pull !== null && s.pull.part === part.path)
   return (
     <>
@@ -246,13 +246,33 @@ function labelSpot(points: readonly Point[]): Point {
   return best
 }
 
+/** Where the grip near the first or the last point of a cable is. The box covers what is not outside it. */
+function gripSpot(points: readonly Point[], end: 0 | 1): Point | null {
+  const [at, next] = end === 0 ? [points[0], points[1]] : [points.at(-1), points.at(-2)]
+  if (!at || !next) return null
+  const far = Math.hypot(next.x - at.x, next.y - at.y) || 1
+  const out = Math.min(8, far / 2) / far
+  return { x: at.x + (next.x - at.x) * out, y: at.y + (next.y - at.y) * out }
+}
+
+/** The name of a short cable stands above it, because it would cover the grips. The width of the text is a guess. */
+function clearOfGrips(spot: Point, text: string, points: readonly Point[]): Point {
+  const half = text.length * 3.4 + 14
+  const covers = ([0, 1] as const).some((end) => {
+    const g = gripSpot(points, end)
+    return g !== null && Math.abs(g.x - spot.x) < half && Math.abs(g.y - spot.y) < 16
+  })
+  return covers ? { x: spot.x, y: Math.min(...points.map((p) => p.y)) - 18 } : spot
+}
+
 const LineEdge = memo(function LineEdge({ data }: EdgeProps<Edge<LineData>>) {
   if (!data) return null
   const { line, mark, chosen, quiet } = data
   const { link } = line
   const bad = !line.fits || mark?.level === 'error'
-  const spot = labelSpot(line.points)
   const cable = !linkHasNode(link)
+  const middle = labelSpot(line.points)
+  const spot = cable ? clearOfGrips(middle, nameOf(link), line.points) : middle
   return (
     <g data-line={line.id} data-of={link.path}>
       <BaseEdge path={rounded(line.points)} interactionWidth={14} className={`wire ${link.shape} ${quiet ? 'quiet-line' : ''}${bad ? ' bad' : ''}${chosen ? ' chosen' : ''}`} />
@@ -281,19 +301,17 @@ function CableEnds({ line }: { line: Line }) {
   const { link, points } = line
   const ports = link.ends.map((e) => `${e.part}.${e.port}`)
   if (!editable || points.length < 2) return null
-  return [0, 1].map((n) => {
-    const [at, next] = n === 0 ? [points[0], points[1]] : [points.at(-1), points.at(-2)]
+  return ([0, 1] as const).map((n) => {
+    const at = gripSpot(points, n)
     const [leaves, stays] = [ports[n], ports[1 - n]]
-    if (!at || !next || leaves === undefined || stays === undefined) return null
-    const far = Math.hypot(next.x - at.x, next.y - at.y) || 1
-    const out = Math.min(8, far / 2) / far // the box covers what is not outside it
+    if (!at || leaves === undefined || stays === undefined) return null
     return (
       <circle
         key={n}
         className="grip nopan"
         data-end={leaves}
-        cx={at.x + (next.x - at.x) * out}
-        cy={at.y + (next.y - at.y) * out}
+        cx={at.x}
+        cy={at.y}
         r={6}
         onPointerDown={(e) => {
           e.stopPropagation()
@@ -388,7 +406,8 @@ function Flow({ view, findings }: { view: SystemView; findings: readonly Finding
   const [far, setFar] = useState(false)
   const [hadBoxes] = useState(view.parts.length > 0) // else the first part of a new project would jump to the middle
   useOnViewportChange({ onChange: ({ zoom }) => { setFar(zoom < 0.56) } })
-  const { editable, apply } = useEditStore()
+  const editable = useEditStore((s) => s.editable)
+  const apply = useEditStore((s) => s.apply)
   const classes = useEditStore((s) => s.library?.classes)
   const partTypes = useEditStore((s) => s.library?.parts)
   const quiet = useMemo(() => quietClasses(classes ?? []), [classes])
@@ -537,9 +556,10 @@ function Flow({ view, findings }: { view: SystemView; findings: readonly Finding
 }
 
 function Tools({ placed }: { placed: boolean }) {
-  const { editable, apply } = useEditStore()
+  const editable = useEditStore((s) => s.editable)
+  const apply = useEditStore((s) => s.apply)
   const chosen = useStore((s) => s.chosen)
-  const { openList, said } = useDrawStore()
+  const said = useDrawStore((s) => s.said)
   const canConnect = chosen?.kind === 'port' || chosen?.kind === 'part'
   const flow = useReactFlow()
   const [legend, setLegend] = useState(false)
@@ -560,7 +580,7 @@ function Tools({ placed }: { placed: boolean }) {
       <button type="button" onClick={() => void flow.fitView({ ...WHOLE, ...time() })}>Show everything</button>
       {editable && (
         <>
-          <button type="button" disabled={!canConnect} title={canConnect ? 'Join a port of the chosen part, from a list (C)' : 'Choose a part or a port first'} onClick={() => { if (canConnect) openList(chosen.path) }}>Connect to…</button>
+          <button type="button" disabled={!canConnect} title={canConnect ? 'Join a port of the chosen part, from a list (C)' : 'Choose a part or a port first'} onClick={() => { if (canConnect) useDrawStore.getState().openList(chosen.path) }}>Connect to…</button>
           <button type="button" disabled={!placed} title={placed ? 'Forget where the boxes were put, and arrange them again' : 'The app has arranged all boxes'} onClick={() => { apply([{ place: { forget: true } }]) }}>Arrange again</button>
         </>
       )}

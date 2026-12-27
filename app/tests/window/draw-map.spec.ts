@@ -94,6 +94,16 @@ test('each verdict has its own sign and its sentence, and a drop does what the v
   await expect(page.locator('.pulling')).toHaveCount(0)
   await page.mouse.up()
   expect(edits()).toHaveLength(4)
+  // A line that ends where it began is no click either.
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.card')).toHaveCount(0)
+  await hold(page, from, shift(from, 9, 2))
+  await page.keyboard.press('Escape')
+  await page.mouse.up()
+  await page.waitForTimeout(200)
+  await expect(page.locator('.card')).toHaveCount(0)
+  await page.mouse.click(from.x, from.y) // and the next click is one again
+  await expect(page.locator('.card')).toBeVisible()
   expect(complaints).toEqual([])
   await app.close()
 })
@@ -221,7 +231,7 @@ test('the parts list: search, drag to the map, Enter beside the chosen part', as
   await page.mouse.move(spot.x, spot.y, { steps: 8 })
   await page.mouse.up()
   await expect(page.locator('[data-part="x_strange"]')).toBeVisible()
-  const [ops] = edits() as Record<string, unknown>[][]
+  const [ops] = edits()
   expect(ops?.[0]).toEqual({ 'add-part': { type: 'lib/x-strange', name: 'x_strange', body: 'operator' } })
   expect((ops?.[1] as { place: { places: { on: { path: string } }[] } }).place.places[0]?.on.path).toBe('x_strange')
   const box = await page.locator('[data-part="x_strange"]').boundingBox()
@@ -373,7 +383,7 @@ for (const { what, fill, from, limit } of [
       )
       await page.waitForTimeout(100) // the listener is there
       await page.mouse.move(spot.x + 9, spot.y + 9)
-      times.push(await time)
+      times.push(await Promise.race([time, page.waitForTimeout(9000).then(() => { throw new Error('no verdicts') })]))
       await page.keyboard.press('Escape')
       await page.mouse.up()
       await expect(page.locator('.react-flow .sign')).toHaveCount(0)
