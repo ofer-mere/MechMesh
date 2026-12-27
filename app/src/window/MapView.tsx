@@ -12,6 +12,7 @@ import {
   type Edge,
   type EdgeProps,
   type FitViewOptions,
+  type ReactFlowProps,
   type Node,
   type NodeProps,
 } from '@xyflow/react'
@@ -398,6 +399,7 @@ function thingOf(box: Box): Thing {
 
 const calm = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
 const WHOLE: FitViewOptions = { padding: { top: '28px', left: '28px', right: '28px', bottom: '66px' }, maxZoom: 1 } // the buttons stand at the bottom
+const GRID: [number, number] = [STEP, STEP]
 const CARD = 356 // the card lies over the right side of the map
 
 function Flow({ view, findings }: { view: SystemView; findings: readonly Finding[] }) {
@@ -495,8 +497,25 @@ function Flow({ view, findings }: { view: SystemView; findings: readonly Finding
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reveal])
 
+  // React Flow draws every box and line again when it gets a new function, so while a box is dragged these stay the same.
+  const handlers = useMemo(() => ({
+    onNodesChange: (changes) => {
+      for (const c of changes) if (c.type === 'position' && c.dragging && c.position) setHeld({ id: c.id, at: c.position })
+    },
+    onNodeDragStop: (_, n) => {
+      const { box } = n.data
+      setHeld(null)
+      if ((box.kind !== 'part' && box.kind !== 'link') || (n.position.x === box.x && n.position.y === box.y)) return
+      put({ kind: box.kind, path: box.kind === 'part' ? box.part.path : box.link.path, ...n.position })
+    },
+    onNodeClick: (_, n) => { choose(thingOf(n.data.box)) },
+    onEdgeClick: (_, e) => { if (e.data) choose({ kind: 'link', path: e.data.line.link.path }) },
+    onPaneClick: () => { choose(null) },
+  } satisfies Partial<ReactFlowProps<Node<Data<Box>>, Edge<LineData>>>), [put, choose])
+
   return (
     <ReactFlow
+      {...handlers}
       className={far ? 'far' : ''}
       nodes={nodes}
       edges={edges}
@@ -504,18 +523,9 @@ function Flow({ view, findings }: { view: SystemView; findings: readonly Finding
       edgeTypes={edgeTypes}
       nodesDraggable={false}
       snapToGrid
-      snapGrid={[STEP, STEP]}
+      snapGrid={GRID}
       nodeDragThreshold={4}
       disableKeyboardA11y
-      onNodesChange={(changes) => {
-        for (const c of changes) if (c.type === 'position' && c.dragging && c.position) setHeld({ id: c.id, at: c.position })
-      }}
-      onNodeDragStop={(_, n) => {
-        const { box } = n.data
-        setHeld(null)
-        if ((box.kind !== 'part' && box.kind !== 'link') || (n.position.x === box.x && n.position.y === box.y)) return
-        put({ kind: box.kind, path: box.kind === 'part' ? box.part.path : box.link.path, ...n.position })
-      }}
       onDragOver={(e) => { if (editable && e.dataTransfer.types.includes(PART_TYPE)) e.preventDefault() }}
       onDrop={(e) => {
         const type = e.dataTransfer.getData(PART_TYPE)
@@ -531,9 +541,6 @@ function Flow({ view, findings }: { view: SystemView; findings: readonly Finding
       maxZoom={2}
       fitView={hadBoxes}
       fitViewOptions={WHOLE}
-      onNodeClick={(_, n) => { choose(thingOf((n.data).box)) }}
-      onEdgeClick={(_, e) => { if (e.data) choose({ kind: 'link', path: (e.data).line.link.path }) }}
-      onPaneClick={() => { choose(null) }}
       onKeyDown={(e) => {
         // A box or cable that has the focus: Enter chooses it, C opens the list "Connect to…".
         const connects = e.key === 'c' && !e.ctrlKey && !e.metaKey && !e.altKey && editable
