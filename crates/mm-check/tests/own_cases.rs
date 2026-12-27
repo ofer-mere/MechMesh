@@ -398,15 +398,53 @@ fn the_cases_are_complete() {
     assert!(own().join("work-limit/case.txt").is_file());
 }
 
-/// The findings of a generated project, or a failure after ten seconds (design 7.1: no input inside the
-/// size limits above 10 s; the three known ones are meant to take less than 2 s, in a release build).
-fn in_time(folder: PathBuf) -> Vec<Finding> {
+/// The rule: no input inside the size limits takes more than 10 s of work (design 7.1; the three known ones are meant to
+/// take less than 2 s, in a release build). It counts the time of the processor, so other programs on the PC do not matter.
+const MOST_WORK: Duration = Duration::from_secs(10);
+/// No rule: after so long by the clock on the wall, a check that hangs ends the test.
+const HANGS: Duration = Duration::from_secs(120);
+
+/// The time that a processor has worked for this thread, as Linux counts it.
+fn processor_time() -> Option<Duration> {
+    let text = fs::read_to_string("/proc/thread-self/schedstat").ok()?;
+    text.split_whitespace().next()?.parse().ok().map(Duration::from_nanos)
+}
+
+/// What `check` gives, if a processor worked for it no longer than `most`. Where nobody counts that, the clock on the wall decides.
+fn within<T: Send + 'static>(most: Duration, check: impl FnOnce() -> T + Send + 'static) -> Result<T, String> {
     let (send, receive) = mpsc::channel();
-    let start = Instant::now();
-    std::thread::spawn(move || send.send(findings(&folder, "project.yaml")));
-    let got = receive.recv_timeout(Duration::from_secs(10)).expect("the check took more than 10 s, or stopped with a panic");
-    println!("took {:?}", start.elapsed());
-    got
+    std::thread::spawn(move || {
+        let (start, before) = (Instant::now(), processor_time());
+        let got = check();
+        let worked = processor_time().zip(before).map(|(after, before)| after - before);
+        send.send((got, worked, start.elapsed()))
+    });
+    let (got, worked, waited) = receive.recv_timeout(HANGS).map_err(|_| format!("no answer after {HANGS:?}, or it stopped with a panic"))?;
+    println!("worked {worked:?}, took {waited:?}");
+    let worked = worked.unwrap_or(waited);
+    if worked > most { Err(format!("the check worked for {worked:?}, and {most:?} is the most")) } else { Ok(got) }
+}
+
+/// The findings of a generated project, or a failure if the check works too long.
+fn in_time(folder: PathBuf) -> Vec<Finding> {
+    within(MOST_WORK, move || findings(&folder, "project.yaml")).unwrap_or_else(|why| panic!("{why}"))
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn control_only_work_counts() {
+    let most = Duration::from_millis(300);
+    // A slow checker fails: the same check again and again, until a processor worked twice as long as allowed.
+    let folder = many_ports("control-slow", 20, 1);
+    let slow = move || {
+        let start = processor_time().expect("Linux counts it");
+        while processor_time().unwrap() - start < 2 * most {
+            findings(&folder, "project.yaml");
+        }
+    };
+    assert!(within(most, slow).unwrap_err().contains("is the most"));
+    // Waiting is no work. So does a check wait when other programs have the processor.
+    assert_eq!(within(most, move || std::thread::sleep(3 * most)), Ok(()));
 }
 
 fn heavy_project(folder: &Path, libraries: &str, rest: &str) {
