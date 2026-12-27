@@ -88,6 +88,7 @@ impl Report {
                     Order::Reversed => "reversed".to_string(),
                     Order::Shuffled(seed) => format!("shuffled:{seed}"),
                 },
+                "speed": how.speed,
                 "parts": hosting,
             },
             "pc": {

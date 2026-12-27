@@ -343,7 +343,7 @@ fn what_is_not_simulated_is_told() {
         assert!(notes.len() == 1 && notes[0].contains(word), "{word:?}: {notes:?}");
     };
     one(&[("project.yaml", "", "variants: { slow: { gps.rate: 1Hz } }")], "variants (slow). This run was the project without them");
-    one(&[("project.yaml", "", "time: { mode: paced, pace: 2 }")], "as fast as possible");
+    one(&[("project.yaml", "", "time: { mode: fast, pace: 2 }")], "the pace was not used");
     one(&[("project.yaml", gps, text!("{gps}, ports: {{ uart: {{ receive_buffer: 128B }} }}"))], "receive_buffer (128B) is not simulated yet");
     one(&[("project.yaml", gps, "box: { type: unknown, has_ports: { a: { type: uart, level: 3.3V, baud: 9600 } } }\n  gps: { type: mine/sensor")], "box has only ports");
     one(&[("project.yaml", gps, text!("{gps}, way: none"))], "gps is left out");

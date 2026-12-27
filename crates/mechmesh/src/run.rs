@@ -1,10 +1,10 @@
-//! `mechmesh run`: one run of a project, from its start to its end, as fast as possible.
+//! `mechmesh run`: one run of a project, from its start to its end.
 
 use crate::{fail, print};
 use mm_check::{Checker, Places, resolve};
 use mm_contract::Verdict;
 use mm_host::{Starts, TRUSTING_MEANS};
-use mm_session::{CannotStart, How, Lists, Order, Processes, Report, Wishes, prepare};
+use mm_session::{CannotStart, How, Lists, Order, Processes, Report, Speed, Wishes, prepare};
 use mm_types::{Time, Units, Value};
 use std::io::{self, ErrorKind, Write};
 use std::path::{Path, PathBuf};
@@ -23,6 +23,9 @@ pub struct Args {
     /// How long the run lasts in simulated time, for example 10s. Default: the duration of the scenario.
     #[arg(long = "for", value_name = "TIME")]
     length: Option<String>,
+    /// How fast simulated time goes: a number from 0.0001 to 1000 (1 is real time), or max. It changes no recording. Default: time.pace of the project, or else max.
+    #[arg(long)]
+    speed: Option<Speed>,
     /// Where the parts of this program run: all in one process, or each in a process of its own. It changes no recording.
     #[arg(long, value_enum, default_value_t = InProcesses::One)]
     processes: InProcesses,
@@ -50,7 +53,7 @@ fn order(text: &str) -> Result<Order, String> {
 
 /// A folder that came with this program. Not from the current folder and not from the environment: a downloaded folder could then bring
 /// its own core library, with code in it.
-fn beside_the_program(name: &str) -> Option<PathBuf> {
+pub(crate) fn beside_the_program(name: &str) -> Option<PathBuf> {
     let program = std::env::current_exe().and_then(|p| p.canonicalize()).ok()?;
     Some(program.parent()?.join(name)).filter(|folder| folder.is_dir())
 }
@@ -64,7 +67,7 @@ fn length(text: &str, units: &Units) -> Result<Time, String> {
 
 pub fn run(args: Args) -> ExitCode {
     let root = std::env::current_dir().unwrap_or_default();
-    let Some(core) = args.core.or_else(|| beside_the_program("library")) else {
+    let Some(core) = args.core.clone().or_else(|| beside_the_program("library")) else {
         return fail("the core library was not found beside this program. Name its folder with --core");
     };
     let mut checker = Checker::new(Places { root, core, sources: None });
@@ -79,6 +82,7 @@ pub fn run(args: Args) -> ExitCode {
             InProcesses::Each => Processes::Each,
         },
         order: args.order,
+        speed: args.speed,
         out: args.out,
     };
     let done = prepare(&resolve(&args.project), &mut checker, &wishes, &lists).and_then(|prepared| {
@@ -99,23 +103,17 @@ pub fn run(args: Args) -> ExitCode {
             fail("the project has errors, so it cannot run")
         }
         Err(CannotStart::NotYet(why)) => why.iter().fold(ExitCode::from(2), |_, sentence| fail(&plain(sentence))),
-        Err(CannotStart::NotTrusted(starts)) => fail(&plain(&ask(&starts, &args.project))),
+        Err(CannotStart::NotTrusted(starts)) => fail(&plain(&ask(&starts, &args.project, args.core.as_deref()))),
         Err(e @ (CannotStart::NoProject(_) | CannotStart::Pc(_))) => fail(&plain(&e.to_string())),
     }
 }
 
-/// What this project would start, for a user who has not said yes.
-fn ask(starts: &Starts, project: &Path) -> String {
-    // A folder may have a line break in its name. It must not look like a line of ours
-    let one = |path: &Path| plain(&path.display().to_string()).replace('\n', "\\n");
-    let mut text = format!("this project starts code that you have not trusted yet, so nothing was started.\nThe project: {}", one(starts.project()));
-    for launch in starts.launches() {
-        text += &format!("\nIt would start: {}\n  in the folder {}", launch.line(), one(launch.folder()));
-    }
-    if let Some(python) = starts.interpreter() {
-        text += &format!("\nWith the program: {}", one(python));
-    }
-    text + &format!("\nThis code runs with your rights. MechMesh does not fence it in yet.\n{TRUSTING_MEANS}\nIf you want that: mechmesh trust {}", one(project))
+/// What this project would start, for a user who has not said yes. With the command that asks.
+fn ask(starts: &Starts, project: &Path, core: Option<&Path>) -> String {
+    let one = |path: &Path| path.display().to_string().replace('\n', "\\n");
+    let core = core.map(|core| format!(" --core {}", one(core))).unwrap_or_default();
+    let list = crate::trust::list(starts);
+    format!("this project starts code that you have not trusted yet, so nothing was started.\n{list}\n{TRUSTING_MEANS}\nIf you want that: mechmesh trust {}{core}", one(project))
 }
 
 fn tell(report: &Report, out: Option<&Path>) -> io::Result<()> {
@@ -148,6 +146,6 @@ fn tell(report: &Report, out: Option<&Path>) -> io::Result<()> {
 }
 
 /// Text of a project or of a part, with its control characters written out. It cannot send commands to the terminal.
-fn plain(text: &str) -> String {
+pub(crate) fn plain(text: &str) -> String {
     text.chars().map(|c| if c.is_control() && c != '\n' { c.escape_default().to_string() } else { c.to_string() }).collect()
 }
