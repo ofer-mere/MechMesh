@@ -21,9 +21,10 @@ kernel is under GPL-2.0; its complete source is the official release that `build
 | `noise.so` | `5a0aca39331331ddf4e0866d405f1384b51a1ad58f1f266b2b888704caec452f` |
 | the complete settings | `223639529f41c8afdb0878a970de080aa2c8ee286e0d677477b465474363cbdf` |
 
-Two builds in two new containers gave these, byte for byte; another build folder gave another kernel [measured].
+Three builds in three new containers gave these, byte for byte; the third ran `build.sh` from this repository from start to end.
+Another build folder gave another kernel [measured].
 
-**The settings are frozen since 27 December 2026.** On this kernel and library 41 of 41 acceptance tests gave 12 of 12
+**The settings are frozen since 27 December 2026.** On this kernel and library the 41 acceptance tests that were run gave 12 of 12
 equal runs (6 idle, 6 beside a load program), in both modes of the kernel (`seccomp` and `ptrace`) [measured, experiment
 34, one PC]. The fence around a board was not part of that. A change of the list, the compiler, the folder or `noise.c`
 gives other fingerprints, and then the set must run again.
