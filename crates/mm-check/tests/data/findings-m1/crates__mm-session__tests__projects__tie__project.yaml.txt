@@ -1,0 +1,4 @@
+placeholder[generic-parts] crates/mm-session/tests/projects/tie/project.yaml: 3 parts are generic. All their values are invented: s1, s2, judge
+notice[generic-links] crates/mm-session/tests/projects/tie/project.yaml: 2 links have a type with invented default values: wire_1 (serial-cable), wire_2 (serial-cable)
+0 errors, 0 warnings, 0 not checked, 1 about invented values, 1 to know
+exit 0

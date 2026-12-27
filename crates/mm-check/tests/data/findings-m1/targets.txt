@@ -2,3 +2,7 @@ examples/first-run/project.yaml
 crates/mm-session/tests/projects/two-way-loss/project.yaml
 library/components/line-sensor.yaml
 library/components/line-reader.yaml
+crates/mm-session/tests/projects/tie/project.yaml
+crates/mm-session/tests/projects/tie/order-parts/components/order-reader.yaml
+examples/first-run-python/project.yaml
+examples/first-run-python/my-parts/components/python-reader.yaml
