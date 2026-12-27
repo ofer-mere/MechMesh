@@ -30,7 +30,8 @@ The lead of the project decided some points where a document and the program did
 - The folder in which the checker runs is `.`, so no place of a finding about a folder is empty. **[chosen for the repair of 27 December 2026]**
 - Signs of a file that would change what a person sees are written out in the line of a finding, such as `\n` and `\u{202e}`: control characters, signs that turn the direction of the text, signs without a width, and the two that break a line (U+2028, U+2029). **[decided 27 December 2026]**
 - One mistake gives one finding: what only points at a part, a link or a library that could not be read gives none of its own, also not in variants, scenarios, tests, flows, `motion` and the local file. **[chosen for the repair of 27 December 2026]**
-- One thing that is missing gives one finding for each part that needs it, and the finding names all reasons: a part that receives satellites and reads its place has one `needs-origin`, and no `world-value` that asks for the origin again. **[decided 27 December 2026]**
+- One thing that is missing gives one finding for each part that needs it, and the finding names all reasons: a part that receives satellites and reads its place has one `needs-origin`. **[decided 27 December 2026]**
+- Such a part gets no `world-value` that asks for the origin again. **[chosen for the repair of 27 December 2026]**
 - A missing way (`no-route`) and a part that moves no body are still told, if nothing that could not be read can be the reason. **[chosen for the repair of 27 December 2026]**
 - "Needs a library of its own" below means: the mistake is in a definition or in `library.yaml`, so a project with the core library alone cannot show it. **[code only]**
 
@@ -158,7 +159,7 @@ The lead of the project decided some points where a document and the program did
 - A part that itself moves bodies, such as an outside simulator or a written path, is not reported. **[code only]**
 - A `body` that does not exist is `unknown-body`. **[code only]**
 - A `joint` or `frame` on a part without a body gives a `warning` with this rule, but `joint: none` and `frame: none` do not. **[decided 27 December 2026]**
-- A part with both gives one warning that names both. **[decided 27 December 2026]**
+- A part with both gives one warning that names both. **[chosen for the repair of 27 December 2026]**
 - Needs no second library, layout, lock or scenario. **[code only]**
 
 ## `port-used-twice`
