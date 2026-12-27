@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { portHint } from '../map/words'
 import { ORDER, VERDICTS, type Plug } from '../map/verdicts'
 import { visible } from '../map/visible'
@@ -20,7 +20,8 @@ export function ConnectList({ view, path, plug }: { view: SystemView; path: stri
   const failed = asked === port
   const verdicts = useVerdicts()
 
-  useEffect(() => {
+  // Not useEffect: that one ends after the list is gone from the page, and then no focus is given back.
+  useLayoutEffect(() => {
     const mine = dialog.current
     mine?.showModal()
     mine?.querySelector('input')?.focus() // showModal gives the focus to the first control, not to this one

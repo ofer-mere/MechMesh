@@ -361,6 +361,7 @@ test('the walk with the keyboard alone and a stand-in', async () => {
   await press(page, 'Enter')
   await expect(list).toHaveCount(0)
   await expect(page.locator('.card .ends')).toContainText('computer.uart1')
+  await expect(page.getByRole('button', { name: 'Plug the end at computer.uart1 into another port' })).toBeFocused()
   await quiet(page)
   expect(project().links).toEqual({ ...before.links, link1: { ...before.links['link1'], ports: ['gps.uart', 'computer.uart1'] } })
   expect(project().set).toEqual(before.set)
