@@ -3,16 +3,18 @@
 use crate::Folders;
 use crate::fail;
 use crate::library::print_answer;
-use clap::{Args, Subcommand};
+use clap::{Args, Parser, Subcommand};
 use mm_check::Checker;
-use mm_check::edit::{answer_of, break_lock, check_patch};
+use mm_check::edit::{Kind, Stop, Thing, answer_of, break_lock, check_patch};
 use serde_json::{Value as Json, json};
+use std::ffi::OsString;
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Duration;
 
 #[derive(Args)]
+#[command(after_help = "Join several operations with --and: all of them are done, or none.\n  add-body --name robot --and set gps body robot")]
 pub struct Edit {
     /// A project file, or a folder with a project.yaml.
     target: PathBuf,
@@ -116,62 +118,119 @@ enum Operation {
 /// The largest request that is read.
 const MOST: u64 = 256 * 1024 * 1024;
 
+/// What stands behind an `--and`: one more operation, with the options that every operation has.
+#[derive(Parser)]
+#[command(name = "mechmesh edit PROJECT", no_binary_name = true, disable_version_flag = true)]
+struct More {
+    #[command(subcommand)]
+    operation: Operation,
+    #[arg(long, global = true)]
+    dry_run: bool,
+    #[arg(long, global = true)]
+    json: bool,
+}
+
+/// Between two operations that are done together.
+const AND: &str = "--and";
+
+fn is_edit(words: &[OsString]) -> bool {
+    words.get(1).is_some_and(|word| word == "edit")
+}
+
+/// The words of the command line up to the first `--and`. The operations behind it are read by [`run`]: the words of a
+/// command can hold only one.
+pub fn first_operation(mut words: Vec<OsString>) -> Vec<OsString> {
+    if is_edit(&words) {
+        words.truncate(words.iter().position(|word| word == AND).unwrap_or(words.len()));
+    }
+    words
+}
+
+/// The operations behind each `--and`.
+fn more_operations(words: Vec<OsString>) -> Result<Vec<More>, String> {
+    let mut parts = words.split(|word| word == AND);
+    let _first = parts.next();
+    let read = |part: &[OsString]| match part {
+        [] => Err(NOT_BETWEEN.to_string()),
+        words => Ok(More::try_parse_from(words).unwrap_or_else(|e| e.exit())),
+    };
+    parts.map(read).collect()
+}
+
+const NOT_BETWEEN: &str = "--and stands between two operations, for example: add-body --name robot --and set gps body robot";
+
 /// Another program holds the lock: wait a moment. The only place in this program that waits.
 fn wait() {
     std::thread::sleep(Duration::from_millis(50));
 }
 
 pub fn run(edit: Edit) -> ExitCode {
-    let Edit { target, mut operation, request, break_lock: is_breaking, mut dry_run, mut json, folders } = edit;
-    if let Some(Operation::Set { words, .. }) = &mut operation {
-        // A value may begin with a minus, so clap leaves the options behind it among the words.
-        words.retain(|word| match word.as_str() {
-            "--json" => {
-                json = true;
-                false
-            }
-            "--dry-run" => {
-                dry_run = true;
-                false
-            }
-            _ => true,
-        });
-        if let Some(word) = words.iter().find(|word| word.starts_with("--")) {
-            return fail(&format!("set has no option {word}"));
-        }
-        if words.len() < 2 {
-            return fail("set needs a key and a value");
+    let Edit { target, operation, request, break_lock: is_breaking, mut dry_run, mut json, folders } = edit;
+    let more = match more_operations(std::env::args_os().collect()) {
+        Ok(more) if more.is_empty() || operation.is_some() => more,
+        Ok(_) => return fail(NOT_BETWEEN),
+        Err(why) => return fail(&why),
+    };
+    let mut operations = Vec::from_iter(operation);
+    for one in more {
+        (dry_run, json) = (dry_run || one.dry_run, json || one.json);
+        operations.push(one.operation);
+    }
+    for operation in &mut operations {
+        if let Err(why) = take_options(operation, &mut json, &mut dry_run) {
+            return fail(&why);
         }
     }
     let mut checker = folders.checker();
     let target = target_file(&target);
-    match (operation, request, is_breaking) {
-        (None, None, true) => broken(&target, json),
-        (None, Some(file), false) => match read(&file) {
+    match (&operations[..], request, is_breaking) {
+        ([], None, true) => broken(&target, json),
+        ([], Some(file), false) => match read(&file) {
             Ok(request) => show(checker.edit(&target, &request, dry_run, &mut wait), true, false, |_| String::new()),
             Err(why) => fail(&why),
         },
-        (Some(operation), None, false) => {
-            let removes = matches!(operation, Operation::Remove { .. });
-            let answer_file = if let Operation::TakeBack { answer } = &operation { Some(answer.clone()) } else { None };
-            match request_of(operation, &target, &mut checker) {
-                Ok(request) => {
-                    show(checker.edit(&target, &request.to_string(), dry_run, &mut wait).map(|answer| with_the_file(answer, answer_file.as_deref())), json, removes, |ok| {
-                        done(ok, dry_run)
-                    })
-                }
-                Err(why) => fail(&why),
-            }
+        ([_, ..], None, false) => {
+            let removes = operations.iter().any(|one| matches!(one, Operation::Remove { .. }));
+            let more = operations.len() - 1;
+            let answer_file = operations.iter().find_map(|one| if let Operation::TakeBack { answer } = one { Some(answer.clone()) } else { None });
+            let answer = match request_of(operations, &target, &mut checker) {
+                Ok(request) => checker.edit(&target, &request.to_string(), dry_run, &mut wait),
+                Err(stop) => answer_of(stop),
+            };
+            let answer = match answer_file {
+                Some(file) => answer.map(|answer| with_the_file(answer, &file)),
+                None => answer,
+            };
+            show(answer, json, removes, |ok| done(ok, more, dry_run))
         }
         _ => fail("give one operation, or --request, or --break-lock"),
     }
 }
 
+/// A value may begin with a minus, so clap leaves the options behind it among the words of `set`.
+fn take_options(operation: &mut Operation, json: &mut bool, dry_run: &mut bool) -> Result<(), String> {
+    let Operation::Set { words, .. } = operation else { return Ok(()) };
+    words.retain(|word| match word.as_str() {
+        "--json" => {
+            *json = true;
+            false
+        }
+        "--dry-run" => {
+            *dry_run = true;
+            false
+        }
+        _ => true,
+    });
+    if let Some(word) = words.iter().find(|word| word.starts_with("--")) {
+        return Err(format!("set has no option {word}. A value that begins with -- can only be given with --request"));
+    }
+    if words.len() < 2 { Err("set needs a key and a value".to_string()) } else { Ok(()) }
+}
+
 /// A patch that does not fit is a fault of the file that the person named.
-fn with_the_file((answer, is_ok): (String, bool), file: Option<&Path>) -> (String, bool) {
-    let Some(file) = file.filter(|_| !is_ok) else { return (answer, is_ok) };
+fn with_the_file((answer, is_ok): (String, bool), file: &Path) -> (String, bool) {
     let mut read: Json = serde_json::from_str(&answer).unwrap_or_default();
-    if read["error"]["code"] != "bad-patch" {
+    if is_ok || read["error"]["code"] != "bad-patch" {
         return (answer, is_ok);
     }
     let text = format!("{}: {}", file.display(), words(&read["error"]["text"]));
@@ -197,21 +256,42 @@ fn read(file: &Path) -> Result<String, String> {
     read.map(|_| text).map_err(|e| format!("{} cannot be read: {e}", file.display()))
 }
 
-/// The answer of an earlier edit holds the patch that takes it back.
-fn take_back(file: &Path) -> Result<Json, String> {
-    let no_answer = |why: &str| format!("{} is no answer of an edit: {why}", file.display());
-    let mut answer: Json = serde_json::from_str(&read(file)?).map_err(|e| no_answer(&e.to_string()))?;
+fn request_of(operations: Vec<Operation>, target: &Path, checker: &mut Checker) -> Result<Json, Stop> {
+    if operations.iter().any(|one| matches!(one, Operation::TakeBack { .. })) {
+        return take_back(operations);
+    }
+    // What an operation before has made is not in the file yet.
+    let mut made = Vec::new();
+    let mut ops = Vec::new();
+    for operation in operations {
+        let new = match &operation {
+            Operation::AddPart { name: Some(name), .. } => Some((Kind::Part, name.clone())),
+            Operation::AddBody { name: Some(name) } => Some((Kind::Body, name.clone())),
+            Operation::Connect { name: Some(name), .. } => Some((Kind::Link, name.clone())),
+            Operation::Rename { thing, name } => checker.thing_called(target, thing, &made).ok().map(|thing| (thing.kind, name.clone())),
+            _ => None,
+        };
+        ops.push(op_of(operation, target, checker, &made)?);
+        made.extend(new.map(|(kind, path)| Thing { kind, path }));
+    }
+    Ok(json!({ "form": "edit-1", "ops": ops }))
+}
+
+fn take_back(operations: Vec<Operation>) -> Result<Json, Stop> {
+    let [Operation::TakeBack { answer: file }] = &operations[..] else {
+        return Err(Stop::Failed("take-back stands alone. It cannot be joined with --and".to_string()));
+    };
+    let no_answer = |why: String| Stop::Failed(format!("{} is no answer of an edit: {why}", file.display()));
+    let mut answer: Json = serde_json::from_str(&read(file).map_err(Stop::Failed)?).map_err(|e| no_answer(e.to_string()))?;
     let patch = answer.pointer_mut("/ok/patch").map(Json::take).filter(|patch| !patch.is_null());
-    let patch = patch.ok_or_else(|| no_answer("it has no patch, so there is nothing to undo"))?;
-    check_patch(&patch).map_err(|why| no_answer(&why))?;
+    let patch = patch.ok_or_else(|| no_answer("it has no patch, so there is nothing to undo".to_string()))?;
+    check_patch(&patch).map_err(no_answer)?;
     Ok(json!({ "form": "edit-1", "take_back": patch }))
 }
 
-fn request_of(operation: Operation, target: &Path, checker: &mut Checker) -> Result<Json, String> {
-    if let Operation::TakeBack { answer } = &operation {
-        return take_back(answer);
-    }
-    let mut thing = |name: &str| checker.thing_called(target, name).map(|thing| json!(thing));
+fn op_of(operation: Operation, target: &Path, checker: &mut Checker, made: &[Thing]) -> Result<Json, Stop> {
+    let mut thing = |name: &str| checker.thing_called(target, name, made).map(|thing| json!(thing));
+    let no = |why: &str| Err(Stop::Failed(why.to_string()));
     let port = |name: &String| json!({ "kind": "port", "path": name.strip_prefix("port:").unwrap_or(name) });
     let link = |name: &String| json!({ "kind": "link", "path": name.strip_prefix("link:").unwrap_or(name) });
     let op = match operation {
@@ -219,11 +299,11 @@ fn request_of(operation: Operation, target: &Path, checker: &mut Checker) -> Res
         Operation::AddBody { name } => json!({ "add-body": { "name": name } }),
         Operation::Connect { ports, link: Some(on), side, .. } => match &ports[..] {
             [one] => json!({ "connect": { "port": port(one), "link": link(&on), "side": side } }),
-            _ => return Err("connect --link takes one port".to_string()),
+            _ => return no("connect --link takes one port"),
         },
         Operation::Connect { ports, type_, name, sides, .. } => {
             if ports.len() < 2 {
-                return Err("a link needs at least two ports. Or give one port and --link".to_string());
+                return no("a link needs at least two ports. Or give one port and --link");
             }
             json!({ "connect": { "ports": ports.iter().map(port).collect::<Vec<_>>(), "type": type_, "name": name, "sides": sides } })
         }
@@ -242,15 +322,14 @@ fn request_of(operation: Operation, target: &Path, checker: &mut Checker) -> Res
         Operation::Place { thing: on, x, y, .. } => {
             let number = |text: Option<String>| {
                 let text = text.unwrap_or_default();
-                serde_json::from_str::<serde_json::Number>(&text).map_err(|_| format!("'{text}' is no number"))
+                serde_json::from_str::<serde_json::Number>(&text).map_err(|_| Stop::Failed(format!("'{text}' is no number")))
             };
             json!({ "place": { "places": [{ "on": thing(&on.unwrap_or_default())?, "at": [number(x)?, number(y)?] }] } })
         }
-        Operation::TakeBack { .. } => return Err("take-back stands alone".to_string()),
+        Operation::TakeBack { .. } => return no("take-back stands alone"),
     };
     // What the person did not say is left out.
-    let op: serde_json::Map<String, Json> = op.as_object().into_iter().flatten().map(|(name, facts)| (name.clone(), without_nothing(facts))).collect();
-    Ok(json!({ "form": "edit-1", "ops": [op] }))
+    Ok(Json::Object(op.as_object().into_iter().flatten().map(|(name, facts)| (name.clone(), without_nothing(facts))).collect()))
 }
 
 fn without_nothing(facts: &Json) -> Json {
@@ -294,8 +373,13 @@ fn lines(list: &Json, line: impl Fn(&Json) -> String) -> String {
     list.as_array().into_iter().flatten().map(line).collect()
 }
 
-fn done(ok: &Json, is_dry: bool) -> String {
-    let title = format!("{}{}", words(&ok["title"]), if is_dry { " (nothing was written)" } else { "" });
+fn done(ok: &Json, more: usize, is_dry: bool) -> String {
+    let and = match more {
+        0 => String::new(),
+        1 => ", and 1 more operation".to_string(),
+        _ => format!(", and {more} more operations"),
+    };
+    let title = format!("{}{and}{}", words(&ok["title"]), if is_dry { " (nothing was written)" } else { "" });
     title + &lines(&ok["gone"], |one| format!("\n  Gone: {}:{}: {}", words(&one["file"]), one["line"], words(&one["text"])))
 }
 

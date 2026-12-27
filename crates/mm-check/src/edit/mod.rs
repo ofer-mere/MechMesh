@@ -300,12 +300,12 @@ pub fn check_patch(patch: &serde_json::Value) -> Result<(), String> {
 
 impl Checker {
     /// What a person means with a name at the command line: `gps`, `gps.uart`, `gps_computer`, or `body:robot` when two
-    /// things have the name.
-    pub fn thing_called(&mut self, project: &Path, name: &str) -> Result<Thing, String> {
+    /// things have the name. `made`: what operations before make in the same request, so that it is not in the file yet.
+    pub fn thing_called(&mut self, project: &Path, name: &str, made: &[Thing]) -> Result<Thing, Stop> {
         let thing = |kind: Kind, path: &str| Ok(Thing { kind, path: path.to_string() });
         if let Some((kind, path)) = name.split_once(':') {
             let all = [Kind::Project, Kind::Part, Kind::Port, Kind::Link, Kind::Body];
-            let kind = all.into_iter().find(|one| one.as_str() == kind).ok_or_else(|| format!("'{kind}' is no kind of thing. Use part, port, link or body"))?;
+            let kind = all.into_iter().find(|one| one.as_str() == kind).ok_or_else(|| Stop::Failed(format!("'{kind}' is no kind of thing. Use part, port, link or body")))?;
             return thing(kind, path);
         }
         if name.contains('.') {
@@ -314,16 +314,22 @@ impl Checker {
         if name.contains('/') {
             return thing(Kind::Part, name);
         }
-        let path = self.project_file(project)?;
+        let path = self.project_file(project).map_err(Stop::Failed)?;
         // A file that cannot be read gets its sentence from the edit itself.
         let data = self.bytes(&path).ok().and_then(|bytes| mm_format::load(&String::from_utf8(bytes).ok()?).ok()).map_or_else(mm_types::Value::new_map, |(data, _)| data);
-        let is = |kind: Kind| names::spot(&data, &Thing { kind, path: name.to_string() }).is_ok();
+        let is = |kind: Kind| {
+            let one = Thing { kind, path: name.to_string() };
+            made.contains(&one) || names::spot(&data, &one).is_ok()
+        };
         let kinds: Vec<Kind> = [Kind::Part, Kind::Link, Kind::Body].into_iter().filter(|kind| is(*kind)).collect();
         match kinds[..] {
             [] if name == Kind::Project.as_str() => thing(Kind::Project, ""),
             [] => thing(Kind::Part, name),
             [kind] => thing(kind, name),
-            [one, other, ..] => Err(format!("'{name}' is the name of a {0} and of a {1}. Write {0}:{name} or {1}:{name}", one.as_str(), other.as_str())),
+            [one, other, ..] => {
+                let why = format!("'{name}' is the name of a {0} and of a {1}. Write {0}:{name} or {1}:{name}", one.as_str(), other.as_str());
+                Err(Refusal::new("two-things", why).into())
+            }
         }
     }
 }

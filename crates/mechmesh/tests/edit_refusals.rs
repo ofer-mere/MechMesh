@@ -236,8 +236,11 @@ fn two_things_with_one_name() {
     let folder = folder_with("one-name", "03-on-a-body.yaml");
     edit(&folder, "add-part lib/battery --name robot");
     let output = run(&folder, &["edit", ".", "rename", "robot", "rover"]);
-    assert_eq!(output.status.code(), Some(2));
+    assert_eq!(output.status.code(), Some(1));
     assert!(said(&output).contains("Write part:robot or body:robot"), "{}", said(&output));
+    let output = run(&folder, &["edit", ".", "rename", "robot", "rover", "--json"]);
+    let answer: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!((output.status.code(), &answer["error"]["code"]), (Some(1), &json!("two-things")));
     edit(&folder, "rename body:robot rover");
     let text = fs::read_to_string(folder.join("project.yaml")).unwrap();
     assert!(text.contains("  rover: { motion: fixed }") && text.contains("  robot: { type: lib/battery }") && text.contains("body: rover }"), "{text}");
