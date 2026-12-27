@@ -68,7 +68,7 @@ npm start             # builds and opens the window
 npx electron . fixtures/team     # opens one example at once
 ```
 
-`bash scripts/check.sh` runs every check: lint, types, unit tests, and tests in the real window. On Linux without a screen: `xvfb-run -a bash scripts/check.sh`. Most tests use a stand-in for the program, `tests/stand-in/mechmesh.mjs`, which answers from the prepared examples. For runs it is `tests/stand-in/engine.mjs`. `tests/window/real.spec.ts` and `engine.spec.ts` use the real program: the one named by `MECHMESH_REAL_BIN`, or on Windows `.cache/bin/mechmesh.exe`. Without one they are skipped. One of these tests makes the same calls to the stand-in and to the real engine and compares the answers.
+`bash scripts/check.sh` runs every check: lint, types, unit tests, and tests in the real window. On Linux without a screen: `xvfb-run -a bash scripts/check.sh`. Most tests use a stand-in for the program, `tests/stand-in/mechmesh.mjs`, which answers from the prepared examples. For runs it is `tests/stand-in/engine.mjs`. `tests/window/real.spec.ts` and `engine.spec.ts` use the real program: the one named by `MECHMESH_REAL_BIN`, or on Windows `.cache/bin/mechmesh.exe`. Without one they are skipped. On Linux the folder `python/` must lie beside that program, or the test of a part in Python fails. One of these tests makes the same calls to the stand-in and to the real engine and compares the answers.
 
 `tests/window/archive.spec.ts` needs an unpacked [archive for Linux](../development.md#the-archive-for-linux); `scripts/test-archive.sh` runs it.
 
@@ -136,7 +136,7 @@ Other tests: clicks on parts, ports, cables and bodies open the right card; the 
 | Controls, traffic, trust, crash, bad engines, with the stand-in | 11 of 11 | 11 of 11 |
 | The same steps with the real program (`engine.spec.ts`): step, pause, speed, end. The bytes on the screen are those of the recording, and the recording is the one of the command line, byte for byte | 4 of 4 | 4 of 4 |
 | A project with a part in Python: no starts nothing, yes is remembered | the program refuses with a sentence | runs |
-| The archive, unpacked in a folder with a space in its name: the app finds its own program and runs both examples | | passed |
+| The archive, unpacked in a folder with a space in its name: the app finds its own program and runs the first example; the program runs the one with a part in Python on the command line | | passed |
 
 While 10,000 records a second arrived for 30 seconds, the longest time between two pictures was 0.2 s, and the memory did not grow without end. The checks can fail here too: in 30 controls something was broken on purpose or taken away, and the tests failed each time. One of these was found only by an error that no test expected.
 

@@ -56,7 +56,8 @@ async function answers(file: string, args: string[], core: string, folder: strin
   const calls: object[] = [
     { state: {} }, { pause: {} }, { resume: {} }, { stop: {} }, { step: { instant: true } }, { speed: { speed: 2 } }, { watch_link: { link: 'cable', limit: 9 } }, { unwatch_link: { link: 'cable' } },
     { hello: { version: 7 } }, { hello: { version: 0 } }, begin('a', { scenario: 'nope' }), begin('a', {}), begin('b', {}), { resume: {} }, { step: { instant: true } }, { pause: {} }, { pause: {} },
-    { watch_link: { link: 'nope', limit: 9 } }, { watch_link: { link: 'cable', limit: 9 } }, { step: { to_ns: 6e8 } }, { speed: { speed: 'max' } }, { unwatch_link: { link: 'cable' } }, { stop: {} },
+    { watch_link: { link: 'nope', limit: 9 } }, { step: { to_ns: 6e8 } }, { watch_link: { link: 'cable', limit: 9 } }, // after the step: how far the run came between resume and pause is up to the PC
+    { speed: { speed: 'max' } }, { unwatch_link: { link: 'cable' } }, { stop: {} },
     { state: {} }, { pause: {} }, { resume: {} }, { step: { instant: true } }, { speed: { speed: 1 } }, { watch_link: { link: 'cable', limit: 9 } }, { stop: {} }, begin('c', {}), { stop: {} },
   ]
   const told: string[] = []

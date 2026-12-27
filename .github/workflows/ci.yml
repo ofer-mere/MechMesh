@@ -56,7 +56,8 @@ jobs:
       - name: Let Electron use its sandbox on this runner
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: Build the mechmesh program, for the window tests that use the real one
-        run: cargo build --release --locked -p mechmesh
+        # A release program looks for the helper of parts in Python only beside itself.
+        run: cargo build --release --locked -p mechmesh && cp -r python target/release/
         working-directory: .
       - name: Window tests
         run: xvfb-run -a npm run test:window

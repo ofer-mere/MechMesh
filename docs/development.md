@@ -53,7 +53,7 @@ docker exec mechmesh-dev cargo test
 | `mm-check` | The rules of the checker and its findings. It never starts code | How a part runs |
 | `mm-contract` | The messages between the engine and a part, what travels on a link, the lines of a recording, and the interfaces `Part`, `Link`, `Host`, `Sink` | The project file, the engine's loop, any real transport |
 | `mm-engine` | The loop that moves simulated time | Files, processes, the real clock, any concrete link or part |
-| `mm-links`, `mm-parts`, `mm-host`, `mm-record`, `mm-session` | Link types (so far the serial cable), built-in parts, running a part in a process and asking for trust, recordings, one run from project to verdict and the control interface | Only what the test below lists |
+| `mm-links`, `mm-parts`, `mm-host`, `mm-record`, `mm-session` | Link types (so far the serial cable), built-in parts, running a part in a process and asking for trust, recordings, one run from project to verdict and the control interface | See the lists in the test below |
 | `mechmesh` | The command line | Anything that the crates above cannot do |
 
 A test (`crates/mm-contract/tests/architecture.rs`) reads the dependency lists and the source, and fails when a crate knows something from its "must not" column, reads the real clock, or uses a map without a fixed order. The timing rules that the code cites as "rule 5.3" are in [the exact rules](design/exact-rules.md).
