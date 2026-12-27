@@ -38,7 +38,7 @@ struct Exchange {
 /// The engine, ended with `finish`: there are no tests in these runs.
 struct Plain(Engine<Tape>);
 impl Runs for Plain {
-    fn set_events(&mut self, _: Box<dyn EventSource>) {
+    fn set_events(&mut self, _: Box<dyn EventSource>, _: &Present) {
         unreachable!()
     }
     fn look_at(&mut self, _: &[Time]) {

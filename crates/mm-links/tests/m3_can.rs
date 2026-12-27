@@ -152,12 +152,30 @@ fn the_lowest_identifier_goes_first(make: Make) {
 
 /// "Same identifier from two nodes: the one offered first, then the sender's name." Rule 8.4: `tied_with` only where the name decided.
 /// `B` keeps the bus until 1,244,000. `c.can` offered its 201 first; in the second part `a` and `c` offer in one instant.
+///
+/// `same_identifier` "goes up by 1 at each decision at which a frame of another port with the same identifier as the winner's is waiting too, also if
+/// the two were offered at different moments": in both parts once.
 fn one_identifier_from_two_ports(make: Make) {
     let plan = bus(make, &["a.can", "b.can", "c.can"]);
-    let said = plan.run(&[offer(MS, "b.can", b()), offer(MS + 1, "c.can", a()), offer(MS + 2, "a.can", a())], S);
+    let said = plan.run(&[offer(MS, "b.can", b()), offer(MS + 1, "c.can", a()), offer(MS + 2, "a.can", a()), look(S, &["same_identifier"])], S);
+    assert_eq!(said.only(&["shows"]), ["1000000000 shows same_identifier=1"]);
     assert_eq!(said.only(&["tx"]), ["1000000 tx 0.0 b.can can 100:0102030405060708", "1244000 tx 1.0 c.can can 201:01100e", "1396000 tx 2.0 a.can can 201:01100e"]);
     let said = plan.run(&[offer(MS, "a.can", a()), offer(MS, "c.can", a()), look(S, &["same_identifier"])], S);
     assert_eq!(said.only(&["tx", "shows"]), ["1000000 tx 0.0 a.can can 201:01100e tie c.can", "1152000 tx 1.0 c.can can 201:01100e", "1000000000 shows same_identifier=1"]);
+}
+
+/// What `same_identifier` counts is decisions, and only frames that compete: two of one port do not count, and neither does one that comes when the
+/// other is on the wire. If `a` has two and `c` one, `c` waits at both decisions for a frame of `a`.
+fn how_often_one_identifier_from_two_ports(make: Make) {
+    let count = |list: &[(u64, Do)]| {
+        let said = bus(make, &["a.can", "b.can", "c.can"]).run(&[list, &[look(S, &["same_identifier"])]].concat(), S);
+        said.only(&["shows"])[0].rsplit_once('=').unwrap().1.parse::<u32>().unwrap()
+    };
+    assert_eq!(count(&[offer(MS, "a.can", a()), offer(MS, "a.can", a())]), 0);
+    assert_eq!(count(&[offer(MS, "a.can", a()), offer(MS + 5, "c.can", a())]), 0);
+    assert_eq!(count(&[offer(MS, "a.can", a()), offer(MS, "a.can", a()), offer(MS, "c.can", a())]), 2);
+    // Three identifiers
+    assert_eq!(count(&[offer(MS, "a.can", a()), offer(MS, "a.can", u()), offer(MS, "c.can", b())]), 0);
 }
 
 /// "That port neither gets nor acknowledges frames": with a listener at the right speed the frame passes and `slow.can` hears nothing; without
@@ -183,6 +201,28 @@ fn disturbed_once(make: Make) {
     assert_eq!(said.only(&["tx"]), ["1000000 tx 0.0 a.can can 201:01100e", "1166000 tx 0.1 a.can can 201:01100e"]);
     assert_eq!(said.heard("b.can"), ["1311000 can 201:01100e"]);
     assert_eq!(said.only(&["shows"]), ["1000000000 shows resent=1 count=1/0/0"]);
+}
+
+/// "The `tx` is written when the attempt begins, so its `ends` and its legs are those of an attempt that succeeds. If it does not, no `rx` follows,
+/// also none that says lost. The next `tx` with the same `n` and `attempt` + 1 shows it." The first attempt is damaged, or cut at 1.1 ms; the bus is
+/// free or whole again at 1,166,000 in both cases, so the records are the same.
+fn a_failed_attempt_has_no_rx(make: Make) {
+    let disturbed = [set(0, "disturbed", share("1")), set(1_100_000, "disturbed", share("0"))];
+    for spoils in [disturbed, [cut(1_100_000), restore(1_166_000)]] {
+        let said = bus(make, &["a.can", "b.can", "c.can"]).run(&[&spoils[..], &[offer(MS, "a.can", a())]].concat(), S);
+        let expected = [
+            "1000000 tx 0.0 a.can can 201:01100e",
+            "1166000 tx 0.1 a.can can 201:01100e",
+            "1311000 rx 0 a.can>b.can can 201:01100e @1000000",
+            "1311000 rx 0 a.can>c.can can 201:01100e @1000000",
+        ];
+        assert_eq!((said.lines.iter().map(String::as_str).collect::<Vec<_>>(), said.end()), (expected.to_vec(), (1, 0, 0)));
+        let legs = |at| ["b.can", "c.can"].map(|name| Leg::new(port(name), t(at))).to_vec();
+        for (sent, begins) in [(&said.tx[0].1, MS), (&said.tx[1].1, 1_166_000)] {
+            let planned = Item::Can(Can::new(OfferedCan::new(0x201, [1, 0x10, 0x0e]), t(begins), t(begins + 146_000)));
+            assert_eq!((&sent.item, &sent.legs), (&planned, &legs(begins + 145_000)));
+        }
+    }
 }
 
 /// One draw for each attempt, with the count of attempts of the **port**, not of the frame: two frames, and the attempts 0 to 4 of `a.can` go
@@ -284,6 +324,19 @@ fn the_frame_on_the_wire_takes_a_place(make: Make) {
     assert_eq!(said.end(), (3, 1, 0));
 }
 
+/// "One `QueueFull` for each port and instant, with the sum in `count`. Its own `n` and its own `drop` for each frame." `a` has room for 2 and offers
+/// 4, `c` has room for 1 and offers 2.
+fn two_are_refused_in_one_instant(make: Make) {
+    let mut plan = bus(make, &["a.can", "b.can", "c.can"]);
+    (plan.ends[0], plan.ends[2]) = (node("a.can", 500_000, 2), node("c.can", 500_000, 1));
+    let list = ["a.can", "a.can", "a.can", "a.can", "c.can", "c.can"].map(|name| offer(MS, name, a()));
+    let said = plan.run(&[&list[..], &[look(S, &["a.can.dropped", "c.can.dropped"])]].concat(), S);
+    let drops = ["1000000 drop 2 a.can queue_full", "1000000 drop 3 a.can queue_full", "1000000 drop 5 c.can queue_full"];
+    let reports = ["1001000 says a.can queue_full 2", "1001000 says c.can queue_full 1"];
+    assert_eq!((said.only(&["drop"]), said.only(&["says"])), (drops.to_vec(), reports.to_vec()));
+    assert_eq!((said.only(&["shows"]), said.end()), (vec!["1000000000 shows a.can.dropped=2 c.can.dropped=1"], (3, 3, 0)));
+}
+
 /// "A frame that is on the wire is never replaced", only "what still waits in this port with the same identifier": not another identifier, not
 /// another port. A newer frame finds room in a full port, because it throws the old one away first.
 fn what_is_replaced(make: Make) {
@@ -351,6 +404,29 @@ fn the_listener_goes_away_inside_a_frame(make: Make) {
     }
 }
 
+/// "If another listener still gets the frame, it is delivered, and the one that went away gets an `rx` that is lost. If no listener is left, the
+/// attempt has failed: back into the port, no `rx`." `b` goes away at 100,000; in the second part `c` too, at 120,000, and `b` comes back at 1 ms.
+fn listeners_go_away_one_after_the_other(make: Make) {
+    let plan = bus(make, &["a.can", "b.can", "c.can"]);
+    for (gone, begins) in [(plug as fn(u64, &str, bool) -> (u64, Do), MS), (power, MS + 1)] {
+        let first = [offer(0, "a.can", a()), gone(100_000, "b.can", false)];
+        let said = plan.run(&first, S);
+        let expected = ["0 tx 0.0 a.can can 201:01100e", "145000 rx 0 a.can>b.can lost @0", "145000 rx 0 a.can>c.can can 201:01100e @0"];
+        assert_eq!((said.lines.iter().map(String::as_str).collect::<Vec<_>>(), said.end()), (expected.to_vec(), (1, 0, 0)));
+        let said = plan.run(&[&first[..], &[gone(120_000, "c.can", false), look(MS / 2, &["count"]), gone(MS, "b.can", true)]].concat(), S);
+        let expected = [
+            "0 tx 0.0 a.can can 201:01100e".to_string(),
+            "500000 shows count=0/0/1".into(),
+            format!("{begins} tx 0.1 a.can can 201:01100e"),
+            format!("{} rx 0 a.can>b.can can 201:01100e @0", begins + 145_000),
+        ];
+        // Whether `c`, which is away during the whole second attempt, gets an `rx` that is lost is not said, so only the first attempt is judged there
+        let second = format!("{} rx 0 a.can>c.can lost @0", begins + 145_000);
+        let lines: Vec<_> = said.lines.iter().filter(|line| **line != second).cloned().collect();
+        assert_eq!((lines, said.end()), (expected.to_vec(), (1, 0, 0)));
+    }
+}
+
 /// One of two listeners has no power, or gets it in the instant of the arrival (145,000): the frame is lost there and counts as delivered, because
 /// `c.can` got it.
 fn one_of_two_listeners_has_no_power(make: Make) {
@@ -395,8 +471,10 @@ checks![
     load_over_the_edge_of_a_second,
     the_lowest_identifier_goes_first,
     one_identifier_from_two_ports,
+    how_often_one_identifier_from_two_ports,
     a_port_with_another_speed,
     disturbed_once,
+    a_failed_attempt_has_no_rx,
     luck_counts_the_attempts_of_a_port,
     disturbed_while_a_frame_waits,
     disturbed_for_one_sender,
@@ -405,11 +483,13 @@ checks![
     commands_that_replace_each_other_over_a_cut,
     fourteen_old_frames_after_a_repair,
     the_frame_on_the_wire_takes_a_place,
+    two_are_refused_in_one_instant,
     what_is_replaced,
     a_frame_that_went_back_can_be_replaced,
     a_frame_waits_for_a_listener,
     the_sender_is_unplugged,
     the_listener_goes_away_inside_a_frame,
+    listeners_go_away_one_after_the_other,
     one_of_two_listeners_has_no_power,
     the_sender_loses_its_power,
     the_same_state_twice,
@@ -443,6 +523,14 @@ enum Wrong {
     TakesAnyChange,
     MadeOfAnything,
     PlugsInAgain,
+    DamagedHasRx,
+    PlansTheFailure,
+    SameOnlyIfTied,
+    SameInOnePort,
+    OneReportEach,
+    EverybodyMustListen,
+    SaysNothingToWhoLeft,
+    NobodyIsLost,
 }
 
 #[derive(Clone)]
@@ -609,7 +697,12 @@ impl Link for Bus {
             self.give_up(&new, Why::QueueFull);
             self.nodes[i].dropped += 1;
             let later = if self.wrong == Wrong::ReportAtOnce { 1 } else { 1000 };
-            self.reports.push((at.ns() + later, Report::new(from.clone(), What::QueueFull { count: count(1) })));
+            let when = at.ns() + later;
+            let mine = |r: &&mut (u64, Report)| r.0 == when && r.1.to == *from;
+            match self.reports.iter_mut().find(mine) {
+                Some((_, Report { what: What::QueueFull { count: sum }, .. })) if self.wrong != Wrong::OneReportEach => *sum = sum.plus(1).unwrap(),
+                _ => self.reports.push((when, Report::new(from.clone(), What::QueueFull { count: count(1) }))),
+            }
             return Ok(());
         }
         self.waiting.push(new);
@@ -638,7 +731,11 @@ impl Link for Bus {
         let mut tied: Vec<PortName> =
             self.waiting.iter().filter(|f| f.frame.id == frame.frame.id && f.at == frame.at && f.from != frame.from).map(|f| self.nodes[f.from].name.clone()).collect();
         tied.sort_by_key(|p| p.to_string());
-        self.same += i64::from(!tied.is_empty());
+        self.same += i64::from(match self.wrong {
+            Wrong::SameOnlyIfTied => !tied.is_empty(),
+            Wrong::SameInOnePort => self.waiting.iter().any(|f| f.frame.id == frame.frame.id),
+            _ => self.waiting.iter().any(|f| f.frame.id == frame.frame.id && f.from != frame.from),
+        });
         let node = &mut self.nodes[frame.from];
         let tries = if self.wrong == Wrong::CountOfTheFrame { frame.attempt.into() } else { node.attempts };
         node.attempts += 1;
@@ -656,8 +753,9 @@ impl Link for Bus {
         self.busy.push((now, self.free));
         let arrives = now + (s + if self.wrong == Wrong::ArrivesAtItsEnd { 10 } else { 9 }) * bit + 1000;
         let to = self.listeners(frame.from, now);
-        let item = Item::Can(Can::new(frame.frame.clone(), t, kit::t(now + (s + 10) * bit)));
-        let legs = to.iter().map(|i| Leg::new(self.nodes[*i].name.clone(), kit::t(arrives))).collect();
+        let (ends, there) = if self.wrong == Wrong::PlansTheFailure && !good { (self.free, self.free) } else { (now + (s + 10) * bit, arrives) };
+        let item = Item::Can(Can::new(frame.frame.clone(), t, kit::t(ends)));
+        let legs = to.iter().map(|i| Leg::new(self.nodes[*i].name.clone(), kit::t(there))).collect();
         let mut sent = Sent::new(count(frame.n), self.nodes[frame.from].name.clone(), item, legs);
         (sent.attempt, sent.tied_with) = (frame.attempt, tied);
         out.push(sent);
@@ -674,14 +772,24 @@ impl Link for Bus {
             return;
         }
         let Some(OnWire { mut frame, good, to, broken, .. }) = self.wire.take() else { return };
+        let from = self.nodes[frame.from].name.clone();
+        let gone = |i: &usize| Delivery::new(count(frame.n), from.clone(), self.nodes[*i].name.clone(), frame.at, vec![], vec![0]);
         if !good && !broken {
+            if self.wrong == Wrong::DamagedHasRx {
+                out.extend(to.iter().map(gone));
+            }
             frame.attempt += 1;
             self.resent += 1;
             self.waiting.push(frame);
             return;
         }
         let alive = |i: &usize| self.nodes[*i].plugged && self.nodes[*i].power.is_some_and(|from| from <= now || self.wrong == Wrong::PowerAtOnce);
-        if !broken && !to.iter().any(alive) {
+        if self.wrong == Wrong::NobodyIsLost && !broken && !to.iter().any(alive) {
+            out.extend(to.iter().map(gone));
+            self.lost += 1;
+            return;
+        }
+        if !broken && (!to.iter().any(alive) || self.wrong == Wrong::EverybodyMustListen && !to.iter().all(alive)) {
             // Nobody acknowledged
             frame.attempt += 1;
             self.waiting.push(frame);
@@ -691,7 +799,7 @@ impl Link for Bus {
         let bit = 1_000_000_000 / self.nodes[frame.from].rate.get();
         let s = stuffed(&frame.frame, self.wrong != Wrong::NoStuffing);
         let begin = self.busy.last().unwrap().0;
-        for i in &to {
+        for i in to.iter().filter(|i| self.wrong != Wrong::SaysNothingToWhoLeft || broken || alive(i)) {
             let item = Item::Can(Can::new(frame.frame.clone(), kit::t(begin + 1000), kit::t(begin + (s + 10) * bit + 1000)));
             let sent_at = if self.wrong == Wrong::SentWhenItWon { kit::t(begin) } else { frame.at };
             let (items, lost) = if !broken && alive(i) { (vec![item], vec![]) } else { (vec![], vec![0]) };
@@ -817,6 +925,15 @@ fn every_check_can_be_passed_and_finds_its_wrong_bus() {
         TakesAnyChange: what_can_change;
         MadeOfAnything: what_a_bus_is;
         PlugsInAgain: the_same_state_twice;
+        DamagedHasRx: a_failed_attempt_has_no_rx;
+        PlansTheFailure: a_failed_attempt_has_no_rx;
+        LostAtTheCut: a_failed_attempt_has_no_rx;
+        SameOnlyIfTied: one_identifier_from_two_ports;
+        SameInOnePort: how_often_one_identifier_from_two_ports;
+        OneReportEach: two_are_refused_in_one_instant;
+        EverybodyMustListen: listeners_go_away_one_after_the_other;
+        SaysNothingToWhoLeft: listeners_go_away_one_after_the_other;
+        NobodyIsLost: listeners_go_away_one_after_the_other;
     ];
     try_checks(CHECKS, &|s, e, seed| wrong_bus(Wrong::Nothing, s, e, seed), wrong);
 }

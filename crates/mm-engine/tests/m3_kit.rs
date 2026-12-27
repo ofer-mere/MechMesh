@@ -36,7 +36,7 @@ pub fn whole(n: u32) -> Value {
 
 /// The methods of [`Engine`], so that a small engine of the tests can stand in its place.
 pub trait Runs {
-    fn set_events(&mut self, events: Box<dyn EventSource>);
+    fn set_events(&mut self, events: Box<dyn EventSource>, present: &Present);
     fn look_at(&mut self, moments: &[Time]);
     fn act(&mut self, asked: Asked) -> Result<Time, ChangeError>;
     fn link_outputs(&self) -> BTreeMap<String, BTreeMap<String, Value>>;
@@ -47,8 +47,8 @@ pub trait Runs {
 }
 
 impl Runs for Engine<Tape> {
-    fn set_events(&mut self, events: Box<dyn EventSource>) {
-        Engine::set_events(self, events, &Present::new(vec![]));
+    fn set_events(&mut self, events: Box<dyn EventSource>, present: &Present) {
+        Engine::set_events(self, events, present);
     }
     fn look_at(&mut self, moments: &[Time]) {
         Engine::look_at(self, moments);
@@ -173,7 +173,7 @@ fn line(record: &Record) -> String {
     match record {
         Record::Run(_) => "run".into(),
         Record::Asked(r) => format!("{} asked #{} {}", r.time.ns(), r.number, does(&r.verb.does())),
-        Record::Event(r) => format!("{} event #{} {}", r.time.ns(), r.number, does(&r.does)),
+        Record::Event(r) => format!("{} event #{} {}{}", r.time.ns(), r.number, does(&r.does), if r.phase == Phase::Undo { " again" } else { "" }),
         Record::Rx(r) => format!("{} rx {} #{} {}{}", r.time.ns(), r.link, r.n, r.to, if r.lost.is_empty() { "" } else { " lost" }),
         Record::Report(r) => format!("{} report {} {} {}", r.time.ns(), r.link, r.to, says(&r.what)),
         Record::Tie(r) => format!("{} tie {}", r.time.ns(), r.part),
@@ -306,7 +306,8 @@ impl Host for Crew {
 // ---- a link ---------------------------------------------------------------------------------------------------------------------------------
 
 /// Everything that is offered arrives after `delay` at every other end. A cut loses what is on its way as `drop`, and tells both ends one delay
-/// later. Bytes that begin with `!` are something that it cannot carry. It takes every value but one with the key `none`, and shows it.
+/// later. Bytes that begin with `!` are something that it cannot carry. It takes every value but one with the key `none`, and shows it. The key
+/// `late` is its fault: `can_change` accepts it, and `change` refuses it.
 /// It writes down its calls: `cut 40`, `drops 40`.
 #[derive(Clone)]
 pub struct Wire {
@@ -400,6 +401,7 @@ impl Link for Wire {
         self.can_change(change)?;
         self.call(&link_change(change), now);
         match change {
+            LinkChange::Set { key, .. } if key == "late" => return Err(ChangeError::new("this wire has no late")),
             LinkChange::Cut | LinkChange::Restore => {
                 self.cut = *change == LinkChange::Cut;
                 for (_, d) in self.going.drain(..) {
@@ -482,9 +484,13 @@ pub fn asked(at: Option<u64>, by: By, verb: Verb) -> Asked {
     Asked::new(at.map(t), by, verb, BTreeMap::from([("note".into(), "x".into())]))
 }
 
-/// A list of events. Those of one moment stay in the order in which they stand here.
+/// A list of events. Those of one moment stay in the order in which they stand here, after what goes back then.
 struct List {
     events: Vec<(u64, Asked)>,
+    /// The ends of `for` that are still to come.
+    undos: Vec<Event>,
+    /// Where a value goes back to: nothing else changes it before in these tests.
+    present: Present,
     end: u64,
     taken: u64,
     /// The `after` of each [`EventSource::add`].
@@ -493,12 +499,19 @@ struct List {
 
 impl EventSource for List {
     fn next(&self) -> Option<Time> {
-        self.events.iter().map(|e| e.0).min().map(t)
+        self.events.iter().map(|e| t(e.0)).chain(self.undos.iter().map(|undo| undo.at)).min()
     }
     fn take(&mut self, now: Time, asked: &mut Vec<AskedRecord>, out: &mut Vec<Event>) {
+        out.extend(take_if(&mut self.undos, |undo| undo.at == now));
         for (at, event) in take_if(&mut self.events, |e| e.0 == now.ns()) {
             let (number, by, does) = (count(self.taken), event.by, event.verb.does());
             self.taken += 1;
+            if let Some(lasts) = event.lasts {
+                let Verb::Set { on, .. } = &event.verb else { panic!("only values go back in these tests") };
+                let was = self.present.values.iter().find(|(target, _)| target == on).unwrap().1.clone();
+                let back = Verb::Set { on: on.clone(), to: was }.does();
+                self.undos.push(Event::new(t(at + lasts.ns()), by, number, Phase::Undo, back));
+            }
             asked.push(AskedRecord::new(t(at), number, event));
             out.push(Event::new(t(at), by, number, Phase::Do, does));
         }
@@ -529,12 +542,14 @@ pub struct Net {
     links: Vec<MakeLink>,
     calls: Vec<Shared<Vec<String>>>,
     events: Option<Vec<(u64, Verb)>>,
+    /// `for` of the events that have one, by their moment.
+    lasting: BTreeMap<u64, u64>,
     ahead: u64,
 }
 
 impl Net {
     pub fn new(end: u64) -> Net {
-        Net { system: System::new("test", Seed::from(1), t(end)), bodies: vec![], links: vec![], calls: vec![], events: Some(vec![]), ahead: 1 }
+        Net { system: System::new("test", Seed::from(1), t(end)), bodies: vec![], links: vec![], calls: vec![], events: Some(vec![]), lasting: BTreeMap::new(), ahead: 1 }
     }
     pub fn part(mut self, name: &str, ports: &[&str], body: Body) -> Net {
         let mut part = PartSpec::new(name, "core/test", Some(BehaviourRef::new("core", "test", Code::BuiltIn)));
@@ -561,6 +576,26 @@ impl Net {
     pub fn events(mut self, events: Vec<(u64, Verb)>) -> Net {
         self.events = Some(events);
         self
+    }
+    /// The events at these moments last this long.
+    pub fn lasting(mut self, lasting: &[(u64, u64)]) -> Net {
+        self.lasting = lasting.iter().copied().collect();
+        self
+    }
+    /// What everything is at the beginning: the settings of each part, `extra` too, which the project does not write and the definition gives; its
+    /// fault `wobble`, which is 0; and the `rate` of each port, which is 1. The keys `odd` are in no list.
+    pub fn present(&self) -> Present {
+        let of = |part: &PartSpec| {
+            let name = &part.name;
+            let on = |key: &String| Target::Setting { part: name.clone(), key: key.clone() };
+            let settings = part.settings.iter().map(|(key, value)| (on(key), value.clone())).chain([(on(&"extra".into()), whole(1))]);
+            let faults = [(Target::Fault { part: name.clone(), key: "wobble".into() }, whole(0))];
+            let ports = part.ports.keys().map(|port| (Target::Port { port: PortName::new(name, port).unwrap(), key: "rate".into() }, whole(1)));
+            settings.chain(faults).chain(ports).collect::<Vec<_>>()
+        };
+        let mut present = Present::new(self.system.parts.iter().flat_map(of).collect());
+        present.off = self.system.parts.iter().filter(|part| !part.powered).map(|part| part.name.clone()).collect();
+        present
     }
     pub fn without_a_source(mut self) -> Net {
         self.events = None;
@@ -593,8 +628,15 @@ impl Net {
             let links = self.links.iter().map(|make| make()).collect();
             let mut runs = make(Given { system: self.system.clone(), links, host, tape: tape.clone(), window, order });
             if let Some(events) = &self.events {
-                let events = events.iter().map(|(at, verb)| (*at, asked(Some(*at), By::Scenario, verb.clone()))).collect();
-                runs.set_events(Box::new(List { events, end: self.system.end.ns(), taken: 0, added: Arc::clone(&added) }));
+                let lasts = |at: &u64| self.lasting.get(at).map(|lasts| t(*lasts));
+                let one = |(at, verb): &(u64, Verb)| {
+                    let mut one = asked(Some(*at), By::Scenario, verb.clone());
+                    one.lasts = lasts(at);
+                    (*at, one)
+                };
+                let (events, present) = (events.iter().map(one).collect(), self.present());
+                let list = List { events, undos: vec![], present: present.clone(), end: self.system.end.ns(), taken: 0, added: Arc::clone(&added) };
+                runs.set_events(Box::new(list), &present);
             }
             let mut going = Going { runs, steps: vec![], tape };
             let gives = during(&mut going);
@@ -630,6 +672,16 @@ impl Going {
             match self.runs.step() {
                 Ok(progress) => self.steps.push(progress),
                 Err(error) => panic!("the run ends with {error:?}"),
+            }
+        }
+    }
+    /// Works on until the run ends with an error.
+    pub fn until_it_fails(&mut self) -> RunError {
+        loop {
+            assert!(self.runs.next_time().is_some() && self.steps.len() < 10_000, "the run does not fail");
+            match self.runs.step() {
+                Ok(progress) => self.steps.push(progress),
+                Err(error) => return error.error,
             }
         }
     }
