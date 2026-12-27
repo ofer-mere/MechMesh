@@ -232,3 +232,13 @@ process.exitCode = r.status
   await expect.poll(() => existsSync(g.layout) && readFileSync(g.layout, 'utf8')).toContain('gps')
   expect(g.text()).toBe(ROBOT)
 })
+
+test('S5: a project of 2,000 parts is on the map in less than a minute, and the window says that it is large', async () => {
+  test.setTimeout(240_000)
+  const g = many('s5', 2000)
+  const { page, app } = await start(g.folder, g.env)
+  await expect(page.getByText('Drawing 2000 parts.')).toBeVisible({ timeout: 60_000 })
+  await expect(page.locator('.react-flow__node').first()).toBeVisible({ timeout: 60_000 }) // it was 131 s before
+  await expect(page.getByText('This project is large: every change takes several seconds.')).toBeVisible()
+  await expect.poll(await shut(app), { timeout: 60_000 }).toBe(false)
+})

@@ -1,4 +1,4 @@
-import type { Answer, Bridge, StartPage, SystemSource } from '../shared/source'
+import { unpack, type Bridge, type Packed, type StartPage, type SystemSource } from '../shared/source'
 
 declare global {
   interface Window {
@@ -6,8 +6,8 @@ declare global {
   }
 }
 
-async function ok<T>(answer: Promise<Answer<T>>): Promise<T> {
-  const a = await answer
+async function ok<T>(answer: Promise<Packed<T>>): Promise<T> {
+  const a = unpack(await answer)
   if ('error' in a) throw new Error(a.error)
   return a.ok
 }

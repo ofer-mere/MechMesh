@@ -3,7 +3,7 @@
 import type { Done, Operation, Refusal, Result, PlacedResult } from './edit.gen'
 import type { Fits } from './fits.gen'
 import type { Library } from './library.gen'
-import type { Answer } from './source'
+import type { Packed } from './source'
 import type { Values } from './values.gen'
 
 export type { Operation, Refusal, Result, PlacedResult, Fits, Library, Values }
@@ -91,29 +91,29 @@ export type Created = { folder: string; notes: string[] } | { refused: string }
 /** `project` is the number of `EditState`. With another number than that of the open project nothing is done. */
 export interface EditBridge {
   /** The values and the two titles of the open project. */
-  state(): Promise<Answer<EditState>>
+  state(): Promise<Packed<EditState>>
   /**
    * One or more operations: all are done, or none. `answers`: this is what the person answered to the question with
    * this number. It is done only if the project is still the one that the question was about.
    */
-  apply(ops: Operation[], project: number | null, answers?: number): Promise<Answer<Outcome>>
-  undo(project: number | null): Promise<Answer<Outcome>>
-  redo(project: number | null): Promise<Answer<Outcome>>
+  apply(ops: Operation[], project: number | null, answers?: number): Promise<Packed<Outcome>>
+  undo(project: number | null): Promise<Packed<Outcome>>
+  redo(project: number | null): Promise<Packed<Outcome>>
   /** After `working`: waits for the end of the program, however long it takes. */
-  late(project: number | null): Promise<Answer<Outcome>>
+  late(project: number | null): Promise<Packed<Outcome>>
   /** null: the files are as the app last saw them (or an edit runs; ask again when it has ended). */
-  outside(project: number | null): Promise<Answer<Outside | null>>
+  outside(project: number | null): Promise<Packed<Outside | null>>
   /** Only after an edit of the open project was refused with `busy`. The answer is a sentence. */
-  breakLock(project: number | null): Promise<Answer<string>>
-  library(project: number | null): Promise<Answer<Library>>
+  breakLock(project: number | null): Promise<Packed<string>>
+  library(project: number | null): Promise<Packed<Library>>
   /** Where a link from this port may end. `without`: a link that is left out, to plug its end elsewhere. */
-  fits(port: string, without: string | undefined, project: number | null): Promise<Answer<Fits>>
+  fits(port: string, without: string | undefined, project: number | null): Promise<Packed<Fits>>
   /** Shows the folder dialog of the system and makes a project there. null: the person closed the dialog. */
-  newProject(): Promise<Answer<Created | null>>
+  newProject(): Promise<Packed<Created | null>>
   /** The person closed the project: the shell has no open project then. */
-  closed(): Promise<Answer<void>>
+  closed(): Promise<Packed<void>>
   /** Called whenever one of the two counts changes. */
-  report(count: PageCount): Promise<Answer<void>>
+  report(count: PageCount): Promise<Packed<void>>
   /**
    * The person wants to close the window, and it waits for `saving` changes. null: it stays open after all, because a
    * change was not made. The listener answers with the counts of the page at that moment.

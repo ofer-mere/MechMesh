@@ -5,7 +5,7 @@
 // `lost`, and only the person takes a message out of there.
 import { create } from 'zustand'
 import type { EditBridge, EditState, Fits, Library, Operation, Outcome, PageCount, Unread } from '../shared/editing'
-import type { Answer } from '../shared/source'
+import { unpack, type Packed } from '../shared/source'
 import type { Refusal } from '../shared/edit.gen'
 import { useStore } from './store'
 
@@ -71,8 +71,8 @@ interface EditStore {
   refresh: () => Promise<void>
 }
 
-async function ok<T>(answer: Promise<Answer<T>>): Promise<T> {
-  const a = await answer
+async function ok<T>(answer: Promise<Packed<T>>): Promise<T> {
+  const a = unpack(await answer)
   if ('error' in a) throw Object.assign(new Error(a.error), { details: a.details ?? null })
   return a.ok
 }
@@ -210,7 +210,7 @@ export const useEditStore = create<EditStore>()((set, get) => {
     if ('values' in result) set({ values: result.values })
   }
 
-  function change(send: (number: number | null) => Promise<Answer<Outcome>>, ops: Operation[]) {
+  function change(send: (number: number | null) => Promise<Packed<Outcome>>, ops: Operation[]) {
     const meant = number // the project that the person sees now, whatever is open when this has its turn
     return async () => {
       const at = project

@@ -2,7 +2,7 @@ import { existsSync, statSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { basename, dirname, extname, isAbsolute, join, resolve, sep } from 'node:path'
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, protocol, session, type MenuItemConstructorOptions, type WebContents } from 'electron'
-import type { Answer, MenuCommand, StartPage } from '../shared/source'
+import { pack, type Answer, type MenuCommand, type Packed, type StartPage } from '../shared/source'
 import { answerOf } from './answer-of'
 import { joinClosing } from './closing'
 import { joinEdits } from './edit-ipc'
@@ -99,11 +99,15 @@ async function serve(request: Request): Promise<Response> {
   }
 }
 
-function answer<T>(channel: string, call: (sender: WebContents, ...args: unknown[]) => Promise<T> | T) {
-  ipcMain.handle(channel, async (event, ...args): Promise<Answer<T>> => {
+type Call<T> = (sender: WebContents, ...args: unknown[]) => Promise<T> | T
+const answer = <T>(channel: string, call: Call<T>) => { handle(channel, call, (a) => a) }
+/** For answers that hold a whole project. */
+const answerPacked = <T>(channel: string, call: Call<T>) => { handle(channel, call, pack) }
+function handle<T>(channel: string, call: Call<T>, wrap: (answer: Answer<T>) => Packed<T>) {
+  ipcMain.handle(channel, async (event, ...args): Promise<Packed<T>> => {
     if (event.senderFrame?.url.split(/[?#]/)[0] !== PAGE) return { error: 'This page may not ask.' }
     try {
-      return { ok: await call(event.sender, ...(args as unknown[])) }
+      return wrap({ ok: await call(event.sender, ...(args as unknown[])) })
     } catch (e) {
       return answerOf(e)
     }
@@ -115,8 +119,8 @@ const text = (x: unknown) => {
   return x
 }
 answer('start-page', startPage)
-answer('open', (_sender, folder) => open(text(folder)))
-answer('check', (_sender, variant) => {
+answerPacked('open', (_sender, folder) => open(text(folder)))
+answerPacked('check', (_sender, variant) => {
   return edits.source().check(variant === undefined ? undefined : text(variant))
 })
 answer('choose-folder', chooseFolder)
@@ -124,7 +128,7 @@ answer('dropped-folder', (_sender, path) => droppedFolder(text(path)))
 answer('start-folder', startFolder)
 const runs = joinRuns(answer, where, APP)
 const edits = joinEdits(
-  answer,
+  answerPacked,
   { program, examples, where, appFolder: APP },
   (sender) => pickFolder(sender, { title: 'New project: choose an empty folder', buttonLabel: 'Create', properties: ['openDirectory', 'createDirectory', 'promptToCreate'] }),
   (folder) => projects.add(folder),

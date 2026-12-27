@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { PROJECT } from '../map/things'
+import { isLarge, PROJECT } from '../map/things'
 import { countLine, worst } from '../map/words'
 import { visible } from '../map/visible'
 import { Card } from './Card'
@@ -81,6 +81,7 @@ export function App() {
             <span className="when" role="status">
               {busy ? 'Checking…' : checkedAt && `Checked at ${checkedAt.toLocaleTimeString()}`}
             </span>
+            {isLarge(view) && <span className="when">This project is large: every change takes several seconds.</span>}
             <UndoButtons />
             <button type="button" className="quiet" disabled={busy} title="Read the project again (F5)" onClick={() => void checkAgain()}>
               Check again
