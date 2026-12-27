@@ -643,7 +643,6 @@ fn run_case(case: &Case, editor: &Editor, rules: Rules) -> Result<(), String> {
 // ---------------------------------------------------------------- the tests
 
 #[test]
-#[ignore = "the editor is written by package M2-W1b"]
 fn the_editor_passes_every_case() {
     let editor = Editor { edit: &edit::edit, take_back: &edit::take_back };
     let failed: Vec<String> = all_cases().iter().filter_map(|c| run_case(c, &editor, RULES).err().map(|e| format!("{}: {e}", c.name))).collect();
