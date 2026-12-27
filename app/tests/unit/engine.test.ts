@@ -255,6 +255,12 @@ describe('an engine that misbehaves', () => {
     await first
   })
 
+  it('a program from before the engine is named as what it is', async () => {
+    const old = "process.stderr.write(\"error: unrecognized subcommand 'engine'\"); process.exit(2)"
+    const runs = await runsOn(project('good'), { command: (f) => ({ ...engineCommand(program, where, APP, f), args: ['-e', old] }) })
+    await expect(runs.start(TEN)).rejects.toThrow('This mechmesh program is older than the app.')
+  })
+
   it('a program that is none gives a plain error', async () => {
     const runs = await runsOn(project('good'), { command: (f) => ({ ...engineCommand(program, where, APP, f), file: join(root, 'no-such-program') }) })
     await expect(runs.start(TEN)).rejects.toThrow('The mechmesh program cannot be started (ENOENT)')

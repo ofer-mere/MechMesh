@@ -124,6 +124,7 @@ export class EngineClient {
     // 'close' comes after the last word of the program was read, so its own reason is known then.
     child.once('close', (code) => {
       const words = this.said.trim().slice(-600)
+      if (words.includes("unrecognized subcommand 'engine'")) this.fail('This mechmesh program is older than the app. It can check projects, but it cannot run them for the app.')
       this.fail(`The engine stopped unexpectedly${code === null ? '' : ` (exit code ${code})`}. ${words ? `It said: ${words}` : 'It said nothing.'}`)
     })
     child.stdin?.on('error', () => undefined) // it has ended; 'close' tells why
