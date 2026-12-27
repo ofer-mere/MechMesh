@@ -15,7 +15,7 @@ fn lines() -> Vec<Value> {
         json!({"behaviour": behaviour, "kind": "core/x", "messages": {}, "name": name,
             "ports": {"uart": {"class": "uart", "connected": true, "line": serial}}, "settings": {"line": {"text": "hello"}}, "start_offset": 0})
     };
-    let run = json!({"run": {"recording": 0, "program": "0.1.0", "contract": 0, "system": {
+    let run = json!({"run": {"recording": 1, "program": "0.1.0", "contract": 1, "system": {
         "end": 10000000000u64, "expect_crash": [], "largest_start_offset_ns": 10000000,
         "links": [{"behaviour": "serial-wire", "conditions": {}, "ends": ["sensor.uart", "reader.uart"], "kind": "core/serial-cable", "name": "cable", "settings": {}, "smallest_delay_ns": 1000}],
         "parts": [part("reader", json!({"code": code, "library": "project", "name": "reader"})), part("sensor", json!({"code": "built_in", "library": "core", "name": "serial-stream"}))],
@@ -261,8 +261,8 @@ fn what_is_not_a_recording_is_refused_in_words() {
     assert_eq!(read(b""), Err(ReadError::Empty));
     assert_eq!(read(b"{\"run\""), Err(ReadError::Empty));
     assert_eq!(read(&bytes(&line(&all[1]))), Err(ReadError::NoRun));
-    let later = json!({"run": {"recording": 1, "something_new": true}});
-    assert_eq!(read(&bytes(&line(&later))), Err(ReadError::OtherForm { found: 1 }));
+    let later = json!({"run": {"recording": 2, "something_new": true}});
+    assert_eq!(read(&bytes(&line(&later))), Err(ReadError::OtherForm { found: 2 }));
     let damaged = |extra: &[u8], at: u64, words: &str| {
         let mut file = good.clone();
         file.extend_from_slice(extra);

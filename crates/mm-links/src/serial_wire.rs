@@ -174,7 +174,9 @@ impl Link for SerialWire {
 
     fn offer(&mut self, at: Time, from: &PortName, item: &Offer) -> Result<(), LinkError> {
         let way = self.ways.iter_mut().find(|w| w.from == *from).ok_or_else(|| LinkError::NotMyPort(from.clone()))?;
-        let Offer::Bytes(bytes) = item else { return Err(LinkError::WrongItem(from.clone())) };
+        let Offer::Bytes(bytes) = item else {
+            return Err(LinkError::AtFault { port: from.clone(), why: "sent something that is not bytes, and a serial cable carries only bytes".into() });
+        };
         if bytes.data.is_empty() {
             return Ok(());
         }

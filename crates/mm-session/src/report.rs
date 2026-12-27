@@ -120,5 +120,6 @@ fn went(what: &LifeKind, ns: u64) -> String {
         LifeKind::Crashed(kind) => format!("crashed {at} ({})", String::from(kind.clone())),
         LifeKind::Refused => format!("refused to run {at}"),
         LifeKind::NoAnswer => format!("gave no answer {at}"),
+        LifeKind::MessageTooLong => format!("could not be told what happened {at}"),
     }
 }

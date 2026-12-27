@@ -1,0 +1,8 @@
+{"advance": {"part": 3, "time_ns": 5000000000, "until_ns": 5000100000, "echo": {}, "arrivals": [
+    {"port": "eth", "item": {"report": {"up": false}}},
+    {"port": "can", "item": {"report": {"queue_full": {"count": 3}}}},
+    {"port": "enable", "item": {"report": {"level": "open"}}},
+    {"port": "i2c", "item": {"report": {"response": {"id": 8, "status": "no_address"}}}},
+    {"port": "i2c", "item": {"report": {"response": {"id": 9, "status": "device_silent"}}}},
+    {"port": "i2c", "item": {"report": {"response": {"id": 10, "status": "bus_stuck"}}}},
+    {"port": "i2c", "item": {"report": {"response": {"id": 11, "status": "queue_full"}}}}]}}

@@ -9,13 +9,14 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::PathBuf;
 
-fn samples() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../proto/samples/m1")
+/// Of milestone 1 or 3: `m1`, `m3`.
+fn samples(of: &str) -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../proto/samples").join(of)
 }
 
 /// Name and text of every file in a folder of samples.
-fn files(folder: &str) -> Vec<(String, String)> {
-    let mut out: Vec<_> = fs::read_dir(samples().join(folder))
+fn files(of: &str, folder: &str) -> Vec<(String, String)> {
+    let mut out: Vec<_> = fs::read_dir(samples(of).join(folder))
         .unwrap()
         .map(|e| e.unwrap().path())
         .map(|p| (format!("{folder}/{}", p.file_name().unwrap().to_str().unwrap()), fs::read_to_string(&p).unwrap()))
@@ -37,15 +38,15 @@ fn read<T: DeserializeOwned + PartialEq + std::fmt::Debug>(text: &str) -> Result
 
 /// For each bad sample a word of the message of the schema, and one of the message of Rust. So a sample that is refused
 /// for another reason than the one in its name is found.
-fn reasons() -> BTreeMap<String, Vec<String>> {
-    serde_json::from_str(&fs::read_to_string(samples().join("reasons.json")).unwrap()).unwrap()
+fn reasons(of: &str) -> BTreeMap<String, Vec<String>> {
+    serde_json::from_str(&fs::read_to_string(samples(of).join("reasons.json")).unwrap()).unwrap()
 }
 
 /// Every good sample is read, and written again as the same data. Every bad one is refused for its reason. Returns the
 /// kinds seen.
-fn check<T: DeserializeOwned + Serialize + PartialEq + std::fmt::Debug>(root: &str) -> BTreeSet<String> {
+fn check<T: DeserializeOwned + Serialize + PartialEq + std::fmt::Debug>(of: &str, root: &str) -> BTreeSet<String> {
     let (mut kinds, mut wrong) = (BTreeSet::new(), vec![]);
-    for (name, text) in files(&format!("{root}/good")) {
+    for (name, text) in files(of, &format!("{root}/good")) {
         let message: T = match read(&text) {
             Ok(message) => message,
             Err(why) => {
@@ -59,8 +60,8 @@ fn check<T: DeserializeOwned + Serialize + PartialEq + std::fmt::Debug>(root: &s
         assert_eq!(read::<T>(&written).as_ref(), Ok(&message), "{name}");
         kinds.extend(as_data.as_object().unwrap().keys().cloned());
     }
-    let reasons = reasons();
-    for (name, text) in files(&format!("{root}/bad")) {
+    let reasons = reasons(of);
+    for (name, text) in files(of, &format!("{root}/bad")) {
         match (read::<T>(&text), reasons.get(&name).and_then(|r| r.get(1))) {
             (Ok(_), _) => wrong.push(format!("{name} is accepted")),
             (Err(why), None) => wrong.push(format!("{name} has no word for Rust in reasons.json: {why}")),
@@ -78,17 +79,27 @@ fn set(names: &[&str]) -> BTreeSet<String> {
 
 #[test]
 fn samples_of_the_contract() {
-    assert_eq!(check::<ToPart>("contract/to-part"), set(&["start", "advance", "stop"]));
+    assert_eq!(check::<ToPart>("m1", "contract/to-part"), set(&["start", "advance", "stop"]));
 }
 
 #[test]
 fn samples_of_the_answers() {
-    assert_eq!(check::<FromPart>("contract/from-part"), set(&["done", "refuse", "stopped"]));
+    assert_eq!(check::<FromPart>("m1", "contract/from-part"), set(&["done", "refuse", "stopped"]));
 }
 
 #[test]
 fn samples_of_the_recording() {
-    assert_eq!(check::<Record>("recording/record-line"), set(&["run", "rx", "tie", "part", "life", "no_link", "tx", "end"]));
+    assert_eq!(check::<Record>("m1", "recording/record-line"), set(&["run", "rx", "tie", "part", "life", "no_link", "tx", "end"]));
+}
+
+#[test]
+fn samples_of_milestone_3() {
+    assert_eq!(check::<ToPart>("m3", "contract/to-part"), set(&["start", "advance"]));
+    assert_eq!(check::<FromPart>("m3", "contract/from-part"), set(&["done"]));
+    assert_eq!(check::<Numbered<ToPart>>("m3", "contract/to-part-line"), set(&["turn", "message"]));
+    assert_eq!(check::<Numbered<FromPart>>("m3", "contract/from-part-line"), set(&["turn", "message"]));
+    let lines = check::<Record>("m3", "recording/record-line");
+    assert_eq!(lines, set(&["run", "asked", "event", "rx", "report", "drop", "life", "no_link", "tx", "test", "end"]));
 }
 
 /// The trap of design 2.1. This workspace builds serde_json with `arbitrary_precision`, and then three of serde's enum
@@ -154,7 +165,7 @@ fn a_name_given_twice_is_refused() {
     // Also in the forms that are checked as a whole after reading
     let start = |line: &str| {
         format!(
-            r#"{{"start": {{"contract": 0, "part": 0, "name": "a", "behaviour": "b", "seed": "1", "settings": {{}}, "ports": {{"p": {{"class": "uart", "connected": true,
+            r#"{{"start": {{"contract": 1, "part": 0, "at_ns": 0, "life": 0, "name": "a", "behaviour": "b", "seed": "1", "settings": {{}}, "ports": {{"p": {{"class": "uart", "connected": true,
             "line": {{"serial": {{"baud": 9600, "data_bits": 8, "parity": "none", "half_stop_bits": 2, "longest_piece_ns": 1{line}}}}}}}}}, "messages": {{}}, "start_offset_ns": 0, "until_ns": 1, "echo": {{}}}}}}"#
         )
     };
@@ -201,7 +212,7 @@ struct Read {
 
 #[test]
 fn floating_numbers_come_back_bit_for_bit() {
-    let numbers: Numbers = serde_json::from_str(&fs::read_to_string(samples().join("numbers.json")).unwrap()).unwrap();
+    let numbers: Numbers = serde_json::from_str(&fs::read_to_string(samples("m1").join("numbers.json")).unwrap()).unwrap();
     let there_and_back = |text: &str| -> Result<(String, u64), String> {
         let value: Value = read(&serde_json::json!({ "number": text }).to_string())?;
         let Value::Number(n) = value else { panic!("{text}") };
@@ -265,7 +276,7 @@ fn names_of_classes_become_kinds() {
         class: String,
         kind: String,
     }
-    let pairs: Vec<Pair> = serde_json::from_str(&fs::read_to_string(samples().join("exception-names.json")).unwrap()).unwrap();
+    let pairs: Vec<Pair> = serde_json::from_str(&fs::read_to_string(samples("m1").join("exception-names.json")).unwrap()).unwrap();
     let long = "E".repeat(63);
     let expected = [
         ("ValueError".to_string(), "ValueError".to_string()),
@@ -274,11 +285,15 @@ fn names_of_classes_become_kinds() {
         ("Gr\u{f6}\u{df}e_Error".into(), "Gr__e_Error".into()),
         // First replaced, then cut
         (format!("{long}\u{df}xyz"), format!("{long}_")),
+        // Two names that a class may have, but that mean something else in this contract
+        ("panic".into(), "panic_".into()),
+        ("ended".into(), "ended_".into()),
     ];
     assert_eq!(pairs.iter().map(|p| (p.class.clone(), p.kind.clone())).collect::<Vec<_>>(), expected);
     for p in pairs {
         assert!(matches!(CrashKind::try_from(p.kind.clone()), Ok(CrashKind::Exception(n)) if n.as_str() == p.kind));
-        assert_eq!(CrashKind::try_from(p.class.clone()).is_ok(), p.class == p.kind, "{}", p.class);
+        let unchanged = matches!(CrashKind::try_from(p.class.clone()), Ok(CrashKind::Exception(_)));
+        assert_eq!(unchanged, p.class == p.kind, "{}", p.class);
     }
 }
 

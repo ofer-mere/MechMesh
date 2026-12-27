@@ -322,8 +322,10 @@ name = "mm-check"
 version = "0.0.1"
 dependencies = [
  "indexmap",
+ "mm-contract",
  "mm-format",
  "mm-types",
+ "mm-world",
  "regex",
  "rust_decimal",
  "serde",
@@ -399,6 +401,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "mm-scenario"
+version = "0.0.1"
+dependencies = [
+ "mm-contract",
+ "mm-types",
+]
+
+[[package]]
 name = "mm-session"
 version = "0.0.1"
 dependencies = [
@@ -410,7 +420,9 @@ dependencies = [
  "mm-links",
  "mm-parts",
  "mm-record",
+ "mm-scenario",
  "mm-types",
+ "mm-world",
  "serde",
  "serde_json",
  "sha2",
@@ -424,6 +436,14 @@ dependencies = [
  "rust_decimal",
  "serde",
  "sha2",
+]
+
+[[package]]
+name = "mm-world"
+version = "0.0.1"
+dependencies = [
+ "mm-contract",
+ "mm-types",
 ]
 
 [[package]]

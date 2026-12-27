@@ -15,8 +15,9 @@ use crate::held::{self, Held};
 use crate::order::Caller;
 use crate::{CannotRun, Finish, Finished, Life, NotFinished, Order, Progress, RunError, StepError, Summary, Window, WindowFn, check};
 use mm_contract::{
-    Advance, Arrival, Counters, CrashKind, Delivery, EndReason, EndRecord, Host, LifeKind, LifeRecord, Link, LinkError, Next, NoLinkRecord, PartId, PartSpec, PortName, Record,
-    Reply, ReplyKind, RunRecord, RxRecord, Sent, Sink, Start, Stop, StopReason, System, TiePlace, TieRecord, ToPart, TxRecord, Verdict,
+    Advance, Arrival, Asked, ChangeError, Counters, CrashKind, Delivery, EndReason, EndRecord, EventSource, Host, LifeKind, LifeRecord, Link, LinkError, Next, NoLinkRecord,
+    PartId, PartSpec, PortName, Record, Reply, ReplyKind, RunRecord, RxRecord, Sent, Sink, Start, Stop, StopReason, System, TestRecord, TiePlace, TieRecord, ToPart, TxRecord,
+    Value, Verdict,
 };
 use mm_types::{Count, Time};
 use std::collections::{BTreeMap, BTreeSet};
@@ -89,6 +90,7 @@ enum Fall {
     Crash(CrashKind, String),
     Refused(String),
     NoAnswer(String),
+    TooLong(String),
 }
 
 /// A delivery with the number of its link.
@@ -306,6 +308,10 @@ impl<S: Sink> Run<S> {
                         errors.insert(*number, RunError::NoAnswer { part: name.clone(), text: text.clone() });
                         (LifeKind::NoAnswer, text)
                     }
+                    Fall::TooLong(text) => {
+                        errors.insert(*number, RunError::MessageTooLong { part: name.clone(), text: text.clone() });
+                        (LifeKind::MessageTooLong, text)
+                    }
                 };
                 lives.push(Life::new(LifeRecord::new(now, name, what), text));
             } else if let Some(record) = part.held.record(now, name) {
@@ -356,6 +362,7 @@ impl<S: Sink> Run<S> {
             ReplyKind::Stopped => Err(broken("it answered `stopped`, and nobody had asked it to stop".into())),
             ReplyKind::Crashed { kind, text } => Err(Fall::Crash(kind, text)),
             ReplyKind::NoAnswer { text } => Err(Fall::NoAnswer(text)),
+            ReplyKind::MessageTooLong { text } => Err(Fall::TooLong(text)),
         }
     }
 
@@ -422,14 +429,39 @@ impl<S: Sink> Run<S> {
         if self.sorts {
             sent.sort_by_key(|(link, s)| (*link, s.n));
         }
-        for (link, Sent { n, from, item, legs, .. }) in sent {
-            let record = TxRecord::new(now, &self.links[link].name, n, from, item, legs);
+        for (link, sent) in sent {
+            let record = TxRecord::of(now, &self.links[link].name, sent);
             self.put(Record::Tx(record))?;
         }
         Ok(())
     }
 
     // ---- The end ---------------------------------------------------------------------------------------------------------
+
+    // The bodies of these six come with the package of the engine
+    pub fn set_events(&mut self, _events: Box<dyn EventSource>) {
+        todo!("milestone 3, the package of the engine")
+    }
+
+    pub fn look_at(&mut self, _moments: &[Time]) {
+        todo!("milestone 3, the package of the engine")
+    }
+
+    pub fn act(&mut self, _asked: Asked) -> Result<Time, ChangeError> {
+        todo!("milestone 3, the package of the engine")
+    }
+
+    pub fn link_outputs(&self) -> BTreeMap<String, BTreeMap<String, Value>> {
+        todo!("milestone 3, the package of the engine")
+    }
+
+    pub fn powered(&self) -> BTreeMap<String, bool> {
+        todo!("milestone 3, the package of the engine")
+    }
+
+    pub fn finish_with(self, _how: Finish, _tests: Vec<TestRecord>) -> Result<Finished<S>, NotFinished<S>> {
+        todo!("milestone 3, the package of the engine")
+    }
 
     pub fn counters(&self) -> BTreeMap<String, Counters> {
         self.links.iter().map(|l| (l.name.clone(), if l.invents { Counters::default() } else { l.link.counters() })).collect()

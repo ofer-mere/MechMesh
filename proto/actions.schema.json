@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://mechmesh.invalid/proto/actions.schema.json",
+  "title": "Actions",
+  "description": "What a person can do to each thing while a run goes on. A program that shows buttons has no list of its own: a new kind of fault in a definition appears here by itself. An action is done with the call act. Texts may come from strangers: show them as text, never as HTML.",
+  "type": "object", "additionalProperties": false, "required": ["form", "things"],
+  "properties": {
+    "form": { "const": "actions-1", "description": "Name and version of this form. A reader refuses any other value." },
+    "things": { "type": "array", "items": { "$ref": "#/$defs/ThingActions" }, "description": "In the order of the system view. A thing to which nothing can be done is not here." }
+  },
+  "$defs": {
+    "ThingActions": {
+      "type": "object", "additionalProperties": false, "required": ["on", "actions"],
+      "properties": {
+        "on": {
+          "type": "object", "additionalProperties": false, "required": ["kind", "path"],
+          "properties": { "kind": { "enum": ["part", "port", "link"] }, "path": { "type": "string", "minLength": 1, "description": "The full name, as in the system view: robot1/gps, robot1/gps.uart." } }
+        },
+        "actions": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/Action" } }
+      }
+    },
+    "Action": {
+      "type": "object", "additionalProperties": false, "required": ["event", "label", "can_last"],
+      "description": "The call act gets the event, with the text for `to` if there is a value, and with `for` if the person wants it.",
+      "properties": {
+        "event": { "$ref": "control.schema.json#/$defs/WrittenEvent", "description": "Verb and thing, ready to send: {\"cut\": \"can\"} or {\"set\": \"can.delay\"}." },
+        "label": { "type": "string", "minLength": 1, "description": "The sentence for the button: Cut the link." },
+        "can_last": { "type": "boolean", "description": "true: `for` and a time may be added, and the action is undone after that time." },
+        "value": { "$ref": "#/$defs/Field", "description": "Given exactly when the event is a set: what the person must type for `to`." }
+      },
+      "if": { "type": "object", "properties": { "event": { "type": "object", "required": ["set"], "properties": { "set": true } } } },
+      "then": { "type": "object", "required": ["value"], "properties": { "value": true } },
+      "else": { "type": "object", "properties": { "value": false } }
+    },
+    "Field": {
+      "type": "object", "additionalProperties": false, "required": ["kind"],
+      "properties": {
+        "kind": { "type": "string", "minLength": 1, "description": "The kind of quantity or the word of the vocabulary: time, share, frequency, switch, text, choice." },
+        "least": { "type": "string", "description": "As a person writes it, with its unit: 0ms" },
+        "most": { "type": "string" },
+        "choices": { "type": "array", "minItems": 1, "items": { "type": "string" }, "description": "Only one of these." },
+        "usual": { "type": "string", "description": "The value at the beginning of the run." }
+      }
+    }
+  }
+}

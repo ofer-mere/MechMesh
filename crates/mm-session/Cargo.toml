@@ -12,6 +12,8 @@ mm-types.workspace = true
 mm-format.workspace = true
 mm-check.workspace = true
 mm-contract.workspace = true
+mm-world.workspace = true
+mm-scenario.workspace = true
 mm-engine.workspace = true
 mm-links.workspace = true
 mm-parts.workspace = true
@@ -20,6 +22,14 @@ mm-record.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
+
+[features]
+# See `mm-links`.
+test-links = ["mm-links/test-links"]
+
+[lints.cargo]
+# `mm-world` and `mm-scenario` wait for the packages that use them here. Take this away with the last of them
+unused_dependencies = "allow"
 
 # This test starts its own program again as a child, so it has a main of its own.
 [[test]]

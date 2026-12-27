@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://mechmesh.invalid/proto/tests.schema.json",
+  "title": "Tests",
+  "description": "What the command mechmesh test leaves behind, tests.json: one entry for each scenario that ran.",
+  "type": "object", "additionalProperties": false, "required": ["form", "scenarios"],
+  "properties": {
+    "form": { "const": "tests-1", "description": "Name and version of this form. A reader refuses any other value." },
+    "scenarios": {
+      "type": "array", "description": "In the order in which they ran.",
+      "items": { "$ref": "#/$defs/ScenarioResult" }
+    }
+  },
+  "$defs": {
+    "ScenarioResult": {
+      "type": "object", "additionalProperties": false, "required": ["name", "folder"],
+        "properties": {
+          "name": { "type": "string" },
+          "folder": { "type": "string", "description": "Where its recording and its report lie, seen from the folder of tests.json." },
+          "verdict": { "$ref": "recording.schema.json#/$defs/Verdict", "description": "Missing: the run could not begin or did not end. That is not passed." },
+          "reason": { "$ref": "recording.schema.json#/$defs/EndReason" },
+          "text": { "type": "string", "description": "A sentence for the user, if it did not pass." }
+      }
+    }
+  }
+}

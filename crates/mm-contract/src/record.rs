@@ -3,13 +3,22 @@
 //! A recording holds simulated time only, and nothing about the PC: no folder, no pause, no speed, no way of running
 //! parts. Of an error it holds only the type.
 //!
-//! **The order of the records of one instant:** by step; inside a step by kind, in the order in which [`Record`] lists them
-//! (step 2: all `rx`, then all `tie`; step 3: all `part`, then all `life`; step 4: all `no_link`, then all `tx`); inside a kind
-//! by the name of the link or part. Then: several `rx` of one link by `n`, then by the name of the receiving port; several
-//! `tie` of one part in the order of its arrivals; several `tx` of one link by `n`. It never depends on the order in which the
-//! engine visits anything.
+//! **The order of the records of one instant:** by step, and inside a step by kind:
+//!
+//! | Step | Records, in this order |
+//! |---|---|
+//! | 1 | all `asked`, by `number`; all `event`, in the order in which they were applied; all `drop` |
+//! | 2 | all `rx`, all `report`, all `tie`, all `drop` |
+//! | 3 | all `part`, all `life` |
+//! | 4 | all `no_link`; all `life` of parts that sent something their link cannot carry; all `tx`; all `drop` |
+//! | after the last instant | all `test`, in the order in which the tests were given; then `end` |
+//!
+//! Inside a kind, if nothing else stands there, by the name of the link or part. Then: several `rx` of one link by `n`, then by the name of the
+//! receiving port; several `report` of one link by the receiving port, then in the order in which the link gave them; several `tie` of one
+//! part in the order of its arrivals; several `tx` and several `drop` of one link by `n`. It never depends on the order in which the engine
+//! visits anything.
 
-use crate::{CONTRACT, Counters, Item, Leg, Offer, PortName, RECORDING, System, Value, strict};
+use crate::{AskedRecord, By, CONTRACT, Counters, Does, Dropped, Event, Item, Leg, Offer, Phase, PortName, RECORDING, Report, Sent, System, TestRecord, Value, What, Why, strict};
 use mm_types::{Count, Time};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -52,21 +61,32 @@ impl std::error::Error for SinkError {}
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[non_exhaustive]
 pub enum Record {
     /// The first line.
     Run(RunRecord),
+    /// Step 1: an event was asked for, by the file, a script or a person. In the words of the project file.
+    Asked(AskedRecord),
+    /// Step 1: something was changed.
+    Event(EventRecord),
     /// Step 2: an item arrived, or would have arrived.
     Rx(RxRecord),
+    /// Step 2: a link said something by itself to a port.
+    Report(ReportRecord),
     /// Step 2: arrivals at one part were simultaneous, and a name decided their order (rule 8.4).
     Tie(TieRecord),
     /// Step 3: what a part put out, printed or noted. If it did nothing of this, there is no record.
     Part(PartRecord),
-    /// Step 3: a part is gone.
+    /// Step 3: a part is gone. In step 4, if it sent something that its link cannot carry.
     Life(LifeRecord),
     /// Step 4: a part sent something on a port that is not connected. It is lost.
     NoLink(NoLinkRecord),
     /// Step 4: an item is closed and on its way.
     Tx(TxRecord),
+    /// Step 1, 2 or 4: a link gave up an item that will never arrive.
+    Drop(DropRecord),
+    /// After the last instant: how a test went.
+    Test(TestRecord),
     /// The last line. Without it the run did not finish.
     End(EndRecord),
 }
@@ -192,7 +212,10 @@ impl LifeRecord {
 pub enum LifeKind {
     Crashed(CrashKind),
     Refused,
+    /// It gave no answer within the limit in real time.
     NoAnswer,
+    /// What the engine had to tell it was longer than a message may be: see [`ReplyKind::MessageTooLong`](crate::ReplyKind::MessageTooLong).
+    MessageTooLong,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -212,6 +235,7 @@ enum LifeWord {
     Crashed,
     Refused,
     NoAnswer,
+    MessageTooLong,
 }
 
 impl From<LifeRecord> for WrittenLife {
@@ -220,6 +244,7 @@ impl From<LifeRecord> for WrittenLife {
             LifeKind::Crashed(kind) => (LifeWord::Crashed, Some(kind)),
             LifeKind::Refused => (LifeWord::Refused, None),
             LifeKind::NoAnswer => (LifeWord::NoAnswer, None),
+            LifeKind::MessageTooLong => (LifeWord::MessageTooLong, None),
         };
         WrittenLife { time, name, what, kind }
     }
@@ -231,6 +256,7 @@ impl TryFrom<WrittenLife> for LifeRecord {
             (LifeWord::Crashed, Some(kind)) => LifeKind::Crashed(kind),
             (LifeWord::Refused, None) => LifeKind::Refused,
             (LifeWord::NoAnswer, None) => LifeKind::NoAnswer,
+            (LifeWord::MessageTooLong, None) => LifeKind::MessageTooLong,
             _ => return Err("`kind` must be given exactly when the part crashed"),
         };
         Ok(LifeRecord { time, name, what })
@@ -254,8 +280,9 @@ pub enum CrashKind {
 /// Letters, digits and `_`, 1 to 64 of them. A letter is one of `A-Z` and `a-z`, a digit one of `0-9`.
 ///
 /// Whoever makes one takes the class's own short name (`type(e).__name__` in Python), not the qualified one. **Each character
-/// that is not a letter, a digit or `_` becomes `_`; then the name is cut at 64 characters.** Four examples are in
-/// `proto/samples/m1/exception-names.json`. The reader does not do this: it refuses, so `a.B` in an answer breaks the contract. `panic` and `ended` are not possible, because these words mean the other cases.
+/// that is not a letter, a digit or `_` becomes `_`; then the name is cut at 64 characters; then `panic` becomes `panic_` and `ended`
+/// becomes `ended_`,** because these two words mean the other cases of [`CrashKind`]. Examples are in
+/// `proto/samples/m1/exception-names.json`. The reader does none of this: it refuses, so `a.B` in an answer breaks the contract.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ExceptionName(String);
 
@@ -338,7 +365,8 @@ impl NoLinkRecord {
 #[serde(deny_unknown_fields)]
 #[non_exhaustive]
 pub struct TxRecord {
-    /// The end of the item on the wire.
+    /// The moment at which the link closed the item. For bytes: the end of the piece on the wire. For a frame, a level and a request: when it
+    /// got the wire, so its end stands in the item.
     #[serde(rename = "time_ns")]
     pub time: Time,
     pub link: String,
@@ -346,11 +374,84 @@ pub struct TxRecord {
     pub from: PortName,
     pub item: Item,
     pub legs: Vec<Leg>,
+    /// As in [`Sent::attempt`]. Left out if 0.
+    #[serde(default, skip_serializing_if = "strict::is_zero")]
+    pub attempt: u32,
+    /// As in [`Sent::tied_with`]. Left out if empty.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tied_with: Vec<PortName>,
 }
 
 impl TxRecord {
+    /// The first attempt, and no name decided anything.
     pub fn new(time: Time, link: impl Into<String>, n: Count, from: PortName, item: Item, legs: Vec<Leg>) -> TxRecord {
-        TxRecord { time, link: link.into(), n, from, item, legs }
+        TxRecord { time, link: link.into(), n, from, item, legs, attempt: 0, tied_with: vec![] }
+    }
+
+    /// Everything that the link said.
+    pub fn of(time: Time, link: impl Into<String>, sent: Sent) -> TxRecord {
+        let Sent { n, from, item, legs, attempt, tied_with } = sent;
+        TxRecord { time, link: link.into(), n, from, item, legs, attempt, tied_with }
+    }
+}
+
+/// Something was changed: see [`Event`]. Its written form has the change with its value.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[non_exhaustive]
+pub struct EventRecord {
+    #[serde(rename = "time_ns")]
+    pub time: Time,
+    pub by: By,
+    /// That of its [`AskedRecord`].
+    pub number: Count,
+    pub phase: Phase,
+    pub does: Does,
+}
+
+impl EventRecord {
+    pub fn new(event: Event) -> EventRecord {
+        let Event { at, by, number, phase, does } = event;
+        EventRecord { time: at, by, number, phase, does }
+    }
+}
+
+/// A link said something by itself: see [`Report`].
+///
+/// It is written also if the part at the port has crashed or has no behaviour, and nobody was told.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[non_exhaustive]
+pub struct ReportRecord {
+    #[serde(rename = "time_ns")]
+    pub time: Time,
+    pub link: String,
+    pub to: PortName,
+    pub what: What,
+}
+
+impl ReportRecord {
+    pub fn new(time: Time, link: impl Into<String>, report: Report) -> ReportRecord {
+        ReportRecord { time, link: link.into(), to: report.to, what: report.what }
+    }
+}
+
+/// A link gave up an item: see [`Dropped`].
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[non_exhaustive]
+pub struct DropRecord {
+    #[serde(rename = "time_ns")]
+    pub time: Time,
+    pub link: String,
+    pub n: Count,
+    pub from: PortName,
+    pub why: Why,
+}
+
+impl DropRecord {
+    pub fn new(time: Time, link: impl Into<String>, dropped: Dropped) -> DropRecord {
+        DropRecord { time, link: link.into(), n: dropped.n, from: dropped.from, why: dropped.why }
     }
 }
 
@@ -430,7 +531,7 @@ impl TryFrom<WrittenEnd> for EndRecord {
     }
 }
 
-/// Why a run failed, in one fixed word.
+/// Why a run failed, in one fixed word. If there are several reasons, the one that comes first in time counts, and tests come last.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum EndReason {
@@ -440,6 +541,12 @@ pub enum EndReason {
     Refused,
     /// A part gave no answer in time.
     NoAnswer,
+    /// A message of the engine to a part was longer than a message may be. It is no fault of the part.
+    MessageTooLong,
     /// A link could not go on.
     LinkFailed,
+    /// Nothing else failed, but a test of the scenario did.
+    TestFailed,
+    /// Nothing failed, but at least one test showed nothing: see [`TestResult::Invalid`](crate::TestResult::Invalid).
+    TestInvalid,
 }

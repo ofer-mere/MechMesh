@@ -1,0 +1,1 @@
+{"asked": {"time_ns": 5000000000, "by": "scenario", "number": 0, "verb": {"set": {"on": {"link": {"link": "eth", "key": "loss", "from": {"port": "a.eth"}}}, "to": {"decimal": "0.05"}}}, "over_ns": 2000000000}}

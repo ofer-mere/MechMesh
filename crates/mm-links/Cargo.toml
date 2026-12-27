@@ -10,3 +10,7 @@ rust-version.workspace = true
 [dependencies]
 mm-types.workspace = true
 mm-contract.workspace = true
+
+[features]
+# Links that are wrong on purpose, for tests that must find it. Never in a program that a user gets.
+test-links = []

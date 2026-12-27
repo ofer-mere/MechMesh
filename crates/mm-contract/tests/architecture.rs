@@ -23,19 +23,26 @@ struct Rule {
     tests: &'static [&'static str],
 }
 
-const RULES: [Rule; 11] = [
+const RULES: [Rule; 13] = [
     Rule { name: "mm-types", own: &[], outside: &["indexmap", "rust_decimal", "serde", "sha2"], tests: &[] },
     Rule { name: "mm-format", own: &["mm-types"], outside: &["indexmap", "regex", "rust_decimal", "saphyr-parser", "serde_json", "sha2"], tests: &[] },
-    Rule { name: "mm-check", own: &["mm-types", "mm-format"], outside: &["indexmap", "regex", "rust_decimal", "serde", "serde_json", "sha2"], tests: &[] },
+    Rule {
+        name: "mm-check",
+        own: &["mm-types", "mm-format", "mm-contract", "mm-world"],
+        outside: &["indexmap", "regex", "rust_decimal", "serde", "serde_json", "sha2"],
+        tests: &[],
+    },
     Rule { name: "mm-contract", own: &["mm-types"], outside: &["serde"], tests: &["serde_json"] },
     Rule { name: "mm-engine", own: &["mm-types", "mm-contract"], outside: &[], tests: &[] },
+    Rule { name: "mm-world", own: &["mm-types", "mm-contract"], outside: &[], tests: &[] },
+    Rule { name: "mm-scenario", own: &["mm-types", "mm-contract"], outside: &[], tests: &[] },
     Rule { name: "mm-links", own: &["mm-types", "mm-contract"], outside: &[], tests: &[] },
     Rule { name: "mm-parts", own: &["mm-types", "mm-contract"], outside: &[], tests: &[] },
     Rule { name: "mm-host", own: &["mm-types", "mm-contract"], outside: &["serde", "serde_json", "sha2"], tests: &[] },
     Rule { name: "mm-record", own: &["mm-types", "mm-contract"], outside: &["serde", "serde_json"], tests: &[] },
     Rule {
         name: "mm-session",
-        own: &["mm-types", "mm-format", "mm-check", "mm-contract", "mm-engine", "mm-links", "mm-parts", "mm-host", "mm-record"],
+        own: &["mm-types", "mm-format", "mm-check", "mm-contract", "mm-engine", "mm-links", "mm-parts", "mm-host", "mm-record", "mm-world", "mm-scenario"],
         outside: &["serde", "serde_json", "sha2"],
         tests: &[],
     },
@@ -51,13 +58,18 @@ const MAY_WAIT: (&str, [&str; 2]) = ("mechmesh/src/edit.rs", ["sleep", "Duration
 /// Only this one starts a process.
 const MAY_START_A_PROCESS: [&str; 1] = ["mm-host"];
 /// The order of a hash map changes from run to run, so no recording may depend on one.
-const NO_HASH_MAPS: [&str; 6] = ["mm-types", "mm-contract", "mm-engine", "mm-links", "mm-parts", "mm-record"];
+const NO_HASH_MAPS: [&str; 8] = ["mm-types", "mm-contract", "mm-engine", "mm-links", "mm-parts", "mm-record", "mm-world", "mm-scenario"];
 const HASH_MAPS: [&str; 3] = ["HashMap", "HashSet", "RandomState"];
 /// These know no files, no processes, no network, no threads and nothing of the environment.
-const NOTHING_OF_THE_PC: [&str; 5] = ["mm-types", "mm-contract", "mm-engine", "mm-links", "mm-parts"];
+const NOTHING_OF_THE_PC: [&str; 7] = ["mm-types", "mm-contract", "mm-engine", "mm-links", "mm-parts", "mm-world", "mm-scenario"];
 const THE_PC: [&str; 6] = ["fs", "process", "net", "env", "thread", "os"];
 /// The process `mechmesh engine` writes nothing but control lines to standard output, so nothing in it may print.
-const NEVER_PRINT: [&str; 8] = ["mm-types", "mm-contract", "mm-engine", "mm-links", "mm-parts", "mm-host", "mm-record", "mm-session"];
+const NEVER_PRINT: [&str; 10] = ["mm-types", "mm-contract", "mm-engine", "mm-links", "mm-parts", "mm-host", "mm-record", "mm-session", "mm-world", "mm-scenario"];
+/// These work with every kind of link, so they know none by name. A new kind changes nothing in them.
+const KNOW_NO_BUS: [&str; 3] = ["mm-engine", "mm-world", "mm-scenario"];
+const BUSES: [&str; 3] = ["can", "i2c", "ethernet"];
+/// Names in which `can` is an English word. Another one is added here by hand.
+const NOT_A_BUS: [&str; 2] = ["can_change", "what_a_client_gets_can_be_built"];
 
 /// What is wrong with the dependencies `(crate, package, only for tests)`.
 fn wrong_dependencies(found: &[(String, String, bool)]) -> Vec<String> {
@@ -97,6 +109,12 @@ fn words(code: &str) -> impl Iterator<Item = &str> {
 /// Source without comments and without what stands in texts. So a word in a sentence is not found, and a `//` in a text
 /// does not hide the rest of its line.
 fn without_texts(source: &str) -> String {
+    code_and_texts(source).0
+}
+
+/// The same, and what stands in the texts.
+fn code_and_texts(source: &str) -> (String, Vec<&str>) {
+    let mut texts = vec![];
     let mut out = String::new();
     let mut rest = source;
     while let Some(c) = rest.chars().next() {
@@ -125,10 +143,14 @@ fn without_texts(source: &str) -> String {
         } else if let Some((text, hashes)) = raw.filter(|(r, hashes)| !word_before && r[*hashes..].starts_with('"')) {
             let end = format!("\"{}", "#".repeat(hashes));
             let text = &text[hashes + 1..];
-            rest = text.find(&end).map_or("", |at| &text[at + end.len()..]);
+            let at = text.find(&end).unwrap_or(text.len());
+            texts.push(&text[..at]);
+            rest = text.get(at + end.len()..).unwrap_or("");
             out.push_str("\"\"");
         } else if c == '"' {
-            rest = after_quote(&rest[1..], '"');
+            let after = after_quote(&rest[1..], '"');
+            texts.push(rest[1..rest.len() - after.len()].trim_end_matches('"'));
+            rest = after;
             out.push_str("\"\"");
         } else if c == '\'' && is_character(&rest[1..]) {
             rest = after_quote(&rest[1..], '\'');
@@ -138,7 +160,7 @@ fn without_texts(source: &str) -> String {
             rest = &rest[c.len_utf8()..];
         }
     }
-    out
+    (out, texts)
 }
 
 /// What follows the closing quote. A `\` takes the next character with it.
@@ -162,8 +184,29 @@ fn is_character(rest: &str) -> bool {
     next.next() == Some('\\') || next.next() == Some('\'')
 }
 
+/// The names of buses in this source: in `CanLine`, in `can_id`, in `time_of_can`, and in a text without a space such as "can-bus". `can` is an
+/// English word too, so names in which it is one stand in [`NOT_A_BUS`], and a sentence for the user names no bus.
+fn names_of_buses(source: &str) -> BTreeSet<&'static str> {
+    let (code, texts) = code_and_texts(source);
+    let mut found = BTreeSet::new();
+    for bus in BUSES {
+        let capital = format!("{}{}", bus[..1].to_uppercase(), &bus[1..]);
+        let in_code = words(&code).any(|word| {
+            let snake = !NOT_A_BUS.contains(&word) && word.split('_').any(|part| part.to_lowercase() == bus);
+            // A capital word ends where the next one begins: `CanLine`, but not `Cancel`
+            snake || word.match_indices(&capital).any(|(at, _)| !word[at + bus.len()..].starts_with(|c: char| c.is_ascii_lowercase()))
+        });
+        let in_texts = texts.iter().any(|text| !text.contains(char::is_whitespace) && words(text).any(|word| word.split('_').any(|part| part.to_lowercase() == bus)));
+        if in_code || in_texts {
+            found.insert(bus);
+        }
+    }
+    found
+}
+
 /// What is wrong with the source of a crate. `test`: it is a test or an example.
 fn wrong_source(name: &str, source: &str, test: bool) -> Vec<String> {
+    let buses = if KNOW_NO_BUS.contains(&name) && !test { names_of_buses(source) } else { BTreeSet::new() };
     let source = without_texts(source);
     let has = |word: &str| words(&source).any(|w| w == word);
     let code: String = source.split_whitespace().collect();
@@ -182,6 +225,9 @@ fn wrong_source(name: &str, source: &str, test: bool) -> Vec<String> {
         for word in HASH_MAPS {
             say(has(word), word);
         }
+    }
+    for bus in buses {
+        say(true, &format!("the name of a bus: {bus}"));
     }
     // Code from another place would not be read here
     say(code.contains("include!"), "include!");
@@ -341,6 +387,42 @@ fn forbidden_source_is_found() {
     // A test may read files, start processes and print. It may not wait or hang on the order of a hash map
     assert_eq!(wrong_source("mm-links", "use std::{fs, process::Command}; println!(\"x\");", true), [""; 0]);
     assert_eq!(wrong_source("mm-links", "std::thread::sleep(pause); HashSet::new()", true), ["mm-links must not use sleep", "mm-links must not use HashSet"]);
+}
+
+/// The engine, the record of places and the scenarios work with every link. Control: a bus that is added to one of them is found.
+#[test]
+fn a_bus_in_the_engine_is_found() {
+    let bus = |name: &str, source: &str| wrong_source(name, source, false).iter().map(|w| w.rsplit(' ').next().unwrap().to_string()).collect::<Vec<_>>();
+    for name in KNOW_NO_BUS {
+        for (source, found) in [
+            ("match item { Item::Can(frame) => (), _ => () }", "can"),
+            ("if let Some(Line::Can(CanLine { .. })) = line {}", "can"),
+            ("mod can;", "can"),
+            ("fn time_of_can(bits: u64) {}", "can"),
+            ("let a = can_id;", "can"),
+            ("mod can_bus;", "can"),
+            ("const CAN_QUEUE: u64 = 1;", "can"),
+            ("name == b\"CAN\"", "can"),
+            ("if spec.behaviour == \"can-bus\" {}", "can"),
+            ("let port = r\"can\";", "can"),
+            ("let a: OfferedEthernet;", "ethernet"),
+            ("if ethernet_rate > 0 {}", "ethernet"),
+            ("const I2C_CLOCK: u64 = 1;", "i2c"),
+            ("fn a(line: &I2cLine) {}", "i2c"),
+        ] {
+            assert_eq!(bus(name, source), [found], "{name}: {source}");
+        }
+        for source in [
+            "link.can_change(&change)?; // a CanLine of the ethernet",
+            "let why = \"it can not be cut: no i2c here\";",
+            "enum Kind { Cancel, Canvas } let scan = cannot(candidate);",
+            "Offer::Bytes(_) => ()",
+        ] {
+            assert_eq!(bus(name, source), [""; 0], "{name}: {source}");
+        }
+    }
+    assert_eq!(bus("mm-links", "mod can; mod ethernet;"), [""; 0]);
+    assert_eq!(names_of_buses("let a = \"x\\\"\"; Item::Can(\"can\")"), BTreeSet::from(["can"]));
 }
 
 /// The one exception holds for one file and two words.

@@ -6,6 +6,8 @@ members = [
     "crates/mm-check",
     "crates/mm-contract",
     "crates/mm-engine",
+    "crates/mm-world",
+    "crates/mm-scenario",
     "crates/mm-links",
     "crates/mm-parts",
     "crates/mm-host",
@@ -27,6 +29,8 @@ mm-format = { path = "crates/mm-format" }
 mm-check = { path = "crates/mm-check" }
 mm-contract = { path = "crates/mm-contract" }
 mm-engine = { path = "crates/mm-engine" }
+mm-world = { path = "crates/mm-world" }
+mm-scenario = { path = "crates/mm-scenario" }
 mm-links = { path = "crates/mm-links" }
 mm-parts = { path = "crates/mm-parts" }
 mm-host = { path = "crates/mm-host" }

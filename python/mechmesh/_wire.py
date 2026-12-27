@@ -10,7 +10,7 @@ import operator
 import re
 from decimal import Decimal
 
-CONTRACT = 0
+CONTRACT = 1
 LONGEST = 16 * 1024 * 1024
 LARGEST_WHOLE = 2**53
 
@@ -158,19 +158,65 @@ _HEX = _text("([0-9a-f]{2})*")
 _BAUD = _whole(1, 10**9)
 _VALUE = _one_of(whole=_whole(-LARGEST_WHOLE, LARGEST_WHOLE), decimal=_NUMBER, number=_NUMBER, text=_ANY, switch=_switch)
 _TIMING = _object(run_ns=_NS, first=_COUNT, half_bits=_whole(1, 2**32 - 1), baud=_BAUD)
-_ITEM = _one_of(bytes=_object(("timing", "next_by_ns"), data=_HEX, timing=_TIMING, next_by_ns=_NS))
-_OFFER = _one_of(bytes=_object(data=_HEX))
-_SERIAL = _object(baud=_BAUD, data_bits=_whole(5, 9), parity=_word("none", "even", "odd"), half_stop_bits=_whole(2, 4), longest_piece_ns=_COUNT)
-_PORT = _object(("protocol", "line"), **{"class": _ANY}, protocol=_ANY, connected=_switch, line=_one_of(serial=_SERIAL))
+_DATA = _object(data=_HEX)
+_LEVEL = _word("high", "low", "open")
+_STATUS = _word("ok", "no_address", "device_silent", "refused_byte", "bus_stuck", "queue_full")
+_U8, _U16 = _whole(0, 255), _whole(0, 65535)
+_BITS = _whole(1, 10**12)
+_TIMES = {"starts_ns": _NS, "ends_ns": _NS}
+_CAN = {"id": _U32, "extended": _switch, "remote": _switch, "data": _DATA}
+_REQUEST = {"address": _U16, "write": _DATA, "read": _U32}
+_RESPONSE = {"id": _COUNT, "status": _STATUS, "data": _DATA}
+_WHAT = _one_of(up=_switch, queue_full=_object(count=_COUNT), level=_LEVEL, response=_object(id=_COUNT, status=_STATUS))
+_ITEM = _one_of(
+    bytes=_object(("timing", "next_by_ns"), data=_HEX, timing=_TIMING, next_by_ns=_NS), can=_object(**_CAN, **_TIMES), ethernet=_object(frame=_DATA, **_TIMES),
+    level=_LEVEL, request=_object(id=_COUNT, **_REQUEST, **_TIMES), response=_object(**_RESPONSE, **_TIMES), report=_WHAT,
+)  # fmt: skip
+_OFFER = _one_of(
+    bytes=_DATA, can=_object(**_CAN, replace=_switch), ethernet=_object(frame=_DATA), level=_LEVEL, request=_object(id=_COUNT, **_REQUEST),
+    response=_object(**_RESPONSE, hold_ns=_COUNT),
+)  # fmt: skip
+_LINE = _one_of(
+    serial=_object(baud=_BAUD, data_bits=_whole(5, 9), parity=_word("none", "even", "odd"), half_stop_bits=_whole(2, 4), longest_piece_ns=_COUNT),
+    can=_object(bitrate=_BITS, longest_queue=_COUNT),
+    ethernet=_object(("queue_bytes", "address", "prefix", "gateway"), rate=_BITS, queue_bytes=_COUNT, mac=_ANY, address=_ANY, prefix=_U8, gateway=_ANY),
+    i2c=_object(("address", "clock"), role=_word("controller", "target"), address=_U16, clock=_BITS, answer_delay_ns=_COUNT),
+    signal=_object(("pull", "stops_at"), role=_word("output", "input"), pull=_word("up", "down"), stops_at=_word("high", "low")),
+)  # fmt: skip
+_PORT = _object(("protocol", "line"), **{"class": _ANY}, protocol=_ANY, connected=_switch, line=_LINE)
+_KEY_VALUE = _object(key=_ANY, value=_VALUE)
+_CHANGE = _one_of(
+    part=_one_of(setting=_KEY_VALUE, fault=_KEY_VALUE),
+    port=_object(port=_ANY, change=_one_of(plug=_object(inside=_switch), value=_KEY_VALUE)),
+)  # fmt: skip
+_WHEN = _one_of(every=_object(("until_ns",), period_ns=_NS, from_ns=_NS, until_ns=_NS), at_ns=_list(_NS))
+_DOES = _one_of(bytes=_DATA, can=_object(**_CAN, replace=_switch), ethernet=_object(frame=_DATA), request=_object(**_REQUEST), level=_LEVEL)
+
+
+def _from(x):
+    if x != "code":
+        _one_of(setting=_ANY)(x)
+
+
+_REGISTER = _object(
+    ("reset", "scale", "from"), address=_U32, size=_U8, signed=_switch, access=_word("read", "write", "read-write"), reset=_COUNT, scale=_NUMBER, **{"from": _from},
+)  # fmt: skip
+_PAYLOAD = _one_of(
+    stand_in=_object(entries=_table(_object(("when",), port=_ANY, when=_WHEN, does=_DOES))),
+    registers=_object(
+        over=_list(_ANY), byte_order=_word("low-byte-first", "high-byte-first"), reads=_word("next", "one"), writes=_word("next", "one"), bytes_per_address=_U8,
+        unmapped=_word("zero", "refuse"), map=_table(_REGISTER),
+    ),
+)  # fmt: skip
 _MESSAGE = _object(port=_ANY, protocol=_ANY, sends=_table(_NUMBER))
 _TIMED_TEXT = _object(at_ns=_NS, text=_ANY)
 
 _TO_PART = _one_of(
     start=_object(
-        contract=_U32, part=_U32, name=_ANY, behaviour=_ANY, seed=_text("0|[1-9][0-9]*"), settings=_table(_VALUE), ports=_table(_PORT),
+        ("payload", "changes"), payload=_PAYLOAD, changes=_list(_CHANGE), at_ns=_NS, life=_COUNT, contract=_U32, part=_U32, name=_ANY, behaviour=_ANY, seed=_text("0|[1-9][0-9]*"), settings=_table(_VALUE), ports=_table(_PORT),
         messages=_table(_MESSAGE), start_offset_ns=_NS, until_ns=_NS, echo=_table(_COUNT),
     ),
-    advance=_object(part=_U32, time_ns=_NS, arrivals=_list(_object(port=_ANY, item=_ITEM)), until_ns=_NS, echo=_table(_COUNT)),
+    advance=_object(("changes",), part=_U32, time_ns=_NS, changes=_list(_CHANGE), arrivals=_list(_object(port=_ANY, item=_ITEM)), until_ns=_NS, echo=_table(_COUNT)),
     stop=_object(part=_U32, reason=_word("finished", "stopped", "failed")),
 )  # fmt: skip
 _FROM_PART = _one_of(
@@ -182,6 +228,15 @@ _FROM_PART = _one_of(
     refuse=_object(part=_U32, reason=_ANY),
     stopped=_object(part=_U32),
 )  # fmt: skip
+
+
+_NUMBERED = _object(turn=_COUNT, message=lambda x: None)
+
+
+def numbered(line):
+    """The number and the message of what came through the pipe. The answer goes back with the same number."""
+    _NUMBERED(line)
+    return line["turn"], line["message"]
 
 
 def check_to_part(message):

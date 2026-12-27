@@ -7,13 +7,22 @@ use std::num::NonZeroU32;
 /// One thing that a part sends. It holds only what the part decides. When it leaves and arrives is the business of the
 /// link: see [`Item`]. So a part cannot give a time, and a link never has to ask whether to believe one.
 ///
-/// The seam for new kinds: a frame, a level, a question, a transmission on air. A link refuses a kind that it cannot
-/// carry with [`LinkError::WrongItem`](crate::LinkError::WrongItem).
+/// Adding a kind (a transmission on air) is one more case here and in [`Item`]. A link refuses a kind that it cannot
+/// carry with [`LinkError::AtFault`](crate::LinkError::AtFault).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[non_exhaustive]
 pub enum Offer {
     Bytes(Data),
+    /// A frame for a bus on which every port hears every frame.
+    Can(OfferedCan),
+    Ethernet(OfferedEthernet),
+    /// What a pin puts on its wire from now on. The same level again is allowed and changes nothing.
+    Level(Level),
+    /// A part asks a device something.
+    Request(OfferedRequest),
+    /// A device says what came of a request. It must be sent in the turn in which the request arrived.
+    Response(OfferedResponse),
 }
 
 impl Offer {
@@ -22,15 +31,28 @@ impl Offer {
         Offer::Bytes(Data { data: data.into() })
     }
 
-    /// How much this adds to the counters of a link: for bytes their number.
+    /// A level.
+    pub fn level(level: Level) -> Offer {
+        Offer::Level(level)
+    }
+
+    /// An Ethernet frame from its destination to the end of what it carries.
+    pub fn ethernet(frame: impl Into<Vec<u8>>) -> Offer {
+        Offer::Ethernet(OfferedEthernet { frame: Data::new(frame) })
+    }
+
+    /// How much this adds to the counters of a link: for bytes their number, for a frame, a level and a request 1. For a response 0,
+    /// because the whole exchange was counted with its request.
     pub fn amount(&self) -> u64 {
         match self {
             Offer::Bytes(b) => b.data.len() as u64,
+            Offer::Can(_) | Offer::Ethernet(_) | Offer::Level(_) | Offer::Request(_) => 1,
+            Offer::Response(_) => 0,
         }
     }
 }
 
-/// Bytes, and nothing about their time. A message with a time here is refused.
+/// Bytes, and nothing about their time. A message with a time here is refused. Also the content of frames, requests and responses.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 #[non_exhaustive]
@@ -39,13 +61,31 @@ pub struct Data {
     pub data: Vec<u8>,
 }
 
+impl Data {
+    pub fn new(data: impl Into<Vec<u8>>) -> Data {
+        Data { data: data.into() }
+    }
+}
+
 /// One thing as a link carries it: what the part sent, and the times that the link gave it. It has the same kinds as
-/// [`Offer`].
+/// [`Offer`], and one more: [`Item::Report`].
+///
+/// In a [`Sent`](crate::Sent) and a `tx` record the times are those at the sender. In a [`Delivery`](crate::Delivery) and an arrival they are
+/// those at the receiver.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[non_exhaustive]
 pub enum Item {
     Bytes(Bytes),
+    Can(Can),
+    Ethernet(Ethernet),
+    /// It arrives at the moment at which the reader sees it, and has no other time.
+    Level(Level),
+    Request(Request),
+    Response(Response),
+    /// What the link itself says. Only among the arrivals of a part: a link never gives it as [`Sent`](crate::Sent) or
+    /// [`Delivery`](crate::Delivery), but with [`Link::report`](crate::Link::report).
+    Report(What),
 }
 
 /// A piece of a stream of bytes, cut by the link.
@@ -99,6 +139,221 @@ impl Timing {
     pub fn run(&self) -> Run {
         Run { start: self.start, half_bits: self.half_bits, baud: self.baud }
     }
+}
+
+/// A CAN frame as a part sends it.
+///
+/// **This type does not judge.** The link does: an identifier that is too large, more than 8 bytes, or a kind of frame that it cannot carry
+/// yet (`extended`, `remote`) is a fault of the sender: [`LinkError::AtFault`](crate::LinkError::AtFault).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[non_exhaustive]
+pub struct OfferedCan {
+    pub id: u32,
+    /// An identifier of 29 bits in place of 11.
+    pub extended: bool,
+    /// A frame that asks for data and carries none.
+    pub remote: bool,
+    pub data: Data,
+    /// Throw away what still waits in this port with the same identifier. A frame that is on the wire is never replaced.
+    pub replace: bool,
+}
+
+impl OfferedCan {
+    /// A data frame with a short identifier that replaces nothing.
+    pub fn new(id: u32, data: impl Into<Vec<u8>>) -> OfferedCan {
+        OfferedCan { id, extended: false, remote: false, data: Data::new(data), replace: false }
+    }
+}
+
+/// A CAN frame on the bus.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[non_exhaustive]
+pub struct Can {
+    pub id: u32,
+    pub extended: bool,
+    pub remote: bool,
+    pub data: Data,
+    /// The first bit on the wire.
+    #[serde(rename = "starts_ns")]
+    pub starts: Time,
+    /// The end of the last bit of the frame, the pause after it not included.
+    #[serde(rename = "ends_ns")]
+    pub ends: Time,
+}
+
+impl Can {
+    pub fn new(frame: OfferedCan, starts: Time, ends: Time) -> Can {
+        let OfferedCan { id, extended, remote, data, .. } = frame;
+        Can { id, extended, remote, data, starts, ends }
+    }
+}
+
+/// The longest [`OfferedEthernet::frame`]: 14 bytes in front and 1500 bytes of content. A longer one is a fault of the sender.
+pub const LONGEST_ETHERNET_FRAME: usize = 1514;
+
+/// An Ethernet frame as a part sends it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[non_exhaustive]
+pub struct OfferedEthernet {
+    /// Destination, source, type, content. No preamble, no check sum, and not filled up: the link counts these in its times.
+    pub frame: Data,
+}
+
+/// An Ethernet frame on a cable. The link does not read it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[non_exhaustive]
+pub struct Ethernet {
+    pub frame: Data,
+    /// The first bit on the wire, that of the preamble.
+    #[serde(rename = "starts_ns")]
+    pub starts: Time,
+    /// The end of the last bit of the check sum.
+    #[serde(rename = "ends_ns")]
+    pub ends: Time,
+}
+
+impl Ethernet {
+    pub fn new(frame: Data, starts: Time, ends: Time) -> Ethernet {
+        Ethernet { frame, starts, ends }
+    }
+}
+
+/// What a pin puts on a wire, or sees there.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[non_exhaustive]
+pub enum Level {
+    High,
+    Low,
+    /// A driver puts nothing on the wire. A reader sees this only if it has no pull of its own.
+    Open,
+}
+
+/// A question to a device on a bus of requests: first `write` goes to the device, then `read` bytes come back. Either can be empty.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[non_exhaustive]
+pub struct OfferedRequest {
+    /// The asker's own number. It comes back with the end of the request, as [`Response`] or as [`What::Response`]. The link does not read it.
+    pub id: Count,
+    /// The device, without the bit for reading and writing.
+    pub address: u16,
+    pub write: Data,
+    pub read: u32,
+}
+
+impl OfferedRequest {
+    pub fn new(id: Count, address: u16, write: impl Into<Vec<u8>>, read: u32) -> OfferedRequest {
+        OfferedRequest { id, address, write: Data::new(write), read }
+    }
+}
+
+/// A request as the device gets it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[non_exhaustive]
+pub struct Request {
+    pub id: Count,
+    pub address: u16,
+    pub write: Data,
+    pub read: u32,
+    /// The begin of the exchange on the wire.
+    #[serde(rename = "starts_ns")]
+    pub starts: Time,
+    /// The moment at which the device has understood it: the moment of this arrival. The exchange itself goes on.
+    #[serde(rename = "ends_ns")]
+    pub ends: Time,
+}
+
+impl Request {
+    pub fn new(request: OfferedRequest, starts: Time, ends: Time) -> Request {
+        let OfferedRequest { id, address, write, read } = request;
+        Request { id, address, write, read, starts, ends }
+    }
+}
+
+/// What a device says to a request. It must be sent on the port and in the turn of the request, with its `id`. A device that sends none stays
+/// silent, and the link ends the request as [`Status::DeviceSilent`].
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[non_exhaustive]
+pub struct OfferedResponse {
+    pub id: Count,
+    /// [`Status::Ok`] or [`Status::RefusedByte`]. The other words belong to the link.
+    pub status: Status,
+    /// With `Ok` exactly as many bytes as the request reads. Another number is a fault of the device: [`LinkError::AtFault`](crate::LinkError::AtFault).
+    pub data: Data,
+    /// How long the device makes the asker wait. The exchange gets longer by exactly this.
+    pub hold_ns: Count,
+}
+
+impl OfferedResponse {
+    /// Without waiting.
+    pub fn new(id: Count, status: Status, data: impl Into<Vec<u8>>) -> OfferedResponse {
+        OfferedResponse { id, status, data: Data::new(data), hold_ns: Count::ZERO }
+    }
+}
+
+/// The end of a request, as the asker gets it from a device. If the link ends the request, a [`What::Response`] comes instead. **Exactly one of
+/// the two comes for every request,** unless the asker loses its power or its plug.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[non_exhaustive]
+pub struct Response {
+    pub id: Count,
+    pub status: Status,
+    pub data: Data,
+    /// The begin of the whole exchange.
+    #[serde(rename = "starts_ns")]
+    pub starts: Time,
+    /// Its end.
+    #[serde(rename = "ends_ns")]
+    pub ends: Time,
+}
+
+impl Response {
+    pub fn new(response: OfferedResponse, starts: Time, ends: Time) -> Response {
+        let OfferedResponse { id, status, data, .. } = response;
+        Response { id, status, data, starts, ends }
+    }
+}
+
+/// How a request ended.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[non_exhaustive]
+pub enum Status {
+    Ok,
+    /// From the link: no device has this address.
+    NoAddress,
+    /// From the link: the device is there but says nothing, because it has crashed, has no power or was cut off.
+    DeviceSilent,
+    /// From the device: it does not take a byte that was written.
+    RefusedByte,
+    /// From the link: the wires are blocked or cut.
+    BusStuck,
+    /// From the link: this port has a request that waits or runs, so this one was never sent.
+    QueueFull,
+}
+
+/// What a link says by itself. It has no sender, so it is no delivery, and no counter counts it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+#[non_exhaustive]
+pub enum What {
+    /// The plug notices that the link works, or does not work any more. Only from links with
+    /// [`LinkFacts::ports_notice_cut`](crate::LinkFacts::ports_notice_cut). At time 0 it is up, and nobody says so.
+    Up(bool),
+    /// The port did not take this many frames, because too many were waiting there. For a request it is [`Status::QueueFull`].
+    QueueFull { count: Count },
+    /// What the pin sees now, because the wire changed and not a driver: the pull after a cut, for example.
+    Level(Level),
+    /// A request ended without a word from a device.
+    Response { id: Count, status: Status },
 }
 
 fn write_hex<S: Serializer>(data: &[u8], s: S) -> Result<S::Ok, S::Error> {
