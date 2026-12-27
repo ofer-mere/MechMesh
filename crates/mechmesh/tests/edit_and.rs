@@ -142,4 +142,8 @@ fn a_library_that_is_not_found() {
     for word in ["there is no part type 'lib/gps-receiver'", "nowhere", "MECHMESH_CORE", "--core", "folder of the MechMesh repository"] {
         assert!(why.contains(word), "{word}: {why}");
     }
+    // `check` gives the same advice, word for word.
+    let advice = &why[why.find("The core library is").unwrap_or_else(|| panic!("{why}"))..];
+    let output = run(&folder, &["check", "--core", nowhere.to_str().unwrap(), "."]);
+    assert!(said(&output).contains(advice), "{advice}\n{}", said(&output));
 }
