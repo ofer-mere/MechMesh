@@ -81,7 +81,8 @@ fn the_text_and_a_line_feed_are_sent_on_the_port_of_the_message() {
     assert_eq!(first.sent.len(), 1);
     assert_eq!((first.sent[0].port.as_str(), &first.sent[0].item), ("uart", &Offer::bytes("hello\n")));
     assert_eq!(first.next, Next::Wake(t(500_000_000)));
-    assert!(first.outputs.is_empty() && first.text.is_empty() && first.notes.is_empty());
+    // What the outputs show at the start stands in `m3_new_life.rs`
+    assert!(first.text.is_empty() && first.notes.is_empty());
 }
 
 #[test]
