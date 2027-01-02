@@ -7,20 +7,19 @@
 //! 5. A program cannot cut its tie to its starter, so as to escape the clean-up.
 //!
 //! Each rule has a judge, and each judge has a control (`control_...`) that shows it a run without the fence, or with a limit that is
-//! wrong in one way: the judge must object. **Read `fence_rules/ground.rs` before you add a program that copies itself.**
+//! wrong in one way: the judge must object. **Read `fence_ground/mod.rs` before you add a program that copies itself.**
 #![cfg(all(target_os = "linux", target_arch = "x86_64"))]
 
-#[path = "fence_rules/ground.rs"]
-mod ground;
+mod fence_ground;
 
-use ground::{Ground, Run, Setup};
+use fence_ground::{Ground, Run, Setup};
 use mm_host::fence::*;
 use std::time::Duration;
 
 /// The way into the starter. In a normal run of the tests it does nothing.
 #[test]
 fn starter() {
-    ground::be_the_starter();
+    fence_ground::be_the_starter();
 }
 
 // ---- policies ----

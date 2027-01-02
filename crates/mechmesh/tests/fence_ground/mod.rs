@@ -94,7 +94,7 @@ impl Ground {
         let own = me == 0;
         let user = if own { 1_000_000_000 + std::process::id() * 64 % 900_000_000 + number } else { me };
 
-        let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fence_rules/hostile.c");
+        let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fence_ground/hostile.c");
         let mut compiler = Command::new("cc");
         compiler.args(["-static", "-O1", "-Wall", "-Wextra", "-Werror", "-o"]).arg(dir.join("hostile")).arg(source).arg("-lpthread");
         let made = compiler.output().expect("a C compiler is needed: cc");
