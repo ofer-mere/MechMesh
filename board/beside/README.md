@@ -53,7 +53,9 @@ and gives the kernel an environment that holds **only** these:
 
 A socket or a memory file that is wanted and was not handed over is a line on the board's console that begins with
 `noise.so:`. A descriptor that is no such number, is not open at the start, or has the wrong kind of thing behind it
-counts as not handed over. One request is refused without a word: the kernel's management console, which no board has.
+counts as not handed over. At its start the library asks each handed descriptor of the list for its kind (`getsockopt`
+with `SOL_SOCKET` and `SO_TYPE`, nothing else); a fence around a board must allow that call, or every socket counts as
+not handed over. One request is refused without a word: the kernel's management console, which no board has.
 
 **A limit: each name can be used once.** On a real board a program may take a device away from its driver and bind it
 again, and it works. Here the second `connect` with a name is refused, with the line `noise.so: a socket was not handed
