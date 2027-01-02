@@ -107,8 +107,19 @@ impl<S: Sink> Engine<S> {
     /// |---|---|---|---|
     /// | [`RunError::Refused`], [`RunError::NoAnswer`], [`RunError::MessageTooLong`] | all | all: see below | none |
     /// | [`RunError::Link`] | all | all | none |
+    /// | [`RunError::Link`] with [`LinkError::ChangeRefused`], and every other error in step 1 | none | none | none |
     /// | [`RunError::BadHost`] | all | none | none |
     /// | [`RunError::Sink`] | those before the one that could not be written | the same | the same |
+    ///
+    /// `report` goes as `rx`. The `drop` records of steps 1 and 2 are always written, those of step 4 go as `tx`.
+    ///
+    /// **A change that a link refuses in step 1** ends the run at once: no link delivers any more in this instant and no part acts. All `asked` of
+    /// the instant are written, and each `event` up to the one that was refused.
+    ///
+    /// **A part that sends what its link cannot carry** ([`LinkError::AtFault`]) ends, and the run goes on: see [`Link::offer`]. "Before it" and
+    /// "later" there mean the order of the offers: by the port, then the sending order. All later sendings of the part in this instant are thrown
+    /// away, whatever link they were for, and [`Summary::dropped`] counts them with everything else that the part still held. The one that is at
+    /// fault is not counted: it was never sent.
     ///
     /// **After a refusal or a missing answer** the `part` and `life` records of every part that did answer in this instant
     /// are written, and a `life` record for each part that refused or gave no answer: first all `part`, then all `life`, each
@@ -364,7 +375,7 @@ pub struct Summary {
     /// not come. They were not offered and not recorded, so the report must say it.
     pub held: Count,
     /// How many held entries were dropped because their part crashed, broke the contract, lost its power or was started again: see [`Done`](mm_contract::Done). They
-    /// come from earlier answers; the entries of an answer that breaks the contract were never held, and are not counted. The
+    /// come from earlier answers, or stood behind an item that a link could not carry; the entries of an answer that breaks the contract were never held, and are not counted. The
     /// report must say this number too. A held value that a newer answer replaces is not counted: it was replaced, not lost.
     pub dropped: Count,
 }
@@ -427,7 +438,8 @@ pub enum RunError {
         error: LinkError,
     },
     Sink(SinkError),
-    /// The host gave a wrong number of replies, or a reply for a part that was not asked. Everything else that is wrong with an
+    /// Somebody who works for the engine broke a promise. The host gave a wrong number of replies, or a reply for a part that was not asked; or the
+    /// source of the events gave an event for a thing that is not there, or for a moment that is not now. Everything else that is wrong with an
     /// answer is a fault of the part, which has then broken the contract.
     BadHost(String),
     /// The run was used in the wrong state: [`Finish::AtEnd`] before its end, or [`Engine::step`] after it.

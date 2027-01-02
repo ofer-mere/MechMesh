@@ -754,7 +754,6 @@ macro_rules! checks {
         const CHECKS: &[(&str, kit::Check)] = &[$((stringify!($name), $name)),*];
         mod real {
             $(#[test]
-            #[ignore = "waits for W5"]
             fn $name() {
                 super::$name(&super::kit::the_engine);
             })*
