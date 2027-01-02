@@ -167,7 +167,7 @@ mod tests {
     #[test]
     fn a_start_inside_a_piece_that_has_lost_bytes() {
         let mut link = cable();
-        let half = set("loss", Value::Decimal(mm_types::ExactDecimal::try_from("0.5".parse::<mm_types::Decimal>().unwrap()).unwrap()));
+        let half = set("loss", Value::Decimal("0.5".parse::<mm_types::Decimal>().unwrap().into()));
         let list = vec![(0, half), (0, text("a.uart", &[7; 50])), (100_000, power("b.uart", false)), (200_000, power("b.uart", true))];
         play(&mut *link, list, |_| None, 1_000_000_000);
         let c = link.counters();
