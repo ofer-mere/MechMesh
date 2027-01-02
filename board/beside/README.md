@@ -4,7 +4,7 @@ A board's kernel runs as a normal program on the PC. Three things in it would di
 allowed by the fence around a board: it takes random numbers from the PC, it makes its own memory file, and it opens
 sockets. `noise.c` (one file, at most 200 lines) puts an answer of ours in place of each. The kernel itself is unchanged.
 
-**Licence: proposed: MIT, waits for the owner.** The rest of MechMesh is Apache-2.0. The reasons are these four facts:
+**Licence: Apache-2.0, like the rest of MechMesh.** Four facts matter for that choice:
 
 > (1) The PC's loader puts it into the process of the kernel, a GPL-2.0 program, with LD_PRELOAD; it is never
 > loaded into the user's programs.
@@ -16,8 +16,15 @@ sockets. `noise.c` (one file, at most 200 lines) puts an answer of ours in place
 > (3) It includes one header of Linux for user programs, linux/prctl.h, "GPL-2.0 WITH Linux-syscall-note", the
 > exception for such headers.
 >
-> (4) It lies in one archive with the built kernel. MIT fits GPL-2.0 whether one sees two works or one [argued,
-> not legal advice].
+> (4) It lies in one archive with the built kernel, as a file of its own. Apache-2.0 beside GPL-2.0 rests on the
+> two being separate works, which (1) to (3) speak for [argued, not legal advice].
+
+**Open point.** The Free Software Foundation writes about the Apache License 2.0: "this license is not compatible
+with GPL version 2" [checked on 2 January 2027: <https://www.gnu.org/licenses/license-list.html#apache2>]. That
+sentence is about two pieces of code joined into one work. `noise.so` is not joined into the kernel: it is a file of its
+own, it replaces functions of the C library and none of the kernel, and the kernel is built without it. Whether that
+makes two works is argued here, not proven, and nobody with legal training has read it. The authors hold the rights to
+this file and can offer it under a second licence if that is ever needed.
 
 ## What it does
 

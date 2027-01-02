@@ -7,7 +7,7 @@ normal program. The kernel is used **unchanged**.
 |---|---|---|
 | `kernel/settings.txt` | Our list of settings | Apache-2.0 |
 | `kernel/build.sh` | Builds the kernel from the official source, and the library | Apache-2.0 |
-| `beside/noise.c` | A small library that is loaded beside the kernel, on the PC | proposed: MIT, waits for the owner |
+| `beside/noise.c` | A small library that is loaded beside the kernel, on the PC | Apache-2.0 (see the open point in `beside/README.md`) |
 | `fingerprints.sha256` | What `build.sh` must give, byte for byte | |
 
 **No kernel source, no built kernel and no file made from the kernel's own files is in this repository.** The built

@@ -1,7 +1,7 @@
 /* noise.so: what stands beside the kernel of a board. Copyright 2026 the MechMesh authors.
  *
- * LICENCE: proposed: MIT, waits for the owner. The rest of MechMesh is Apache-2.0; this one file needs another
- * licence because of these four facts, which also stand in README.md beside it:
+ * LICENCE: Apache-2.0, like the rest of MechMesh. Four facts matter for that choice; they also stand in README.md
+ * beside this file, with the point that is open:
  *
  * (1) The PC's loader puts it into the process of the kernel, a GPL-2.0 program, with LD_PRELOAD; it is never
  *     loaded into the user's programs.
@@ -10,8 +10,8 @@
  *     controller made; sockets that exist already; the heap at a fixed place; signals that are never broken off.
  * (3) It includes one header of Linux for user programs, linux/prctl.h, "GPL-2.0 WITH Linux-syscall-note", the
  *     exception for such headers.
- * (4) It lies in one archive with the built kernel. MIT fits GPL-2.0 whether one sees two works or one [argued,
- *     not legal advice].
+ * (4) It lies in one archive with the built kernel, as a file of its own. Apache-2.0 beside GPL-2.0 rests on the
+ *     two being separate works, which (1) to (3) speak for [argued, not legal advice].
  *
  * What the starter of a board must do: switch the random placing of memory off (personality ADDR_NO_RANDOMIZE), or
  * the kernel starts itself a second time; hand over the descriptors below, open; and set these variables:
