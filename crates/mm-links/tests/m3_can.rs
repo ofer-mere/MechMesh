@@ -427,6 +427,43 @@ fn listeners_go_away_one_after_the_other(make: Make) {
     }
 }
 
+/// Without power or with its plug out from 50,000 to 60,000, and there again long before the arrival at 145,000. A port gets a frame only if it had power
+/// without a break since before the first bit reached it, and "what is on its way to a port when its plug is pulled is lost there, also if the plug is
+/// back in time". Beside `c`, which gets the frame, `b` has an `rx` that is lost. As the only listener it leaves nobody: no `rx`, the attempt failed, and
+/// the frame is sent again with the same `n` and `attempt` + 1.
+///
+/// **When the second attempt begins is not said:** at 60,000, when `b` is back; at 152,000, when the whole frame would be over; or at 166,000, after S + 20
+/// bits as for a damaged one. So any moment from 60,000 to 166,000 passes here.
+fn a_listener_is_back_before_the_arrival(make: Make) {
+    for gone in [plug as fn(u64, &str, bool) -> (u64, Do), power] {
+        let list = [offer(0, "a.can", a()), gone(50_000, "b.can", false), gone(60_000, "b.can", true)];
+        let said = bus(make, &["a.can", "b.can", "c.can"]).run(&list, S);
+        let expected = ["0 tx 0.0 a.can can 201:01100e", "145000 rx 0 a.can>b.can lost @0", "145000 rx 0 a.can>c.can can 201:01100e @0"];
+        assert_eq!((said.lines.iter().map(String::as_str).collect::<Vec<_>>(), said.end()), (expected.to_vec(), (1, 0, 0)));
+
+        let said = bus(make, &["a.can", "b.can"]).run(&list, S);
+        assert_eq!(said.tx.iter().map(|(_, s)| (s.n.get(), s.attempt)).collect::<Vec<_>>(), [(0, 0), (0, 1)]);
+        let again = said.tx[1].0;
+        assert!((60_000..=166_000).contains(&again), "{again}");
+        let expected =
+            ["0 tx 0.0 a.can can 201:01100e".to_string(), format!("{again} tx 0.1 a.can can 201:01100e"), format!("{} rx 0 a.can>b.can can 201:01100e @0", again + 145_000)];
+        assert_eq!((said.lines.clone(), said.end()), (expected.to_vec(), (1, 0, 0)));
+    }
+}
+
+/// The limit is the first bit at the listener, 1,000: "reached it", not "was sent". `b` starts again at 999: it gets the frame, also as the only listener.
+/// At 1,000, the very moment of the first bit, it is too late.
+fn when_a_listener_must_have_its_power(make: Make) {
+    for (at, takes) in [(999, true), (1000, false)] {
+        let list = [offer(0, "a.can", a()), power(at, "b.can", false), power(at, "b.can", true)];
+        let said = bus(make, &["a.can", "b.can", "c.can"]).run(&list, S);
+        let heard = if takes { "can 201:01100e" } else { "lost" };
+        assert_eq!(said.only(&["rx"]), [format!("145000 rx 0 a.can>b.can {heard} @0"), "145000 rx 0 a.can>c.can can 201:01100e @0".into()]);
+        let said = bus(make, &["a.can", "b.can"]).run(&list, S);
+        assert_eq!((said.tx.len(), said.rx.len(), said.rx[0].0 == 145_000, said.end()), (if takes { 1 } else { 2 }, 1, takes, (1, 0, 0)));
+    }
+}
+
 /// One of two listeners has no power, or gets it in the instant of the arrival (145,000): the frame is lost there and counts as delivered, because
 /// `c.can` got it.
 fn one_of_two_listeners_has_no_power(make: Make) {
@@ -490,6 +527,8 @@ checks![
     the_sender_is_unplugged,
     the_listener_goes_away_inside_a_frame,
     listeners_go_away_one_after_the_other,
+    a_listener_is_back_before_the_arrival,
+    when_a_listener_must_have_its_power,
     one_of_two_listeners_has_no_power,
     the_sender_loses_its_power,
     the_same_state_twice,
@@ -517,6 +556,9 @@ enum Wrong {
     ArrivesAtItsEnd,
     SentWhenItWon,
     PowerAtOnce,
+    PowerAtTheArrival,
+    PowerWhenItBegan,
+    PlugBackInTime,
     DeadCut,
     ForgetsNoPower,
     TakesAnything,
@@ -560,6 +602,8 @@ struct OnWire {
     arrives: u64,
     good: bool,
     to: Vec<usize>,
+    /// Who was unplugged while it was on its way
+    left: Vec<usize>,
     /// The sender lost its power
     broken: bool,
 }
@@ -760,7 +804,7 @@ impl Link for Bus {
         (sent.attempt, sent.tied_with) = (frame.attempt, tied);
         out.push(sent);
         let arrives = if good { arrives } else { self.free };
-        self.wire = Some(OnWire { frame, arrives, good, to, broken: false });
+        self.wire = Some(OnWire { frame, arrives, good, to, left: vec![], broken: false });
     }
     fn next(&self) -> Option<Time> {
         let free = (!self.waiting.is_empty() && !self.cut && self.free > self.seen).then_some(self.free);
@@ -771,7 +815,7 @@ impl Link for Bus {
         if self.wire.as_ref().is_none_or(|w| w.arrives != now) {
             return;
         }
-        let Some(OnWire { mut frame, good, to, broken, .. }) = self.wire.take() else { return };
+        let Some(OnWire { mut frame, good, to, left, broken, .. }) = self.wire.take() else { return };
         let from = self.nodes[frame.from].name.clone();
         let gone = |i: &usize| Delivery::new(count(frame.n), from.clone(), self.nodes[*i].name.clone(), frame.at, vec![], vec![0]);
         if !good && !broken {
@@ -783,7 +827,16 @@ impl Link for Bus {
             self.waiting.push(frame);
             return;
         }
-        let alive = |i: &usize| self.nodes[*i].plugged && self.nodes[*i].power.is_some_and(|from| from <= now || self.wrong == Wrong::PowerAtOnce);
+        let begin = self.busy.last().unwrap().0;
+        // Since when a listener must have had its power: before the first bit was there
+        let since = match self.wrong {
+            Wrong::PowerAtOnce => begin + 1001,
+            Wrong::PowerAtTheArrival => now,
+            Wrong::PowerWhenItBegan => begin,
+            _ => begin + 1000,
+        };
+        let stayed = |i: &usize| self.nodes[*i].plugged && (!left.contains(i) || self.wrong == Wrong::PlugBackInTime);
+        let alive = |i: &usize| stayed(i) && self.nodes[*i].power.is_some_and(|from| from <= since);
         if self.wrong == Wrong::NobodyIsLost && !broken && !to.iter().any(alive) {
             out.extend(to.iter().map(gone));
             self.lost += 1;
@@ -798,7 +851,6 @@ impl Link for Bus {
         *(if broken { &mut self.lost } else { &mut self.delivered }) += 1;
         let bit = 1_000_000_000 / self.nodes[frame.from].rate.get();
         let s = stuffed(&frame.frame, self.wrong != Wrong::NoStuffing);
-        let begin = self.busy.last().unwrap().0;
         for i in to.iter().filter(|i| self.wrong != Wrong::SaysNothingToWhoLeft || broken || alive(i)) {
             let item = Item::Can(Can::new(frame.frame.clone(), kit::t(begin + 1000), kit::t(begin + (s + 10) * bit + 1000)));
             let sent_at = if self.wrong == Wrong::SentWhenItWon { kit::t(begin) } else { frame.at };
@@ -822,6 +874,9 @@ impl Link for Bus {
             LinkChange::Plug { port, inside } => {
                 let i = self.is(port).unwrap();
                 self.nodes[i].plugged = *inside;
+                if let Some(wire) = self.wire.as_mut().filter(|_| !inside) {
+                    wire.left.push(i);
+                }
                 let mine = self.wire.as_ref().is_some_and(|w| w.frame.from == i);
                 if (!inside && mine) || (*inside && self.wrong == Wrong::PlugsInAgain) {
                     self.back(now);
@@ -918,7 +973,10 @@ fn every_check_can_be_passed_and_finds_its_wrong_bus() {
         ReportAtOnce: fourteen_old_frames_after_a_repair;
         ArrivesAtItsEnd: two_frames_in_one_instant;
         SentWhenItWon: two_frames_in_one_instant, fourteen_old_frames_after_a_repair;
-        PowerAtOnce: one_of_two_listeners_has_no_power;
+        PowerAtOnce: when_a_listener_must_have_its_power;
+        PowerAtTheArrival: a_listener_is_back_before_the_arrival, when_a_listener_must_have_its_power;
+        PowerWhenItBegan: when_a_listener_must_have_its_power;
+        PlugBackInTime: a_listener_is_back_before_the_arrival;
         DeadCut: a_cut_inside_a_frame, commands_that_replace_each_other_over_a_cut;
         ForgetsNoPower: the_sender_loses_its_power;
         TakesAnything: what_a_bus_cannot_carry;
@@ -931,9 +989,9 @@ fn every_check_can_be_passed_and_finds_its_wrong_bus() {
         SameOnlyIfTied: one_identifier_from_two_ports;
         SameInOnePort: how_often_one_identifier_from_two_ports;
         OneReportEach: two_are_refused_in_one_instant;
-        EverybodyMustListen: listeners_go_away_one_after_the_other;
-        SaysNothingToWhoLeft: listeners_go_away_one_after_the_other;
-        NobodyIsLost: listeners_go_away_one_after_the_other;
+        EverybodyMustListen: listeners_go_away_one_after_the_other, a_listener_is_back_before_the_arrival;
+        SaysNothingToWhoLeft: listeners_go_away_one_after_the_other, a_listener_is_back_before_the_arrival, one_of_two_listeners_has_no_power;
+        NobodyIsLost: listeners_go_away_one_after_the_other, a_listener_is_back_before_the_arrival;
     ];
     try_checks(CHECKS, &|s, e, seed| wrong_bus(Wrong::Nothing, s, e, seed), wrong);
 }

@@ -111,15 +111,54 @@ fn the_sender_loses_its_power(make: Make) {
     }
 }
 
-/// "Until the end of the instant `t` the port still counts as one without power." One byte arrives at 87,805.
+/// A port gets a byte only if it had power without a break from the moment before its first bit reached it until it arrived. One byte of 0: its first
+/// bit is at `b` at 1,000, and it arrives at 87,805. Power at 999 takes it; at 1,000, the very moment of the first bit, it is too late.
 fn the_receiver_gets_its_power(make: Make) {
-    for (at, arrived) in [(87_804, 1), (87_805, 0)] {
+    for (at, arrived) in [(999, 1), (1000, 0), (87_804, 0), (87_805, 0)] {
         let said = cable(make).run(&[offer(0, "a.uart", row(1)), power(at, "b.uart", false), power(at, "b.uart", true)], S);
         assert_eq!((got(&said, "b.uart").len(), said.end()), (arrived, (arrived as u64, 1 - arrived as u64, 0)));
         nothing_is_dropped(&said);
     }
     let said = cable(make).run(&[power(0, "b.uart", false), offer(0, "a.uart", row(3)), offer(0, "b.uart", row(4))], S);
     assert_eq!(got(&said, "b.uart").len(), 0);
+}
+
+/// Byte by byte: bytes whose first bit came before the power are lost, and the later ones of the same piece arrive. Byte k is at `b` from
+/// floor(k * 86,805.55..) + 1,000 on: byte 3 from 261,416, byte 4 from 348,222, byte 11 from 955,861, byte 12 from 1,042,666. The first piece arrives at
+/// 869,055, in one `rx` with its lost bytes.
+fn a_restart_inside_a_piece(make: Make) {
+    for (off, on, first) in [(300_000, 300_000, 4), (100_000, 300_000, 4), (261_415, 261_415, 3), (261_416, 261_416, 4), (868_000, 868_000, 10)] {
+        let said = cable(make).run(&[offer(0, "a.uart", row(10)), power(off, "b.uart", false), power(on, "b.uart", true)], S);
+        assert_eq!(got(&said, "b.uart"), (first..10).collect::<Vec<u8>>(), "without power from {off} to {on}");
+        assert_eq!((said.rx.len(), said.rx[0].0, &said.rx[0].1.lost), (1, 869_055, &(0..u32::from(first)).collect()));
+        assert_eq!(said.end(), (10 - u64::from(first), u64::from(first), 0));
+        nothing_is_dropped(&said);
+    }
+    // In the second of three pieces. The first one has arrived long ago
+    let said = cable(make).run(&[offer(0, "a.uart", row(25)), power(MS, "b.uart", false), power(MS, "b.uart", true)], S);
+    assert_eq!((got(&said, "b.uart"), said.end()), ((0..10).chain(12..25).collect::<Vec<u8>>(), (23, 2, 0)));
+}
+
+/// "Reached it", not "was sent". With 5 ms of delay the three bytes of 0 are at `b` from 5,001,000, 5,087,805 and 5,174,611 on, and the piece, which ends
+/// at 260,416, arrives at 5,261,416.
+fn a_restart_while_the_bytes_are_far_away(make: Make) {
+    for (off, on, arrive) in
+        [(MS, 2 * MS, 0..3), (0, 2 * MS, 0..3), (MS, 5_000_999, 0..3), (MS, 5_001_000, 1..3), (5_100_000, 5_100_000, 2..3), (5_200_000, 5_200_000, 3..3), (5_261_416, 6 * MS, 3..3)]
+    {
+        let said = cable(make).run(&[set(0, "delay", whole(5 * MS as i64)), offer(0, "a.uart", row(3)), power(off, "b.uart", false), power(on, "b.uart", true)], S);
+        assert_eq!(got(&said, "b.uart"), arrive.collect::<Vec<u8>>(), "without power from {off} to {on}");
+        assert_eq!(said.rx[0].0, 5_261_416);
+        nothing_is_dropped(&said);
+    }
+}
+
+/// "What is on its way to a port when its plug is pulled is lost there, also if the plug is back in time." The plug is out from 300,000 to 400,000: bytes 0
+/// to 3 were on their way, byte 4 starts at 347,222, when nobody is there, and byte 5 at 434,027.
+fn the_plug_of_the_receiver_is_back_in_time(make: Make) {
+    let said = cable(make).run(&[offer(0, "a.uart", row(10)), plug(300_000, "b.uart", false), plug(400_000, "b.uart", true)], S);
+    assert_eq!((got(&said, "b.uart"), said.end()), ((5..10).collect::<Vec<u8>>(), (5, 5, 0)));
+    let list = [set(0, "delay", whole(5 * MS as i64)), offer(0, "a.uart", row(3)), plug(MS, "b.uart", false), plug(2 * MS, "b.uart", true)];
+    assert_eq!(cable(make).run(&list, S).end(), (0, 3, 0));
 }
 
 /// "What a port whose plug is out offers counts as sent and lost; bytes on a serial cable as a `tx` and an `rx` in which all are lost." The other end
@@ -150,6 +189,9 @@ checks![
     the_delay_changes,
     the_sender_loses_its_power,
     the_receiver_gets_its_power,
+    a_restart_inside_a_piece,
+    a_restart_while_the_bytes_are_far_away,
+    the_plug_of_the_receiver_is_back_in_time,
     a_plug_is_out,
     the_same_state_twice,
 ];
@@ -170,6 +212,10 @@ enum Wrong {
     DelayOfNow,
     HalfAPieceArrives,
     PowerAtOnce,
+    PowerAtTheArrival,
+    PowerWhenItWasSent,
+    PowerForTheWholePiece,
+    PlugBackInTime,
     HearsWithoutPlug,
     CutTwice,
     TakesAnyChange,
@@ -186,7 +232,15 @@ struct End {
     run: u64,
     first: u64,
     count: u64,
-    going: Vec<(u64, Delivery)>,
+    going: Vec<Piece>,
+}
+
+/// On its way: when it arrives, what arrives, and when each of its bytes started at the sender. It ended at `ends`.
+struct Piece {
+    arrives: u64,
+    ends: u64,
+    starts: Vec<u64>,
+    what: Delivery,
 }
 
 struct Cable {
@@ -223,9 +277,9 @@ impl Cable {
     /// Everything that is on its way, and every byte that has started, is lost.
     fn lose(&mut self, now: u64) {
         for end in &mut self.ends {
-            for (at, d) in &mut end.going {
-                if *at >= now + u64::from(self.wrong == Wrong::CutAfterDeliver) {
-                    lose_all(d);
+            for piece in &mut end.going {
+                if piece.arrives >= now + u64::from(self.wrong == Wrong::CutAfterDeliver) {
+                    lose_all(&mut piece.what);
                 }
             }
             let (all, none) = (self.wrong == Wrong::CutThrowsTheWriteAway, self.wrong == Wrong::CutHoldsBack);
@@ -239,8 +293,25 @@ impl Cable {
 }
 
 fn lose_all(d: &mut Delivery) {
-    let n: usize = d.items.iter().map(|item| if let Item::Bytes(b) = item { b.data.len() } else { 0 }).sum::<usize>() + d.lost.len();
-    (d.items, d.lost) = (vec![], (0..n as u32).collect());
+    lose_those(d, |_| true);
+}
+/// Loses the bytes at the places that `gone` names, beside those that are lost already.
+fn lose_those(d: &mut Delivery, gone: impl Fn(usize) -> bool) {
+    let mut left = d.items.iter().flat_map(|item| if let Item::Bytes(b) = item { b.data.clone() } else { vec![] }).collect::<Vec<_>>().into_iter();
+    let n = left.len() + d.lost.len();
+    let (mut items, mut lost, mut group) = (vec![], vec![], vec![]);
+    for k in 0..n {
+        let byte = if d.lost.contains(&(k as u32)) { None } else { left.next() };
+        match byte.filter(|_| !gone(k)) {
+            Some(byte) => group.push(byte),
+            None => {
+                lost.push(k as u32);
+                items.extend((!group.is_empty()).then(|| Item::Bytes(Bytes::new(std::mem::take(&mut group), None, None))));
+            }
+        }
+    }
+    items.extend((!group.is_empty()).then(|| Item::Bytes(Bytes::new(group, None, None))));
+    (d.items, d.lost) = (items, lost);
 }
 
 impl Link for Cable {
@@ -299,26 +370,34 @@ impl Link for Cable {
             items.extend((!group.is_empty()).then(|| Item::Bytes(Bytes::new(group, None, None))));
             let mut arrives = now + 1000 + self.delay;
             if self.wrong != Wrong::Overtakes {
-                arrives = arrives.max(end.going.iter().map(|g| g.0).max().unwrap_or(0));
+                arrives = arrives.max(end.going.iter().map(|g| g.arrives).max().unwrap_or(0));
             }
             let n = count(self.pieces);
             self.pieces += 1;
             let sent = Item::Bytes(Bytes::new(bytes.iter().map(|b| b.0).collect(), None, None));
             out.push(Sent::new(n, end.name.clone(), sent, vec![Leg::new(to.clone(), kit::t(arrives))]));
-            end.going.push((arrives, Delivery::new(n, end.name.clone(), to, kit::t(sent_at), items, lost)));
+            let what = Delivery::new(n, end.name.clone(), to, kit::t(sent_at), items, lost);
+            end.going.push(Piece { arrives, ends: now, starts: bytes.iter().map(|b| b.1).collect(), what });
         }
     }
     fn next(&self) -> Option<Time> {
-        (0..2).filter_map(|i| self.closes(i)).chain(self.ends.iter().flat_map(|e| &e.going).map(|g| g.0)).min().map(kit::t)
+        (0..2).filter_map(|i| self.closes(i)).chain(self.ends.iter().flat_map(|e| &e.going).map(|g| g.arrives)).min().map(kit::t)
     }
     fn deliver(&mut self, t: Time, out: &mut Vec<Delivery>) {
         let now = t.ns();
         for i in 0..2 {
-            let hears = self.ends[1 - i].power.is_some_and(|from| from <= now || self.wrong == Wrong::PowerAtOnce);
-            for (_, mut d) in take_if(&mut self.ends[i].going, |g| g.0 == now) {
-                if !hears {
-                    lose_all(&mut d);
-                }
+            let (power, wrong) = (self.ends[1 - i].power, self.wrong);
+            for Piece { ends, starts, what: mut d, .. } in take_if(&mut self.ends[i].going, |g| g.arrives == now) {
+                let later = now - ends;
+                // Since when it must have had its power for this byte: before the first bit was there
+                let since = |k: usize| match wrong {
+                    Wrong::PowerAtOnce => starts[k] + later + 1,
+                    Wrong::PowerAtTheArrival => now,
+                    Wrong::PowerWhenItWasSent => starts[k],
+                    Wrong::PowerForTheWholePiece => starts[0] + later,
+                    _ => starts[k] + later,
+                };
+                lose_those(&mut d, |k| power.is_none_or(|from| from > since(k)));
                 let arrived: usize = d.items.iter().map(|item| if let Item::Bytes(b) = item { b.data.len() } else { 0 }).sum();
                 (self.delivered, self.lost) = (self.delivered + arrived as u64, self.lost + d.lost.len() as u64);
                 out.push(d);
@@ -346,7 +425,7 @@ impl Link for Cable {
             }
             LinkChange::Plug { port, inside } => {
                 let i = self.is(port).unwrap();
-                if self.ends[i].plugged != *inside && self.wrong != Wrong::HearsWithoutPlug {
+                if self.ends[i].plugged != *inside && self.wrong != Wrong::HearsWithoutPlug && self.wrong != Wrong::PlugBackInTime {
                     self.lose(now);
                 }
                 self.ends[i].plugged = *inside;
@@ -366,7 +445,7 @@ impl Link for Cable {
             LinkChange::Set { key, value: Value::Whole(ns), .. } if key == "delay" => {
                 if self.wrong == Wrong::DelayOfNow {
                     let (old, new) = (self.delay, ns.get() as u64);
-                    self.ends.iter_mut().flat_map(|e| &mut e.going).for_each(|g| g.0 = (g.0 - old + new).max(now));
+                    self.ends.iter_mut().flat_map(|e| &mut e.going).for_each(|g| g.arrives = (g.arrives - old + new).max(now));
                 }
                 self.delay = ns.get() as u64;
             }
@@ -414,7 +493,11 @@ fn every_check_can_be_passed_and_finds_its_wrong_cable() {
         Overtakes: the_delay_changes;
         DelayOfNow: the_delay_changes;
         HalfAPieceArrives: the_sender_loses_its_power;
-        PowerAtOnce: the_receiver_gets_its_power;
+        PowerAtOnce: the_receiver_gets_its_power, a_restart_inside_a_piece, a_restart_while_the_bytes_are_far_away;
+        PowerAtTheArrival: the_receiver_gets_its_power, a_restart_inside_a_piece, a_restart_while_the_bytes_are_far_away;
+        PowerWhenItWasSent: the_receiver_gets_its_power, a_restart_inside_a_piece, a_restart_while_the_bytes_are_far_away;
+        PowerForTheWholePiece: a_restart_inside_a_piece, a_restart_while_the_bytes_are_far_away;
+        PlugBackInTime: the_plug_of_the_receiver_is_back_in_time;
         HearsWithoutPlug: a_plug_is_out;
         CutTwice: the_same_state_twice;
         TakesAnyChange: what_can_change;

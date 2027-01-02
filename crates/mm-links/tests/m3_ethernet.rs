@@ -13,7 +13,7 @@ use m3_kit as kit;
 
 use kit::*;
 use mm_contract::*;
-use mm_types::{BitRate, ExactDecimal, Seed, Share, Time, span};
+use mm_types::{BitRate, Count, ExactDecimal, Seed, Share, Time, span};
 
 const S: u64 = 1_000_000_000;
 const MS: u64 = 1_000_000;
@@ -27,11 +27,15 @@ fn long(mark: u8) -> Offer {
     frame(1014, mark)
 }
 
-/// A queue is always given: a missing one means the usual value of the port's definition, and these tests know no definition.
+/// A socket with room for `queue` bytes. Without `queue_bytes` there is no limit: see `a_queue_without_a_limit`.
 fn socket(name: &str, rate: u64, queue: u64) -> (PortName, PortSpec) {
-    let mut line = EthernetLine::new(BitRate::new(rate).unwrap(), "02:00:00:00:00:01");
+    let (name, mut facts) = socket_without_a_limit(name, rate);
+    let Some(Line::Ethernet(line)) = &mut facts.line else { unreachable!() };
     line.queue_bytes = Some(count(queue));
-    (port(name), PortSpec::new("ethernet", true, Some(Line::Ethernet(line))))
+    (name, facts)
+}
+fn socket_without_a_limit(name: &str, rate: u64) -> (PortName, PortSpec) {
+    (port(name), PortSpec::new("ethernet", true, Some(Line::Ethernet(EthernetLine::new(BitRate::new(rate).unwrap(), "02:00:00:00:00:01")))))
 }
 /// Room for more than any test sends.
 const WIDE: u64 = 1_000_000;
@@ -168,6 +172,19 @@ fn exactly_full(make: Make) {
     assert_eq!([refused(28, &[(0, 14), (0, 14)]), refused(27, &[(0, 14), (0, 14)])], [0, 1]);
     assert_eq!([refused(1014, &[(0, 1014)]), refused(1013, &[(0, 1014)])], [0, 1]);
     assert_eq!([refused(2000, &[(0, 1000), (1, 1000)]), refused(2000, &[(0, 1000), (1, 1001)])], [0, 1]);
+}
+
+/// A missing `queue_bytes` means no limit. 2,000 frames of 1,514 bytes in one instant are 3,028,000 bytes: none is refused, and all arrive in their
+/// order. One is (8 + 1,514 + 4) * 8 = 12,208 ns on the wire and arrives 1,000 later; the next one begins after 12 more byte times, at 12,304.
+fn a_queue_without_a_limit(make: Make) {
+    let mut plan = cable(make);
+    plan.ends[0] = socket_without_a_limit("a.eth", GBIT);
+    let mut list: Vec<_> = (0..2000).map(|k| offer(0, "a.eth", frame(1514, k as u8))).collect();
+    list.push(look(1, &["a.eth.dropped", "count"]));
+    let said = plan.run(&list, S);
+    assert_eq!(said.only(&["drop", "says", "shows"]), ["1 shows a.eth.dropped=0 count=0/0/2000"]);
+    assert_eq!(said.heard("b.eth"), (0..2000u64).map(|k| format!("{} frame 1514:{:02x}", k * 12_304 + 13_208, k as u8)).collect::<Vec<_>>());
+    assert_eq!((said.rx.iter().map(|(_, d)| d.n.get()).collect::<Vec<_>>(), said.end()), ((0..2000).collect(), (2000, 0, 0)));
 }
 
 /// "One report for each port and instant, with the sum": three frames in one instant and room for one. Each of the two others has its own number and
@@ -322,13 +339,44 @@ fn the_sender_loses_its_power(make: Make) {
     }
 }
 
-/// "Until the end of the instant `t` the port still counts as one without power": a frame that arrives in the instant in which `b` gets its power
-/// back is lost there; one that arrives a nanosecond later is taken.
+/// A port gets a frame only if it had power without a break from the moment before the first bit reached it until the frame arrived. The first bit of
+/// this one is at `b` at 0 + 1,000, and it arrives at 9,208. `b` starts again at 999: taken. At 1,000, the very moment of the first bit, it is too
+/// late, and so is every later moment. Nobody sends the frame again.
 fn the_receiver_gets_its_power(make: Make) {
-    for (at, heard) in [(9208, "lost"), (9207, "frame 1014:01")] {
+    for (at, heard) in [(999, "frame 1014:01"), (1000, "lost"), (5000, "lost"), (9207, "lost"), (9208, "lost")] {
         let said = cable(make).run(&[offer(0, "a.eth", long(1)), power(at, "b.eth", false), power(at, "b.eth", true)], S);
-        assert_eq!(said.only(&["rx"]), [format!("9208 rx 0 a.eth>b.eth {heard} @0")]);
+        assert_eq!(said.only(&["tx", "rx", "drop"]), ["0 tx 0.0 a.eth frame 1014:01".to_string(), format!("9208 rx 0 a.eth>b.eth {heard} @0")], "power at {at}");
+        assert_eq!(said.end(), if heard == "lost" { (0, 1, 0) } else { (1, 0, 0) });
     }
+    // Away from 2,000 to 3,000, so it has power at both ends of the frame, but not without a break
+    let said = cable(make).run(&[offer(0, "a.eth", long(1)), power(2000, "b.eth", false), power(3000, "b.eth", true)], S);
+    assert_eq!(said.only(&["rx"]), ["9208 rx 0 a.eth>b.eth lost @0"]);
+}
+
+/// "Reached it", not "was sent". With 5 ms of delay the first bit of a frame of 0 is at `b` at 5,001,000, and the frame arrives at 5,009,208. What is
+/// still far away when `b` has started again does arrive, also if `b` had no power at all when it was sent.
+fn a_restart_while_the_frame_is_far_away(make: Make) {
+    for (off, on, heard) in [
+        (MS, 2 * MS, "frame 1014:01"),
+        (0, 2 * MS, "frame 1014:01"),
+        (MS, 5_000_999, "frame 1014:01"),
+        (MS, 5_001_000, "lost"),
+        (5_002_000, 5_003_000, "lost"),
+        // Off in the instant of the arrival: step 1 comes before step 2
+        (5_009_208, 6 * MS, "lost"),
+        (5_009_209, 6 * MS, "frame 1014:01"),
+    ] {
+        let said = cable(make).run(&[set(0, "delay", whole(5 * MS as i64)), offer(0, "a.eth", long(1)), power(off, "b.eth", false), power(on, "b.eth", true)], S);
+        assert_eq!(said.only(&["rx", "drop"]), [format!("5009208 rx 0 a.eth>b.eth {heard} @0")], "without power from {off} to {on}");
+    }
+}
+
+/// "What is on its way to a port when its plug is pulled is lost there, also if the plug is back in time." Here also if not one bit of it is there yet.
+fn the_plug_of_the_receiver_is_back_in_time(make: Make) {
+    let said = cable(make).run(&[offer(0, "a.eth", long(1)), plug(5000, "b.eth", false), plug(6000, "b.eth", true)], S);
+    assert_eq!((said.only(&["rx", "drop"]), said.end()), (vec!["9208 rx 0 a.eth>b.eth lost @0"], (0, 1, 0)));
+    let list = [set(0, "delay", whole(5 * MS as i64)), offer(0, "a.eth", long(1)), plug(MS, "b.eth", false), plug(2 * MS, "b.eth", true)];
+    assert_eq!(cable(make).run(&list, S).only(&["rx", "drop"]), ["5009208 rx 0 a.eth>b.eth lost @0"]);
 }
 
 /// "The same state twice changes nothing, and nobody is told anything."
@@ -350,6 +398,7 @@ checks![
     the_longest_frame,
     a_full_queue,
     exactly_full,
+    a_queue_without_a_limit,
     two_are_refused_in_one_instant,
     a_frame_that_is_lost_by_luck,
     luck_counts_every_frame,
@@ -362,6 +411,8 @@ checks![
     a_plug_in_a_cut_cable,
     the_sender_loses_its_power,
     the_receiver_gets_its_power,
+    a_restart_while_the_frame_is_far_away,
+    the_plug_of_the_receiver_is_back_in_time,
     the_same_state_twice,
 ];
 
@@ -377,6 +428,8 @@ enum Wrong {
     OneWire,
     NoLongest,
     NoQueue,
+    AUsualRoom,
+    RefusesWithoutARoom,
     WireTakesNoPlace,
     PlaceUntilThePortIsFree,
     FullIsTooMuch,
@@ -403,6 +456,9 @@ enum Wrong {
     LastBitPasses,
     WaitingStays,
     PowerAtOnce,
+    PowerAtTheArrival,
+    PowerWhenItWasSent,
+    PlugBackInTime,
     CutTwice,
     TakesAnyChange,
     MadeOfAnything,
@@ -430,7 +486,8 @@ struct Frame {
 struct Way {
     name: PortName,
     rate: u64,
-    room: u64,
+    /// None: no limit
+    room: Option<u64>,
     plugged: bool,
     power: Option<u64>,
     values: Values,
@@ -461,7 +518,11 @@ fn wrong_cable(wrong: Wrong, spec: &LinkSpec, ends: &[(PortName, PortSpec)], see
         Some(Line::Ethernet(line)) => Ok(Way {
             name: name.clone(),
             rate: line.rate.get(),
-            room: line.queue_bytes.ok_or("no queue")?.get(),
+            room: match (line.queue_bytes, wrong) {
+                (None, Wrong::AUsualRoom) => Some(WIDE),
+                (None, Wrong::RefusesWithoutARoom) => return Err("no queue".into()),
+                (room, _) => room.map(Count::get),
+            },
             plugged: true,
             power: Some(0),
             values: Values { delay: 0, loss: Share::NONE, limit: None },
@@ -546,7 +607,7 @@ impl Link for Cable {
             Why::Cut
         } else if hit && wrong == Wrong::LostBeforeTheWire {
             Why::Loss
-        } else if (full > way.room || full == way.room && wrong == Wrong::FullIsTooMuch) && wrong != Wrong::NoQueue {
+        } else if way.room.is_some_and(|room| full > room || full == room && wrong == Wrong::FullIsTooMuch) && wrong != Wrong::NoQueue {
             way.dropped += 1;
             let when = at.ns() + 1000;
             let mine = |r: &&mut (u64, Report)| r.0 == when && r.1.to == *from && matches!(r.1.what, What::QueueFull { .. });
@@ -605,12 +666,19 @@ impl Link for Cable {
         let now = t.ns();
         for i in 0..self.ways.len() {
             let there = &self.ways[1 - i];
-            let takes = !(self.cut && self.wrong == Wrong::LostOnlyIfStillCut) && there.plugged && there.power.is_some_and(|from| from <= now || self.wrong == Wrong::PowerAtOnce);
+            let (takes, power, wrong) = (!(self.cut && self.wrong == Wrong::LostOnlyIfStillCut) && there.plugged, there.power, self.wrong);
             let (to, way) = (there.name.clone(), &mut self.ways[i]);
             for f in take_if(&mut way.going, |f| f.arrives == now) {
-                let good = takes && !f.lost;
-                *(if good { &mut self.delivered } else { &mut self.lost }) += 1;
                 let later = now - f.ends;
+                // Since when it must have had its power: before the first bit was there
+                let since = match wrong {
+                    Wrong::PowerAtOnce => f.starts + later + 1,
+                    Wrong::PowerAtTheArrival => now,
+                    Wrong::PowerWhenItWasSent => f.starts,
+                    _ => f.starts + later,
+                };
+                let good = takes && !f.lost && power.is_some_and(|from| from <= since);
+                *(if good { &mut self.delivered } else { &mut self.lost }) += 1;
                 let item = Item::Ethernet(Ethernet::new(f.data, kit::t(f.starts + later), t));
                 let (items, lost) = if good { (vec![item], vec![]) } else { (vec![], vec![0]) };
                 out.push(Delivery::new(count(f.n), way.name.clone(), to.clone(), kit::t(f.at), items, lost));
@@ -646,6 +714,9 @@ impl Link for Cable {
                 self.ways[i].plugged = *inside;
                 if !inside {
                     self.lose(i);
+                    if self.wrong != Wrong::PlugBackInTime {
+                        self.ways[1 - i].going.iter_mut().for_each(|f| f.lost = true);
+                    }
                 }
                 if !inside && was && self.wrong != Wrong::SilentForTheUnplugged {
                     self.tell(now, i, false);
@@ -760,6 +831,8 @@ fn every_check_can_be_passed_and_finds_its_wrong_cable() {
         OneWire: two_directions;
         NoLongest: the_longest_frame;
         NoQueue: a_full_queue, exactly_full;
+        AUsualRoom: a_queue_without_a_limit;
+        RefusesWithoutARoom: a_queue_without_a_limit;
         WireTakesNoPlace: a_full_queue, exactly_full, a_frame_that_is_lost_by_luck;
         PlaceUntilThePortIsFree: a_full_queue;
         FullIsTooMuch: a_full_queue, exactly_full;
@@ -785,7 +858,10 @@ fn every_check_can_be_passed_and_finds_its_wrong_cable() {
         ComesUpInACut: a_plug_in_a_cut_cable;
         LastBitPasses: the_sender_loses_its_power;
         WaitingStays: the_sender_loses_its_power;
-        PowerAtOnce: the_receiver_gets_its_power;
+        PowerAtOnce: the_receiver_gets_its_power, a_restart_while_the_frame_is_far_away;
+        PowerAtTheArrival: the_receiver_gets_its_power, a_restart_while_the_frame_is_far_away;
+        PowerWhenItWasSent: the_receiver_gets_its_power, a_restart_while_the_frame_is_far_away;
+        PlugBackInTime: the_plug_of_the_receiver_is_back_in_time;
         CutTwice: the_same_state_twice;
         TakesAnyChange: what_can_change;
         MadeOfAnything: what_a_cable_is;
