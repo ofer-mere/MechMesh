@@ -858,7 +858,9 @@
     "highest": "behaviour",
     "aspects": [],
     "checked": "not-checked",
-    "not_modelled": []
+    "not_modelled": [
+     "a cut that is repaired in the same instant makes a wire with a long delay faster"
+    ]
    },
    "invented": true,
    "settings": [],
@@ -896,7 +898,9 @@
     "highest": "behaviour",
     "aspects": [],
     "checked": "not-checked",
-    "not_modelled": []
+    "not_modelled": [
+     "a cut that is repaired in the same instant makes a wire with a long delay faster"
+    ]
    },
    "invented": true,
    "settings": [],
