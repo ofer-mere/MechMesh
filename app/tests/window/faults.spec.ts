@@ -149,11 +149,12 @@ test('the new channels pass on nothing but what was offered, whatever the page s
     for (const number of [0, 2, '1', null, { call: 'trust' }]) for (const channel of ['run-act', 'run-actions', 'run-results']) out.push(await ask(channel, number, { event: { cut: 'drive_can' } }))
     return { bad: out, good: await ask('run-act', 1, { event: { cut: 'drive_can' } }) }
   }, [line, line.call, { event: line.call }, { event: { trust: 'x' } }, { event: { cut: 'power_24v' } }, { event: { cut: 'drive_can', trust: 'x' } }, { event: { cut: 'drive_can' }, trust: { ask: 'x' } }, { event: { set: 'drive_can.disturbed' }, to: `5%\n${JSON.stringify(line)}` }, JSON.stringify(line), null])
+  // What the engine received comes first: an answer alone could be an error of the engine.
+  expect(sent('act')).toEqual([{ cut: 'drive_can' }])
+  expect(sent('trust')).toEqual([])
   expect(answers.bad.length).toBe(25)
   for (const a of answers.bad) expect(a).toMatch(/^\{"error":"/)
   expect(answers.good).toContain('at_ns') // the same way does lead to the engine
-  expect(sent('act')).toEqual([{ cut: 'drive_can' }])
-  expect(sent('trust')).toEqual([])
   expect(sent('report')).toEqual([])
   await app.close()
 })
