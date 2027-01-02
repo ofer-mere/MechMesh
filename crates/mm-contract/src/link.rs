@@ -106,6 +106,10 @@ pub trait Link: Send {
     /// end of the wire. A level that is still on its way comes at its own moment: as a [`Delivery`], or, if the plug was out and that one is lost,
     /// as a report.
     ///
+    /// **What happens at the end of a driver takes the whole way along the wire,** with its `delay`: what it drives after a repair or after its plug is
+    /// back, and the pull after its plug or its power is gone. Nothing overtakes, so levels that had left before arrive before that. A cut works on
+    /// every reader after the smallest delay.
+    ///
     /// **After `Plug { inside: false }`** that port is told as after a cut, one smallest delay later: `Up(false)` where plugs notice; on a
     /// wire a reader gets the level of its pull, if it saw another level before. A port without power is told nothing.
     ///
@@ -138,11 +142,12 @@ pub trait Link: Send {
     ///
     /// **Who gets an item:** a port that had power without a break from before the moment at which the item's first bit reached it until the item
     /// arrived. Who missed the beginning cannot have the rest: a receiver knows a frame is good only by a check sum over all of it. So a port that is
-    /// started again inside a frame has lost it, and one that is started again while the frame is still far away takes it. On a serial cable this
-    /// counts for each byte, never for the piece. A level on a wire has no length, so only its arrival counts. If the link sends again by itself
+    /// started again inside a frame has lost it, and one that is started again while the frame is still far away takes it. Only on a CAN bus the
+    /// listeners are fixed when the frame begins. On a serial cable this counts for each byte, never for the piece. A level on a wire has no length, so only its arrival counts. If the link sends again by itself
     /// and nobody else got the frame, the attempt has failed. Else it is a [`Delivery`] without items.
     ///
-    /// **What is on its way to a port when its plug is pulled is lost there,** also if the plug is back before it would have arrived.
+    /// **What is on its way to a port when its plug is pulled is lost there,** also if the plug is back before it would have arrived. Its plug must be
+    /// inside without a break from the sending on.
     ///
     /// The same state twice (a second `Cut`, a plug that is inside already) is allowed, changes nothing, and nobody is told anything.
     ///

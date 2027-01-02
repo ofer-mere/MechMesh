@@ -12,9 +12,4 @@ conditions:
   delay: { help: A change arrives later }
 default_way: model
 ways:
-  model:
-    kind: model
-    behaviour: signal-wire
-    modelled: behaviour
-    checked: not-checked
-    not_modelled: [a cut that is repaired in the same instant makes a wire with a long delay faster]
+  model: { kind: model, behaviour: signal-wire, modelled: behaviour, checked: not-checked }

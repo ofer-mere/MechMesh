@@ -3389,7 +3389,9 @@
     "highest": "behaviour",
     "aspects": [],
     "checked": "not-checked",
-    "not_modelled": []
+    "not_modelled": [
+     "a device that goes on holding the data line after its asker is gone"
+    ]
    },
    "invented": true,
    "settings": [],
@@ -3616,7 +3618,8 @@
     "checked": "not-checked",
     "not_modelled": [
      "error states of a node",
-     "a node that is alone on the bus"
+     "a node that is alone on the bus",
+     "a node that comes back in the first bit of a frame and still hears it"
     ]
    },
    "invented": true,
@@ -3680,9 +3683,7 @@
     "highest": "behaviour",
     "aspects": [],
     "checked": "not-checked",
-    "not_modelled": [
-     "a cut that is repaired in the same instant makes a wire with a long delay faster"
-    ]
+    "not_modelled": []
    },
    "invented": true,
    "settings": [],
