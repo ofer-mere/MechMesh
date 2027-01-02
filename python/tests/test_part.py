@@ -528,3 +528,12 @@ class Buses(unittest.TestCase):
         with self.assertRaises(ValueError):
             p.on_change(print)
         self.assertEqual(self.turn(), [], "nothing of it was sent")
+
+    @unittest.skip("M3-W4d")
+    def test_a_frame_has_14_bytes_in_front(self):
+        """Two addresses and a type. A shorter one is the part's own mistake, and the sentence says how many it needs."""
+        for length in [0, 1, 13]:
+            with self.assertRaisesRegex(ValueError, r"\b14\b"):
+                self.part.send_ethernet("eth", bytes(length))
+        self.part.send_ethernet("eth", bytes(14))
+        self.assertEqual(self.turn(), [("eth", {"ethernet": {"frame": {"data": "00" * 14}}})], "only the good one was sent")

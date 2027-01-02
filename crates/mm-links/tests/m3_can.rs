@@ -673,6 +673,54 @@ fn the_sender_loses_its_power(make: Make) {
     assert_eq!((said.heard("c.can").len(), said.end()), (2, (2, 2, 0)));
 }
 
+/// Ruled on 2 January 2027: what broke off because its sender lost its power takes no place in the port any more, though the attempt still has the bus. With
+/// room for one frame, `a` loses its power inside `A` and offers `B` after the restart. `B` is taken, and it begins when the attempt is over, after
+/// 63 + 20 = 83 bits = 166,000. It arrives (109 + 9) bits and 1,000 later, at 403,000. Also if power off, power on and the offer are in one instant.
+/// After the arrival, at 145,000, the frame has left: then the bus is free after 63 + 13 = 76 bits = 152,000.
+fn a_restart_empties_the_port(make: Make) {
+    let mut plan = bus(make, &["a.can", "b.can"]);
+    plan.ends[0] = node("a.can", 500_000, 1);
+    for (off, on, offered, begins, end) in
+        [(50_000, 60_000, 70_000, 166_000, (1, 1, 0)), (100_000, 100_000, 100_000, 166_000, (1, 1, 0)), (145_001, 146_000, 147_000, 152_000, (2, 0, 0))]
+    {
+        let said = plan.run(&[offer(0, "a.can", a()), power(off, "a.can", false), power(on, "a.can", true), offer(offered, "a.can", b())], S);
+        assert_eq!(said.only(&["drop", "says"]), [""; 0], "no power from {off} to {on}");
+        assert_eq!(said.only(&["tx"]), ["0 tx 0.0 a.can can 201:01100e".to_string(), format!("{begins} tx 1.0 a.can can 100:0102030405060708")]);
+        assert_eq!((said.rx[1].0, said.end()), (begins + 237_000, end));
+    }
+}
+
+/// The restart gives one place back and no more. The second new frame is refused while the first waits (80,000), and while the first is on the wire
+/// (170,000). That one arrives at 403,000, so there is room at 404,000, and the bus is free (109 + 13) bits after 166,000, at 410,000.
+fn a_port_after_a_restart_has_its_usual_room(make: Make) {
+    let mut plan = bus(make, &["a.can", "b.can"]);
+    plan.ends[0] = node("a.can", 500_000, 1);
+    let mut list = vec![offer(0, "a.can", a()), power(50_000, "a.can", false), power(60_000, "a.can", true), offer(70_000, "a.can", b())];
+    list.extend([80_000, 170_000, 404_000].map(|at| offer(at, "a.can", a())));
+    let said = plan.run(&list, S);
+    let refused = ["80000 drop 2 a.can queue_full", "81000 says a.can queue_full 1", "170000 drop 3 a.can queue_full", "171000 says a.can queue_full 1"];
+    assert_eq!(said.only(&["drop", "says"]), refused);
+    assert_eq!(said.only(&["tx"])[1..], ["166000 tx 1.0 a.can can 100:0102030405060708", "410000 tx 4.0 a.can can 201:01100e"]);
+    assert_eq!(said.end(), (2, 3, 0));
+}
+
+/// The other side of that rule: without a loss of power the frame on the wire counts. Also when the plug was out: that frame is sent again, so it keeps its
+/// place while it waits (70,000) and in its second attempt, which begins at 166,000 (170,000). It arrives at 311,000.
+fn without_a_restart_the_frame_on_the_wire_keeps_its_place(make: Make) {
+    let mut plan = bus(make, &["a.can", "b.can"]);
+    plan.ends[0] = node("a.can", 500_000, 1);
+    let pulled = [plug(50_000, "a.can", false), plug(60_000, "a.can", true)];
+    for (pulled, offered, arrives) in [(&[][..], vec![10, 100_000], 145_000), (&pulled[..], vec![10, 70_000, 170_000], 311_000)] {
+        let mut list = vec![offer(0, "a.can", a())];
+        list.extend_from_slice(pulled);
+        list.extend(offered.iter().map(|at| offer(*at, "a.can", b())));
+        let said = plan.run(&list, S);
+        let refused: Vec<_> = (1..).zip(&offered).map(|(n, at)| format!("{at} drop {n} a.can queue_full")).collect();
+        assert_eq!(said.only(&["drop"]), refused);
+        assert_eq!((said.heard("b.can"), said.end()), (vec![format!("{arrives} can 201:01100e")], (1, offered.len() as u64, 0)));
+    }
+}
+
 /// "The same state twice changes nothing, and nobody is told anything."
 fn the_same_state_twice(make: Make) {
     let plan = bus(make, &["a.can", "b.can"]);
@@ -729,6 +777,30 @@ checks![
     the_same_state_twice,
 ];
 
+/// Checks that wait for a repair of the real link.
+const WAITING: &[(&str, Check)] = &[
+    ("a_restart_empties_the_port", a_restart_empties_the_port),
+    ("a_port_after_a_restart_has_its_usual_room", a_port_after_a_restart_has_its_usual_room),
+    ("without_a_restart_the_frame_on_the_wire_keeps_its_place", without_a_restart_the_frame_on_the_wire_keeps_its_place),
+];
+mod waiting {
+    #[test]
+    #[ignore = "M3-W4d"]
+    fn a_restart_empties_the_port() {
+        super::a_restart_empties_the_port(&mm_links::make);
+    }
+    #[test]
+    #[ignore = "M3-W4d"]
+    fn a_port_after_a_restart_has_its_usual_room() {
+        super::a_port_after_a_restart_has_its_usual_room(&mm_links::make);
+    }
+    #[test]
+    #[ignore = "M3-W4d"]
+    fn without_a_restart_the_frame_on_the_wire_keeps_its_place() {
+        super::without_a_restart_the_frame_on_the_wire_keeps_its_place(&mm_links::make);
+    }
+}
+
 // ---- A small bus of our own, right and wrong -------------------------------------------------------------------------------------------
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -747,6 +819,7 @@ enum Wrong {
     ReplacesOnTheWire,
     ReplacesNothing,
     QueueWithoutTheWire,
+    BrokenFrameTakesAPlace,
     ReportAtOnce,
     ArrivesAtItsEnd,
     SentWhenItWon,
@@ -973,7 +1046,8 @@ impl Link for Bus {
                 self.give_up(&old, Why::Replaced);
             }
         }
-        let on_wire = self.wire.as_ref().is_some_and(|w| w.frame.from == i) && self.wrong != Wrong::QueueWithoutTheWire;
+        let on_wire =
+            self.wire.as_ref().is_some_and(|w| w.frame.from == i && (!w.broken || self.wrong == Wrong::BrokenFrameTakesAPlace)) && self.wrong != Wrong::QueueWithoutTheWire;
         if self.waiting.iter().filter(|f| f.from == i).count() as u64 + u64::from(on_wire) >= self.nodes[i].queue {
             self.give_up(&new, Why::QueueFull);
             self.nodes[i].dropped += 1;
@@ -1231,7 +1305,9 @@ fn every_check_can_be_passed_and_finds_its_wrong_bus() {
         LoadOfTheBegin: load_over_the_edge_of_a_second;
         ReplacesOnTheWire: what_is_replaced;
         ReplacesNothing: commands_that_replace_each_other_over_a_cut, what_is_replaced;
-        QueueWithoutTheWire: the_frame_on_the_wire_takes_a_place;
+        QueueWithoutTheWire: the_frame_on_the_wire_takes_a_place, a_port_after_a_restart_has_its_usual_room, without_a_restart_the_frame_on_the_wire_keeps_its_place;
+        BrokenFrameTakesAPlace: a_restart_empties_the_port, a_port_after_a_restart_has_its_usual_room;
+        DeadSenderIsGoneAtOnce: a_restart_empties_the_port;
         ReportAtOnce: fourteen_old_frames_after_a_repair;
         ArrivesAtItsEnd: two_frames_in_one_instant;
         SentWhenItWon: two_frames_in_one_instant, fourteen_old_frames_after_a_repair;
@@ -1269,5 +1345,5 @@ fn every_check_can_be_passed_and_finds_its_wrong_bus() {
         SaysNothingToWhoLeft: listeners_go_away_one_after_the_other, a_listener_is_back_before_the_arrival, one_of_two_listeners_has_no_power;
         NobodyIsLost: listeners_go_away_one_after_the_other, a_listener_is_back_before_the_arrival;
     ];
-    try_checks(CHECKS, &|s, e, seed| wrong_bus(Wrong::Nothing, s, e, seed), wrong);
+    try_checks(&[CHECKS, WAITING].concat(), &|s, e, seed| wrong_bus(Wrong::Nothing, s, e, seed), wrong);
 }

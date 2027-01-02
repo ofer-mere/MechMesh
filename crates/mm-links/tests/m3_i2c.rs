@@ -542,6 +542,66 @@ fn a_restart_frees_the_port(make: Make) {
     assert_eq!((end_of(&said, 2), said.only(&["drop"])), (Some((457_500, "ok".into())), vec!["50000 drop 0 a.i2c no_power"]));
 }
 
+/// Ruled on 2 January 2027: this bus carries addresses of 7 bits, so one above 0x7F is a fault of the port that asks, like an identifier of 29 bits on a CAN
+/// bus. It is said at once, and nothing is asked. 0x7F is an address; nobody has it here, so the request ends after 11 periods.
+fn an_address_above_seven_bits_is_a_fault(make: Make) {
+    for address in [0x80, 0x150, 0xFFFF] {
+        let said = bus(make).run_with(&[offer(5, "a.i2c", w1r14(1, address))], &willing, S);
+        assert_eq!((said.lines.clone(), said.end()), (vec!["5 fault a.i2c".to_string()], (0, 0, 0)), "{address:x}");
+    }
+    let said = bus(make).run_with(&[offer(0, "a.i2c", w1r14(1, 0x7F))], &willing, S);
+    assert_eq!((said.only(&["fault", "says"]), said.end()), (vec!["27500 says a.i2c answers 1 no_address"], (0, 1, 0)));
+}
+
+/// It is looked at before plug, power and the place for one request, and leaves no trace: no number `n`, and the port is not busy after it. With the plug
+/// back at 10 a request at 11 ends 387,500 later. A request that runs already ends as if nothing had been asked.
+fn such_a_fault_comes_before_everything_else(make: Make) {
+    for gone in [plug as fn(u64, &str, bool) -> (u64, Do), power] {
+        let list = [gone(0, "a.i2c", false), offer(5, "a.i2c", w1r14(1, 0x80)), gone(10, "a.i2c", true), offer(11, "a.i2c", w1r14(2, 0x40))];
+        let said = bus(make).run_with(&list, &willing, S);
+        assert_eq!(said.only(&["fault", "drop", "says"]), ["5 fault a.i2c"]);
+        assert_eq!((said.heard("a.i2c"), said.tx[0].1.n, said.end()), (vec![format!("387511 answers 2 ok:{ZEROS}")], count(0), (1, 0, 0)));
+    }
+    let list = [offer(0, "a.i2c", w1r14(1, 0x40)), offer(50_000, "a.i2c", w1r14(2, 0x80)), offer(100_000, "a.i2c", w1r14(3, 0x80))];
+    let said = bus(make).run_with(&list, &willing, S);
+    assert_eq!(said.only(&["fault", "drop", "says"]), ["50000 fault a.i2c", "100000 fault a.i2c"]);
+    assert_eq!((said.heard("a.i2c"), said.end()), (vec![format!("387500 answers 1 ok:{ZEROS}")], (1, 0, 0)));
+}
+
+/// Ruled on 2 January 2027: a device answers in the instant in which it has understood, here 70,000, and says with `hold` how long it takes. Later no
+/// request waits for its answer, so an answer is a fault of the device, at the moment at which it comes. The asker hears what it hears of a device that
+/// says nothing: `DeviceSilent` at 387,500. In that instant the answer is a fault too.
+fn an_answer_after_its_instant_is_a_fault(make: Make) {
+    for (status, data) in [(Status::Ok, &[0; 14][..]), (Status::RefusedByte, &[])] {
+        for at in [70_001, 200_000, 387_499, 387_500] {
+            let said = bus(make).run(&[offer(0, "a.i2c", w1r14(1, 0x40)), offer(at, "low.i2c", answers(count(1), status, data, 0))], S);
+            assert_eq!(said.only(&["fault"]), [format!("{at} fault low.i2c")]);
+            assert_eq!((said.heard("a.i2c"), said.end()), (vec!["387500 says answers 1 device_silent".to_string()], (0, 1, 0)), "{status:?} at {at}");
+        }
+    }
+}
+
+/// The right way to answer late: in the instant 70,000, with a `hold` of 1 ms. It ends at 387,500 + 1,000,000.
+fn an_answer_in_its_instant_can_take_its_time(make: Make) {
+    for hold in [0, MS] {
+        let said = bus(make).run(&[offer(0, "a.i2c", w1r14(1, 0x40)), offer(70_000, "low.i2c", answers(count(1), Status::Ok, &[0; 14], hold))], S);
+        assert_eq!((said.only(&["fault"]).len(), said.heard("a.i2c"), said.end()), (0, vec![format!("{} answers 1 ok:{ZEROS}", 387_500 + hold)], (1, 0, 0)));
+    }
+}
+
+/// `low` answers the request of `a` too late, inside that request (200,000) or inside the next one, which `b` has with `up` (500,000). `b` gets its answer
+/// as usual, 387,500 after `a` is done, and so does `a` when it asks `low` again.
+fn a_late_answer_harms_nobody_else(make: Make) {
+    let silent_once = |now: u64, d: &Delivery| if now == 70_000 { None } else { willing(now, d) };
+    for at in [200_000, 500_000] {
+        let late = offer(at, "low.i2c", answers(count(1), Status::Ok, &[0; 14], 0));
+        let said = bus(make).run_with(&[offer(0, "a.i2c", w1r14(1, 0x40)), offer(1, "b.i2c", w1r14(2, 0x50)), late, offer(MS, "a.i2c", w1r14(3, 0x40))], &silent_once, S);
+        assert_eq!(said.only(&["fault"]), [format!("{at} fault low.i2c")]);
+        assert_eq!(said.heard("a.i2c"), ["387500 says answers 1 device_silent".into(), format!("1387500 answers 3 ok:{ZEROS}")]);
+        assert_eq!((said.heard("b.i2c"), said.end()), (vec![format!("775000 answers 2 ok:{ZEROS}")], (2, 1, 0)));
+    }
+}
+
 checks![
     what_a_bus_is,
     what_can_change,
@@ -572,6 +632,42 @@ checks![
     asked_in_the_instant_of_an_end,
     a_restart_frees_the_port,
 ];
+
+/// Checks that wait for a repair of the real link.
+const WAITING: &[(&str, Check)] = &[
+    ("an_address_above_seven_bits_is_a_fault", an_address_above_seven_bits_is_a_fault),
+    ("such_a_fault_comes_before_everything_else", such_a_fault_comes_before_everything_else),
+    ("an_answer_after_its_instant_is_a_fault", an_answer_after_its_instant_is_a_fault),
+    ("an_answer_in_its_instant_can_take_its_time", an_answer_in_its_instant_can_take_its_time),
+    ("a_late_answer_harms_nobody_else", a_late_answer_harms_nobody_else),
+];
+mod waiting {
+    #[test]
+    #[ignore = "M3-W4d"]
+    fn an_address_above_seven_bits_is_a_fault() {
+        super::an_address_above_seven_bits_is_a_fault(&mm_links::make);
+    }
+    #[test]
+    #[ignore = "M3-W4d"]
+    fn such_a_fault_comes_before_everything_else() {
+        super::such_a_fault_comes_before_everything_else(&mm_links::make);
+    }
+    #[test]
+    #[ignore = "M3-W4d"]
+    fn an_answer_after_its_instant_is_a_fault() {
+        super::an_answer_after_its_instant_is_a_fault(&mm_links::make);
+    }
+    #[test]
+    #[ignore = "M3-W4d"]
+    fn an_answer_in_its_instant_can_take_its_time() {
+        super::an_answer_in_its_instant_can_take_its_time(&mm_links::make);
+    }
+    #[test]
+    #[ignore = "M3-W4d"]
+    fn a_late_answer_harms_nobody_else() {
+        super::a_late_answer_harms_nobody_else(&mm_links::make);
+    }
+}
 
 // ---- A small bus of our own, right and wrong -------------------------------------------------------------------------------------------
 
@@ -623,6 +719,15 @@ enum Wrong {
     TellsInTheInstant,
     TellsAtTheEnd,
     TellsOnePeriodLater,
+    AsksForAnyAddress,
+    SevenFIsAFault,
+    PlugBeforeTheAddress,
+    BusyBeforeTheAddress,
+    FaultMakesBusy,
+    TakesALateAnswer,
+    SilentAboutALateAnswer,
+    LateAnswerEndsTheRequest,
+    HoldIsLate,
 }
 
 struct End {
@@ -736,6 +841,19 @@ impl Link for Bus {
         let fault = || Err(LinkError::AtFault { port: from.clone(), why: "sent what this bus cannot carry".into() });
         match item {
             Offer::Request(ask) if self.ends[i].line.clock.is_some() => {
+                let wide = ask.address > if self.wrong == Wrong::SevenFIsAFault { 0x7E } else { 0x7F };
+                let hidden = match self.wrong {
+                    Wrong::AsksForAnyAddress => true,
+                    Wrong::PlugBeforeTheAddress => !self.ends[i].plugged || self.ends[i].power.is_none(),
+                    Wrong::BusyBeforeTheAddress => self.runs.as_ref().is_some_and(|r| r.ask.from == i),
+                    _ => false,
+                };
+                if wide && !hidden {
+                    if self.wrong == Wrong::FaultMakesBusy {
+                        self.ends[i].busy = at.ns() + self.periods(i, 11);
+                    }
+                    return fault();
+                }
                 let ask = Ask { n: self.offered, from: i, at: at.ns(), ask: ask.clone() };
                 self.offered += 1;
                 let mine = self.waiting.iter().chain(self.runs.as_ref().map(|r| &r.ask)).any(|a| a.from == i);
@@ -762,6 +880,19 @@ impl Link for Bus {
             Offer::Response(answer) => {
                 let good = self.wrong == Wrong::BadAnswerPasses;
                 let Some(runs) = self.runs.as_mut().filter(|r| r.device == Some(i) && r.heard && r.answer.is_none()) else { return fault() };
+                if at.ns() > runs.understood {
+                    match self.wrong {
+                        Wrong::TakesALateAnswer => (),
+                        Wrong::SilentAboutALateAnswer => return Ok(()),
+                        Wrong::LateAnswerEndsTheRequest => {
+                            (runs.ends, runs.silent) = (at.ns() + 1, true);
+                            return fault();
+                        }
+                        _ => return fault(),
+                    }
+                } else if self.wrong == Wrong::HoldIsLate && answer.hold_ns.get() > 0 {
+                    return fault();
+                }
                 let bytes = answer.data.data.len();
                 let right = match answer.status {
                     Status::Ok => bytes == runs.ask.ask.read as usize,
@@ -1043,7 +1174,16 @@ fn every_check_can_be_passed_and_finds_its_wrong_bus() {
         TellsInTheInstant: the_instant_in_which_a_request_ends, a_request_is_broken_shortly_before_its_end;
         TellsAtTheEnd: a_request_is_broken_shortly_before_its_end;
         TellsOnePeriodLater: a_fast_bus_is_broken_shortly_before_the_end;
+        AsksForAnyAddress: an_address_above_seven_bits_is_a_fault, such_a_fault_comes_before_everything_else;
+        SevenFIsAFault: an_address_above_seven_bits_is_a_fault;
+        PlugBeforeTheAddress: such_a_fault_comes_before_everything_else;
+        BusyBeforeTheAddress: such_a_fault_comes_before_everything_else;
+        FaultMakesBusy: such_a_fault_comes_before_everything_else;
+        TakesALateAnswer: an_answer_after_its_instant_is_a_fault, a_late_answer_harms_nobody_else;
+        SilentAboutALateAnswer: an_answer_after_its_instant_is_a_fault, a_late_answer_harms_nobody_else;
+        LateAnswerEndsTheRequest: an_answer_after_its_instant_is_a_fault, a_late_answer_harms_nobody_else;
+        HoldIsLate: an_answer_in_its_instant_can_take_its_time;
         ChangesLast: the_instant_in_which_a_request_ends, the_instant_in_which_a_question_is_understood;
     ];
-    try_checks(CHECKS, &|s, e, _| wrong_bus(Wrong::Nothing, s, e), wrong);
+    try_checks(&[CHECKS, WAITING].concat(), &|s, e, _| wrong_bus(Wrong::Nothing, s, e), wrong);
 }

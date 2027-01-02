@@ -34,11 +34,15 @@ if "answer" in scope:
             say(asked["turn"], given)
 "#;
 
-fn all() {
-    // Beside this program, where the host looks first
+/// Beside this program, where the host looks first.
+fn helpers() {
     let helpers = scratch("python");
     fs::write(helpers.join("run_script.py"), HELPER).unwrap();
     fs::write(helpers.join("run_check.py"), HELPER).unwrap();
+}
+
+fn all() {
+    helpers();
     run(&[
         ("a_script_from_its_start_to_its_end", a_script_from_its_start_to_its_end),
         ("scripts_that_break_the_rules", scripts_that_break_the_rules),
@@ -59,14 +63,29 @@ fn in_a_program_of_its_own() {
     if env::var_os("MM_HOST_TEST").is_some() {
         return all();
     }
-    let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("script-{}", std::process::id()));
+    copy_of_this_program("in_a_program_of_its_own");
+}
+
+/// A check that waits for a repair of the host.
+#[test]
+#[ignore = "M3-W4d"]
+fn in_a_program_of_its_own_too() {
+    if env::var_os("MM_HOST_TEST").is_some() {
+        helpers();
+        return run(&[("a_message_that_is_too_long", a_message_that_is_too_long)]);
+    }
+    copy_of_this_program("in_a_program_of_its_own_too");
+}
+
+fn copy_of_this_program(test: &str) {
+    let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("{test}-{}", std::process::id()));
     fs::create_dir_all(&folder).unwrap();
     let copy = folder.join("program");
     fs::copy(env::current_exe().unwrap(), &copy).unwrap();
     // Outside of the repository, which can be a project: see `children.rs`
-    let config = env::temp_dir().join(format!("mechmesh-script-config-{}", std::process::id()));
+    let config = env::temp_dir().join(format!("mechmesh-{test}-config-{}", std::process::id()));
     let mut command = Command::new(&copy);
-    command.args(["--exact", "in_a_program_of_its_own", "--nocapture"]).env("MM_HOST_TEST", &folder).env("MECHMESH_CONFIG", &config);
+    command.args(["--exact", test, "--include-ignored", "--nocapture"]).env("MM_HOST_TEST", &folder).env("MECHMESH_CONFIG", &config);
     let status = command.status().unwrap();
     fs::remove_dir_all(&folder).unwrap();
     let _ = fs::remove_dir_all(&config);
@@ -210,6 +229,45 @@ fn a_script_that_hangs() {
             assert!(left().is_empty(), "{name}: {:?}", left());
         }
     }
+}
+
+/// MechMesh's own message to a script can be longer than the 16 MiB that a message may have: many values, or the reason of a refusal. The script did nothing
+/// wrong, so this is not "no answer" and not a crash but a failure of its own, `MessageTooLong`, as `ReplyKind::MessageTooLong` is for a part: the message is
+/// never sent, nothing is waited for, and the text says whose message it was and what the limit is. The script is ended with all that it started. The first message too.
+fn a_message_that_is_too_long() {
+    const LONGEST: usize = 16 << 20;
+    let code = "import subprocess, time\nsubprocess.Popen(['sleep', '1000'])\ndef answer(turn, message):\n    said = str(message)\n    if 'hang' in said: time.sleep(1000)\n    return done(text=[str(len(said) > 1000000)])\n";
+    // Far more time than is needed: who waits for a limit is found by the clock
+    let patient = Limits { start: Duration::from_secs(60), turn: Duration::from_secs(60), stop: Duration::from_secs(20) };
+    let began = |name: &str| start(name, code, patient).unwrap().0;
+    let refused = |script: &mut Script, why: &str| script.refused(t(5), vec![RefusedEvent::new(0, why)]);
+    let look = |script: &mut Script, value: &str| script.look(ScriptLook::new(t(5), BTreeMap::from([("a.x".to_string(), Value::from(value))])));
+    let too_long = |name: &str, since: Instant, failure: ScriptFailure| {
+        let said: String = format!("{failure:?}").chars().take(2000).collect();
+        assert!(said.starts_with("MessageTooLong") && said.contains("MechMesh's message") && said.contains("at most 16777216"), "{name}: {said}");
+        assert!(since.elapsed() < Duration::from_secs(15), "{name}: {:?}", since.elapsed());
+        assert!(left().is_empty(), "{name}: {:?}", left());
+    };
+    let long = "x".repeat(LONGEST);
+
+    let mut script = began("long-refusal");
+    let since = Instant::now();
+    too_long("long-refusal", since, refused(&mut script, &long).unwrap_err());
+    assert!(crash(refused(&mut script, "no").unwrap_err()).1.contains("not running"), "after an error it is over");
+    let mut script = began("long-look");
+    let since = Instant::now();
+    too_long("long-look", since, look(&mut script, &long).unwrap_err());
+    let (permit, since) = (permit("long-start", code), Instant::now());
+    let failure = Script::start(&permit, patient, &scratch("runs"), ScriptStart::new(&long, t(1000), t(10))).map(|_| ()).unwrap_err();
+    too_long("long-start", since, failure);
+
+    // Just below the limit it is sent, and a script that says nothing still gives no answer
+    let mut script = began("nearly-too-long");
+    assert_eq!(refused(&mut script, &long[1000..]).unwrap().text, ["True"]);
+    drop(script);
+    let (mut script, _) = start("hangs-later", code, short()).unwrap();
+    assert!(matches!(refused(&mut script, "hang"), Err(ScriptFailure::NoAnswer { .. })));
+    assert!(left().is_empty(), "{:?}", left());
 }
 
 /// `end` never waits for ever, and leaves nothing: for one that says nothing, and for one that answers and stays.

@@ -411,6 +411,93 @@ fn the_same_state_twice(make: Make) {
     assert_eq!(plan.run(&[restore(1), plug(2, "b.eth", true), power(3, "a.eth", true)], S).lines.len(), 0);
 }
 
+/// Ruled on 2 January 2027: nothing overtakes on a cable, and a lost frame holds the next one up like any other, by luck, by a cut or by a pulled plug. Only
+/// one that broke off, because its sender lost its power before the last bit had left, holds nothing up.
+/// Frame 1 of 60 bytes has left at 576 and has 1 ms of delay: 1,001,576. From 50,000 on the delay is 0, so frame 2, of 100,000, would arrive at 101,576
+/// if it were alone.
+fn a_lost_frame_holds_up_the_next_one(make: Make) {
+    let gone = |off, on, name| vec![plug(off, name, false), plug(on, name, true)];
+    let dark = |off| vec![power(off, "a.eth", false), power(60_000, "a.eth", true)];
+    let (held, alone) = (1_001_576, 101_576);
+    let cases: [(&str, Vec<(u64, Do)>, bool, u64); 9] = [
+        ("nothing", vec![], true, held),
+        ("luck", vec![set(0, "loss", share("1")), set(50_000, "loss", share("0"))], false, held),
+        ("a cut", vec![cut(50_000), restore(60_000)], false, held),
+        ("the plug of the receiver", gone(50_000, 60_000, "b.eth"), false, held),
+        ("the plug of the receiver, out before", gone(0, 60_000, "b.eth"), false, held),
+        ("the plug of the sender", gone(50_000, 60_000, "a.eth"), false, held),
+        ("no power inside the frame", dark(300), false, alone),
+        ("no power in the instant of its last bit", dark(576), false, alone),
+        ("no power after its last bit", dark(577), true, held),
+    ];
+    for (what, happens, arrives, second) in cases {
+        let mut list = vec![set(0, "delay", whole(MS as i64)), offer(0, "a.eth", frame(60, 1)), set(50_000, "delay", whole(0)), offer(100_000, "a.eth", frame(60, 2))];
+        list.extend(happens);
+        let said = cable(make).run(&list, S);
+        let of = |n: u64| said.rx.iter().filter(|(_, d)| d.n.get() == n).map(|(at, d)| (*at, !d.items.is_empty())).collect::<Vec<_>>();
+        assert_eq!((of(0), of(1)), (vec![(held, arrives)], vec![(second, true)]), "{what}");
+        let order: Vec<_> = said.rx.iter().map(|(_, d)| d.n.get()).collect();
+        assert_eq!(order, if second == held { [0, 1] } else { [1, 0] }, "{what}");
+    }
+}
+
+/// So luck decides what arrives and never when. 20 frames, one each 100,000 ns, with a delay that goes 1 ms, 0, 300,000, 0 and again: with a loss of one half
+/// every frame, lost or not, has its `rx` in the moment in which it has it without loss.
+fn luck_changes_no_arrival(make: Make) {
+    let frames = (0..20).flat_map(|k| [set(k * 100_000, "delay", whole([1_000_000, 0, 300_000, 0][k as usize % 4])), offer(k * 100_000, "a.eth", frame(60, k as u8))]);
+    let moments = |said: &Traffic| said.rx.iter().map(|(at, d)| (d.n.get(), *at)).collect::<Vec<_>>();
+    let list: Vec<_> = frames.collect();
+    let whole = cable(make).run(&list, S);
+    // By hand: each fourth frame has 1 ms of delay and holds up the three after it: frame 0 is planned for 1,001,576, frame 4 for 1,401,576, and so on.
+    // Alone the others would arrive earlier, frame 2 at 501,576
+    let by_hand = (0..20u64).map(|k| (k, [1_001_576, 1_401_576, 1_801_576, 2_201_576, 2_601_576][k as usize / 4])).collect::<Vec<_>>();
+    assert_eq!(moments(&whole), by_hand);
+    let mut lost = 0;
+    for seed in 1..=40 {
+        let said = Plan { seed, ..cable(make) }.run(&[&[set(0, "loss", share("0.5"))], &list[..]].concat(), S);
+        assert_eq!(moments(&said), by_hand, "seed {seed}");
+        lost += said.end().1;
+    }
+    assert!((300..500).contains(&lost), "about half of 800, not {lost}");
+}
+
+/// Ruled on 2 January 2027: a frame has 14 bytes in front, two addresses and a type. A shorter one is a fault of the port that sends it, and is not carried.
+/// 14 bytes are a frame: 72 byte times and the delay, and 14 bytes arrive.
+fn a_frame_without_its_head_is_a_fault(make: Make) {
+    for length in [0, 1, 13] {
+        let said = cable(make).run(&[offer(5, "a.eth", frame(length, 1))], S);
+        assert_eq!((said.lines.clone(), said.end()), (vec!["5 fault a.eth".to_string()], (0, 0, 0)), "{length} bytes");
+    }
+    let said = cable(make).run(&[offer(0, "a.eth", frame(14, 1))], S);
+    assert_eq!((said.only(&["fault"]).len(), said.heard("b.eth"), said.end()), (0, vec!["1576 frame 14:01".to_string()], (1, 0, 0)));
+}
+
+/// It is looked at before plug, power and queue: the port hears the same fault, and nothing is dropped.
+fn such_a_fault_comes_before_everything_else(make: Make) {
+    for gone in [plug as fn(u64, &str, bool) -> (u64, Do), power] {
+        let said = cable(make).run(&[gone(0, "a.eth", false), offer(5, "a.eth", frame(13, 1))], S);
+        assert_eq!((said.only(&["fault", "drop", "tx"]), said.end()), (vec!["5 fault a.eth"], (0, 0, 0)));
+    }
+    // 14 bytes on the wire until 576, and room for 14
+    let said = queue(make, 14, &[(0, 14), (1, 13)]);
+    assert_eq!((said.only(&["fault", "drop", "says", "shows"]), said.end()), (vec!["1 fault a.eth", "1000000 shows a.eth.dropped=0"], (1, 0, 0)));
+}
+
+/// It takes no number, no place in the queue and no draw of luck: without the lines of the faults everything is as if they had not been sent. Room for three
+/// frames of 14 bytes, which come in one instant each 10,000 ns, and a loss of one half.
+fn such_a_fault_leaves_no_trace(make: Make) {
+    let good: Vec<_> = (0..30).map(|k| offer(k / 3 * 10_000, "a.eth", frame(14, k as u8))).collect();
+    let bad: Vec<_> = (0..10).map(|k| offer(k * 10_000, "a.eth", frame(13, 99))).collect();
+    for seed in 1..=5 {
+        let mut plan = Plan { seed, ..cable(make) };
+        plan.ends[0] = socket("a.eth", GBIT, 42);
+        let run = |offers: &[(u64, Do)]| plan.run(&[&[set(0, "loss", share("0.5"))], offers].concat(), S);
+        let (without, with) = (run(&good), run(&[&bad[..], &good[..]].concat()));
+        assert_eq!((with.only(&["fault"]).len(), without.only(&["drop"]).len()), (10, 0));
+        assert_eq!((with.only(&["tx", "rx", "drop", "says"]), with.end()), (without.only(&["tx", "rx", "drop", "says"]), without.end()), "seed {seed}");
+    }
+}
+
 checks![
     what_a_cable_is,
     what_can_change,
@@ -440,6 +527,42 @@ checks![
     the_receiver_goes_away_in_the_instant_of_the_arrival,
     the_same_state_twice,
 ];
+
+/// Checks that wait for a repair of the real link.
+const WAITING: &[(&str, Check)] = &[
+    ("a_lost_frame_holds_up_the_next_one", a_lost_frame_holds_up_the_next_one),
+    ("luck_changes_no_arrival", luck_changes_no_arrival),
+    ("a_frame_without_its_head_is_a_fault", a_frame_without_its_head_is_a_fault),
+    ("such_a_fault_comes_before_everything_else", such_a_fault_comes_before_everything_else),
+    ("such_a_fault_leaves_no_trace", such_a_fault_leaves_no_trace),
+];
+mod waiting {
+    #[test]
+    #[ignore = "M3-W4d"]
+    fn a_lost_frame_holds_up_the_next_one() {
+        super::a_lost_frame_holds_up_the_next_one(&mm_links::make);
+    }
+    #[test]
+    #[ignore = "M3-W4d"]
+    fn luck_changes_no_arrival() {
+        super::luck_changes_no_arrival(&mm_links::make);
+    }
+    #[test]
+    #[ignore = "M3-W4d"]
+    fn a_frame_without_its_head_is_a_fault() {
+        super::a_frame_without_its_head_is_a_fault(&mm_links::make);
+    }
+    #[test]
+    #[ignore = "M3-W4d"]
+    fn such_a_fault_comes_before_everything_else() {
+        super::such_a_fault_comes_before_everything_else(&mm_links::make);
+    }
+    #[test]
+    #[ignore = "M3-W4d"]
+    fn such_a_fault_leaves_no_trace() {
+        super::such_a_fault_leaves_no_trace(&mm_links::make);
+    }
+}
 
 // ---- A small cable of our own, right and wrong -----------------------------------------------------------------------------------------
 
@@ -489,6 +612,16 @@ enum Wrong {
     CutTwice,
     TakesAnyChange,
     MadeOfAnything,
+    LuckHoldsNothingUp,
+    CutHoldsNothingUp,
+    BrokenOffHoldsUp,
+    NoShortest,
+    ShortestIs15,
+    PlugBeforeTheLength,
+    QueueBeforeTheLength,
+    FaultCountsForTheLuck,
+    FaultTakesANumber,
+    FaultTakesAPlace,
 }
 
 #[derive(Clone)]
@@ -508,6 +641,10 @@ struct Frame {
     ends: u64,
     arrives: u64,
     lost: bool,
+    /// Lost by luck
+    luck: bool,
+    /// Its sender lost its power before its last bit had left
+    broke: bool,
 }
 
 struct Way {
@@ -609,6 +746,25 @@ impl Link for Cable {
     }
     fn offer(&mut self, at: Time, from: &PortName, item: &Offer) -> Result<(), LinkError> {
         let i = self.is(from).ok_or_else(|| LinkError::NotMyPort(from.clone()))?;
+        if let Offer::Ethernet(f) = item {
+            let (length, way) = (f.frame.data.len() as u64, &mut self.ways[i]);
+            let waits = way.waiting.iter().chain(way.going.iter().filter(|f| at.ns() < f.ends)).map(|f| f.data.data.len() as u64).sum::<u64>();
+            let hidden = match self.wrong {
+                Wrong::NoShortest => true,
+                Wrong::PlugBeforeTheLength => !way.plugged || way.power.is_none(),
+                Wrong::QueueBeforeTheLength => way.room.is_some_and(|room| waits + length > room),
+                _ => false,
+            };
+            if length < if self.wrong == Wrong::ShortestIs15 { 15 } else { 14 } && !hidden {
+                way.count += u64::from(self.wrong == Wrong::FaultCountsForTheLuck);
+                self.offered += u64::from(self.wrong == Wrong::FaultTakesANumber);
+                self.lost += u64::from(self.wrong == Wrong::FaultTakesANumber);
+                if let (Wrong::FaultTakesAPlace, Some(room)) = (self.wrong, &mut way.room) {
+                    *room = room.saturating_sub(length);
+                }
+                return Err(LinkError::AtFault { port: from.clone(), why: "a frame has 14 bytes in front".into() });
+            }
+        }
         let data = match item {
             Offer::Ethernet(f) if f.frame.data.len() <= 1514 || self.wrong == Wrong::NoLongest => f.frame.clone(),
             _ => return Err(LinkError::AtFault { port: from.clone(), why: "sent what this cable cannot carry".into() }),
@@ -644,7 +800,7 @@ impl Link for Cable {
             }
             Why::QueueFull
         } else {
-            way.waiting.push(Frame { n, at: at.ns(), data, with: way.values.clone(), starts: 0, ends: 0, arrives: 0, lost: hit });
+            way.waiting.push(Frame { n, at: at.ns(), data, with: way.values.clone(), starts: 0, ends: 0, arrives: 0, lost: hit, luck: hit, broke: false });
             return Ok(());
         };
         self.lost += 1;
@@ -679,7 +835,13 @@ impl Link for Cable {
             }
             f.arrives = f.ends + 1000 + f.with.delay;
             if self.wrong != Wrong::Overtakes {
-                f.arrives = f.arrives.max(way.going.iter().map(|g| g.arrives).max().unwrap_or(0));
+                let holds = |g: &&Frame| match self.wrong {
+                    Wrong::BrokenOffHoldsUp => true,
+                    Wrong::LuckHoldsNothingUp => !g.broke && !g.luck,
+                    Wrong::CutHoldsNothingUp => !g.broke && (!g.lost || g.luck),
+                    _ => !g.broke,
+                };
+                f.arrives = f.arrives.max(way.going.iter().filter(holds).map(|g| g.arrives).max().unwrap_or(0));
             }
             let item = Item::Ethernet(Ethernet::new(f.data.clone(), t, kit::t(f.ends)));
             out.push(Sent::new(count(f.n), way.name.clone(), item, vec![Leg::new(to, kit::t(f.arrives))]));
@@ -763,7 +925,7 @@ impl Link for Cable {
                 if !on && self.wrong != Wrong::WaitingStays {
                     let way = &mut self.ways[i];
                     let early = u64::from(self.wrong == Wrong::LastBitPasses);
-                    way.going.iter_mut().filter(|f| f.ends >= now + early).for_each(|f| f.lost = true);
+                    way.going.iter_mut().filter(|f| f.ends >= now + early).for_each(|f| (f.lost, f.broke) = (true, true));
                     for f in std::mem::take(&mut way.waiting) {
                         self.lost += 1;
                         self.drops.push(Dropped::new(count(f.n), way.name.clone(), Why::NoPower));
@@ -895,6 +1057,17 @@ fn every_check_can_be_passed_and_finds_its_wrong_cable() {
         CutTwice: the_same_state_twice;
         TakesAnyChange: what_can_change;
         MadeOfAnything: what_a_cable_is;
+        LuckHoldsNothingUp: a_lost_frame_holds_up_the_next_one, luck_changes_no_arrival;
+        CutHoldsNothingUp: a_lost_frame_holds_up_the_next_one;
+        BrokenOffHoldsUp: a_lost_frame_holds_up_the_next_one;
+        LastBitPasses: a_lost_frame_holds_up_the_next_one;
+        NoShortest: a_frame_without_its_head_is_a_fault, such_a_fault_comes_before_everything_else;
+        ShortestIs15: a_frame_without_its_head_is_a_fault;
+        PlugBeforeTheLength: such_a_fault_comes_before_everything_else;
+        QueueBeforeTheLength: such_a_fault_comes_before_everything_else;
+        FaultCountsForTheLuck: such_a_fault_leaves_no_trace;
+        FaultTakesANumber: such_a_fault_leaves_no_trace;
+        FaultTakesAPlace: such_a_fault_leaves_no_trace;
     ];
-    try_checks(CHECKS, &|s, e, seed| wrong_cable(Wrong::Nothing, s, e, seed), wrong);
+    try_checks(&[CHECKS, WAITING].concat(), &|s, e, seed| wrong_cable(Wrong::Nothing, s, e, seed), wrong);
 }
