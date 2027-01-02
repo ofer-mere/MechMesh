@@ -1,0 +1,36 @@
+/* ---- which of the three views */
+.run-bar .views { display: flex; margin-left: auto; }
+.run-bar .views .button { border-radius: 0; margin-left: -1px; }
+.run-bar .views .button:first-child { border-radius: 5px 0 0 5px; }
+.run-bar .views .button:last-child { border-radius: 0 5px 5px 0; }
+.run-bar .views .button[aria-pressed='true'] { background: var(--chosen); font-weight: 650; text-decoration: underline; }
+.run-bar > .about-paths { flex-basis: 100%; color: var(--ink); font-weight: 600; }
+
+/* The map behind keeps its size and its place, but nothing of it is drawn or reached with the keyboard. */
+main:has(> .view-page) .react-flow { content-visibility: hidden; }
+.view-page { position: absolute; inset: 0; z-index: 6; background: var(--ground); }
+.view-page .hint { color: var(--soft); }
+.view-page .missing strong { color: var(--warning); }
+
+/* ---- from above */
+.top-view { display: grid; grid-template-columns: minmax(250px, 340px) minmax(0, 1fr); }
+.top-view .bodies { min-height: 0; overflow-y: auto; padding: 12px 14px; background: var(--panel); border-right: 1px solid var(--edge); user-select: text; }
+.top-view h2 { font-size: 13px; font-weight: 650; }
+.top-view .bodies p { margin-top: 8px; }
+.top-view table { width: 100%; margin-top: 6px; border-collapse: collapse; }
+.top-view :is(td, th) { padding: 2px 0 2px 8px; text-align: right; font-weight: 400; border-bottom: 1px solid var(--hair); vertical-align: top; }
+.top-view :is(td, th):first-child { padding-left: 0; text-align: left; overflow-wrap: anywhere; }
+.top-view thead th { color: var(--soft); }
+.top-view tr.chosen { background: var(--chosen); }
+.plane { position: relative; min-width: 0; min-height: 0; overflow: hidden; outline-offset: -3px; cursor: grab; touch-action: none; }
+.plane svg { display: block; position: absolute; inset: 0; }
+.plane .grid line { stroke: var(--dots); stroke-width: 1; }
+.plane .path { fill: none; stroke: var(--air); stroke-width: 2; stroke-dasharray: 7 4; stroke-linejoin: round; }
+.body-mark { cursor: pointer; }
+.body-mark circle { fill: var(--box); fill-opacity: 0.8; stroke: var(--ink); stroke-width: 1.2; }
+.body-mark path { fill: var(--ink); }
+.body-mark text { font-size: 13px; font-weight: 600; fill: var(--ink); paint-order: stroke; stroke: var(--ground); stroke-width: 3px; }
+.body-mark.chosen circle { fill: var(--chosen); stroke: var(--focus); stroke-width: 3; }
+.plane .north { position: absolute; top: 12px; left: 14px; color: var(--soft); pointer-events: none; }
+.plane .scale { position: absolute; left: 14px; bottom: 54px; padding: 2px 6px; background: var(--ground); pointer-events: none; }
+.plane .scale i { display: block; height: 6px; margin-bottom: 2px; border: solid var(--ink); border-width: 0 1.5px 1.5px; }

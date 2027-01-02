@@ -1,11 +1,13 @@
-import type { Event, StartCall, State, Trust } from '../shared/control.gen'
-import { newest, type Entry, type LinkRecord, type RunSource, type RunUpdate, type RunWish, type Started } from '../shared/run'
+import type { Acted, Event, StartCall, State, Trust } from '../shared/control.gen'
+import { newest, type ActWish, type Entry, type LinkRecord, type RunSource, type RunUpdate, type RunWish, type Started } from '../shared/run'
+import { Offer } from './offer'
 import { EngineClient, ENGINE_LIMITS, form, type engineCommand, type EngineLimits } from './engine-client'
+import { resultsOf } from './results'
 
 /** How many records of a link in one second the engine is asked for. */
 const WATCH = 200
 /** What waits for the page at most. The page asks ten times in a second; a page that is slow gets less, not later. */
-const WAITING = { records: 200, letters: 400_000, texts: 100, lives: 200, text: 2_000 }
+const WAITING = { records: 200, letters: 400_000, texts: 100, lives: 200, happened: 200, text: 2_000 }
 const PACE = 100
 
 const START = form('control_StartCall')
@@ -34,6 +36,8 @@ export class Runs implements RunSource {
   private run = 0
   private ranWith: State['project'] | null = null
   private link: string | null = null
+  /** What the engine of this run has offered to do. */
+  private offer: Offer | null = null
 
   private news: RunUpdate = this.nothing()
   private isNews = false
@@ -82,10 +86,14 @@ export class Runs implements RunSource {
     }, this.limits)
     this.client = client
     this.ranWith = null
+    this.offer = null
     this.news = this.nothing()
     try {
       const hello = await client.call('hello', { version: 0 })
       if (hello.control !== 0) throw new Error(`The mechmesh program speaks version ${hello.control} of the control interface, but this app speaks version 0.`)
+      const { scenario } = wish
+      // Before the question about trust: nobody is asked for leave to run something that is not there.
+      if (scenario !== undefined && !hello.scenarios.some((s) => s.name === scenario)) throw new Error(`There is no scenario ${short(scenario)}.`)
       const { trust } = hello
       if (trust.state === 'needed') {
         if (trust.ask === undefined) throw new Error('The engine asks for leave to run code, but it does not say for what.')
@@ -100,8 +108,8 @@ export class Runs implements RunSource {
       }
       const out = await this.tools.out()
       if (this.client !== client) throw new Error('The run was ended.')
-      await client.call('start', { ...wish, out } as StartCall)
-      return { run, out }
+      const started = await client.call('start', { ...wish, out } as StartCall)
+      return { run, out, moves: 'paths' in started ? JSON.stringify(started) : null }
     } catch (e) {
       if (this.client === client) await this.end()
       throw e
@@ -138,6 +146,23 @@ export class Runs implements RunSource {
     this.news.traffic = null
     if (link !== null) await this.client?.call('unwatch_link', { link })
     return null
+  }
+
+  async actions(run: number): Promise<string> {
+    const client = this.shown(run)
+    const actions = await client.call('actions', {})
+    if (this.client === client) this.offer = new Offer(actions)
+    return JSON.stringify(actions)
+  }
+
+  async act(run: number, wish: ActWish): Promise<Acted> {
+    const client = this.shown(run)
+    if (this.offer === null) throw new Error('The engine has not said yet what can be done.')
+    return client.call('act', this.offer.eventFor(wish))
+  }
+
+  async results(run: number): Promise<string> {
+    return resultsOf(this.shown(run))
   }
 
   next(): Promise<RunUpdate | null> {
@@ -178,12 +203,19 @@ export class Runs implements RunSource {
     return this.client
   }
 
+  /** The engine, if this is its run. What the page shows can be older than what runs now. */
+  private shown(run: unknown): EngineClient {
+    const client = this.running()
+    if (run !== this.run) throw new Error('This belongs to another run than the one that is open now. Nothing was done.')
+    return client
+  }
+
   private async ask(name: 'pause' | 'resume' | 'stop' | 'step' | 'speed', parameters: object): Promise<State> {
     return this.running().call(name, parameters as never)
   }
 
   private nothing(): RunUpdate {
-    return { run: this.run, state: null, traffic: null, lives: [], texts: [], texts_left_out: 0, gone: null }
+    return { run: this.run, state: null, traffic: null, lives: [], happened: [], happened_left_out: 0, texts: [], texts_left_out: 0, gone: null }
   }
 
   /** One event of the engine. It waits here until the page asks, and what is too much is counted. */
@@ -206,7 +238,10 @@ export class Runs implements RunSource {
         news.texts.shift()
         news.texts_left_out += 1
       }
-    } else return // the page does not show this kind of news yet
+    } else {
+      news.happened.push(...event.happened.events)
+      news.happened_left_out += event.happened.skipped + news.happened.splice(0, Math.max(0, news.happened.length - WAITING.happened)).length
+    }
     this.tell()
   }
 
