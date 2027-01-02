@@ -81,6 +81,21 @@ fn a_value_is_read_with_its_unit() {
     );
 }
 
+/// An event that is undone in the instant in which it happens does nothing. Ruled on 2 January 2027: refused, also when a script or a person asks for it, as
+/// `over` of nothing is. 1 ns is the shortest.
+#[test]
+#[ignore = "waits for the checker: `for` of nothing is refused"]
+fn for_of_nothing() {
+    let long = |word, lasts| -> Vec<(&str, &str)> { vec![("set", "solo.limit"), ("to", "7deg/s"), (word, lasts)] };
+    let cut = |lasts| -> Vec<(&str, &str)> { vec![("cut", "cord"), ("for", lasts)] };
+    let events = [cut("0s"), cut("0ms"), long("for", "0s"), long("over", "0s"), cut("1ns"), long("for", "1ns"), long("over", "1ns")];
+    let all = ask("nothing", &events.iter().map(Vec::as_slice).collect::<Vec<_>>());
+    for (answer, word) in all.iter().zip(["for", "for", "for", "over"]) {
+        assert!(answer.as_ref().is_err_and(|why| why.iter().any(|one| one.contains(word))), "{answer:?}");
+    }
+    assert!(all[4..].iter().all(Result::is_ok), "{all:?}");
+}
+
 /// Each is refused with a sentence that names what is wrong.
 #[test]
 fn what_is_refused() {
