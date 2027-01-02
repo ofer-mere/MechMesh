@@ -70,6 +70,8 @@ struct Reader {
     sees: Level,
     /// It sees what is at the far end. Not from its plug or its power going until the wire has told it how things are.
     follows: bool,
+    /// In this instant a level reached its end that it does not get as an arrival, because its plug was out when that level was on its way.
+    missed: bool,
     /// When the wire will tell it how things are, by rising time. Never two for one moment.
     words: VecDeque<Word>,
 }
@@ -115,7 +117,7 @@ impl Reader {
 
     /// What the wire tells this reader at `t`, if there is something to tell.
     fn told(&mut self, t: Time, far: Level) -> Option<Level> {
-        let mut always = false;
+        let (missed, mut always) = (std::mem::take(&mut self.missed), false);
         while let Some(word) = self.words.front().filter(|w| w.at <= t) {
             self.follows = word.inside;
             always = word.always;
@@ -126,7 +128,7 @@ impl Reader {
             self.words.pop_front();
         }
         let level = self.seen(far);
-        (self.contact.powered() && self.follows && (always || self.sees != level)).then_some(level)
+        (self.contact.powered() && (self.follows || missed) && (always || self.sees != level)).then_some(level)
     }
 }
 
@@ -145,7 +147,7 @@ impl Wire {
             };
             match line.role {
                 PinRole::Output => drivers.push(name.clone()),
-                PinRole::Input => readers.push(Reader { name: name.clone(), contact: Contact::new(), pull, sees: pull, follows: true, words: VecDeque::new() }),
+                PinRole::Input => readers.push(Reader { name: name.clone(), contact: Contact::new(), pull, sees: pull, follows: true, missed: false, words: VecDeque::new() }),
                 _ => return Err(format!("MechMesh cannot run {name} on a signal wire yet: it neither drives nor reads")),
             }
         }
@@ -274,8 +276,11 @@ impl Link for Wire {
             if !going.gone {
                 self.far = going.level;
             }
+            // Who came back in this very instant hears nothing in it, only the word of the wire later
+            let told_at = t.after(self.smallest).unwrap_or(Time::MAX);
             let mut got = false;
             for (reader, lost) in self.readers.iter_mut().zip(going.lost) {
+                reader.missed = lost && !going.gone && reader.contact.there() && reader.words.back().is_none_or(|w| w.at < told_at);
                 let (items, lost) = if going.gone || lost || !reader.contact.hears(t) {
                     (vec![], vec![0])
                 } else {
@@ -434,6 +439,10 @@ mod tests {
     fn the_plug_of_the_reader_while_a_level_is_on_its_way() {
         let said = heard(vec![(0, set("delay", 5000_u32.into())), (0, drive(Level::High)), (100, plug("b.in", false)), (200, plug("b.in", true))]);
         assert_eq!(said, ["1200 b.in says low", "6000 b.in lost", "6000 b.in says high"]);
+        // Back just before it would have arrived: told then, and once more by the word of the wire. In the very instant is too late
+        let back = |on| heard(vec![(0, set("delay", 5000_u32.into())), (0, drive(Level::High)), (100, plug("b.in", false)), (on, plug("b.in", true))]);
+        assert_eq!(back(5999), ["6000 b.in lost", "6000 b.in says high", "6999 b.in says high"]);
+        assert_eq!(back(6000), ["6000 b.in lost", "7000 b.in says high"]);
         // A level that was sent while the plug was out reaches nobody, and later changes do not make the wire say it again
         let said = heard(vec![(0, plug("b.in", false)), (10, drive(Level::High)), (5000, set("delay", 7_u32.into()))]);
         assert_eq!(said, ["1010 b.in lost"]);
