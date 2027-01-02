@@ -2,6 +2,8 @@
 //!
 //! Every project here stands as text beside the test that uses it. The source is the documentation of `System` and its parts in `mm-contract`.
 
+use mm_check::actions::{Actions, OnKind};
+use mm_check::system::Checked;
 use mm_check::{Checker, Places, Prepared, resolve};
 use mm_contract::*;
 use mm_types::{BitRate, Count, ExactDecimal, Time};
@@ -12,7 +14,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 const HEAD: &str = "format: 1\nkind: project\nname: p\nlibraries: { lib: core }\nworld: { start: \"2026-06-01T10:00:00Z\", seed: 1 }\n";
 
 /// The library of these tests. All of it is made up.
-const LIBRARY: [(&str, &str); 14] = [
+const LIBRARY: [(&str, &str); 15] = [
     (
         "library.yaml",
         "format: 1\nkind: library\nname: mechmesh/core\nversion: 0.1.0\nlicense: Apache-2.0
@@ -47,6 +49,13 @@ ways: { model: { kind: model, behaviour: own, modelled: behaviour, checked: not-
     ),
     ("components/servo.yaml", "ports: { in: { type: pwm, level: 3.3V, role: input }, out: { type: pwm, level: 3.3V, role: output } }\ndefault_way: model\nways: { model: { kind: model, behaviour: own, modelled: behaviour, checked: not-checked } }"),
     ("components/cart.yaml", "ports: {}\npayload: { files: { path: { needed_by: [model], help: x } } }\ndefault_way: model\nways: { model: { kind: model, behaviour: path-from-file, modelled: behaviour, checked: not-checked, moves: one-body } }"),
+    (
+        "components/talker.yaml",
+        "ports: { c: { type: can, bitrate: 500000 }, c2: { type: can, bitrate: 500000 } }
+settings: { group: { type: whole, default: 1, min: 0, max: 9, must_match_on: [any-can] }, pace: { type: choice, choices: [slow, quick], default: slow, help: How fast it goes }, id: { type: whole, default: 3, fixed_in_run: true } }
+faults: { silent: { help: It says nothing } }
+default_way: model\nways: { model: { kind: model, behaviour: own, modelled: behaviour, checked: not-checked } }",
+    ),
     ("components/foreign.yaml", "ports: { c: { type: can, bitrate: 500000 } }\ndefault_way: model\nways: { model: { kind: model, behaviour: started, modelled: behaviour, checked: not-checked } }"),
     ("components/future.yaml", "ports: { c: { type: can, bitrate: 500000 } }\ndefault_way: model\nways: { model: { kind: model, behaviour: later, modelled: behaviour, checked: not-checked } }"),
     (
@@ -99,12 +108,17 @@ fn folder(project: &str, files: &[(&str, &str)]) -> PathBuf {
 }
 
 fn try_with(project: &str, files: &[(&str, &str)], scenario: Option<&str>, end: Option<Time>) -> Result<Prepared, Vec<String>> {
+    ask(project, files, |checker, checked| checker.prepared(checked, scenario, end))
+}
+
+/// Checks the project and asks the checker something about it.
+fn ask<T>(project: &str, files: &[(&str, &str)], question: impl FnOnce(&mut Checker, &Checked) -> T) -> T {
     let top = folder(project, files);
     let mut checker = Checker::new(Places { root: top.join("p"), core: top.join("core"), sources: None });
     let checked = checker.system(&top.join("p")).unwrap();
     let errors: Vec<String> = checked.report.errors().map(|finding| finding.to_string()).collect();
     assert!(errors.is_empty(), "{errors:#?}");
-    let made = checker.prepared(&checked, scenario, end);
+    let made = question(&mut checker, &checked);
     fs::remove_dir_all(top).unwrap();
     made
 }
@@ -425,4 +439,148 @@ scenarios:
     assert_eq!((&p.tests[3].how, p.tests[3].needs.as_slice()), (&How::Script { file: "./judge.py".into() }, ["a".to_string()].as_slice()));
     assert_eq!(p.script.as_deref(), Some("./drive.py"));
     assert_eq!(p.system.script_reaction.ns(), 2_000_000);
+}
+
+// ---- what a person can do
+
+/// One of each kind of thing, in an order that is not the one of the names.
+const MANY: &str = "components: { z: { type: lib/talker }, crew: { type: lib/rover, settings: { route: ./1.csv } }, h: { type: lib/host}, k: { type: lib/chip }, m: { type: lib/socket }, mute: { type: lib/node, way: none } }
+links: { b: { bus: lib/trunk, ports: [z.c, crew/brain.c, h.c, mute.c] }, r: { bus: lib/rail, ports: [h.q, k.q] }, a: { cable: lib/cord, ports: [h.e, m.e] } }";
+
+const PATH: &str = "0, 0, 0, 0, 0, 0, 0\n1, 1, 0, 0, 0, 0, 0\n";
+
+/// The actions in short words: `b link: cut~ restore disturbed~(share 0%..100%, 0%)`. `~`: it can last.
+fn in_short(actions: &Actions) -> Vec<String> {
+    let one = |thing: &mm_check::actions::ThingActions| {
+        let kind = match thing.on.kind {
+            OnKind::Part => "part",
+            OnKind::Port => "port",
+            OnKind::Link => "link",
+        };
+        let does = thing.actions.iter().map(|action| {
+            let (verb, path) = action.event.iter().next().unwrap();
+            let lasts = if action.can_last { "~" } else { "" };
+            let Some(field) = &action.value else {
+                assert_eq!(path, &thing.on.path);
+                return format!(" {verb}{lasts}");
+            };
+            let key = path.strip_prefix(&format!("{}.", thing.on.path)).unwrap();
+            let limits = match (&field.least, &field.most, &field.choices) {
+                (None, None, None) => String::new(),
+                (_, _, Some(choices)) => format!(" {}", choices.join("|")),
+                (least, most, _) => format!(" {}..{}", least.as_deref().unwrap_or(""), most.as_deref().unwrap_or("")),
+            };
+            format!(" {key}{lasts}({}{limits}, {})", field.kind, field.usual.as_deref().unwrap())
+        });
+        format!("{} {kind}:{}", thing.on.path, does.collect::<String>())
+    };
+    actions.things.iter().map(one).collect()
+}
+
+fn many<T>(question: impl FnOnce(&mut Checker, &Checked, &Prepared, Actions) -> T) -> T {
+    ask(MANY, &[("1.csv", PATH)], |checker, checked| {
+        let p = checker.prepared(checked, None, Some(s(1))).unwrap();
+        let actions = checker.actions(checked, &p);
+        question(checker, checked, &p, actions)
+    })
+}
+
+/// The mover `crew/legs` and the silent part `mute` have no switch, and the plug of `mute` can be pulled.
+#[test]
+fn what_can_be_done_to_each_thing() {
+    let seen = many(|_, _, _, actions| in_short(&actions));
+    let power = "power_off~ power_on restart";
+    let plug = "unplug~ plug_in";
+    let expected = [
+        format!("z part: {power} group~(whole 0..9, 1) pace~(choice slow|quick, slow) silent~(switch, false)"),
+        format!("z.c port: {plug}"),
+        format!("crew part: {power}"),
+        format!("crew/brain part: {power}"),
+        format!("crew/brain.c port: {plug}"),
+        format!("h part: {power}"),
+        format!("h.e port: {plug}"),
+        format!("h.c port: {plug}"),
+        format!("h.q port: {plug}"),
+        format!("k part: {power} heat~(temperature, 5degC)"),
+        format!("k.q port: {plug} answer_delay~(time 0s.., 2us)"),
+        format!("m part: {power}"),
+        format!("m.e port: {plug}"),
+        format!("mute.c port: {plug}"),
+        "b link: cut~ restore disturbed~(share, 0%)".to_string(),
+        "r link: cut~ restore".to_string(),
+        "a link: cut~ restore delay~(time 0s.., 0s) loss~(share 0%..100%, 1%) rate_limit~(data-rate, 100000000)".to_string(),
+    ];
+    assert_eq!(seen.iter().collect::<std::collections::BTreeSet<_>>(), expected.iter().collect(), "{seen:#?}");
+    let links = seen.iter().position(|line| line.contains(" link:")).unwrap();
+    assert!(seen[links..].iter().all(|line| line.contains(" link:")));
+    assert_eq!(seen[..links], expected[..links]);
+}
+
+/// Each action can be sent as it is, with the value at the beginning and for a while, and the schedule knows from where it starts.
+#[test]
+fn every_action_is_taken() {
+    many(|checker, checked, p, actions| {
+        let events = checker.events(checked).unwrap();
+        for action in actions.things.iter().flat_map(|thing| &thing.actions) {
+            let mut event = action.event.clone();
+            if let Some(field) = &action.value {
+                event.insert("to".to_string(), field.usual.clone().unwrap());
+            }
+            if action.can_last {
+                event.insert("for".to_string(), "1s".to_string());
+            }
+            let meant = events.read(&event, By::Hand).unwrap_or_else(|why| panic!("{event:?}: {why:?}"));
+            for asked in meant.asked {
+                if let Verb::Set { on, to } = asked.verb {
+                    assert!(p.present.values.contains(&(on, to)), "{event:?}");
+                }
+            }
+        }
+        let text = serde_json::to_string(&actions).unwrap();
+        assert_eq!(serde_json::from_str::<Actions>(&text).unwrap(), actions);
+    });
+}
+
+/// A setting that the ends of a link must share: the link of each such port on a link hears it too, and no other port is named.
+#[test]
+fn a_link_hears_a_setting_that_must_match() {
+    let p = with("components: { z: { type: lib/talker }, m: { type: lib/node } }\nlinks: { b: { bus: lib/trunk, ports: [z.c, m.c] } }");
+    let part = |name: &str| p.system.parts.iter().find(|part| part.name == name).unwrap();
+    assert_eq!(part("z").link_settings.iter().collect::<Vec<_>>(), [(&"group".to_string(), &vec![name("z.c")])]);
+    assert!(part("m").link_settings.is_empty());
+}
+
+// ---- the order of one moment
+
+/// `System::events` promises: by moment, then by full name, then by the word of the verb, then by the sender. One value for all
+/// senders and one for a single sender in the same moment clash, so a project cannot hold both.
+#[test]
+fn the_order_of_one_moment() {
+    let events = [
+        "{ at: 2ms, note: a }",
+        "{ at: 1ms, unplug: m.e }",
+        "{ at: 1ms, set: b.from.m.e.loss, to: 3% }",
+        "{ at: 1ms, set: b.from.k.e.loss, to: 2% }",
+        "{ at: 1ms, restart: m }",
+        "{ at: 1ms, note: m }",
+        "{ at: 1ms, cut: b }",
+        "{ at: 1ms, note: b }",
+    ];
+    let seen = |events: &[&str]| {
+        let text = format!(
+            "components: {{ m: {{ type: lib/socket }}, k: {{ type: lib/host }} }}\nlinks: {{ b: {{ cable: lib/cord, ports: [m.e, k.e] }} }}\nscenarios: {{ s: {{ duration: 1s, events: [{}] }} }}",
+            events.join(", ")
+        );
+        let p = try_with(&text, &[], None, None).unwrap();
+        p.system
+            .events
+            .iter()
+            .map(|event| event.written.iter().filter(|(key, _)| *key != "to").map(|(key, value)| format!("{key} {value}")).collect::<String>())
+            .collect::<Vec<_>>()
+    };
+    let expected = ["cut b", "note b", "set b.from.k.e.loss", "set b.from.m.e.loss", "note m", "restart m", "unplug m.e", "note a"];
+    assert_eq!(seen(&events), expected);
+    let mut turned = events;
+    turned.reverse();
+    assert_eq!(seen(&turned), expected);
 }

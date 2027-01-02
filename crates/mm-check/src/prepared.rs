@@ -299,13 +299,20 @@ impl<'w> InRun<'w> {
     /// The value of everything that an event may change, and who has no power.
     fn present(&self, parts: &[PartSpec], links: &[LinkSpec]) -> Present {
         let mut out = Present::new(vec![]);
-        let mut add = |on: Target, written: Option<&Written>, type_: &str| {
+        self.each_change(parts, links, |on, written, type_| {
             let value = match written {
                 Some(written) => self.value(written, type_).ok(),
                 None => nothing(self.checker, type_),
             };
             out.values.extend(value.map(|value| (on, value)));
-        };
+        });
+        out.off = parts.iter().filter(|part| !part.powered).map(|part| part.name.clone()).collect();
+        out
+    }
+
+    /// Calls `add` for everything that an event may change and that has a value at the beginning: what it is, the value as a person wrote it, and
+    /// its type. Without a written value it begins at 0, or switched off.
+    pub(crate) fn each_change(&self, parts: &[PartSpec], links: &[LinkSpec], mut add: impl FnMut(Target, Option<&Written>, &str)) {
         let changes = |spec: &Written| !spec.flag("fixed_in_run");
         for spec in parts {
             let Some(part) = self.model.parts.get(&spec.name) else { continue };
@@ -351,8 +358,6 @@ impl<'w> InRun<'w> {
                 add(on(key), None, facts.str("type").unwrap_or("switch"));
             }
         }
-        out.off = parts.iter().filter(|part| !part.powered).map(|part| part.name.clone()).collect();
-        out
     }
 
     /// The speed of the slowest end of a link. A limit of this size limits nothing, and a limit of 0 would stop everything.
@@ -385,7 +390,7 @@ fn nothing(checker: &Checker, type_: &str) -> Option<Value> {
 }
 
 /// The name of what an event changes, the word of its verb, and the sender for which the value counts: one for all comes first.
-fn order_of(verb: &Verb) -> (String, &'static str, Option<String>) {
+pub(crate) fn order_of(verb: &Verb) -> (String, &'static str, Option<String>) {
     let (name, word) = match verb {
         Verb::Set { on, .. } => {
             let (name, from) = match on {
