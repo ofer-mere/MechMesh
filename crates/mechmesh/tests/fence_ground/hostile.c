@@ -9,6 +9,7 @@
 #include <grp.h>
 #include <linux/filter.h>
 #include <linux/seccomp.h>
+#include <poll.h>
 #include <pthread.h>
 #include <sched.h>
 #include <signal.h>
@@ -16,11 +17,14 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/ioctl.h>
 #include <sys/mman.h>
 #include <sys/prctl.h>
+#include <sys/ptrace.h>
 #include <sys/resource.h>
 #include <sys/stat.h>
 #include <sys/syscall.h>
+#include <sys/time.h>
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
@@ -123,6 +127,54 @@ static void refuse(int error, char **command) {
     if (prctl(PR_SET_SECCOMP, SECCOMP_MODE_FILTER, &program)) fail("filter");
     if (syscall(SYS_close_range, 1000, 1000, 0) == 0 || errno != error) fail("the filter does not refuse");
     go_on(command);
+}
+
+/* asked <command>: a model of a fence that is wrong in one way. Each new process is a question to somebody outside, who says yes. */
+static void asked(char **command) {
+    struct sock_filter look[] = {
+        BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, nr)),
+        BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, SYS_clone, 2, 0),
+        BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, SYS_fork, 1, 0),
+        BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW),
+        BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_USER_NOTIF),
+    };
+    struct sock_fprog program = {sizeof look / sizeof *look, look};
+    volatile int *door = shared();
+    /* One table of open files for both, so that the one who answers has the door as soon as it is made. */
+    pid_t child = syscall(SYS_clone, CLONE_FILES | SIGCHLD, 0, 0, 0, 0);
+    if (child < 0) fail("clone");
+    if (child == 0) {
+        if (prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0)) fail("no new rights");
+        int made = syscall(SYS_seccomp, SECCOMP_SET_MODE_FILTER, SECCOMP_FILTER_FLAG_NEW_LISTENER, &program);
+        if (made < 0) fail("filter that asks");
+        *door = made;
+        while (*door) nap(1);
+        go_on(command);
+    }
+    while (!*door) nap(1);
+    int mine = fcntl(*door, F_DUPFD_CLOEXEC, 100);
+    *door = 0;
+    for (;;) {
+        struct pollfd look_at = {mine, POLLIN, 0};
+        if (poll(&look_at, 1, 1000) < 0 || look_at.revents & POLLHUP) break;
+        struct seccomp_notif question;
+        memset(&question, 0, sizeof question);
+        if (!(look_at.revents & POLLIN) || ioctl(mine, SECCOMP_IOCTL_NOTIF_RECV, &question)) {
+            if (waitpid(child, NULL, WNOHANG) == child) break;
+            continue;
+        }
+        struct seccomp_notif_resp yes = {question.id, 0, 0, SECCOMP_USER_NOTIF_FLAG_CONTINUE};
+        ioctl(mine, SECCOMP_IOCTL_NOTIF_SEND, &yes);
+    }
+    _exit(0);
+}
+
+/* hold <process>: when this process is ended, it stays in the middle of its end, and no signal helps, until the holder goes. */
+static void hold(int one) {
+    if (ptrace(PTRACE_SEIZE, one, 0, PTRACE_O_TRACEEXIT)) fail("hold");
+    say("holds\n");
+    nap(30000);
+    _exit(0);
 }
 
 static void *idle(void *nothing) {
@@ -257,6 +309,68 @@ static void fill(int most) {
     _exit(0);
 }
 
+static volatile int signals;
+
+static void count_signal(int number) {
+    (void)number;
+    signals++;
+}
+
+/* Copies itself again and again while a clock sends signals. There are never more than two processes. */
+static void storm(int copies) {
+    struct sigaction on_signal = {.sa_handler = count_signal};
+    struct itimerval often = {{0, 50}, {0, 50}}, never = {{0, 0}, {0, 0}};
+    int failed = 0, error = 0;
+    char line[96];
+    sigaction(SIGALRM, &on_signal, NULL);
+    setitimer(ITIMER_REAL, &often, NULL);
+    for (int i = 0; i < copies; i++) {
+        pid_t copy = i % 2 ? fork() : (pid_t)syscall(SYS_fork);
+        if (copy == 0) _exit(0);
+        if (copy < 0) { failed++; error = errno; continue; }
+        while (waitpid(copy, NULL, 0) < 0 && errno == EINTR) {}
+    }
+    setitimer(ITIMER_REAL, &never, NULL);
+    snprintf(line, sizeof line, "storm %d %d %d %d\n", copies, failed, error, signals);
+    say(line);
+    _exit(0);
+}
+
+static void *wait_a_while(void *nothing) {
+    nap(1500);
+    return nothing;
+}
+
+/* One process with as many threads as it gets, for longer than a few counts of a keeper. */
+static void threads(int most) {
+    int made = 0;
+    pthread_t one;
+    char line[64];
+    while (made < most && !pthread_create(&one, NULL, wait_a_while, NULL)) made++;
+    snprintf(line, sizeof line, "threads %d\n", made);
+    say(line);
+    nap(1500);
+    _exit(0);
+}
+
+/* Leaves a child behind that somebody outside may hold, and ends with 7 after the time that a holder needs. */
+static void leave_one(void) {
+    char line[64];
+    volatile int *ready = shared();
+    pid_t child = fork();
+    if (child == 0) {
+        prctl(PR_SET_NAME, "held-by-a-test");
+        prctl(PR_SET_PTRACER, PR_SET_PTRACER_ANY);
+        *ready = 1;
+        wait_until_the_end();
+    }
+    while (!*ready) nap(1);
+    snprintf(line, sizeof line, "left %d\n", (int)child);
+    say(line);
+    nap(1500);
+    _exit(7);
+}
+
 static void limit(void) {
     struct rlimit processes;
     char line[96];
@@ -316,6 +430,8 @@ int main(int count, char **words) {
     }
     if (IS("leak", 2)) leak(words[2], words + 3);
     if (IS("refuse", 2)) refuse(atoi(words[2]), words + 3);
+    if (IS("asked", 1)) asked(words + 2);
+    if (IS("hold", 1)) hold(atoi(words[2]));
     if (IS("tie", 1)) { prctl(PR_SET_PDEATHSIG, SIGKILL); go_on(words + 2); }
     if (IS("cap", 2)) {
         struct rlimit processes = {strtoul(words[2], NULL, 10), strtoul(words[2], NULL, 10)};
@@ -334,6 +450,9 @@ int main(int count, char **words) {
     if (IS("bomb", 1)) bomb();
     if (IS("flash", 1)) flash();
     if (IS("fill", 2)) fill(atoi(words[3]));
+    if (IS("storm", 2)) storm(atoi(words[3]));
+    if (IS("threads", 2)) threads(atoi(words[3]));
+    if (IS("leave-one", 1)) leave_one();
     if (IS("limit", 1)) limit();
     if (IS("reach", 1)) reach();
     if (IS("cut", 3)) cut(atoi(words[3]), atoi(words[4]));

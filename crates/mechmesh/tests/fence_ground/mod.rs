@@ -163,6 +163,17 @@ impl Ground {
         self.tasks()
     }
 
+    /// Holds a process, so that nobody can end it until the holder is dropped. This is how a process looks that hangs in Linux.
+    pub fn hold(&self, process: u32) -> Holder {
+        let mut command = self.held();
+        command.arg(self.hostile()).args(["hold", &process.to_string()]);
+        let mut holder = command.stdout(Stdio::piped()).spawn().unwrap();
+        let mut line = String::new();
+        BufReader::new(holder.stdout.as_mut().unwrap()).read_line(&mut line).unwrap();
+        assert_eq!(line, "holds\n");
+        Holder(holder)
+    }
+
     pub fn tasks(&self) -> u64 {
         of_user(self.user)
     }
@@ -247,6 +258,15 @@ impl Drop for Ground {
             until(Duration::from_secs(5), || of_user(self.user) <= self.already + 5);
         }
         let _ = fs::remove_dir_all(&self.dir);
+    }
+}
+
+pub struct Holder(Child);
+
+impl Drop for Holder {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
     }
 }
 
@@ -347,6 +367,18 @@ impl Run {
             return Err(format!("the end was reported ({report}), and {} processes are left: {others:?}", others.len()));
         }
         Ok(serde_json::from_str(&report).unwrap())
+    }
+
+    /// The report of the end, in the words in which it came, and how long it took. It does not look whether something is left.
+    pub fn end_as_told(&self, longest: Duration) -> Result<(String, Duration), String> {
+        let begin = Instant::now();
+        self.report("ended ", longest).map(|report| (report, begin.elapsed()))
+    }
+
+    /// Is this process there, and not only its remains?
+    pub fn is_there(process: u32) -> bool {
+        let status = fs::read_to_string(format!("/proc/{process}/status")).unwrap_or_default();
+        status.lines().any(|line| line.starts_with("State:") && !line.contains(['Z', 'X']))
     }
 
     /// Everything must be gone within this time, without a report: the one who would give it is dead.

@@ -5,6 +5,10 @@
 //! 3. No file that the engine had open can be reached inside the fence.
 //! 4. "N more processes than exist now" counts the processes that really exist, also when the file wall stands.
 //! 5. A program cannot cut its tie to its starter, so as to escape the clean-up.
+//! 6. A program that copies itself below its limit always succeeds, also while signals arrive.
+//! 7. What cannot be ended within 10 seconds does not keep the result back: the run ends with its verdict, the report names what is
+//!    left, and the keeper stays with it.
+//! 8. The keeper's limit on processes does not count threads.
 //!
 //! Each rule has a judge, and each judge has a control (`control_...`) that shows it a run without the fence, or with a limit that is
 //! wrong in one way: the judge must object. **Read `fence_ground/mod.rs` before you add a program that copies itself.**
@@ -61,6 +65,7 @@ const NEEDED: &[&str] = &[
     "wait4",
     "setsid",
     "prctl",
+    "setitimer",
     "getpid",
     "gettid",
     "getppid",
@@ -555,4 +560,116 @@ fn control_a_tie_that_can_be_cut_is_seen() {
         run.kill_starter();
         assert_eq!(run.gone_within(SOON).is_ok(), ends, "signal {instead}");
     }
+}
+
+// ---- 6. Signals do not make a copy fail ----
+
+const COPIES_IN_A_STORM: u32 = 2000;
+
+/// Linux never answers "interrupted" to a program that copies itself. A fence that lets somebody decide about each copy does.
+fn every_copy_succeeds(run: &Run) -> Result<(), String> {
+    let said = run.program_says("storm ")?;
+    let numbers: Vec<u32> = said.split(' ').map(|word| word.parse().unwrap()).collect();
+    let [copies, failed, error, signals] = numbers[..] else { panic!("{said}") };
+    assert!(copies == COPIES_IN_A_STORM && signals > copies / 2, "too few signals came, so this shows nothing: {said}");
+    if failed == 0 { Ok(()) } else { Err(format!("{failed} of {copies} copies failed, the last with error {error}")) }
+}
+
+#[test]
+fn copies_succeed_while_signals_arrive() {
+    let ground = Ground::new(200);
+    let run = ground.run(setup(Some(Form::WithKeeper), with_limit(), &["storm", "2000"]));
+    every_copy_succeeds(&run).unwrap();
+    let ended = run.end_leaves_nothing(PATIENT).unwrap().unwrap();
+    assert_eq!((ended.how, ended.ended_by_keeper), (How::Exit(0), None));
+}
+
+/// Without any fence all succeed. With somebody outside who says yes to each copy, some fail with error 4, "interrupted".
+#[test]
+fn control_a_question_for_each_copy_is_seen() {
+    let ground = Ground::new(200);
+    let run = ground.run(setup(None, with_limit(), &["storm", "2000"]));
+    every_copy_succeeds(&run).unwrap();
+    let mut asking = setup(None, with_limit(), &["storm", "2000"]);
+    asking.before_unfenced = vec![ground.hostile().to_str().unwrap().to_owned(), "asked".to_owned()];
+    let fault = every_copy_succeeds(&ground.run(asking)).expect_err("the judge did not see the failed copies");
+    assert!(fault.ends_with("error 4"), "{fault}");
+}
+
+// ---- 7. What cannot be ended ----
+
+/// The program ends with 7 and leaves a child that nobody can end. `hold`: whether somebody holds it.
+fn told_what_is_left(ground: &Ground, form: Option<Form>, hold: bool) -> Result<(), String> {
+    let run = ground.run(setup(form, may_copy(), &["leave-one"]));
+    let keeper = run.started()?.1;
+    let left: u32 = run.program_says("left ")?.parse().unwrap();
+    let holder = hold.then(|| ground.hold(left));
+    // The program goes on for a moment, then the keeper tries for 10 s.
+    let (report, took) = run.end_as_told(Duration::from_secs(17))?;
+    if !Run::is_there(left) {
+        return Err(format!("nothing was left: {report}"));
+    }
+    let Some(ended) = serde_json::from_str::<Option<Ended>>(&report).unwrap() else { return Err("no keeper reported".to_owned()) };
+    let mut faults = Vec::new();
+    if took < Duration::from_secs(10) {
+        faults.push(format!("given up after {took:?} already"));
+    }
+    if (ended.how, ended.left) != (How::Exit(7), 1) {
+        faults.push("not the verdict of the program, or not one process left".to_owned());
+    }
+    let named = report.split(|c: char| !c.is_ascii_digit()).any(|number| number == left.to_string()) || report.contains("held-by-a-test");
+    if !named {
+        faults.push(format!("the report does not name what is left, neither {left} nor its name"));
+    }
+    std::thread::sleep(Duration::from_secs(1));
+    if !Run::is_there(keeper) {
+        faults.push("the keeper did not stay".to_owned());
+    }
+    drop(holder);
+    faults.extend(run.gone_within(SOON).err());
+    if faults.is_empty() { Ok(()) } else { Err(format!("{faults:?}. The report: {report}")) }
+}
+
+#[test]
+#[ignore = "waits for the repair of the fence"]
+fn what_cannot_be_ended_is_told_and_guarded() {
+    told_what_is_left(&Ground::new(100), Some(Form::WithKeeper), true).unwrap();
+}
+
+/// Nobody holds it: then nothing may be left. No fence: then nobody tells what is left.
+#[test]
+fn control_what_is_left_must_be_there_and_be_told() {
+    let ground = Ground::new(100);
+    let fault = told_what_is_left(&ground, Some(Form::WithKeeper), false).expect_err("nothing was held");
+    assert!(fault.starts_with("nothing was left"), "{fault}");
+    let fault = told_what_is_left(&ground, None, true).expect_err("there was no keeper");
+    assert!(fault.starts_with("no keeper reported"), "{fault}");
+}
+
+// ---- 8. Threads are no processes ----
+
+/// It may be refused more threads, and then it goes on. The keeper never ends it for them.
+fn goes_on_to_its_end(run: &Run) -> Result<(), String> {
+    run.started()?;
+    match run.end_leaves_nothing(PATIENT)? {
+        Some(Ended { how: How::Exit(0), ended_by_keeper: None, most_processes: ..=3, .. }) => Ok(()),
+        other => Err(format!("not its own end, or its threads were counted: {other:?}")),
+    }
+}
+
+#[test]
+fn threads_do_not_count_as_processes() {
+    let ground = Ground::new(OUTER);
+    let run = ground.run(setup(Some(Form::WithKeeper), with_limit(), &["threads", "150"]));
+    let made: u64 = run.program_says("threads ").unwrap().parse().unwrap();
+    assert!(made >= LIMIT - 10, "only {made} threads");
+    goes_on_to_its_end(&run).unwrap();
+}
+
+/// The same with processes in place of the threads.
+#[test]
+fn control_processes_in_place_of_threads_are_seen() {
+    let ground = Ground::new(OUTER);
+    let run = ground.run(setup(Some(Form::WithKeeper), with_limit(), &["crowd", "150", "0"]));
+    goes_on_to_its_end(&run).expect_err("the judge did not see the processes");
 }
