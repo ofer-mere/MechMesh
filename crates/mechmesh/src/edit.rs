@@ -5,7 +5,7 @@ use crate::fail;
 use crate::library::print_answer;
 use clap::{Args, Parser, Subcommand};
 use mm_check::Checker;
-use mm_check::edit::{Kind, Stop, Thing, answer_of, break_lock, check_patch};
+use mm_check::edit::{Kind, Stop, Thing, UNDO_BRINGS_IT_BACK, answer_of, break_lock, check_patch};
 use serde_json::{Value as Json, json};
 use std::ffi::OsString;
 use std::io::{self, Read, Write};
@@ -349,7 +349,7 @@ pub fn show(answer: Result<(String, bool), String>, is_json: bool, removes: bool
     let answer: Json = serde_json::from_str(&answer).unwrap_or_default();
     if is_ok {
         let ok = &answer["ok"];
-        return print_answer(&(in_words(ok) + &lines(&ok["notes"], |note| format!("\n  Note: {}", words(note)))), true);
+        return print_answer(&(in_words(ok) + &lines(&ok["notes"], |note| format!("\n  Note: {}", in_a_terminal(words(note))))), true);
     }
     let error = &answer["error"];
     let uses = lines(&error["uses"], |one| {
@@ -359,10 +359,19 @@ pub fn show(answer: Result<(String, bool), String>, is_json: bool, removes: bool
         Some("has-uses") if removes => "\nWith --with-uses these go too.",
         // Not for a link or a folder with the name of the lock: nobody removes that but a person.
         Some("busy") if !words(&error["text"]).ends_with("by hand") => "\nmechmesh edit PROJECT --break-lock removes it.",
+        _ if words(&error["text"]).contains("use place --forget") => "\nAdd --json and keep the answer: take-back can then bring the old file back.",
         _ => "",
     };
     let _ = writeln!(io::stderr(), "mechmesh: {}{uses}{hint}", words(&error["text"]));
     ExitCode::from(1)
+}
+
+/// A note as the command line in words can say it. It keeps no answer, so it cannot promise an undo.
+fn in_a_terminal(note: &str) -> String {
+    match note.strip_suffix(UNDO_BRINGS_IT_BACK) {
+        Some(before) => format!("{before} Only an answer printed with --json holds its old text for take-back; this one was not."),
+        None => note.to_string(),
+    }
 }
 
 fn words(text: &Json) -> &str {

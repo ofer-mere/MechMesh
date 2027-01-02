@@ -38,9 +38,10 @@ impl Place {
         match (&self.places, self.forget) {
             (Some(places), None) if !places.is_empty() => move_boxes(places, scene),
             (None, Some(true)) => {
+                let note = scene.give_up_layout()?;
                 let layout = &scene.layout()?.data;
                 let gone = GROUPS.iter().filter(|group| layout.has(group)).map(|group| Change::Remove { at: steps(&[group]) });
-                Ok(Plan { title: "Arrange again".to_string(), layout: gone.collect(), ..Plan::default() })
+                Ok(Plan { title: "Arrange again".to_string(), layout: gone.collect(), notes: note.into_iter().collect(), ..Plan::default() })
             }
             _ => Err(Stop::Failed("'place' has either 'places' with at least one place, or 'forget': true".to_string())),
         }

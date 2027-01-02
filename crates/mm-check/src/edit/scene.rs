@@ -18,6 +18,9 @@ use std::path::{Path, PathBuf};
 
 /// The first layout file, up to the places.
 const NEW_LAYOUT: &str = "# Where the boxes sit in the app. Nothing else depends on this file.\nformat: 1\nkind: layout\n";
+/// The end of the note about a drawing that was given up. It is true only for who keeps the answer of the change: the
+/// app does, and so does `--json`. The command line in words keeps nothing and says so in its own words.
+pub const UNDO_BRINGS_IT_BACK: &str = " Undo brings it back.";
 const LAYOUT_ORDER: [&str; 6] = ["format", "kind", "components", "links", "notes", "view"];
 
 /// The top-level keys of a project in the order of the schema.
@@ -53,12 +56,14 @@ impl Open {
         Ok(open)
     }
 
+    /// The text is taken also when it cannot be read. Then there are no data.
     fn take(&mut self, text: Option<String>) -> Result<(), String> {
-        (self.data, self.lines) = match &text {
-            Some(text) => load(text).map_err(|e| format!("line {}: {}", e.line, e.message))?,
-            None => (Value::new_map(), Lines::default()),
-        };
+        let read = text.as_deref().map(load).transpose().map_err(|e| format!("line {}: {}", e.line, e.message));
         self.text = text;
+        (self.data, self.lines) = (Value::new_map(), Lines::default());
+        if let Some(read) = read? {
+            (self.data, self.lines) = read;
+        }
         Ok(())
     }
 
@@ -128,7 +133,8 @@ impl Open {
         PatchOfFile { file: self.name.clone(), before: Open::print(self.first.as_deref()), after: Open::print(self.now()), splices }
     }
 
-    fn take_back(&mut self, patch: &PatchOfFile) -> Result<(), Stop> {
+    /// `Some`: this is the file that was there before, and it cannot be read.
+    fn take_back(&mut self, patch: &PatchOfFile) -> Result<Option<String>, Stop> {
         let splices: Vec<Splice> = patch.splices.iter().map(|c| Splice { at: c.at, old: c.old.clone(), new: c.new.clone() }).collect();
         let name = self.name.clone();
         let bad = |why: &str| Refusal::new("bad-patch", format!("the patch does not fit {name}: {why}"));
@@ -147,9 +153,8 @@ impl Open {
         if Open::print(text.as_ref().map(String::as_bytes)) != patch.before {
             return Err(bad("the result is not the file that was there before").into());
         }
-        let result = self.take(text).map_err(|why| bad(&why).into());
         self.splices.extend(splices.into_iter().rev().map(|s| Splice { at: s.at, old: s.new, new: s.old }));
-        result
+        Ok(self.take(text).err())
     }
 
     fn writes(&self) -> Writes<'_> {
@@ -214,6 +219,8 @@ pub(super) struct Scene<'c> {
     /// A layout file with wrong content stops only the edits that would change it, or need to look into it. One that is a
     /// link, or that this user may not read, stops every edit: nobody can say what it holds.
     layout: Result<Open, String>,
+    /// An undo has brought back a layout file that could not be read before either.
+    is_old_layout: bool,
     layout_path: PathBuf,
     layout_bytes: Option<Vec<u8>>,
     /// `project.local.yaml`. Only read, and empty if it is missing or cannot be read.
@@ -259,7 +266,7 @@ impl<'c> Scene<'c> {
             Some(why) => Err(why),
             None => Ok(open),
         });
-        Ok(Scene { project: open, layout: layout_open, layout_path: layout.to_path_buf(), layout_bytes, local, checker })
+        Ok(Scene { project: open, layout: layout_open, is_old_layout: false, layout_path: layout.to_path_buf(), layout_bytes, local, checker })
     }
 
     fn layout_name(&self) -> String {
@@ -272,7 +279,34 @@ impl<'c> Scene<'c> {
 
     /// The layout file. Its data are an empty map if there is none.
     pub(super) fn layout(&self) -> Result<&Open, Refusal> {
-        self.layout.as_ref().map_err(|why| unreadable(&self.layout_name(), why))
+        self.layout.as_ref().map_err(|why| match self.old_layout(why) {
+            Ok(_) => {
+                unreadable(&self.layout_name(), &format!("{why}. To give the drawing up and start with an empty one, use place --forget. Only the places of the boxes are lost"))
+            }
+            Err(no) => no,
+        })
+    }
+
+    /// A layout file that cannot be read, as a text without data. A patch is text, so without one there is no undo, and
+    /// the file stays.
+    fn old_layout(&self, why: &str) -> Result<Open, Refusal> {
+        let name = self.layout_name();
+        let (path, first) = (self.layout_path.clone(), self.layout_bytes.clone());
+        match first.as_deref().map(std::str::from_utf8) {
+            Some(Ok(text)) => Ok(Open { name, path, text: Some(text.to_string()), first, data: Value::new_map(), lines: Lines::default(), splices: Vec::new() }),
+            _ => Err(unreadable(&name, &format!("{why}. Take the file away by hand. Only the places of the boxes are in it"))),
+        }
+    }
+
+    /// Put an empty drawing in the place of a layout file that cannot be read. Returns the note about it.
+    pub(super) fn give_up_layout(&mut self) -> Result<Option<String>, Stop> {
+        let Err(why) = &self.layout else { return Ok(None) };
+        let note = format!("The old {} could not be read: {why}.{UNDO_BRINGS_IT_BACK}", self.layout_name());
+        let mut open = self.old_layout(why)?;
+        open.splices.push(Splice { at: 0, old: open.text.take().unwrap_or_default(), new: NEW_LAYOUT.to_string() });
+        open.take(Some(NEW_LAYOUT.to_string())).map_err(Stop::Failed)?;
+        self.layout = Ok(open);
+        Ok(Some(note))
     }
 
     /// Are the files the ones that the client saw?
@@ -370,17 +404,29 @@ impl<'c> Scene<'c> {
                 return Err(bad("a patch cannot make a project file, or take it away".to_string()));
             }
         }
+        let mut notes = Vec::new();
         for file in &patch.files {
             if file.file == self.project.name {
-                self.project.take_back(file)?;
-            } else {
-                self.layout()?;
-                self.layout.as_mut().map_err(|why| unreadable(&layout, why))?.take_back(file)?;
+                if let Some(why) = self.project.take_back(file)? {
+                    return Err(bad(format!("the patch does not fit {}: {why}", file.file)));
+                }
+                continue;
+            }
+            if let Err(why) = &self.layout {
+                // The undo of an undo: what cannot be read was brought back by it.
+                self.layout = Ok(self.old_layout(why)?);
+            }
+            let Ok(open) = self.layout.as_mut() else { continue };
+            let why = open.take_back(file)?.or_else(|| is_layout(self.checker, &open.data, open.text.is_some()));
+            if let Some(why) = why {
+                self.is_old_layout = true;
+                notes.push(format!("{layout} is as it was before, and it cannot be read: {why}."));
             }
         }
         let is_gone = patch.files.iter().any(|file| file.file == layout && file.before.is_none());
-        let notes =
-            is_gone.then(|| format!("{layout} is gone, and with it all places of the drawing. There was no such file before the edit that was undone.")).into_iter().collect();
+        if is_gone {
+            notes.push(format!("{layout} is gone, and with it all places of the drawing. There was no such file before the edit that was undone."));
+        }
         let files = patch.files.iter().map(|file| if file.file == self.project.name { Some(self.project.patch()) } else { self.layout.as_ref().ok().map(Open::patch) });
         let patch = Patch { form: PATCH.to_string(), files: files.flatten().collect() };
         Ok(Done { form: ANSWER, title: "Undo".to_string(), names: Vec::new(), notes, gone: Vec::new(), patch })
@@ -405,7 +451,7 @@ impl<'c> Scene<'c> {
             Ok(open) if open.is_changed() && open.now().is_some_and(|text| text.len() as u64 > MAX_YAML) => {
                 Err(no(format!("{} would be larger than {} MiB, and that is the limit for a file of this kind", open.name, MAX_YAML / 1024 / 1024)))
             }
-            Ok(open) if open.is_changed() => is_layout(self.checker, &open.data, open.text.is_some()).map_or(Ok(()), |why| Err(no(why))),
+            Ok(open) if open.is_changed() && !self.is_old_layout => is_layout(self.checker, &open.data, open.text.is_some()).map_or(Ok(()), |why| Err(no(why))),
             _ => Ok(()),
         }
     }

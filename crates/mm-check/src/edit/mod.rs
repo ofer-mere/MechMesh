@@ -22,6 +22,7 @@ mod whole;
 mod write;
 
 pub use new::new_project;
+pub use scene::UNDO_BRINGS_IT_BACK;
 pub use write::break_lock;
 
 use crate::checker::Checker;
