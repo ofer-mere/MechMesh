@@ -419,7 +419,9 @@ fn a_lost_frame_holds_up_the_next_one(make: Make) {
     let gone = |off, on, name| vec![plug(off, name, false), plug(on, name, true)];
     let dark = |off| vec![power(off, "a.eth", false), power(60_000, "a.eth", true)];
     let (held, alone) = (1_001_576, 101_576);
-    let cases: [(&str, Vec<(u64, Do)>, bool, u64); 9] = [
+    // What happens, whether frame 1 arrives, and when frame 2 does
+    type Case = (&'static str, Vec<(u64, Do)>, bool, u64);
+    let cases: [Case; 9] = [
         ("nothing", vec![], true, held),
         ("luck", vec![set(0, "loss", share("1")), set(50_000, "loss", share("0"))], false, held),
         ("a cut", vec![cut(50_000), restore(60_000)], false, held),
