@@ -7,7 +7,8 @@
 //!   MechMesh takes the frame that was offered first and then the name of the port, and counts it in `same_identifier`.
 //! - **Nothing is lost on the way.** A port sends a frame again until somebody has taken it: after a disturbed attempt (fault `disturbed`, one draw for
 //!   each attempt, S + 20 bits), or when no listener is left, also by a cut or by the plug of the sender. That takes the same time, because then the
-//!   sender misses the acknowledge. A frame that never arrives was dropped in its port.
+//!   sender misses the acknowledge. So does a frame whose sender loses its power in the middle, and that one is lost.
+//!   A frame that never arrives was dropped in its port.
 //! - **Listeners** are the ports with the same bit rate whose plug is inside and that have power. A frame begins only if there is one. One that
 //!   goes away in the middle has a lost arrival if another one has taken the frame, also if it is back before the end: nobody can take a frame
 //!   without its beginning. Who listens is fixed when the frame begins: a port that comes after that gets nothing, also before the first bit can
@@ -95,6 +96,8 @@ struct OnWire {
     damaged: bool,
     /// The sender lost its power in the middle.
     broken: bool,
+    /// The sender lost its power behind its last bit, so there is no port any more in which the frame could wait again.
+    orphan: bool,
     /// The listeners at the begin.
     to: Vec<usize>,
     /// Those of them whose plug was out since then.
@@ -144,7 +147,7 @@ impl Load {
         Load { seconds: VecDeque::new(), last: (Time::ZERO, Time::ZERO) }
     }
 
-    /// The bus is busy from now on, until `to` or until it is cut.
+    /// The bus is busy from now on, until `to`.
     fn begins(&mut self, now: Time, to: Time) {
         let (mut from, end) = (self.last.0.ns(), self.last.1.ns());
         while from < end {
@@ -236,11 +239,19 @@ impl Bus {
         self.drops.push(Dropped::new(n, self.nodes[from].name.clone(), why));
     }
 
+    fn busy_until(&mut self, free: Time) {
+        self.free = free;
+        self.load.last.1 = free;
+    }
+
     /// Nobody has acknowledged this attempt, so the sender signals an error: the bus is busy as after a damaged one. The frame waits in its port again.
     fn nobody_took(&mut self, wire: OnWire) {
-        self.free = wire.times.free_damaged;
-        self.load.last.1 = self.free;
-        self.again(wire.frame);
+        self.busy_until(wire.times.free_damaged);
+        if wire.orphan {
+            self.give_up(wire.frame.n, wire.frame.from, Why::NoPower);
+        } else {
+            self.again(wire.frame);
+        }
     }
 
     fn again(&mut self, mut frame: Frame) {
@@ -264,8 +275,14 @@ impl Bus {
         for n in gone {
             self.give_up(n, node, Why::NoPower);
         }
-        if let Some(wire) = self.wire.as_mut().filter(|w| w.frame.from == node && (w.damaged || w.times.ends >= t)) {
-            wire.broken = true;
+        if let Some(wire) = self.wire.as_mut().filter(|w| w.frame.from == node && !w.broken) {
+            wire.broken = wire.damaged || wire.times.ends >= t;
+            wire.orphan = !wire.broken;
+            if wire.broken {
+                // All others see a frame that breaks off
+                let free = wire.times.free_damaged;
+                self.busy_until(free);
+            }
         }
         self.nodes[node].says.forget();
     }
@@ -361,7 +378,7 @@ impl Link for Bus {
         sent.attempt = frame.attempt;
         sent.tied_with = tied.into_iter().map(|i| self.nodes[i].name.clone()).collect();
         out.push(sent);
-        self.wire = Some(OnWire { frame, times, damaged, broken: false, to, pulled: vec![] });
+        self.wire = Some(OnWire { frame, times, damaged, broken: false, orphan: false, to, pulled: vec![] });
     }
 
     fn next(&self) -> Option<Time> {
@@ -508,6 +525,47 @@ mod tests {
         // 0x123 without data has at least 34 bits: the arrival would be at 43 bits and 1 us or a little later, the end of the failure at 54 or later
         let lines = play(&mut *link, vec![(0, all), (0, frame("a.can", 0x123)), (104_000, power("a.can", false))], |_| None, SECOND);
         assert_eq!((lines, link.counters().lost.get(), link.counters().in_flight.get()), (vec![], 1, 0));
+    }
+
+    /// 35 bits with the stuff bits at 500 kbit/s: the sender is gone at 20,000, and the next frame begins at 110,000, after 55 bits, as after every failure.
+    #[test]
+    fn the_sender_loses_its_power_in_the_middle() {
+        let mut link = bus(&["a.can", "b.can", "c.can"]);
+        let list = vec![(0, frame("a.can", 0x123)), (10_000, frame("b.can", 0x124)), (20_000, power("a.can", false))];
+        let lines = play(&mut *link, list, |_| None, SECOND);
+        let alone = run(vec![(110_000, frame("b.can", 0x124))]);
+        assert_eq!((&lines[..2], lines.last(), lines.len()), (&["89000 b.can lost".into(), "89000 c.can lost".into()][..], alone.last(), 3));
+        assert_eq!((link.counters().delivered.get(), link.counters().lost.get()), (1, 1));
+    }
+
+    /// The last bit has left, and then the sender loses its power and has it again. Nobody took the frame, and it does not come back from before the start.
+    /// Here the way along the wires is longer than the end of a frame.
+    #[test]
+    fn a_frame_does_not_come_back_after_a_restart_of_its_sender() {
+        let can = || PortSpec::new("can", true, Some(Line::Can(CanLine::new(BitRate::new(500_000).unwrap(), number(10)))));
+        let set_up = |spec: &mut LinkSpec| (spec.sends_again, spec.smallest_delay_ns) = (true, 10_000_u32.into());
+        let away = |last: u64| {
+            let mut link = make("can-bus", set_up, &[("a.can", can()), ("b.can", can())]);
+            let list =
+                vec![(0, frame("a.can", 0x123)), (20_000, plug("b.can", false)), (21_000, plug("b.can", true)), (last, power("a.can", false)), (last + 1000, power("a.can", true))];
+            let lines = play(&mut *link, list, |_| None, SECOND);
+            (lines, link.counters().lost.get(), link.counters().in_flight.get())
+        };
+        // The arrival is at 98,000, after 44 bits and 10,000
+        assert_eq!(away(92_000), (vec![], 1, 0));
+        // In the middle: lost with an arrival that says so
+        assert_eq!(away(50_000), (vec!["98000 b.can lost".into()], 1, 0));
+    }
+
+    /// An attempt that nobody took counts in the load with all of its 55 bits, and the next one with 48.
+    #[test]
+    fn the_load_of_an_attempt_that_nobody_took() {
+        let mut link = bus(&["a.can", "b.can"]);
+        let list = vec![(0, frame("a.can", 0x123)), (20_000, plug("b.can", false)), (30_000, plug("b.can", true))];
+        assert_eq!(play(&mut *link, list, |_| None, 2 * SECOND).len(), 1);
+        let mut out = BTreeMap::new();
+        link.outputs(Time::new(SECOND).unwrap(), &mut out);
+        assert_eq!(out["load"], Value::Decimal(Decimal::new(206, 6).into()));
     }
 
     /// Also the brief of milestone 3: a million frames, and the bus keeps nothing of them.

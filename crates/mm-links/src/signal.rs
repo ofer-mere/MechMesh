@@ -9,12 +9,12 @@
 //!   the plug was out, because then the arrival is lost.
 //! - Every offered level is sent, also an unchanged one. Of two in one instant the first has a `tx` and is lost.
 //! - Cut: a level that is on its way is lost, with an `rx` that says so, and the readers see their pull one smallest delay later. The plug of a reader: the same for
-//!   this reader alone, also if the plug is back before the level would have arrived, and the same for what the wire was about to say. **What the driver drives is not forgotten:** the reader sees
-//!   it after the repair, also if it changed meanwhile.
+//!   this reader alone, also if the plug is back before the level would have arrived. What comes to the far end while its plug is out, nobody tells it
+//!   then. **What the driver drives is not forgotten:** the reader sees it after the repair, also if it changed meanwhile.
 //! - **What happens at the driver's end takes the whole delay of the wire,** as a level does: what it drives after a repair or after its plug is back,
 //!   and the pull after its plug or its power is gone. A level that had left before arrives before the pull. A driver that starts again drives
 //!   nothing until it sends a level.
-//! - The order stays also when the delay gets shorter, for levels and for what the wire says by itself.
+//! - The order stays also when the delay gets shorter, for levels and for what the wire says by itself. A level that a cut took away holds up nothing.
 //!
 //! Not modelled: bounce, voltage, and the time that a level needs to rise.
 
@@ -77,8 +77,8 @@ struct Reader {
 struct Coming {
     at: Time,
     level: Level,
-    /// It comes along the whole wire, so a cut loses it. Else it is what a cut does to the readers.
-    travels: bool,
+    /// A cut works on the readers at this moment. If a later cut loses `level`, which comes along the whole wire, this is what stays.
+    cut: bool,
 }
 
 struct Word {
@@ -86,6 +86,8 @@ struct Word {
     inside: bool,
     /// Also if the reader sees nothing new.
     always: bool,
+    /// Its plug was pulled again before this moment. This was at the far end then, and what came there later it cannot know.
+    left: Option<Level>,
 }
 
 /// A level on its way. They are in the order of time.
@@ -115,30 +117,35 @@ impl Reader {
         self.contact.there() && self.words.back().is_none_or(|w| w.at < told_at)
     }
 
-    /// The plug or the power came or went. `always`: it came.
-    fn changed(&mut self, at: Time, always: bool) {
+    /// The plug or the power came or went. `always`: it came. `far`: what is at the far end now.
+    fn changed(&mut self, at: Time, always: bool, far: Level) {
         self.follows = false;
         let inside = self.contact.inside;
+        if !inside {
+            self.words.iter_mut().for_each(|w| w.left = w.left.or(Some(far)));
+        }
         match self.words.back_mut() {
-            Some(last) if last.at == at => (last.inside, last.always) = (inside, last.always || always),
-            _ => self.words.push_back(Word { at, inside, always }),
+            Some(last) if last.at == at => *last = Word { at, inside, always: last.always || always, left: None },
+            _ => self.words.push_back(Word { at, inside, always, left: None }),
         }
     }
 
     /// What the wire tells this reader at `t`, if there is something to tell.
     fn told(&mut self, t: Time, far: Level) -> Option<Level> {
-        let (missed, mut always) = (std::mem::take(&mut self.missed), false);
-        while let Some(word) = self.words.front().filter(|w| w.at <= t) {
-            self.follows = word.inside;
-            always = word.always;
-            if !word.inside && (always || self.sees != self.pull) {
-                self.words.pop_front();
-                return Some(self.pull);
-            }
-            self.words.pop_front();
+        let missed = std::mem::take(&mut self.missed);
+        let due = self.words.front().is_some_and(|w| w.at <= t);
+        let word = if due { self.words.pop_front() } else { None };
+        if let Some(word) = &word {
+            self.follows = word.inside && word.left.is_none();
         }
-        let level = self.seen(far);
-        (self.contact.powered() && (self.follows || missed) && (always || self.sees != level)).then_some(level)
+        let level = match &word {
+            // What reaches its end in this moment is newer than what the word is about
+            _ if missed || self.follows => self.seen(far),
+            Some(word) if word.inside => self.seen(word.left.unwrap_or(far)),
+            Some(_) => self.pull,
+            None => return None,
+        };
+        (self.contact.powered() && (word.is_some_and(|w| w.always) || self.sees != level)).then_some(level)
     }
 }
 
@@ -215,8 +222,8 @@ impl Wire {
         // It is the last word
         let at = at.max(end);
         match self.far_will_be.back_mut() {
-            Some(same) if same.at == at => (same.level, same.travels) = (level, !cut),
-            _ => self.far_will_be.push_back(Coming { at, level, travels: !cut }),
+            Some(same) if same.at == at => (same.level, same.cut) = (level, same.cut || cut),
+            _ => self.far_will_be.push_back(Coming { at, level, cut }),
         }
     }
 
@@ -258,14 +265,15 @@ impl Link for Wire {
         let Some((last, _)) = self.offered.last().copied() else { return };
         // `offer` has seen that this moment can be written
         let arrives = t.after(self.smallest + self.delay).unwrap_or(Time::MAX);
-        // Nothing overtakes on a wire
-        let arrives = self.going.back().map_or(arrives, |g| arrives.max(g.arrives));
+        // Nothing overtakes on a wire. What a cut has taken away holds up nothing
+        let arrives = self.going.iter().rev().find(|g| !g.gone).map_or(arrives, |g| arrives.max(g.arrives));
         let arrives = self.far_will_be.back().map_or(arrives, |c| arrives.max(c.at));
-        for (n, level) in std::mem::take(&mut self.offered) {
+        let first = self.going.partition_point(|g| g.arrives <= arrives);
+        for (place, (n, level)) in (first..).zip(std::mem::take(&mut self.offered)) {
             let legs = self.readers.iter().map(|r| Leg::new(r.name.clone(), arrives)).collect();
             out.push(Sent::new(n, self.driver.clone(), Item::Level(level), legs));
             let lost = self.readers.iter().map(|r| !r.contact.inside).collect();
-            self.going.push_back(Going { n, sent_at: t, level, arrives, gone: n != last, lost });
+            self.going.insert(place, Going { n, sent_at: t, level, arrives, gone: n != last, lost });
         }
         // What the wire would say in that moment is older than this level, so it must not be the last word
         let level = self.drives;
@@ -329,7 +337,8 @@ impl Link for Wire {
             LinkChange::Cut if !self.cut => {
                 self.cut = true;
                 self.going.iter_mut().for_each(|g| g.gone = true);
-                self.far_will_be.retain(|c| !c.travels);
+                self.far_will_be.retain(|c| c.cut);
+                self.far_will_be.iter_mut().for_each(|c| c.level = Level::Open);
             }
             LinkChange::Restore => self.cut = false,
             LinkChange::Set { value, .. } => self.delay = common::delay(value, self.smallest).map_err(ChangeError::new)?,
@@ -338,7 +347,7 @@ impl Link for Wire {
                     let reader = &mut self.readers[i];
                     if reader.contact.plug(*inside) {
                         if reader.contact.powered() {
-                            reader.changed(told_at, *inside);
+                            reader.changed(told_at, *inside, self.far);
                         }
                         self.going.iter_mut().for_each(|g| g.lost[i] = true);
                     }
@@ -353,7 +362,7 @@ impl Link for Wire {
                         reader.words.clear();
                         reader.follows = false;
                         if *on {
-                            reader.changed(told_at, true);
+                            reader.changed(told_at, true, self.far);
                         }
                     }
                 }
@@ -484,6 +493,72 @@ mod tests {
             list.push((3000, change));
             assert_eq!(heard(list), ["1200 b.in says low", "6000 b.in lost"]);
         }
+    }
+
+    /// Back for less than one smallest delay and out again: the word of the wire, which is still to come, does not tell what came after that.
+    #[test]
+    fn the_plug_of_the_reader_is_back_for_a_moment() {
+        for away in [power as fn(&str, bool) -> Do, plug] {
+            let said = |more: Vec<(u64, Do)>| {
+                let begin = vec![(0, set("delay", 5000_u32.into())), (0, drive(Level::High)), (1000, away("b.in", false)), (5200, away("b.in", true)), (5700, plug("b.in", false))];
+                heard(begin.into_iter().chain(more).collect()).into_iter().filter(|l| l.contains("high") || l.contains("lost")).collect::<Vec<_>>()
+            };
+            assert_eq!(said(vec![]), ["6000 b.in lost"]);
+            // In and out once more behind the level: its first word still knows nothing of it, and the second one tells it
+            let twice = said(vec![(6050, plug("b.in", true)), (6100, plug("b.in", false))]);
+            assert_eq!(twice, ["6000 b.in lost", "7050 b.in says high"]);
+            // In again after the level has come, and before the first word: told by its own word
+            assert_eq!(said(vec![(6100, plug("b.in", true))]), ["6000 b.in lost", "7100 b.in says high"]);
+        }
+        // The level was there before the plug was out again: that is told, and then the pull
+        let list = vec![(0, drive(Level::High)), (5000, plug("b.in", false)), (7000, plug("b.in", true)), (7500, plug("b.in", false))];
+        assert_eq!(heard(list), ["1000 b.in high", "6000 b.in says low", "8000 b.in says high", "8500 b.in says low"]);
+    }
+
+    /// What the wire says by itself reaches a reader at its moment, also one that is back for less than one smallest delay.
+    #[test]
+    fn the_wire_speaks_to_a_reader_that_is_just_back() {
+        let list = |more: Vec<(u64, Do)>| {
+            let begin = vec![(0, drive(Level::High)), (5000, Do::Change(LinkChange::Cut)), (6500, plug("b.in", false))];
+            heard(begin.into_iter().chain(more).collect())
+        };
+        // Repaired at 8000, so the far end has the level at 9000. Back at 8500, its own word comes at 9500
+        let said = list(vec![(8000, Do::Change(LinkChange::Restore)), (8500, plug("b.in", true))]);
+        assert_eq!(said, ["1000 b.in high", "6000 b.in says low", "9000 b.in says high", "9500 b.in says high"]);
+        // The pull for the pulled plug and a level that it missed, both at 6000: the level is the last word
+        let list = vec![(0, set("delay", 4000_u32.into())), (1000, drive(Level::High)), (5000, plug("b.in", false)), (5500, plug("b.in", true))];
+        assert_eq!(heard(list), ["6000 b.in lost", "6000 b.in says high", "6500 b.in says high"]);
+    }
+
+    /// A cut works one smallest delay later, whatever the driver does in that time. What comes to the far end in that same moment does not take its place
+    /// for good: a second cut loses that, and the first one stays.
+    #[test]
+    fn a_second_cut_before_the_first_one_works() {
+        let (cut, restore) = (|| Do::Change(LinkChange::Cut), || Do::Change(LinkChange::Restore));
+        let list = vec![(0, drive(Level::High)), (8500, cut()), (8500, restore()), (8500, drive(Level::Low)), (9000, cut())];
+        assert_eq!(heard(list), ["1000 b.in high", "9500 b.in lost", "9500 b.in says low"]);
+        let high = |more: Vec<(u64, Do)>| {
+            let begin = vec![(0, drive(Level::High)), (5000, drive(Level::Open)), (8500, cut()), (8500, restore()), (8500, drive(Level::High))];
+            heard(begin.into_iter().chain(more).collect())
+        };
+        assert_eq!(high(vec![]), ["1000 b.in high", "6000 b.in low", "9500 b.in high"]);
+        assert_eq!(high(vec![(9000, cut())]), ["1000 b.in high", "6000 b.in low", "9500 b.in lost"]);
+        assert_eq!(heard(vec![(0, drive(Level::High)), (8500, cut()), (8500, restore()), (9000, cut())]), ["1000 b.in high", "9500 b.in says low"]);
+    }
+
+    /// A level that a cut has taken away keeps its moment in the recording, and the next one does not wait for it.
+    #[test]
+    fn a_level_that_is_lost_holds_up_nothing() {
+        let (cut, restore) = (Do::Change(LinkChange::Cut), Do::Change(LinkChange::Restore));
+        let list = vec![
+            (0, set("delay", 50_000_u32.into())),
+            (0, drive(Level::High)),
+            (10_000, cut),
+            (20_000, set("delay", 0_u32.into())),
+            (20_000, restore),
+            (25_000, drive(Level::Low)),
+        ];
+        assert_eq!(heard(list), ["21000 b.in says high", "26000 b.in low", "51000 b.in lost"]);
     }
 
     /// A reader that starts again sees what has arrived at its end, and the level on its way arrives by itself.
