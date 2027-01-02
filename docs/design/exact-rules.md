@@ -36,13 +36,14 @@ These are the rules that two careful engineers could read in different ways and 
 ### Rule 1. Random numbers and seeds
 
 1. The project seed is one whole number. Nothing else is random; the PC's own random numbers are never used.
-2. Every stream of random numbers has a text key, made of the full path names it belongs to: `component/<name>` for a component, `link/<name>/loss`, `link/<name>/jitter` and so on for a link.
+2. Every stream of random numbers has a text key, made of the full path names it belongs to: `component/<name>` for a component, `link/<name>/loss`, `link/<name>/jitter` and so on for a link. A component that is started again in the run uses `component/<name>#<life>` from its second start on; `<life>` is 1 for the first restart.
 3. **A decision about one item is not "the next number of a stream".** It is computed directly from: seed, link name, decision ("loss"), sending port, the sender's own item count (starting at 0), and on air and buses with own luck per receiver also the receiving port. So the order in which things are decided does not matter.
 4. The item count goes up for every item offered, also when loss is 0 %, and also when the link is cut.
 5. For a byte stream the count is per **byte**, not per chunk. Otherwise the length of the chunks would change the luck.
 6. If Linux itself makes frames on the port (address lookups and similar), they have a count of their own per kind of frame.
 7. **The text** is these fields, joined by a line feed (byte 10), in UTF-8: `mechmesh-luck-1`; the seed in decimal; the full link name; the decision; the full path of the sending port; the count from 0 in decimal; and, where each receiver has its own luck, the full path of the receiving port. For frames that Linux makes itself, the decision is `loss/arp` and so on. Otherwise they would share the luck of the program's frames.
 8. **The number.** SHA-256 of that text; the first 8 bytes, highest first, are the whole number N. The item is lost if N < loss × 2^64, computed exactly and cut to a whole number. A change of method is a new format version, and a new first field.
+9. On a link type whose ports send again by themselves (rule 2, point 7), a decision about one attempt uses, in points 3 and 7, the sending port's count of attempts (from 0) in place of the item count. An attempt that was lost for another reason counts too.
 
 Test values (from experiment 25's program; the standard tool `sha256sum` gave the same four numbers). Link `air`, decision `loss`, seed 1, sender `a.r`:
 
@@ -62,8 +63,8 @@ Test values (from experiment 25's program; the standard tool `sha256sum` gave th
 | Loss, delay, jitter, damage, rate limit | Old value. When a **byte** counts as offered: point 1 below | New value |
 | Speed or tuning of the **sending** port | Bytes already handed to the port leave at the old speed. The change waits until they have left, if the program asked for that (as our GPS model does; what a real receiver does is open, so it is a setting of the part); otherwise bytes not yet on the wire use the new speed | New value |
 | Speed, filter or tuning of the **receiving** port | Judged for each byte or frame with what the receiver has at the moment that byte or frame ends, not for a whole chunk. Otherwise the length of the chunks would decide the damage. On air: it must have been on and tuned from the first to the last moment | Same |
-| Cut | On a wire: what has not arrived is lost, including the rest of a chunk. On air: a sender that is cut or loses power stops at that moment, and the item is damaged. **What has completely left an antenna travels on** | Lost |
-| Repair | Nothing comes back | New items pass |
+| Cut | On a wire: what has not arrived is lost, including the rest of a chunk. On air: a sender that is cut or loses power stops at that moment, and the item is damaged. **What has completely left an antenna travels on** | Lost (but see point 7) |
+| Repair | Nothing comes back (but see point 7) | New items pass |
 | Power for the **receiving** port | Lost there if its first bit had reached the port by then, and also if it arrives in that very instant; on a serial cable byte by byte. What reaches the port later is taken, except on a CAN bus, where the listeners are fixed when the frame begins [choice; argued: the check sum of a frame covers all of it, so who missed the beginning cannot know that it is good] | Same |
 
 1. **When something counts as offered.** For loss and damage: a byte, when its first bit starts on the wire; a frame, when the port got it, also if it waits there. [choice 25, no source]
@@ -72,6 +73,7 @@ Test values (from experiment 25's program; the standard tool `sha256sum` gave th
 4. A loss of 100 % is not a cut: items on their way still arrive.
 5. A change by a scenario takes effect in step 1, before links deliver. So an item offered at the same instant (step 3) meets the new value; an item that would arrive in the instant of a **cut** is lost; an item that arrives in the instant of "loss 100 %" is delivered.
 6. An antenna that is cut also hears nothing.
+7. The table speaks of one sending of an item on the wire, an attempt. A link type whose ports send again by themselves declares it (`sends_again`); a lost attempt then does not lose the item, which stays in the sending port, counts as in flight, keeps its item count and raises its attempt count; an item offered during a cut waits there too, and after the repair what waits is sent. For loss and damage each attempt takes the value that holds when it begins. The type states when a waiting item is given up. [checked, Bosch CAN 2.0 part 4, for CAN] A cut here is a cut of the link: what a port offers while its own plug is out is lost. **Power is the other exception:** a port that loses its power loses what waits in it and what it is still sending, and nothing of that is sent again. An item that has completely left the port is not sent again either, also if nobody takes it. [choice]
 
 *Stands on:* [measured 25, miniature] for **frames**, the cut, and points 3 to 6; point 6 with experiment 15's air link. **For bytes it is not settled:** 25 showed that the old text gave three different results, both for a change of loss inside a write and for a wrong speed. Points 1 and 2 are its proposed answers [choice 25]; that one decoder over all chunks removes the difference was not shown. Cut against "all lost" [measured 5]; what has left travels on [measured 15]; cut inside a chunk [measured 3]. Confirmation at the old speed: used in 8, open for real devices. Damage of data and rate limits with a full queue: [argued].
 
@@ -211,6 +213,7 @@ Test values (from experiment 25's program; the standard tool `sha256sum` gave th
 4. A question whose device is missing uses the wire for the address byte. Then the next question can start.
 5. Only parts that declare an address on this bus can be asked.
 6. If a device gives no answer, for example because it lost power, the bus reports an error at the moment at which the answer would have ended. Nobody waits for ever. [choice 25]
+7. The smallest delay of the link type is not added to an exchange of question and answer. It is the delay of what the link says by itself, and the shortest way for rule 14.
 
 *Stands on:* [measured 25, miniature], for questions of one instant. The problem: [measured 5]. SPI: [argued].
 
@@ -270,10 +273,10 @@ Every verb of a scenario and every test path of the file format needs exactly on
 
 | In the project file | Carried by |
 |---|---|
-| `set` on a setting, fault or port value of a part | `advance.changes`. A port value also goes to the link as `change` |
-| `set`, `cut`, `restore`, and the faults of a link type (jamming, outage) | `set` of the link contract. A plug that notices gets an arrival of the class "link state" |
-| `unplug`, `plug_in` | `change` to the link, and `advance.changes` to the part |
-| `power_off`, `power_on`, `restart` + `as` | `advance.changes`; `change` to every link of the part. For models [measured 15] |
+| `set` on a setting, fault or port value of a part | `advance.changes`; at time 0 `start.changes`. A port value also goes to the link as `change` |
+| `set`, `cut`, `restore`, and the faults of a link type (jamming, outage) | `change` of the link contract. A plug that notices gets a report of the link |
+| `unplug`, `plug_in` | `change` to the link; `advance.changes` (at time 0 `start.changes`) to the part |
+| `power_off`, `power_on`, `restart` + `as` | `change` to every link of the part. The part itself: after `power_off` it is not called; `restart`, and `power_on` of a part without power, are a fresh `start`; `power_on` of a part that has power changes nothing |
 | `stop`, `start` of a program | `advance.changes` to its board. Not built for kernel boards |
 | `set: bodies.x.sky_blocked` | The world, in step 1. Links that use the sky are told |
 | `set` + `over` | The value is computed when it is used. No extra instants |
