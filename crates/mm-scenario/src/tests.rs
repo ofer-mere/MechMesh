@@ -197,6 +197,20 @@ fn a_slope_between_very_long_numbers() {
     assert_eq!((values.len(), values[100]), (101, ExactDecimal::parse(high).unwrap()));
 }
 
+/// A change that would go back after the end, and a slope that is not at its goal then: the end cuts both off, and nobody is asked for a later
+/// instant.
+#[test]
+fn nothing_happens_after_the_end() {
+    let slope = asked(Some(8 * S), By::Scenario, set(fog(None), dec("1")), 0, 4 * S);
+    let cut = asked(Some(9 * S), By::Scenario, Verb::Cut { link: "beam".into() }, 2 * S, 0);
+    let late = asked(Some(11 * S), By::Scenario, Verb::PowerOff { part: "lamp".into() }, 0, 0);
+    let mut source = schedule(vec![slope, cut, late.clone()], 10 * S);
+    let mut out = vec![];
+    go(&mut source, 10 * S, &mut vec![], &mut out);
+    assert_eq!((source.next(), source.too_late()), (None, vec![late]));
+    assert_eq!(out.last().map(|event| (event.at, event.phase)), Some((t(10 * S), Phase::Step(50))));
+}
+
 #[test]
 fn sentences_of_refusals() {
     let cut = || Verb::Cut { link: "beam".into() };
