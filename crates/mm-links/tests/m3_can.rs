@@ -464,6 +464,39 @@ fn when_a_frame_is_sent_again(make: Make) {
     assert_eq!(said.only(&["tx"]), ["0 tx 0.0 a.can can 201:01100e", "166000 tx 1.0 b.can can 100:0102030405060708", "410000 tx 0.1 a.can can 201:01100e"]);
 }
 
+/// The sender loses its power inside its frame. The frame is lost and never sent again, but the attempt takes S + 20 bits all the same: nobody gets the bus
+/// before 166,000, not `b`, which has waited since 1, and not `a` itself with its power back and a new frame.
+fn a_dead_sender_has_the_bus_as_long_as_any_failure(make: Make) {
+    let plan = bus(make, &["a.can", "b.can", "c.can"]);
+    for off in [50_000, 140_000] {
+        let said = plan.run(&[offer(0, "a.can", a()), offer(1, "b.can", b()), power(off, "a.can", false)], S);
+        assert_eq!(said.only(&["tx"]), ["0 tx 0.0 a.can can 201:01100e", "166000 tx 1.0 b.can can 100:0102030405060708"], "no power from {off} on");
+        assert_eq!((said.rx.iter().filter(|(at, d)| *at == 145_000 && d.items.is_empty()).count(), said.end()), (2, (1, 1, 0)));
+    }
+    let said = plan.run(&[offer(0, "a.can", a()), power(50_000, "a.can", false), power(60_000, "a.can", true), offer(70_000, "a.can", b())], S);
+    assert_eq!(said.only(&["tx"]), ["0 tx 0.0 a.can can 201:01100e", "166000 tx 1.0 a.can can 100:0102030405060708"]);
+}
+
+/// `load` counts the whole attempt that failed, for the bus is not free before its end: 166,000 of the first 1,000,000, whoever went away at 50,000.
+/// Inside the attempt the bus has never been free. If the frame goes again at 500,000, its 152,000 are added.
+fn load_after_a_failed_attempt(make: Make) {
+    let load = |changes: &[(u64, Do)]| {
+        let list = [&[offer(0, "a.can", a()), look(100_000, &["load"]), look(MS, &["load"])], changes].concat();
+        bus(make, &["a.can", "b.can"]).run(&list, MS).only(&["shows"]).iter().map(|line| line.rsplit_once('=').unwrap().1.to_string()).collect::<Vec<_>>()
+    };
+    let ways = [
+        [plug(50_000, "b.can", false), plug(500_000, "b.can", true)],
+        [plug(50_000, "a.can", false), plug(500_000, "a.can", true)],
+        [cut(50_000), restore(500_000)],
+        [power(50_000, "b.can", false), power(500_000, "b.can", true)],
+    ];
+    for both in ways {
+        assert_eq!((load(&both[..1]), load(&both)), (vec!["1".into(), "0.166".into()], vec!["1".into(), "0.318".into()]));
+    }
+    // A sender without power does not send again
+    assert_eq!(load(&[power(50_000, "a.can", false), power(500_000, "a.can", true)]), ["1", "0.166"]);
+}
+
 /// The listeners of a frame are fixed when it begins, here at 10,000. Its first bit is at the others at 11,000. `b` comes at 10,500, or not at all: the `tx`
 /// does not name it, so it gets nothing and has no `rx`, also none that says lost. It hears the next frame.
 fn a_port_comes_after_the_begin_of_a_frame(make: Make) {
@@ -559,6 +592,8 @@ checks![
     listeners_go_away_one_after_the_other,
     a_listener_is_back_before_the_arrival,
     when_a_frame_is_sent_again,
+    a_dead_sender_has_the_bus_as_long_as_any_failure,
+    load_after_a_failed_attempt,
     a_port_comes_after_the_begin_of_a_frame,
     when_a_listener_must_have_its_power,
     one_of_two_listeners_has_no_power,
@@ -593,6 +628,8 @@ enum Wrong {
     PlugBackInTime,
     AgainAtOnce,
     AgainAfterAGoodFrame,
+    DeadSenderIsGoneAtOnce,
+    LoadEndsAtTheLoss,
     HearsFromTheFirstBit,
     WhoIsAwayHasAnRx,
     DeadCut,
@@ -747,12 +784,12 @@ impl Bus {
     fn fails(&mut self, wire: &OnWire, now: u64) {
         let bit = 1_000_000_000 / self.nodes[wire.frame.from].rate.get();
         let busy = self.busy.last_mut().unwrap();
-        busy.1 = match self.wrong {
+        self.free = match self.wrong {
             Wrong::AgainAtOnce | Wrong::PlugsInAgain | Wrong::ReplacesOnTheWire => now,
             Wrong::AgainAfterAGoodFrame => busy.1,
             _ => busy.0 + (stuffed(&wire.frame.frame, self.wrong != Wrong::NoStuffing) + 20) * bit,
         };
-        self.free = busy.1;
+        busy.1 = if self.wrong == Wrong::LoadEndsAtTheLoss { now } else { self.free };
     }
 }
 
@@ -959,8 +996,13 @@ impl Link for Bus {
                 if self.wrong == Wrong::ForgetsNoPower {
                     return Ok(());
                 }
-                if let Some(wire) = self.wire.as_mut().filter(|w| w.frame.from == i) {
+                if let Some(mut wire) = self.wire.take_if(|w| w.frame.from == i) {
                     wire.broken = true;
+                    self.fails(&wire, now);
+                    if self.wrong == Wrong::DeadSenderIsGoneAtOnce {
+                        self.free = now;
+                    }
+                    self.wire = Some(wire);
                 }
                 let gone: Vec<Frame> = take_if(&mut self.waiting, |f| f.from == i);
                 gone.iter().for_each(|f| self.give_up(f, Why::NoPower));
@@ -1045,7 +1087,9 @@ fn every_check_can_be_passed_and_finds_its_wrong_bus() {
         PowerWhenItBegan: when_a_listener_must_have_its_power;
         PlugBackInTime: a_listener_is_back_before_the_arrival;
         AgainAtOnce: a_listener_is_back_before_the_arrival, when_a_frame_is_sent_again;
-        AgainAfterAGoodFrame: a_listener_is_back_before_the_arrival, when_a_frame_is_sent_again;
+        AgainAfterAGoodFrame: a_listener_is_back_before_the_arrival, when_a_frame_is_sent_again, a_dead_sender_has_the_bus_as_long_as_any_failure, load_after_a_failed_attempt;
+        DeadSenderIsGoneAtOnce: a_dead_sender_has_the_bus_as_long_as_any_failure;
+        LoadEndsAtTheLoss: load_after_a_failed_attempt;
         HearsFromTheFirstBit: a_port_comes_after_the_begin_of_a_frame;
         WhoIsAwayHasAnRx: a_port_comes_after_the_begin_of_a_frame, listeners_go_away_one_after_the_other;
         DeadCut: a_cut_inside_a_frame, commands_that_replace_each_other_over_a_cut;

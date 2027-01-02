@@ -328,6 +328,29 @@ fn a_level_is_sent_while_the_reader_is_away(make: Make) {
     assert_eq!(run(plug, 2 * MS), ("2001000 says low, 7001000 high".into(), taken, (1, 0, 0)));
 }
 
+/// "Of two levels that one port offers in one instant the first is sent and lost", and "what is on the wire at a cut is lost". A reader is never told a level
+/// that was lost, not even for a moment. Here that level is always high, and in the end the reader sees low. The delay is 5 ms.
+fn a_lost_level_is_never_told(make: Make) {
+    let slow = set(0, "delay", whole(5 * MS as i64));
+    let both = [slow.clone(), press(0, HIGH), press(0, LOW)];
+    let one_by_one = [slow, press(0, HIGH), press(MS, LOW)];
+    let away = |gone: fn(u64, &str, bool) -> (u64, Do), off, on| vec![gone(off, "drive.stop", false), gone(on, "drive.stop", true)];
+    // Two levels in one instant: nobody is away, or the reader is back long before they arrive, is told something in the instant in which they arrive, or later
+    let mut cases = vec![both.to_vec()];
+    for gone in [plug as fn(u64, &str, bool) -> (u64, Do), power] {
+        cases.extend([2 * MS, 5 * MS, 5_000_500, 5_001_000, 6 * MS].map(|on| [&both[..], &away(gone, MS, on)].concat()));
+        // A cut at 2 ms takes high and low. After the repair the reader is back before the wire shows it anything
+        cases.push([&one_by_one[..], &[cut(2 * MS), restore(6 * MS)], &away(gone, 6_500_000, 7 * MS)].concat());
+        cases.push([&one_by_one[..], &away(gone, MS, 1_500_000), &[cut(2 * MS), restore(3 * MS)]].concat());
+    }
+    // Also if the cut and the repair are in one instant
+    cases.extend([[cut(2 * MS), restore(2 * MS)], [cut(2 * MS), restore(6 * MS)]].map(|what| [&one_by_one[..], &what].concat()));
+    for list in cases {
+        let heard = wire(make, None).run(&list, S).heard("drive.stop");
+        assert!(heard.iter().all(|line| !line.ends_with("high")) && heard.last().is_some_and(|line| line.ends_with("low")), "{heard:?} with {list:?}");
+    }
+}
+
 /// Rule 2: the delay changes to 0 at 0.5 ms. The first level keeps its time, 1 ms + 1,000, and the second, which would come at 501,000, does not
 /// overtake it. A cut loses what is on its way, with an `rx` that says so when it would have arrived; the reader, which saw low all the time, hears
 /// nothing of it and counts no change, but sees the driver after the repair.
@@ -397,6 +420,7 @@ checks![
     a_level_arrives_just_after_the_reader_is_back,
     a_reader_goes_away_twice,
     a_cut_before_the_level_would_have_arrived,
+    a_lost_level_is_never_told,
     a_repair_of_a_long_wire,
     the_driver_of_a_long_wire_goes_away,
     the_reader_is_away_while_the_loss_of_the_driver_is_on_its_way,
@@ -439,6 +463,7 @@ enum Wrong {
     NeverTellsTheLevel,
     TellsWhoIsAway,
     TellsAfterACut,
+    LostIsThere,
     RepairAtOnce,
     RepairSurvivesACut,
     OldNewsWins,
@@ -662,7 +687,7 @@ impl Link for Wire {
         let now = t.ns();
         for g in take_if(&mut self.going, |g| g.arrives == now) {
             let mut got = 0;
-            if !g.lost {
+            if !g.lost || self.wrong == Wrong::LostIsThere {
                 self.there = g.level;
             }
             let Some(n) = g.n else {
@@ -829,7 +854,8 @@ fn every_check_can_be_passed_and_finds_its_wrong_wire() {
         PowerLosesTheLevel: a_reader_comes_back_while_a_level_is_on_its_way, what_is_at_its_end_of_the_wire;
         NeverTellsTheLevel: a_reader_comes_back_while_a_level_is_on_its_way, what_is_at_its_end_of_the_wire, a_reader_goes_away_twice;
         TellsWhoIsAway: a_reader_goes_away_twice;
-        TellsAfterACut: a_cut_before_the_level_would_have_arrived;
+        TellsAfterACut: a_cut_before_the_level_would_have_arrived, a_lost_level_is_never_told;
+        LostIsThere: a_lost_level_is_never_told;
         RepairAtOnce: a_repair_of_a_long_wire;
         RepairSurvivesACut: a_repair_of_a_long_wire;
         OldNewsWins: a_repair_of_a_long_wire;

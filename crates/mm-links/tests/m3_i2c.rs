@@ -430,6 +430,36 @@ fn what_does_not_make_a_port_busy(make: Make) {
     assert_eq!((said.only(&["drop"]), end_of(&said, 1), end_of(&said, 2)), (vec!["0 drop 0 a.i2c cut", "20000 drop 1 a.i2c cut"], None, None));
 }
 
+/// In the instant in which a request ends the port is free, so what is asked then is a request as any other, also if the plug is pulled later: it is dropped
+/// at the pull, and the port is busy for 11 periods, 27,500, after that. The older request ends by the answer of the device at 387,500, or by the side of the
+/// part at 27,500 because the plug was out. In the last part the plug is still out at that moment, so the new one ends 27,500 later, at 55,000.
+fn asked_in_the_instant_of_an_end(make: Make) {
+    let first = offer(0, "a.i2c", w1r14(1, 0x40));
+    let answered = vec![first.clone(), offer(387_500, "a.i2c", w1r14(2, 0x40))];
+    let ended = vec![plug(0, "a.i2c", false), first.clone(), plug(10_000, "a.i2c", true), offer(27_500, "a.i2c", w1r14(2, 0x40))];
+    for (list, asked) in [(answered, 387_500), (ended, 27_500)] {
+        let said = bus(make).run_with(&list, &willing, S);
+        assert_eq!(end_of(&said, 2), Some((asked + 387_500, "ok".into())));
+        let pull = asked + 20_000;
+        let then = [plug(pull, "a.i2c", false), plug(pull + 5000, "a.i2c", true), offer(pull + 27_499, "a.i2c", w1r14(3, 0x40)), offer(pull + 27_500, "a.i2c", w1r14(4, 0x40))];
+        let said = bus(make).run_with(&[&list[..], &then].concat(), &willing, S);
+        assert!(said.only(&["drop"]).contains(&format!("{pull} drop 1 a.i2c cut").as_str()), "{:?}", said.lines);
+        is_refused(&said, pull + 27_499, 2, 3);
+        assert_eq!((end_of(&said, 2), end_of(&said, 4)), (None, Some((pull + 27_500 + 387_500, "ok".into()))));
+    }
+    let list = [
+        plug(0, "a.i2c", false),
+        first,
+        offer(27_500, "a.i2c", w1r14(2, 0x40)),
+        plug(30_000, "a.i2c", true),
+        offer(54_999, "a.i2c", w1r14(3, 0x40)),
+        offer(55_000, "a.i2c", w1r14(4, 0x40)),
+    ];
+    let said = bus(make).run_with(&list, &willing, S);
+    is_refused(&said, 54_999, 2, 3);
+    assert_eq!((end_of(&said, 2), end_of(&said, 4)), (None, Some((55_000 + 387_500, "ok".into()))));
+}
+
 /// "A loss of power frees the port", because the part that would end the request is gone. In the first part the plug was out and the port is busy until
 /// 27,505; in the second part the request was on the bus. Both times the next one is taken and runs at once.
 fn a_restart_frees_the_port(make: Make) {
@@ -464,6 +494,7 @@ checks![
     a_port_is_busy_until_the_part_has_ended_its_request,
     a_port_is_busy_after_a_pull,
     what_does_not_make_a_port_busy,
+    asked_in_the_instant_of_an_end,
     a_restart_frees_the_port,
 ];
 
@@ -512,6 +543,7 @@ enum Wrong {
     BusUntilThePartEnds,
     BusUntilTheWholeEnd,
     SecondIsQueueFull,
+    ForgetsWhoAsksAtTheEnd,
 }
 
 struct End {
@@ -521,6 +553,9 @@ struct End {
     power: Option<u64>,
     /// The side of the part ends a request of this port at this moment. Until then the port is busy
     busy: u64,
+    /// When its last request ended by itself, and whether the one that it has now was asked in such an instant
+    over: u64,
+    at_the_end: bool,
 }
 
 #[derive(Clone)]
@@ -565,7 +600,7 @@ fn wrong_bus(wrong: Wrong, spec: &LinkSpec, ends: &[(PortName, PortSpec)]) -> Ma
         return Err("refused".into());
     }
     let end = |(name, facts): &(PortName, PortSpec)| match &facts.line {
-        Some(Line::I2c(line)) => Ok(End { name: name.clone(), line: line.clone(), plugged: true, power: Some(0), busy: 0 }),
+        Some(Line::I2c(line)) => Ok(End { name: name.clone(), line: line.clone(), plugged: true, power: Some(0), busy: 0, over: 0, at_the_end: false }),
         _ => Err("no I2C port".to_string()),
     };
     let ends = ends.iter().map(end).collect::<Result<_, _>>()?;
@@ -626,7 +661,10 @@ impl Link for Bus {
                 let (busy, wrong) = (self.ends[i].busy, self.wrong);
                 let owed = at.ns() < busy + u64::from(wrong == Wrong::BusyInTheInstantOfTheEnd && busy > 0);
                 let mine = mine || owed && wrong != Wrong::FreeWithThePlug;
-                if (!self.ends[i].plugged && !owed) || (owed && wrong == Wrong::RefusedMakesBusy) {
+                let end = &mut self.ends[i];
+                end.at_the_end = wrong == Wrong::ForgetsWhoAsksAtTheEnd && at.ns() > 0 && (at.ns() == busy || at.ns() == end.over);
+                let forgets = end.at_the_end;
+                if (!self.ends[i].plugged && !owed && !forgets) || (owed && wrong == Wrong::RefusedMakesBusy) {
                     self.ends[i].busy = at.ns() + if wrong == Wrong::BusyByAClockOfItsOwn { 27_500 } else { clock };
                 }
                 if !self.ends[i].plugged {
@@ -745,6 +783,7 @@ impl Link for Bus {
             return;
         }
         let runs = self.runs.take().unwrap();
+        self.ends[runs.ask.from].over = t.ns();
         if let (Some((at, answer)), false) = (&runs.answer, runs.silent) {
             *(if answer.status == Status::RefusedByte && self.wrong == Wrong::RefusedIsLost { &mut self.lost } else { &mut self.delivered }) += 1;
             let item = Item::Response(Response::new(answer.clone(), kit::t(runs.starts), t));
@@ -800,7 +839,7 @@ impl Link for Bus {
                 self.ends[i].plugged = *inside;
                 let mine = self.waiting.iter().chain(self.runs.as_ref().map(|r| &r.ask)).find(|a| a.from == i).map(|a| a.at);
                 let owed = t.ns() < self.ends[i].busy && self.wrong == Wrong::PullSetsANewEnd;
-                if out && (mine.is_some() || owed) && self.wrong != Wrong::FreeAfterAPull {
+                if out && (mine.is_some() || owed) && self.wrong != Wrong::FreeAfterAPull && !self.ends[i].at_the_end {
                     let since = mine.filter(|_| self.wrong == Wrong::BusyFromTheRequest).unwrap_or(t.ns());
                     self.ends[i].busy = since + self.periods(i, 11);
                 }
@@ -910,6 +949,7 @@ fn every_check_can_be_passed_and_finds_its_wrong_bus() {
         BusUntilThePartEnds: the_bus_is_free_when_the_asker_is_gone;
         BusUntilTheWholeEnd: the_bus_is_free_when_the_asker_is_gone, a_port_is_busy_after_a_pull, a_restart_frees_the_port;
         SecondIsQueueFull: what_does_not_make_a_port_busy;
+        ForgetsWhoAsksAtTheEnd: asked_in_the_instant_of_an_end;
     ];
     try_checks(CHECKS, &|s, e, _| wrong_bus(Wrong::Nothing, s, e), wrong);
 }

@@ -273,6 +273,24 @@ fn asked_after_the_plug_is_back(make: Make) {
     assert_eq!(errors(&log), [(0, 0), (110 * US, 1), (110_500, 2), (220_300, 3)]);
 }
 
+/// What is asked in the instant in which the older request ends is a request as any other, and it ends like any other. The older one ends at 110 us: by the
+/// side of the part because the plug is out, by a device, or by the link. With the plug out the new one ends 110 us later, at 220 us. With the plug inside
+/// the side of the part has nothing to do with it until the plug is pulled, at 150 us: then it ends at 260 us.
+fn asked_in_the_instant_of_an_end(make: Make) {
+    let plug = |at, inside| (at, In::Change(Change::Port { port: "i2c1".into(), change: PortChange::Plug { inside } }));
+    let mut s = computer(&[("one", look(at(&[0, 110 * US])))]);
+    let numbers = ids(&play(make(), &s, &[], S));
+    let by_the_link = item(110 * US, "i2c1", Item::Report(What::Response { id: Count::from(numbers[0]), status: Status::NoAddress }));
+    for (end, before) in [(response(110 * US, numbers[0], Status::Ok), vec![]), (by_the_link, vec![(110 * US, 1)])] {
+        let after = before.len() as i64 + 1;
+        let log = play(make(), &s, &[end, plug(150 * US, false)], S);
+        assert_eq!(errors(&log), [&[(0, 0)], &before[..], &[(260 * US, after)]].concat());
+    }
+    s.changes = vec![Change::Port { port: "i2c1".into(), change: PortChange::Plug { inside: false } }];
+    assert_eq!(errors(&play(make(), &s, &[], S)), [(0, 0), (110 * US, 1), (220 * US, 2)]);
+    assert_eq!(errors(&play(make(), &s, &[plug(50 * US, true), plug(150 * US, false)], S)), [(0, 0), (110 * US, 1), (260 * US, 2)]);
+}
+
 /// What the types allow and makes no sense is refused at the start. It never loops and never panics.
 fn nonsense_is_refused(make: Make) {
     let level = StandInDoes::Level(Level::High);
@@ -363,6 +381,11 @@ mod product {
     }
     #[test]
     #[ignore = "waits for W6"]
+    fn asked_in_the_instant_of_an_end() {
+        super::asked_in_the_instant_of_an_end(&real);
+    }
+    #[test]
+    #[ignore = "waits for W6"]
     fn nonsense_is_refused() {
         super::nonsense_is_refused(&real);
     }
@@ -393,6 +416,7 @@ enum Wrong {
     ThePlugTakesTheEndAway,
     EndsWhatTheLinkRefused,
     ThePullEndsTheOldest,
+    RefusesInTheInstantOfAnEnd,
     StartsWithAnything,
 }
 
@@ -410,6 +434,8 @@ struct Model {
     shown: BTreeMap<String, Value>,
     /// Requests that have not ended.
     open: Vec<Open>,
+    /// The ports at which a request ended in this instant
+    ended: Vec<String>,
     number: u32,
 }
 
@@ -461,7 +487,8 @@ impl Model {
                 self.number += u32::from(self.wrong != Wrong::OneNumberForAll);
                 let times = self.ports[port].line.as_ref().unwrap().unanswered().unwrap();
                 let busy = |o: &Open| o.port == port && (!o.refused || self.wrong == Wrong::RefusedMakesBusy);
-                let refused = self.open.iter().any(busy) && self.wrong != Wrong::EndsAllAfterElevenPeriods;
+                let late = self.wrong == Wrong::RefusesInTheInstantOfAnEnd && self.ended.iter().any(|p| p == port);
+                let refused = (late || self.open.iter().any(busy)) && self.wrong != Wrong::EndsAllAfterElevenPeriods;
                 let after = if refused { times.queue_full } else { times.no_address };
                 let mine = self.alone[port] || refused && self.wrong == Wrong::EndsWhatTheLinkRefused;
                 let end = (mine && self.wrong != Wrong::NeverEndsARequest).then_some(now + after.ns());
@@ -518,6 +545,7 @@ impl Model {
 
     fn end(&mut self, port: &str, id: Count, status: Status) {
         self.open.retain(|o| o.port != port || Count::from(o.number) != id);
+        self.ended.push(port.into());
         if status != Status::Ok {
             self.count(port, "errors", 1);
         }
@@ -539,6 +567,7 @@ impl Model {
                 done.sent.push(Sending::new(entry.port, t(now), offer));
             }
         }
+        self.ended.clear();
         let mut values: Vec<_> = self.counts.iter().map(|(n, c)| (n.clone(), whole(*c))).collect();
         values.extend(self.levels.iter().map(|(p, l)| (format!("{p}.level"), format!("{l:?}").to_lowercase().into())));
         for (name, value) in values {
@@ -628,12 +657,13 @@ fn model(wrong: Wrong) -> impl Fn() -> Box<dyn Part> {
             levels: BTreeMap::new(),
             shown: BTreeMap::new(),
             open: vec![],
+            ended: vec![],
             number: 0,
         })
     }
 }
 
-const RULES: [Rule; 13] = [
+const RULES: [Rule; 14] = [
     until_and_from,
     the_end_of_an_entry,
     from_when_the_times_count,
@@ -646,6 +676,7 @@ const RULES: [Rule; 13] = [
     the_plug_is_pulled,
     a_refused_request_does_not_make_the_port_busy,
     asked_after_the_plug_is_back,
+    asked_in_the_instant_of_an_end,
     nonsense_is_refused,
 ];
 
@@ -654,7 +685,7 @@ fn a_right_stand_in_passes_and_every_wrong_one_is_caught() {
     for rule in RULES {
         rule(&model(Wrong::Nothing));
     }
-    let cases: [(Wrong, Rule); 24] = [
+    let cases: [(Wrong, Rule); 25] = [
         (Wrong::UntilIncluded, until_and_from),
         (Wrong::FirstAfterOnePeriod, until_and_from),
         (Wrong::RefusesAnEmptyEntry, the_end_of_an_entry),
@@ -678,6 +709,7 @@ fn a_right_stand_in_passes_and_every_wrong_one_is_caught() {
         (Wrong::ThePlugTakesTheEndAway, asked_after_the_plug_is_back),
         (Wrong::EndsWhatTheLinkRefused, asked_after_the_plug_is_back),
         (Wrong::ThePullEndsTheOldest, asked_after_the_plug_is_back),
+        (Wrong::RefusesInTheInstantOfAnEnd, asked_in_the_instant_of_an_end),
         (Wrong::StartsWithAnything, nonsense_is_refused),
     ];
     for (wrong, rule) in cases {
