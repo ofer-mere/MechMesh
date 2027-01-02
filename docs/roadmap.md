@@ -120,7 +120,7 @@ Each row is one feature. "In version 1" names the representative.
 |---|---|
 | Serial bytes; NMEA 0183 and UBX on top | Carries the bytes with their timing. The GPS model speaks both formats. Decoded in the app |
 | I2C | Carries questions and answers. Register devices answer |
-| CAN 2.0 | Carries frames with arbitration and bus load. One motor drive protocol, chosen in milestone 3: it needs public documentation, three independent programs that speak it, and an existing `ros2_control` hardware interface |
+| CAN 2.0 | Carries frames with arbitration and bus load. One motor drive protocol, chosen before milestone 7: it needs public documentation, three independent programs that speak it, and an existing `ros2_control` hardware interface |
 | Ethernet, ARP, IPv4, UDP, TCP | MechMesh carries Ethernet frames. On a board everything above comes from its real Linux. A model with an IP address (the bridge, the satellite terminal) uses one small built-in block for this [to prove]. Decoded in the app |
 | One generic packet radio format | Time on air, range, collisions |
 | MAVLink, ROS 2 | Not modelled: they are the traffic of the user's own programs and pass through unchanged. Wireshark decodes them from an export |

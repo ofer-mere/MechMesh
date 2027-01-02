@@ -196,7 +196,6 @@ fn c14_events() {
 }
 
 #[test]
-#[ignore = "waits for the checker: `for` of nothing is refused"]
 fn c15_for_of_nothing() {
     check("c15", 2);
 }

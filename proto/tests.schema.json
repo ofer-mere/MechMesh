@@ -15,7 +15,7 @@
     "ScenarioResult": {
       "type": "object", "additionalProperties": false, "required": ["name", "folder"],
         "properties": {
-          "name": { "type": "string" },
+          "name": { "type": "string", "description": "The name of the scenario. Empty if the project ran without one: then its report has no `scenario`, and that counts as the empty name." },
           "folder": { "type": "string", "description": "Where its recording and its report lie, seen from the folder of tests.json." },
           "verdict": { "$ref": "recording.schema.json#/$defs/Verdict", "description": "Missing: the run could not begin or did not end. That is not passed." },
           "reason": { "$ref": "recording.schema.json#/$defs/EndReason" },

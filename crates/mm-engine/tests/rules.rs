@@ -30,7 +30,7 @@ fn passed(outcome: &Outcome) {
 
 // ---- Rule 6: one pass per instant ------------------------------------------------------------------------------------------
 
-/// Rule 6, test; `expected.md` 6a.
+/// Rule 6, test: A sends at 5 s over a link of 1 ns and B answers at once: instants at 5 s, 5 s + 1 ns and 5 s + 2 ns.
 #[test]
 fn three_instants_over_a_link_of_1_ns() {
     let net = || {
@@ -71,8 +71,8 @@ fn the_counters_during_a_run_are_those_of_now() {
     }
 }
 
-/// Rule 6, test, and rule 6.2; `expected.md` 6b; `CannotRun::NoDelay`: "in its `LinkSpec` or in its own facts". A delay of 1 ns is
-/// accepted: the test above.
+/// Rule 6, test, and rule 6.2: a link with delay 0 is refused before the run. `CannotRun::NoDelay`: "in its `LinkSpec` or in its own
+/// facts". A delay of 1 ns is accepted: the test above.
 #[test]
 fn a_link_without_delay_is_refused() {
     for (spec, facts) in [(0, 0), (0, 1), (1, 0)] {
@@ -83,7 +83,7 @@ fn a_link_without_delay_is_refused() {
     }
 }
 
-/// Rule 6.2; `expected.md` 6b; `Next::Wake`: "which must be later than now". What does not follow the contract is
+/// Rule 6.2: a wake time must be later than now. `Next::Wake`: "which must be later than now". What does not follow the contract is
 /// `CrashKind::BrokeContract`: "It sent something that the contract does not allow."
 #[test]
 fn a_wake_time_must_be_later_than_now() {
@@ -154,7 +154,8 @@ fn the_steps_of_one_instant_in_the_recording() {
 
 // ---- Rule 8: order by name ----------------------------------------------------------------------------------------------
 
-/// Rule 8.1 and 8.2, test; `expected.md` 8b.
+/// Rule 8.1 and 8.2: names are compared as text, character by character, with the full path and its `/`: `esc10` comes before `esc2`,
+/// and `robot/gps` before `robot2/gps` before `robot_a/gps`.
 #[test]
 fn names_are_compared_as_text() {
     let names = ["robot_a/gps", "esc2", "robot2/gps", "robot/gps", "esc10"];
@@ -323,7 +324,8 @@ fn an_engine_that_sorts_nothing_is_found() {
 
 // ---- Rule 10: the end ------------------------------------------------------------------------------------------------------
 
-/// Rule 10.5 and 10.7, test; `expected.md` 10b.
+/// Rule 10.5 and 10.7, test, in a run of 10 s over a link of 100 ms: an item sent at 9.99 s is "in flight", not lost; sent at 9.9 s it
+/// arrives at the end and the part still acts; sent 1 ns later it is in flight.
 #[test]
 fn arrivals_around_the_end() {
     let sent_at = |at: u64| {
@@ -411,7 +413,7 @@ fn one_port(at_a: u64, at_b: u64, slower_b: u64) -> Net {
     Net::new(500).part("esc10", &["out"], sender(at_a, "ten")).part("esc2", &["out"], sender(at_b, "two")).part("c", &["in"], quiet()).link("w", link)
 }
 
-/// Rule 13.4; `expected.md` 13c; the documentation of `Delivery`: "ordered by `sent_at`; then, if the ports differ, by the
+/// Rule 13.4; the documentation of `Delivery`: "ordered by `sent_at`; then, if the ports differ, by the
 /// receiving port, else by the sender's full name; then by `n`". A `tie` only when a name decided.
 #[test]
 fn simultaneous_arrivals_at_one_port() {
@@ -433,7 +435,7 @@ fn simultaneous_arrivals_at_one_port() {
     );
 }
 
-/// Rule 13.4, "then by the order in which that sender sent them"; `expected.md` 13c.
+/// Rule 13.4, "then by the order in which that sender sent them".
 #[test]
 fn simultaneous_arrivals_from_one_sender() {
     let net = |b_too: bool| {
@@ -630,7 +632,8 @@ fn in_a_window(ahead: u64, echo: u64, dos: impl Fn() -> Vec<Do>) -> impl Fn() ->
     }
 }
 
-/// Rule 13.5, the check of the engine; `expected.md` 13d; `Advance::until`: "every `at` of the answer lies before it".
+/// Rule 13.5, the check of the engine. `Advance::until`: "every `at` of the answer lies before it". At 1000 with `until` 100 ns ahead,
+/// an `at` of 1099 is taken and one of 1100 is not.
 #[test]
 fn until_is_the_first_moment_that_a_part_may_not_reach() {
     for kind in 0..4 {
@@ -646,7 +649,7 @@ fn until_is_the_first_moment_that_a_part_may_not_reach() {
     }
 }
 
-/// Rule 13.5; `expected.md` 13d; `Advance::echo`: after a send at `s` "no later entry may have an `at` of `s + echo` or more".
+/// Rule 13.5. `Advance::echo`: after a send at `s` "no later entry may have an `at` of `s + echo` or more".
 /// Here `s` is 1020 and `echo` is 30, and `until` is further away. It holds for every kind of entry, because rule 13.5 says that a
 /// part "stops [...] after a send at s before s + `echo`", and that the engine checks "that no `at` is later than allowed".
 #[test]

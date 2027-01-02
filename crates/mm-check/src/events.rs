@@ -74,7 +74,8 @@ impl Events<'_> {
         if verb == "set" && !event.contains_key("to") {
             return Err(vec!["'set' needs 'to': the new value".to_string()]);
         }
-        if event.contains_key("for") && ["restart", "note"].contains(&verb) {
+        // As the project schema says it: only these can be undone
+        if event.contains_key("for") && !["set", "cut", "power_off", "unplug"].contains(&verb) {
             return Err(vec![format!("'for' has no meaning with '{verb}'")]);
         }
         let event = Value::Map(event.iter().map(|(key, value)| (key.clone(), Value::from(value.as_str()))).collect());
@@ -215,6 +216,9 @@ impl Model<'_> {
         }
         if common.over.is_some_and(|over| over == Time::ZERO) {
             return Err("'over' must be more than 0. Without 'over' the value changes at once".to_string());
+        }
+        if common.lasts.is_some_and(|lasts| lasts == Time::ZERO) {
+            return Err("'for' must be more than 0. Without 'for' the change stays".to_string());
         }
         let Some(verb) = verb_of(event) else { return Ok(()) };
         let mut written: WrittenEvent = event.as_map().into_iter().flatten().filter(|(key, _)| *key != "at").map(|(key, value)| (key.clone(), words(value))).collect();

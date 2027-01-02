@@ -616,7 +616,7 @@ export interface Acted {
   at_ns: number
 }
 /**
- * What a person can do to each thing while a run goes on. A program that shows buttons has no list of its own: a new kind of fault in a definition appears here by itself. An action is done with the call act. Texts may come from strangers: show them as text, never as HTML.
+ * What a person can do to each thing while a run goes on. The list is fixed for one run: it is made once when the run is prepared and does not change until the next start. A program that shows buttons has no list of its own: a new kind of fault in a definition appears here by itself. An action is done with the call act. Texts may come from strangers: show them as text, never as HTML.
  */
 export interface Actions {
   /**
