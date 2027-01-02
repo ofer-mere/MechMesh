@@ -159,7 +159,8 @@ fn exit_codes() {
                 };
                 assert_eq!((&scenario["verdict"], &scenario["reason"]), (&json!(verdict), &reason), "{}", case.what);
                 assert_eq!((&report["verdict"], &report["reason"]), (&json!(verdict), &reason), "{}", case.what);
-                assert_eq!(report["scenario"], scenario["name"]);
+                // The list needs a name, so it is empty for a project without scenarios. The report then has no `scenario` at all
+                assert_eq!(report.get("scenario").unwrap_or(&json!("")), &scenario["name"]);
                 let name = scenario["name"].as_str().unwrap_or_default();
                 if results.is_empty() {
                     assert!(words(&said).lines().any(|l| l.contains(name) && l.contains("no tests")), "{}", words(&said));
