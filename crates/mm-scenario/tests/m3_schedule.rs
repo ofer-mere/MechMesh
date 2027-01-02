@@ -2,6 +2,9 @@
 //!
 //! Every name here is invented: this crate knows no kind of link. Each rule runs on the product (not built yet), on a small right source of this
 //! file, and on wrong ones, of which each must be caught.
+//!
+//! Ruled on 2 January 2027: events that begin in one instant are numbered in the order of `System::events`; when a value for all senders goes back, each
+//! sender that had a value of its own gets it back too, as one more undo of the same event; a lasting value for all takes the place of those.
 
 use mm_contract::*;
 use mm_scenario::Schedule;
@@ -83,6 +86,8 @@ fn present() -> Present {
         (Target::Setting { part: "lamp".into(), key: "bright".into() }, whole(50)),
         (Target::Setting { part: "lamp".into(), key: "on".into() }, false.into()),
         (Target::Fault { part: "lamp".into(), key: "stuck".into() }, false.into()),
+        // A part with the name of a link
+        (Target::Setting { part: "beam".into(), key: "bright".into() }, whole(50)),
         (glare, dec("1")),
     ]);
     p.off = BTreeSet::from(["lamp2".to_string()]);
@@ -100,10 +105,11 @@ fn source(make: Make, events: &[Asked]) -> Box<dyn Source> {
     make(events.to_vec(), present(), t(END), t(MS)).unwrap()
 }
 
-/// What came out: `(moment, phase, what)`, and what was asked with its number.
+/// What came out: `(moment, phase, what)`, for each of these its number, and what was asked with its number.
 #[derive(Debug, Default)]
 struct Seen {
     events: Vec<(u64, Phase, Does)>,
+    numbers: Vec<u64>,
     asked: Vec<(u64, u64, Verb)>,
 }
 
@@ -124,6 +130,7 @@ fn go(source: &mut dyn Source, until: u64, seen: &mut Seen) {
             assert_eq!(e.at, now);
             assert!(seen.asked.iter().any(|(_, n, _)| *n == e.number.get()), "an event belongs to one that was asked for");
             seen.events.push((now.ns(), e.phase, e.does));
+            seen.numbers.push(e.number.get());
         }
     }
 }
@@ -270,6 +277,87 @@ fn one_sender(make: Make) {
     assert_eq!(values(&seen, &from()), [(2 * S, dec("0.5")), (4 * S, dec("0.2"))]);
 }
 
+/// The key `fog` of `beam` for what this port sends.
+fn fog_of(sender: &str) -> Target {
+    Target::Link { link: "beam".into(), key: "fog".into(), from: Some(Sender::Port(port(sender))) }
+}
+
+/// The undos: the moment, the number of the event, what.
+fn undos(seen: &Seen) -> Vec<(u64, u64, Does)> {
+    seen.events.iter().zip(&seen.numbers).filter(|((_, phase, _), _)| *phase == Phase::Undo).map(|((at, _, does), number)| (*at, *number, does.clone())).collect()
+}
+
+/// A value for all senders counts for each of them while it lasts, also for one that had a value of its own. At its end that one gets its own value back:
+/// one more undo of the same event, with the same number. First the value for all, because it would overwrite the others, then the senders by name.
+fn a_value_for_all_goes_back(make: Make) {
+    let own = |sender: &str, to: &str| set(fog_of(sender), dec(to));
+    // `lamp2.a` is set before `lamp.a`, and with a higher value
+    let events = [
+        asked(S, fog("0.1"), 0, 0),
+        asked(2 * S, own("lamp2.a", "0.7"), 0, 0),
+        asked(3 * S, own("lamp.a", "0.5"), 0, 0),
+        asked(4 * S, set(key("beam", "wait"), whole(9)), 0, 0),
+        asked(10 * S, fog("0.3"), 2 * S, 0),
+        asked(20 * S, own("lamp.a", "0.9"), S, 0),
+    ];
+    let seen = run(make, &events);
+    let expected = [
+        (12 * S, 4, fog("0.1").does()),
+        (12 * S, 4, own("lamp.a", "0.5").does()),
+        (12 * S, 4, own("lamp2.a", "0.7").does()),
+        // It has its own value again, so that is what a later `for` goes back to
+        (21 * S, 5, own("lamp.a", "0.5").does()),
+    ];
+    assert_eq!(undos(&seen), expected);
+    assert_eq!(seen.asked.len(), 6, "one event each, however many undos it has");
+    // Twice: what was given back is a value of its own
+    let again = [&events[..5], &[asked(20 * S, fog("0.4"), S, 0)]].concat();
+    assert_eq!(undos(&run(make, &again))[3..], [(21 * S, 5, fog("0.1").does()), (21 * S, 5, own("lamp.a", "0.5").does()), (21 * S, 5, own("lamp2.a", "0.7").does())]);
+}
+
+/// The same after a slope for all: its steps are for all, and at the end everybody goes back in one jump.
+fn a_slope_for_all_goes_back(make: Make) {
+    let own = set(fog_of("lamp.a"), dec("0.5"));
+    let seen = run(make, &[asked(S, own.clone(), 0, 0), asked(10 * S, fog("0.2"), 3 * S, S)]);
+    assert_eq!(undos(&seen), [(13 * S, 1, fog("0").does()), (13 * S, 1, own.does())]);
+    assert_eq!(seen.events.len(), 1 + 100 + 2);
+    // Without `for` the slope takes the place of the value of the sender
+    let seen = run(make, &[asked(S, own, 0, 0), asked(10 * S, fog("0.2"), 0, S), asked(20 * S, set(fog_of("lamp.a"), dec("0.9")), S, 0)]);
+    assert_eq!(undos(&seen), [(21 * S, 2, set(fog_of("lamp.a"), dec("0.2")).does())]);
+}
+
+/// Only who has a value of its own gets an undo: not a sender that never had one, not one whose value was for a time only and is over, not one whose value
+/// was replaced by a lasting one for all, and not one that has its own value for another key.
+fn no_undo_for_nothing(make: Make) {
+    let own = |to: &str| set(fog_of("lamp.a"), dec(to));
+    let all = asked(10 * S, fog("0.3"), 2 * S, 0);
+    let wait = set(Target::Link { link: "beam".into(), key: "wait".into(), from: Some(Sender::Port(port("lamp.a"))) }, whole(3));
+    for (what, before) in [
+        ("never had one", vec![]),
+        ("for a time only", vec![asked(S, own("0.5"), 2 * S, 0)]),
+        ("replaced by one for all", vec![asked(S, own("0.5"), 0, 0), asked(2 * S, fog("0"), 0, 0)]),
+        ("another key", vec![asked(S, wait, 0, 0)]),
+    ] {
+        let number = before.len() as u64;
+        let seen = run(make, &[&before[..], std::slice::from_ref(&all)].concat());
+        let last: Vec<_> = undos(&seen).into_iter().filter(|(at, ..)| *at == 12 * S).collect();
+        assert_eq!(last, [(12 * S, number, fog("0").does())], "{what}");
+    }
+}
+
+/// The value that came last for a sender counts. So after a lasting value for all, a `for` of one sender goes back to that one, not to its older own one.
+fn back_to_the_value_for_all(make: Make) {
+    let own = |to: &str| set(fog_of("lamp.a"), dec(to));
+    let events = [asked(S, own("0.5"), 0, 0), asked(2 * S, fog("0.2"), 0, 0), asked(3 * S, own("0.9"), 2 * S, 0)];
+    assert_eq!(undos(&run(make, &events)), [(5 * S, 2, own("0.2").does())]);
+    // The other way round the own one came last
+    let events = [asked(S, fog("0.2"), 0, 0), asked(2 * S, own("0.5"), 0, 0), asked(3 * S, own("0.9"), 2 * S, 0)];
+    assert_eq!(undos(&run(make, &events)), [(5 * S, 2, own("0.5").does())]);
+    // A slope of the sender begins there too: from 0.2 to 0.4 the first step is 0.202
+    let events = [asked(S, own("0.5"), 0, 0), asked(2 * S, fog("0.2"), 0, 0), asked(3 * S, own("0.4"), 0, S)];
+    assert_eq!(values(&run(make, &events), &fog_of("lamp.a"))[1], (3 * S + 10 * MS, dec("0.202")));
+}
+
 /// A part changed a value of its own port. Before the event: that is the value to go back to. In the middle of it: it still goes back to the value
 /// that was read (point 3).
 fn a_part_changes_its_own_port(make: Make) {
@@ -323,6 +411,52 @@ fn numbers(make: Make) {
     let expected = [(10 * S, 0, note("a")), (30 * S, 1, note("b")), (60 * S, 2, note("c"))];
     assert_eq!(seen.asked, expected);
     assert_eq!(seen.events.iter().map(|(_, _, does)| does.clone()).collect::<Vec<_>>(), expected.map(|(_, _, verb)| verb.does()));
+}
+
+/// Events that begin in one instant are numbered in the order of the list of the project: by the full name of what they change, then by the word of the
+/// verb, then by the sender, one for all first. Not as they were asked for. So a click keeps its number when its line is written into the project file.
+///
+/// Here the link `beam`, the part `beam` and a note with the text `beam` have one name, so the words decide: cut, note, power_off.
+fn numbers_of_one_instant(make: Make) {
+    let of = |sender: Option<Sender>| set(Target::Link { link: "zeta".into(), key: "fog".into(), from: sender }, dec("0.9"));
+    let right = [
+        Verb::Cut { link: "beam".into() },
+        Verb::Note { text: "beam".into() },
+        Verb::PowerOff { part: "beam".into() },
+        fog("0.7"),
+        Verb::PowerOff { part: "lamp".into() },
+        Verb::Unplug { port: port("lamp.a") },
+        set(Target::Port { port: port("lamp.a"), key: "glare".into() }, dec("7")),
+        set(Target::Setting { part: "lamp".into(), key: "bright".into() }, whole(7)),
+        of(Some(Sender::Port(port("lamp.a")))),
+        of(Some(Sender::Port(port("lamp2.a")))),
+    ];
+    let expected: Vec<_> = right.iter().enumerate().map(|(n, verb)| (5 * S, n as u64, verb.clone())).collect();
+    let does: Vec<_> = right.iter().enumerate().map(|(n, verb)| (n as u64, verb.does())).collect();
+    let check = |seen: &Seen, what: &str| {
+        assert_eq!(seen.asked, expected, "{what}");
+        assert_eq!(seen.numbers.iter().copied().zip(seen.events.iter().map(|e| e.2.clone())).collect::<Vec<_>>(), does, "{what}");
+    };
+    // From the file, in each of the orders that begin somewhere else, forwards and backwards
+    for k in 0..right.len() {
+        let mut list: Vec<Asked> = right.iter().map(|verb| asked(5 * S, verb.clone(), 0, 0)).collect();
+        list.rotate_left(k);
+        check(&run(make, &list), "from the file");
+        list.reverse();
+        check(&run(make, &list), "from the file, backwards");
+        // The second half comes by hand during the run
+        let (file, clicks) = list.split_at(right.len() / 2);
+        let mut source = source(make, file);
+        for click in clicks {
+            assert_eq!(source.add(hand_at(5 * S, click.verb.clone()), Some(t(S))), Ok(t(5 * S)));
+        }
+        let mut seen = Seen::default();
+        go(&mut *source, END, &mut seen);
+        check(&seen, "half of it by hand");
+    }
+    // They go on with the next instant
+    let list = [asked(6 * S, of(None), 0, 0), asked(5 * S, of(Some(Sender::Port(port("lamp.a")))), 0, 0), asked(5 * S, fog("0.1"), 0, 0)];
+    assert_eq!(run(make, &list).asked.iter().map(|(at, n, _)| (*at, *n)).collect::<Vec<_>>(), [(5 * S, 0), (5 * S, 1), (6 * S, 2)]);
 }
 
 /// Point 5: an event at the end counts, one after it does nothing and stands in `too_late`. An event at 0 counts.
@@ -446,7 +580,7 @@ fn a_click_with_an_end(make: Make) {
     assert_eq!(seen.events, expected);
 }
 
-const RULES: [Rule; 21] = [
+const RULES: [Rule; 26] = [
     back_again,
     back_to_what_a_person_set,
     an_undo_before_a_new_event,
@@ -457,9 +591,14 @@ const RULES: [Rule; 21] = [
     steps_of_whole_numbers,
     a_slope_that_ends,
     one_sender,
+    a_value_for_all_goes_back,
+    a_slope_for_all_goes_back,
+    no_undo_for_nothing,
+    back_to_the_value_for_all,
     a_part_changes_its_own_port,
     the_order_of_one_instant,
     numbers,
+    numbers_of_one_instant,
     the_ends_of_the_run,
     a_list_that_makes_no_sense,
     refused_in_the_time_of_another,
@@ -535,6 +674,26 @@ mod product {
     }
     #[test]
     #[ignore = "waits for W8a"]
+    fn a_value_for_all_goes_back() {
+        super::a_value_for_all_goes_back(&real);
+    }
+    #[test]
+    #[ignore = "waits for W8a"]
+    fn a_slope_for_all_goes_back() {
+        super::a_slope_for_all_goes_back(&real);
+    }
+    #[test]
+    #[ignore = "waits for W8a"]
+    fn no_undo_for_nothing() {
+        super::no_undo_for_nothing(&real);
+    }
+    #[test]
+    #[ignore = "waits for W8a"]
+    fn back_to_the_value_for_all() {
+        super::back_to_the_value_for_all(&real);
+    }
+    #[test]
+    #[ignore = "waits for W8a"]
     fn a_part_changes_its_own_port() {
         super::a_part_changes_its_own_port(&real);
     }
@@ -547,6 +706,11 @@ mod product {
     #[ignore = "waits for W8a"]
     fn numbers() {
         super::numbers(&real);
+    }
+    #[test]
+    #[ignore = "waits for W8a"]
+    fn numbers_of_one_instant() {
+        super::numbers_of_one_instant(&real);
     }
     #[test]
     #[ignore = "waits for W8a"]
@@ -622,6 +786,15 @@ enum Wrong {
     NoReactionTime,
     SaysNothing,
     TakesTheMomentOfNow,
+    OnlyForAllGoesBack,
+    SendersGoBackFirst,
+    SendersInTheOrderOfTheirEvents,
+    UndoWithAnotherNumber,
+    UndoForEverySender,
+    BackToAnOlderOwnValue,
+    NumbersAsAsked,
+    NumbersByTheNameOnly,
+    WordsInTheOrderOfTheType,
 }
 
 /// One thing that will happen.
@@ -629,7 +802,8 @@ enum Wrong {
 enum Will {
     Begin(usize),
     Step(usize, u8, Value),
-    Undo(usize, Verb),
+    /// `true`: a sender goes back to the value for all, and has none of its own any more.
+    Undo(usize, Verb, bool),
 }
 
 /// A source for the tests, slow and plain.
@@ -637,6 +811,8 @@ struct Model {
     wrong: Wrong,
     /// Each with its moment.
     all: Vec<Asked>,
+    /// The senders that ever had a value of their own.
+    senders: Vec<Target>,
     numbers: Vec<Option<u64>>,
     next_number: u64,
     will: Vec<(u64, Will)>,
@@ -661,8 +837,38 @@ fn name(verb: &Verb) -> String {
         Verb::Cut { link: n } | Verb::Restore { link: n } => n.clone(),
         Verb::PowerOff { part: n } | Verb::PowerOn { part: n } | Verb::Restart { part: n } => n.clone(),
         Verb::Unplug { port } | Verb::PlugIn { port } => text(port),
+        Verb::Note { text } => text.clone(),
         _ => String::new(),
     }
+}
+
+/// The word of the project file.
+fn word(verb: &Verb) -> &'static str {
+    match verb {
+        Verb::Set { .. } => "set",
+        Verb::Cut { .. } => "cut",
+        Verb::Restore { .. } => "restore",
+        Verb::PowerOff { .. } => "power_off",
+        Verb::PowerOn { .. } => "power_on",
+        Verb::Restart { .. } => "restart",
+        Verb::Unplug { .. } => "unplug",
+        Verb::PlugIn { .. } => "plug_in",
+        Verb::Note { .. } => "note",
+        other => panic!("{other:?}"),
+    }
+}
+
+/// The name of the sender for which it counts; none for all.
+fn sender_of(on: &Target) -> Option<String> {
+    match on {
+        Target::Link { from: Some(Sender::Port(p)), .. } => Some(format!("{}.{}", p.part(), p.port())),
+        _ => None,
+    }
+}
+
+/// One key of one link, whoever sends.
+fn same_key(a: &Target, b: &Target) -> bool {
+    matches!((a, b), (Target::Link { link: l, key: k, .. }, Target::Link { link: m, key: n, .. }) if (l, k) == (m, n))
 }
 
 /// `a + (b - a) · k / 100` for exact decimals, with six digits after the point: enough for these tests.
@@ -699,18 +905,44 @@ impl Model {
         find(on).or_else(for_all)
     }
 
+    /// A value for all takes the place of those of single senders.
     fn write(&mut self, on: &Target, value: Value) {
-        self.now.retain(|(t, _)| t != on);
+        let all = matches!(on, Target::Link { from: None, .. }) && self.wrong != Wrong::BackToAnOlderOwnValue;
+        self.now.retain(|(t, _)| t != on && !(all && same_key(t, on)));
         self.now.push((on.clone(), value));
+        if matches!(on, Target::Link { from: Some(_), .. }) && !self.senders.contains(on) {
+            self.senders.push(on.clone());
+        }
     }
 
-    /// Does it as the engine will. Gives the undo that belongs to it, or None if nothing changes.
-    fn apply(&mut self, verb: &Verb) -> Option<Verb> {
+    /// What this has to go back to: the thing itself, and for a value for all also each sender with one of its own.
+    fn before(&self, on: &Target) -> Vec<(Verb, bool)> {
+        let list = if self.wrong == Wrong::BackToTheProject { &self.project } else { &self.now };
+        let own = |on: &Target| list.iter().any(|(t, _)| t == on);
+        let mut back: Vec<(Verb, bool)> = Model::read(list, on).map(|to| (set(on.clone(), to), !own(on))).into_iter().collect();
+        if !matches!(on, Target::Link { from: None, .. }) || self.wrong == Wrong::OnlyForAllGoesBack {
+            return back;
+        }
+        let mut senders: Vec<Target> = self.senders.iter().filter(|s| same_key(s, on) && (own(s) || self.wrong == Wrong::UndoForEverySender)).cloned().collect();
+        if self.wrong != Wrong::SendersInTheOrderOfTheirEvents {
+            senders.sort_by_key(sender_of);
+        }
+        let senders = senders.into_iter().filter_map(|s| Some((set(s.clone(), Model::read(list, &s)?), !own(&s))));
+        if self.wrong == Wrong::SendersGoBackFirst {
+            senders.chain(back).collect()
+        } else {
+            back.extend(senders);
+            back
+        }
+    }
+
+    /// Does it as the engine will. Gives the undos that belong to it: none if nothing changes.
+    fn apply(&mut self, verb: &Verb) -> Vec<(Verb, bool)> {
         let back = match verb {
             Verb::Set { on, to } => {
-                let back = Model::read(if self.wrong == Wrong::BackToTheProject { &self.project } else { &self.now }, on);
+                let back = self.before(on);
                 self.write(on, to.clone());
-                return back.map(|to| set(on.clone(), to));
+                return back;
             }
             Verb::Cut { link } => (self.down.insert(format!("cut {link}")), Verb::Restore { link: link.clone() }),
             Verb::Unplug { port } => (self.down.insert(format!("out {}", name(verb))), Verb::PlugIn { port: port.clone() }),
@@ -718,9 +950,9 @@ impl Model {
             Verb::Restore { link } => (self.down.remove(&format!("cut {link}")), Verb::Cut { link: link.clone() }),
             Verb::PlugIn { port } => (self.down.remove(&format!("out {}", name(verb))), Verb::Unplug { port: port.clone() }),
             Verb::PowerOn { part } | Verb::Restart { part } => (self.down.remove(&format!("off {part}")), Verb::PowerOff { part: part.clone() }),
-            _ => return None,
+            _ => return vec![],
         };
-        (back.0 || self.wrong == Wrong::UndoesWhatWasSoBefore).then_some(back.1)
+        if back.0 || self.wrong == Wrong::UndoesWhatWasSoBefore { vec![(back.1, false)] } else { vec![] }
     }
 
     fn check(&self, asked: &Asked) -> Result<(), String> {
@@ -756,28 +988,41 @@ impl EventSource for Model {
         let (due, later): (Vec<_>, Vec<_>) = std::mem::take(&mut self.will).into_iter().partition(|(at, _)| *at == now);
         self.will = later;
         let (undos, mut others): (Vec<_>, Vec<_>) = due.into_iter().map(|(_, w)| w).partition(|w| matches!(w, Will::Undo(..)));
-        let place = |all: &[Asked], w: &Will| match w {
-            Will::Begin(i) | Will::Step(i, ..) | Will::Undo(i, _) => (name(&all[*i].verb), *i),
+        let place = |all: &[Asked], numbers: &[Option<u64>], w: &Will| match w {
+            Will::Begin(i) | Will::Step(i, ..) | Will::Undo(i, ..) => (name(&all[*i].verb), numbers[*i]),
         };
         let mut undos = undos;
-        undos.sort_by_key(|w| place(&self.all, w));
-        // Numbers in the order in which they were given
-        for (i, a) in self.all.iter().enumerate() {
-            if others.iter().any(|w| matches!(w, Will::Begin(j) if *j == i)) {
-                let number = if self.wrong == Wrong::NumbersOfTheFile { i as u64 } else { self.next_number };
-                self.next_number += 1;
-                self.numbers[i] = Some(number);
-                records.push(AskedRecord::new(time, Count::new(number).unwrap(), a.clone()));
+        undos.sort_by_key(|w| place(&self.all, &self.numbers, w));
+        // Numbers in the order of the list of the project
+        let mut new: Vec<usize> = others.iter().filter_map(|w| if let Will::Begin(i) = w { Some(*i) } else { None }).collect();
+        new.sort_by_key(|i| {
+            let verb = &self.all[*i].verb;
+            let sender = if let Verb::Set { on, .. } = verb { sender_of(on) } else { None };
+            let of_the_type = ["set", "cut", "restore", "power_off", "power_on", "restart", "unplug", "plug_in", "note"].iter().position(|w| *w == word(verb));
+            match self.wrong {
+                Wrong::NumbersAsAsked | Wrong::NumbersOfTheFile => (String::new(), None, "", None, *i),
+                Wrong::NumbersByTheNameOnly => (name(verb), None, "", None, *i),
+                Wrong::WordsInTheOrderOfTheType => (name(verb), of_the_type, "", sender, *i),
+                _ => (name(verb), None, word(verb), sender, *i),
             }
+        });
+        for i in new {
+            let number = if self.wrong == Wrong::NumbersOfTheFile { i as u64 } else { self.next_number };
+            self.next_number += 1;
+            self.numbers[i] = Some(number);
+            records.push(AskedRecord::new(time, Count::new(number).unwrap(), self.all[i].clone()));
         }
         if self.wrong != Wrong::OrderOfTheFile {
-            others.sort_by_key(|w| place(&self.all, w));
+            others.sort_by_key(|w| place(&self.all, &self.numbers, w));
         }
         let order = if self.wrong == Wrong::NewBeforeUndo { [others, undos].concat() } else { [undos, others].concat() };
         for w in order {
             let (i, phase, verb) = match w {
-                Will::Undo(i, verb) => {
+                Will::Undo(i, verb, to_all) => {
                     self.apply(&verb);
+                    if let (true, Verb::Set { on, .. }) = (to_all, &verb) {
+                        self.now.retain(|(t, _)| t != on);
+                    }
                     (i, Phase::Undo, verb)
                 }
                 Will::Step(i, k, value) => {
@@ -811,34 +1056,32 @@ impl EventSource for Model {
                         }
                         self.will.extend(steps);
                         if let Some(end) = ends(over.ns()) {
-                            self.will.push((end, Will::Undo(i, set(on.clone(), from))));
+                            self.will.extend(self.before(on).into_iter().map(|(verb, to_all)| (end, Will::Undo(i, verb, to_all))));
                         }
                         continue;
                     }
                     let back = if self.wrong == Wrong::ForgetsTheSender && matches!(&asked.verb, Verb::Set { on: Target::Link { from: Some(_), .. }, .. }) {
-                        Some(set(
-                            match &asked.verb {
-                                Verb::Set { on, .. } => on.clone(),
-                                _ => panic!(),
-                            },
-                            dec("0"),
-                        ))
+                        let Verb::Set { on, .. } = &asked.verb else { panic!() };
+                        vec![(set(on.clone(), dec("0")), false)]
                     } else {
                         self.apply(&asked.verb)
                     };
                     if self.wrong == Wrong::PowerOnIsARestart && matches!(asked.verb, Verb::PowerOn { .. }) {
                         self.down.insert(format!("off {}", name(&asked.verb)));
                     }
-                    if let (Some(end), Some(back)) = (ends(0), back) {
-                        if self.wrong != Wrong::NeverGoesBack {
-                            self.will.push((end, Will::Undo(i, back)));
-                        }
+                    if let (Some(end), true) = (ends(0), self.wrong != Wrong::NeverGoesBack) {
+                        self.will.extend(back.into_iter().map(|(verb, to_all)| (end, Will::Undo(i, verb, to_all))));
                     }
                     (i, Phase::Do, asked.verb)
                 }
             };
             let by = self.all[i].by;
-            out.push(Event::new(time, by, Count::new(self.numbers[i].unwrap()).unwrap(), phase, verb.does()));
+            let mut number = self.numbers[i].unwrap();
+            if self.wrong == Wrong::UndoWithAnotherNumber && phase == Phase::Undo && matches!(&verb, Verb::Set { on: Target::Link { from: Some(_), .. }, .. }) {
+                // One that was given before, so that only the number itself is wrong
+                number = number.saturating_sub(1);
+            }
+            out.push(Event::new(time, by, Count::new(number).unwrap(), phase, verb.does()));
         }
         let end = self.end;
         self.will.retain(|(at, _)| *at <= end);
@@ -897,7 +1140,7 @@ impl EventSource for Model {
         self.write(&on, value.clone());
         if self.wrong == Wrong::ReadsAgainAtTheEnd {
             for (_, w) in &mut self.will {
-                if let Will::Undo(_, Verb::Set { to, .. }) = w {
+                if let Will::Undo(_, Verb::Set { to, .. }, _) = w {
                     *to = value.clone();
                 }
             }
@@ -915,7 +1158,7 @@ fn model(wrong: Wrong) -> impl Fn(Vec<Asked>, Present, Time, Time) -> Result<Box
     move |events, present, end, reaction| {
         let down = present.off.iter().map(|p| format!("off {p}")).collect();
         let (project, now) = (present.values.clone(), present.values);
-        let mut m = Model { wrong, all: vec![], numbers: vec![], next_number: 0, will: vec![], project, now, down, end: end.ns(), reaction: reaction.ns() };
+        let mut m = Model { wrong, all: vec![], senders: vec![], numbers: vec![], next_number: 0, will: vec![], project, now, down, end: end.ns(), reaction: reaction.ns() };
         if wrong != Wrong::TakesEveryList {
             if let Some((a, b)) = overlap(&events) {
                 return Err(format!("the events {a} and {b} change one thing at one time"));
@@ -939,7 +1182,7 @@ fn a_right_source_passes() {
 
 #[test]
 fn every_wrong_source_is_caught() {
-    let cases: [(Wrong, Rule); 27] = [
+    let cases: [(Wrong, Rule); 42] = [
         (Wrong::NeverGoesBack, back_again),
         (Wrong::BackToTheProject, back_to_what_a_person_set),
         (Wrong::NewBeforeUndo, an_undo_before_a_new_event),
@@ -967,6 +1210,21 @@ fn every_wrong_source_is_caught() {
         (Wrong::MovesScripts, the_reaction_time_of_a_script),
         (Wrong::NoReactionTime, the_reaction_time_of_a_script),
         (Wrong::TakesTheMomentOfNow, the_earliest_moment_by_hand),
+        (Wrong::OnlyForAllGoesBack, a_value_for_all_goes_back),
+        (Wrong::OnlyForAllGoesBack, a_slope_for_all_goes_back),
+        (Wrong::SendersGoBackFirst, a_value_for_all_goes_back),
+        (Wrong::SendersGoBackFirst, a_slope_for_all_goes_back),
+        (Wrong::SendersInTheOrderOfTheirEvents, a_value_for_all_goes_back),
+        (Wrong::UndoWithAnotherNumber, a_value_for_all_goes_back),
+        (Wrong::UndoForEverySender, no_undo_for_nothing),
+        (Wrong::BackToAnOlderOwnValue, back_to_the_value_for_all),
+        (Wrong::BackToAnOlderOwnValue, a_slope_for_all_goes_back),
+        (Wrong::BackToAnOlderOwnValue, no_undo_for_nothing),
+        (Wrong::NumbersAsAsked, numbers_of_one_instant),
+        (Wrong::NumbersOfTheFile, numbers_of_one_instant),
+        (Wrong::NumbersByTheNameOnly, numbers_of_one_instant),
+        (Wrong::WordsInTheOrderOfTheType, numbers_of_one_instant),
+        (Wrong::OrderOfTheFile, numbers_of_one_instant),
     ];
     for (wrong, rule) in cases {
         let caught = std::panic::catch_unwind(|| rule(&model(wrong))).is_err();

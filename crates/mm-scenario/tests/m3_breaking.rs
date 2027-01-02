@@ -6,6 +6,9 @@
 //!
 //! Ruled on 27 December 2026: a link whose cut and repair is seen is compared from its value at the end of the
 //! instant in which the window begins, not from 50 ms after it, or no such link could ever pass. Every change that ends is one event with `for`.
+//!
+//! Ruled on 2 January 2027: a wire on which something is sent while it is cut or after its repair is judged by what it delivers, as every other link. What is
+//! sent in the instant in which a window ends does not belong to it. A window in which something was sent, but nothing from 50 ms on, shows nothing.
 
 use mm_contract::*;
 use mm_scenario::{Breaking, Quiet, StretchKind, TestOutcome, Values, generate};
@@ -350,16 +353,109 @@ fn nothing_was_offered(make: Make) {
     assert_eq!(second_pass(second, &rising(&[])).iter().map(|o| o.record.result).collect::<Vec<_>>(), [Invalid]);
 }
 
-/// A wire that says nothing by itself. Its windows here: normal from 2 s, cut from 3.2 s, repaired from 4.4 s to 7.6 s. A reader sees a change 1 us after
-/// the cut and 1 us after the repair.
-fn a_wire_whose_cut_is_seen(make: Make) {
+/// What is sent in the instant in which a window ends is not sent in that window: in an instant the change comes first, and the parts speak after it. Here
+/// this is the only thing that is sent at the end of each window, so nothing was offered in it. Counted for the window it would make a whole link broken.
+fn sent_in_the_instant_of_the_end(make: Make) {
+    for (silent, end) in [(2000..5000, 5000), (5000..8000, 8000), (11000..16000, 16000)] {
+        let sent = [halves(std::slice::from_ref(&silent)), vec![end]].concat();
+        assert_eq!(anchor(make, sent, halves(&[CUT, silent])), Invalid, "sent at {end} ms only");
+    }
+    // At the end of the cut: it came through, or it did not, after the repair. Nobody tried the cut link
+    assert_eq!(anchor(make, [halves(&[CUT]), vec![11000]].concat(), halves(&[CUT])), Invalid);
+}
+
+/// What the link shows counts from 50 ms after the beginning of a window on. If all that was sent in a window was sent before that, a whole link that
+/// delivered it at once stands still afterwards: it must not be called broken. And a cut that was tried only then was not looked at.
+fn sent_in_the_first_moments_only(make: Make) {
+    for (silent, begin) in [(2000..5000, 2000), (5000..8000, 5000), (CUT, 8000), (11000..16000, 11000)] {
+        for at in [begin, begin + 10] {
+            let sent = [halves(std::slice::from_ref(&silent)), vec![at]].concat();
+            assert_eq!(anchor(make, sent, halves(&[CUT, silent.clone()])), Invalid, "sent at {at} ms only");
+        }
+        // 60 ms after the beginning is late enough: now a link that stands still is broken, and a cut that holds has passed
+        let sent = [halves(std::slice::from_ref(&silent)), vec![begin + 60]].concat();
+        assert_eq!(anchor(make, sent, halves(&[CUT, silent.clone()])), if silent == CUT { Passed } else { Failed }, "sent at {} ms", begin + 60);
+    }
+}
+
+/// The result of a wire that says nothing by itself. Its windows here: normal from 2 s, cut from 3.2 s, repaired from 4.4 s to 7.6 s.
+fn chain(make: Make, sent: &[u64], delivered: &[u64], turns: &[u64]) -> TestResult {
     let quiet = rising(&[("chain", "turns", every(400 * MS, 400 * MS, 10 * S))]);
-    let result = |turns: &[u64]| {
-        let second = first_pass(make, &system(vec![link("chain", quiet_wire())]), &quiet);
-        assert_eq!(second.made().stretches.iter().map(|(_, _, from, _)| from / MS).collect::<Vec<_>>(), [2000, 3200, 4400]);
-        let mut outcomes = second_pass(second, &rising(&[("chain", "turns", turns.to_vec())]));
-        outcomes.remove(0).record.result
-    };
+    let second = first_pass(make, &system(vec![link("chain", quiet_wire())]), &quiet);
+    assert_eq!(second.made().stretches.iter().map(|(_, _, from, _)| from / MS).collect::<Vec<_>>(), [2000, 3200, 4400]);
+    let world = [("chain", "sent", sent.to_vec()), ("chain", "delivered", delivered.to_vec()), ("chain", "turns", turns.to_vec())];
+    second_pass(second, &rising(&world)).remove(0).record.result
+}
+
+/// Something is sent on the wire while it is cut or after its repair: now it is judged by `delivered`, as every link that works. What a reader sees in the
+/// instants of the cut and of the repair counts no more. A healthy wire that has the level of its pull when it is cut shows no change then, and a wire in
+/// use whose cut does nothing shows changes all the time.
+///
+/// Sent each 400 ms from 2.3 s on: 2.3, 2.7, 3.1 in "normal", 3.5, 3.9, 4.3 in "cut", 4.7 to 7.5 in "repaired". It arrives 1 us later.
+fn a_wire_in_use(make: Make) {
+    let sent = every(400 * MS, 2300 * MS, 7500 * MS);
+    let (normal, cut, repaired) = (2000 * MS..3200 * MS, 3200 * MS..4400 * MS, 4400 * MS..7600 * MS);
+    let only = |windows: &[&std::ops::Range<u64>]| sent.iter().copied().filter(|at| windows.iter().any(|w| w.contains(at))).collect::<Vec<_>>();
+    let later = |sent: Vec<u64>| sent.into_iter().map(|at| at + 1000).collect::<Vec<_>>();
+    let whole = later(only(&[&normal, &repaired]));
+    let both = [3200 * MS + 1000, 4400 * MS + 1000];
+    assert_eq!(chain(make, &sent, &whole, &whole), Passed, "its level was that of the pull: no change at the cut");
+    assert_eq!(chain(make, &sent, &whole, &both), Passed);
+    assert_eq!(chain(make, &sent, &whole, &[]), Passed, "what it shows else does not count");
+    assert_eq!(chain(make, &sent, &whole, &later(sent.clone())), Passed, "also if it turns in the cut");
+    assert_eq!(chain(make, &sent, &later(sent.clone()), &later(sent.clone())), Failed, "the cut does nothing");
+    assert_eq!(chain(make, &sent, &later(sent.clone()), &both), Failed, "the cut does nothing");
+    assert_eq!(chain(make, &sent, &later(only(&[&normal])), &both), Failed, "it stays dead after the repair");
+    assert_eq!(chain(make, &sent, &later(only(&[&repaired])), &both), Failed, "it was dead before the cut");
+    assert_eq!(chain(make, &sent, &[], &both), Failed, "nothing ever arrives");
+    // Nothing was sent in one of the three, and the others are as they should be
+    for (silent, sending) in [("normal", [&cut, &repaired]), ("cut", [&normal, &repaired]), ("repaired", [&normal, &cut])] {
+        let arrived = only(&sending).into_iter().filter(|at| !cut.contains(at)).collect();
+        assert_eq!(chain(make, &only(&sending), &later(arrived), &both), Invalid, "nothing was sent in {silent}");
+    }
+    assert_eq!(chain(make, &only(&[&cut]), &[], &both), Invalid, "only in the cut");
+    assert_eq!(chain(make, &only(&[&repaired]), &later(only(&[&repaired])), &both), Invalid, "only after the repair");
+}
+
+/// Sent before the cut only: nothing was sent in the two windows that count, so the cut and the repair must be seen, as on a wire that is not in use.
+fn a_wire_in_use_before_the_cut_only(make: Make) {
+    let sent = [2300 * MS, 2700 * MS, 3100 * MS];
+    let arrived = sent.map(|at| at + 1000);
+    let (cut, repaired) = (3200 * MS + 1000, 4400 * MS + 1000);
+    let result = |more: &[u64]| chain(make, &sent, &arrived, &[&arrived, more].concat());
+    assert_eq!(result(&[cut, repaired]), Passed);
+    assert_eq!(result(&[]), Invalid);
+    assert_eq!(result(&[cut]), Failed);
+    assert_eq!(result(&[repaired]), Failed);
+}
+
+/// The edges of the windows of a wire in use. For what arrives they are those of every link: from 50 ms after the beginning on, and the instant of the end
+/// belongs to the window. Whether the wire is in use is asked of the whole window, from the instant of its beginning to just before that of its end.
+fn the_edges_of_a_wire_in_use(make: Make) {
+    let sent = every(400 * MS, 2300 * MS, 7500 * MS);
+    let (before, after) = (vec![2300 * MS + 1000], vec![4700 * MS + 1000]);
+    let arrives = |more: u64| chain(make, &sent, &[&before[..], &[more], &after[..]].concat(), &[]);
+    assert_eq!(arrives(3220 * MS), Passed, "20 ms after the cut: it was on its way");
+    assert_eq!(arrives(3260 * MS), Failed, "60 ms after the cut");
+    assert_eq!(arrives(4400 * MS), Failed, "in the instant of the repair: it came through the cut wire");
+    assert_eq!(chain(make, &sent, &[&[3200 * MS], &after[..]].concat(), &[]), Passed, "in the instant of the cut: the only one of the window before");
+
+    let both = [3200 * MS + 1000, 4400 * MS + 1000];
+    let wire = |sent: &[u64]| chain(make, sent, &[&before[..], &after[..]].concat(), &both);
+    // At the very end of the run: in no window
+    assert_eq!(chain(make, &[2300 * MS, 7600 * MS], &before, &both), Passed, "not in use, and its cut and repair were seen");
+    // In the cut only in its first moments: in use, so its changes do not count, and there was nothing to look at
+    assert_eq!(wire(&[2300 * MS, 3200 * MS]), Invalid, "sent in the instant of the cut");
+    assert_eq!(wire(&[2300 * MS, 3210 * MS]), Invalid, "sent 10 ms after the cut");
+    assert_eq!(wire(&[2300 * MS, 3210 * MS, 4700 * MS]), Invalid, "the cut was not tried");
+    assert_eq!(wire(&[2300 * MS, 4400 * MS, 4700 * MS]), Invalid, "sent in the instant of the repair: not in the cut");
+    assert_eq!(wire(&[3200 * MS, 3500 * MS, 4700 * MS]), Invalid, "sent in the instant of the cut: not before it");
+}
+
+/// A wire that says nothing by itself, and on which nobody sends anything. Its windows here: normal from 2 s, cut from 3.2 s, repaired from 4.4 s to 7.6 s.
+/// A reader sees a change 1 us after the cut and 1 us after the repair.
+fn a_wire_whose_cut_is_seen(make: Make) {
+    let result = |turns: &[u64]| chain(make, &[], &[], turns);
     let (cut, repaired) = (3200 * MS + 1000, 4400 * MS + 1000);
     assert_eq!(result(&[cut, repaired]), Passed);
     assert_eq!(result(&[]), Invalid, "the wire carries what the pull gives anyway");
@@ -372,7 +468,8 @@ fn a_wire_whose_cut_is_seen(make: Make) {
     assert_eq!(result(&[3200 * MS, 4400 * MS]), Failed, "the repair was not seen");
 }
 
-/// One result for each link that was broken, by name; the one that cannot be broken has none.
+/// One result for each link that was broken, by name; the one that cannot be broken has none. On each something is sent all the time and nothing arrives:
+/// so each is broken, the wire too, because it is in use.
 fn a_result_for_each_link(make: Make) {
     let second = first_pass(make, &harbour(), &harbour_at_work());
     let end = second.made().end.ns();
@@ -380,10 +477,10 @@ fn a_result_for_each_link(make: Make) {
     let sent: Vec<_> = names.iter().map(|n| (*n, "sent", every(100 * MS, 100 * MS, end))).collect();
     let outcomes = second_pass(second, &rising(&sent));
     let results: Vec<_> = outcomes.iter().map(|o| (o.record.name.as_str(), o.record.result)).collect();
-    assert_eq!(results, [("anchor", Failed), ("boat", Failed), ("chain", Invalid), ("dock", Failed), ("ferry", Failed)]);
+    assert_eq!(results, [("anchor", Failed), ("boat", Failed), ("chain", Failed), ("dock", Failed), ("ferry", Failed)]);
 }
 
-const RULES: [Rule; 12] = [
+const RULES: [Rule; 17] = [
     the_windows,
     windows_of_a_slow_rhythm,
     a_rise_in_the_instant_of_the_cut,
@@ -394,6 +491,11 @@ const RULES: [Rule; 12] = [
     a_link_that_works,
     the_first_moments,
     nothing_was_offered,
+    sent_in_the_instant_of_the_end,
+    sent_in_the_first_moments_only,
+    a_wire_in_use,
+    a_wire_in_use_before_the_cut_only,
+    the_edges_of_a_wire_in_use,
     a_wire_whose_cut_is_seen,
     a_result_for_each_link,
 ];
@@ -499,6 +601,31 @@ mod product {
     }
     #[test]
     #[ignore = "waits for W8a"]
+    fn sent_in_the_instant_of_the_end() {
+        super::sent_in_the_instant_of_the_end(&real);
+    }
+    #[test]
+    #[ignore = "waits for W8a"]
+    fn sent_in_the_first_moments_only() {
+        super::sent_in_the_first_moments_only(&real);
+    }
+    #[test]
+    #[ignore = "waits for W8a"]
+    fn a_wire_in_use() {
+        super::a_wire_in_use(&real);
+    }
+    #[test]
+    #[ignore = "waits for W8a"]
+    fn a_wire_in_use_before_the_cut_only() {
+        super::a_wire_in_use_before_the_cut_only(&real);
+    }
+    #[test]
+    #[ignore = "waits for W8a"]
+    fn the_edges_of_a_wire_in_use() {
+        super::the_edges_of_a_wire_in_use(&real);
+    }
+    #[test]
+    #[ignore = "waits for W8a"]
     fn a_result_for_each_link() {
         super::a_result_for_each_link(&real);
     }
@@ -528,6 +655,15 @@ enum Wrong {
     OnlyBetweenTwoRises,
     BelongsToTheWindowAfter,
     QuietPassDecides,
+    SentAtTheEndCounts,
+    SentInTheFirstMomentsIsEnough,
+    WiresByTheirTurnsOnly,
+    WiresInUseByTheirTurns,
+    InUseInTheCutOnly,
+    InUseAfterTheRepairOnly,
+    InUseBeforeTheCut,
+    InUseFrom50MsOn,
+    WiresInUseFromTheBeginning,
 }
 
 struct ModelFirst {
@@ -542,8 +678,19 @@ struct ModelSecond {
     made: Made,
     /// The links that rose less than twice in the first pass.
     slow: Vec<String>,
-    /// For each stretch: the last (shows, sent) before it, the first from 50 ms on, the last in it.
-    seen: Vec<[Option<(i64, i64)>; 3]>,
+    /// One for each stretch.
+    seen: Vec<Notes>,
+}
+
+/// What one stretch showed. Each pair is (what its definition names, `delivered`).
+#[derive(Clone, Default)]
+struct Notes {
+    /// At the end of the instant in which it begins, at the first look from 50 ms on, and at the end of the instant in which it ends.
+    begin: (i64, i64),
+    late: Option<(i64, i64)>,
+    end: (i64, i64),
+    /// What was sent before its first instant, before the moment 50 ms later, and before its last instant.
+    sent: [i64; 3],
 }
 
 fn count(now: &dyn Values, link: &str, value: &str) -> i64 {
@@ -621,7 +768,7 @@ impl First for ModelFirst {
             }
         }
         made.end = t(at);
-        let seen = made.stretches.iter().map(|_| [None; 3]).collect();
+        let seen = made.stretches.iter().map(|_| Notes::default()).collect();
         let slow = self.links.iter().zip(&self.seen).filter(|(_, seen)| seen.3 < 2).map(|(link, _)| link.name.clone()).collect();
         Box::new(ModelSecond { wrong, made, slow, seen })
     }
@@ -647,15 +794,21 @@ impl Second for ModelSecond {
 
     fn look(&mut self, t: Time, now: &dyn Values) {
         let delay = self.delay();
-        for (((link, _, from, to), (shows, _)), seen) in self.made.stretches.iter().zip(&self.made.shows).zip(&mut self.seen) {
-            let values = (count(now, link, shows), count(now, link, "sent"));
+        for (((link, _, from, to), (shows, _)), notes) in self.made.stretches.iter().zip(&self.made.shows).zip(&mut self.seen) {
+            let (shown, sent) = ((count(now, link, shows), count(now, link, "delivered")), count(now, link, "sent"));
             let late = u64::from(self.wrong == Wrong::BelongsToTheWindowAfter);
             if t.ns() + late <= *from {
-                seen[0] = Some(values);
+                notes.begin = shown;
             }
             if t.ns() >= from + delay && t.ns() + late <= *to {
-                seen[1].get_or_insert(values);
-                seen[2] = Some(values);
+                notes.late.get_or_insert(shown);
+                notes.end = shown;
+            }
+            let end = to + u64::from(self.wrong == Wrong::SentAtTheEndCounts);
+            for (before, noted) in [*from, from + 50 * MS, end].into_iter().zip(&mut notes.sent) {
+                if t.ns() < before {
+                    *noted = sent;
+                }
             }
         }
     }
@@ -666,16 +819,28 @@ impl Second for ModelSecond {
         let result = |name: &String| {
             let mine = self.made.stretches.iter().zip(&self.made.shows).zip(&self.seen).filter(|((s, _), _)| s.0 == *name);
             let (mut rises, mut silent) = (vec![], false);
-            let mut wire = false;
-            for (((_, kind, ..), (_, how)), seen) in mine {
-                wire = *how == Rises::AtCutAndRepair;
-                let begin = if wire && self.wrong != Wrong::WiresFrom50MsOn { seen[0] } else { seen[1] }.unwrap();
-                let end = seen[2].unwrap();
-                rises.push((*kind, end.0 > begin.0));
-                silent |= end.1 == begin.1;
+            let (mut wire, mut used) = (false, false);
+            let mine: Vec<_> = mine.map(|(((_, kind, ..), (_, how)), notes)| (*kind, *how, notes)).collect();
+            for (kind, how, notes) in &mine {
+                wire |= *how == Rises::AtCutAndRepair;
+                let counts = match self.wrong {
+                    Wrong::WiresByTheirTurnsOnly => false,
+                    Wrong::InUseInTheCutOnly => *kind == Cut,
+                    Wrong::InUseAfterTheRepairOnly => *kind == Repaired,
+                    Wrong::InUseBeforeTheCut => true,
+                    _ => matches!(kind, Cut | Repaired),
+                };
+                used |= counts && notes.sent[2] > notes.sent[usize::from(self.wrong == Wrong::InUseFrom50MsOn)];
+            }
+            for (kind, _, notes) in &mine {
+                let from_the_beginning = if used { self.wrong == Wrong::WiresInUseFromTheBeginning } else { self.wrong != Wrong::WiresFrom50MsOn };
+                let begin = if wire && from_the_beginning { notes.begin } else { notes.late.unwrap() };
+                let by_delivered = wire && used && self.wrong != Wrong::WiresInUseByTheirTurns;
+                rises.push((*kind, if by_delivered { notes.end.1 > begin.1 } else { notes.end.0 > begin.0 }));
+                silent |= notes.sent[2] == notes.sent[usize::from(self.wrong != Wrong::SentInTheFirstMomentsIsEnough)];
             }
             let rose = |kind| rises.iter().any(|(k, r)| *k == kind && *r);
-            if wire {
+            if wire && !used {
                 return match (rose(Cut), rose(Repaired)) {
                     (true, true) => Passed,
                     (false, false) => Invalid,
@@ -710,7 +875,7 @@ fn a_right_one_passes() {
 
 #[test]
 fn every_wrong_one_is_caught() {
-    let cases: [(Wrong, Rule); 20] = [
+    let cases: [(Wrong, Rule); 32] = [
         (Wrong::WindowsOfOneSecond, the_windows),
         (Wrong::TheMeanGap, the_windows),
         (Wrong::NoLongerRepair, the_windows),
@@ -731,6 +896,18 @@ fn every_wrong_one_is_caught() {
         (Wrong::BelongsToTheWindowAfter, a_rise_in_the_instant_of_the_cut),
         (Wrong::BelongsToTheWindowAfter, a_wire_whose_cut_is_seen),
         (Wrong::QuietPassDecides, nothing_ever_arrives),
+        (Wrong::SentAtTheEndCounts, sent_in_the_instant_of_the_end),
+        (Wrong::SentAtTheEndCounts, the_edges_of_a_wire_in_use),
+        (Wrong::SentInTheFirstMomentsIsEnough, sent_in_the_first_moments_only),
+        (Wrong::CallsSilenceBroken, a_wire_in_use),
+        (Wrong::WiresByTheirTurnsOnly, a_wire_in_use),
+        (Wrong::WiresByTheirTurnsOnly, a_result_for_each_link),
+        (Wrong::WiresInUseByTheirTurns, a_wire_in_use),
+        (Wrong::InUseInTheCutOnly, a_wire_in_use),
+        (Wrong::InUseAfterTheRepairOnly, a_wire_in_use),
+        (Wrong::InUseBeforeTheCut, a_wire_in_use_before_the_cut_only),
+        (Wrong::InUseFrom50MsOn, the_edges_of_a_wire_in_use),
+        (Wrong::WiresInUseFromTheBeginning, the_edges_of_a_wire_in_use),
     ];
     for (wrong, rule) in cases {
         let caught = std::panic::catch_unwind(|| rule(&model(wrong))).is_err();

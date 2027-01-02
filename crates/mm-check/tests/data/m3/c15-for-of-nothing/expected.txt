@@ -1,0 +1,2 @@
+# C15: undone in the instant in which it happens, so it does nothing. Ruled on 2 January 2027: refused, as `over` of nothing. 1 ns is the shortest.
+error | * | ~scenarios.s.events[1] | "for"
