@@ -345,6 +345,20 @@ fn no_undo_for_nothing(make: Make) {
     }
 }
 
+/// A sender has a value of its own for good, and gets another one for a time. When that is over the first one is its own again, and a value for all with
+/// a `for` gives it back too: two undos, the value for all and then that of the sender.
+fn an_own_value_after_its_own_for(make: Make) {
+    let own = |to: &str| set(fog_of("lamp.a"), dec(to));
+    for over in [0, S / 2] {
+        let events = [asked(S, own("0.5"), 0, 0), asked(2 * S, own("0.9"), S, over), asked(4 * S, fog("0.3"), S, 0)];
+        let expected = [(3 * S, 1, own("0.5").does()), (5 * S, 2, fog("0").does()), (5 * S, 2, own("0.5").does())];
+        assert_eq!(undos(&run(make, &events)), expected, "over {over} ns");
+        // And once more after that
+        let again = [&events[..], &[asked(6 * S, own("0.7"), S, over), asked(8 * S, fog("0.4"), S, 0)]].concat();
+        assert_eq!(undos(&run(make, &again))[3..], [(7 * S, 3, own("0.5").does()), (9 * S, 4, fog("0").does()), (9 * S, 4, own("0.5").does())], "over {over} ns");
+    }
+}
+
 /// The value that came last for a sender counts. So after a lasting value for all, a `for` of one sender goes back to that one, not to its older own one.
 fn back_to_the_value_for_all(make: Make) {
     let own = |to: &str| set(fog_of("lamp.a"), dec(to));
@@ -580,7 +594,7 @@ fn a_click_with_an_end(make: Make) {
     assert_eq!(seen.events, expected);
 }
 
-const RULES: [Rule; 26] = [
+const RULES: [Rule; 27] = [
     back_again,
     back_to_what_a_person_set,
     an_undo_before_a_new_event,
@@ -594,6 +608,7 @@ const RULES: [Rule; 26] = [
     a_value_for_all_goes_back,
     a_slope_for_all_goes_back,
     no_undo_for_nothing,
+    an_own_value_after_its_own_for,
     back_to_the_value_for_all,
     a_part_changes_its_own_port,
     the_order_of_one_instant,
@@ -686,6 +701,11 @@ mod product {
     #[ignore = "waits for W8a"]
     fn no_undo_for_nothing() {
         super::no_undo_for_nothing(&real);
+    }
+    #[test]
+    #[ignore = "waits for W8a"]
+    fn an_own_value_after_its_own_for() {
+        super::an_own_value_after_its_own_for(&real);
     }
     #[test]
     #[ignore = "waits for W8a"]
@@ -792,6 +812,7 @@ enum Wrong {
     UndoWithAnotherNumber,
     UndoForEverySender,
     BackToAnOlderOwnValue,
+    OwnForEndsTheOwnValue,
     NumbersAsAsked,
     NumbersByTheNameOnly,
     WordsInTheOrderOfTheType,
@@ -1020,7 +1041,9 @@ impl EventSource for Model {
             let (i, phase, verb) = match w {
                 Will::Undo(i, verb, to_all) => {
                     self.apply(&verb);
-                    if let (true, Verb::Set { on, .. }) = (to_all, &verb) {
+                    // The value is right, but nobody knows any more that it is the sender's own
+                    let forgets = self.wrong == Wrong::OwnForEndsTheOwnValue && matches!(&self.all[i].verb, Verb::Set { on, .. } if sender_of(on).is_some());
+                    if let (true, Verb::Set { on, .. }) = (to_all || forgets, &verb) {
                         self.now.retain(|(t, _)| t != on);
                     }
                     (i, Phase::Undo, verb)
@@ -1182,7 +1205,7 @@ fn a_right_source_passes() {
 
 #[test]
 fn every_wrong_source_is_caught() {
-    let cases: [(Wrong, Rule); 42] = [
+    let cases: [(Wrong, Rule); 43] = [
         (Wrong::NeverGoesBack, back_again),
         (Wrong::BackToTheProject, back_to_what_a_person_set),
         (Wrong::NewBeforeUndo, an_undo_before_a_new_event),
@@ -1220,6 +1243,7 @@ fn every_wrong_source_is_caught() {
         (Wrong::BackToAnOlderOwnValue, back_to_the_value_for_all),
         (Wrong::BackToAnOlderOwnValue, a_slope_for_all_goes_back),
         (Wrong::BackToAnOlderOwnValue, no_undo_for_nothing),
+        (Wrong::OwnForEndsTheOwnValue, an_own_value_after_its_own_for),
         (Wrong::NumbersAsAsked, numbers_of_one_instant),
         (Wrong::NumbersOfTheFile, numbers_of_one_instant),
         (Wrong::NumbersByTheNameOnly, numbers_of_one_instant),
