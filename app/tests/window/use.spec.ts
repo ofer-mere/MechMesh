@@ -54,6 +54,7 @@ test('a click on the map tells about the thing', async () => {
   await expect(page.locator('.card details[open] summary')).toContainText('eth')
   await expect(page.locator('.mine')).toContainText('both use 192.168.1.201')
   // The line itself, not its name: a point on it, a little way from the port.
+  await expect(page.locator('.react-flow__edge[data-id="link:front"]')).toHaveCount(1) // it is drawn after the boxes
   const eth = await page.locator('[data-port="lidar_front.eth"]').boundingBox()
   if (!eth) throw new Error('not on the page')
   await page.mouse.click(eth.x + eth.width + 14, eth.y + eth.height / 2)

@@ -1,7 +1,9 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { expect, test } from '@playwright/test'
 import { bigProject, read } from '../fixtures'
-import { APP, drawingGround, hold, middle, pictures, settled, spots, start } from './open'
+import { APP, between, drawingGround, hold, middle, pictures, settled, spots, start } from './open'
 
 test('300 parts open, and the map moves smoothly', async () => {
   const folder = test.info().outputPath('big')
@@ -116,5 +118,36 @@ test('300 parts: a box follows the mouse', async () => {
   if (!process.env['CI']) expect(places.middle).toBeLessThan(250) // wide on purpose, as above; measured 48 to 64 ms beside a build
   await expect.poll(() => ground.edits().length).toBe(1)
   expect(complaints).toEqual([])
+  await app.close()
+})
+
+// The sentence stands only from the moment the project is there until the parts list is there, at most 2 s. So the page
+// itself notes it, from before the project is opened: a test that looks from outside may come too late.
+test('a large project says that it is being drawn, before the map is there', async () => {
+  const { view, findings } = bigProject(300)
+  const port = view.parts[0]?.ports[0]
+  if (!port) throw new Error('no port to copy')
+  const ports = Array.from({ length: 24 }, (_, i) => ({ ...port, name: `p${i}` })) // more than 7,000 ports: large
+  view.parts = view.parts.map((p) => ({ ...p, ports }))
+  view.links = [] // their ends name ports that are gone now
+  const ground = drawingGround('drawing-large', { view: { ...view, layout: { parts: [], links: [] } }, findings, library: {} })
+  const root = resolve(ground.folder, '..')
+  // The parts list comes late, so that the map waits for it.
+  const bin = between(root, `if (process.argv[2] === 'library') await new Promise((done) => setTimeout(done, 6000))\nawait import(${JSON.stringify(pathToFileURL(`${APP}tests/stand-in/drawing.mjs`).href)})\n`)
+  mkdirSync(ground.env.MECHMESH_USER_DATA, { recursive: true })
+  writeFileSync(resolve(ground.env.MECHMESH_USER_DATA, 'recent-folders.json'), JSON.stringify([ground.folder]))
+  const { app, page } = await start(undefined, { ...ground.env, MECHMESH_BIN: bin })
+  await page.evaluate(() => {
+    const w = window as unknown as { said: { words: string; mapThere: boolean }[] }
+    w.said = []
+    new MutationObserver(() => {
+      const line = document.querySelector('.drawing-large')
+      if (line && w.said.length === 0) w.said.push({ words: line.textContent, mapThere: document.querySelector('.react-flow__node') !== null })
+    }).observe(document.body, { subtree: true, childList: true })
+  })
+  await page.locator('[data-recent="project"]').click()
+  await expect(page.locator('.react-flow__node').first()).toBeVisible({ timeout: 60_000 })
+  expect(await page.evaluate(() => (window as unknown as { said: unknown }).said)).toEqual([{ words: 'Drawing 300 parts. This takes some seconds…', mapThere: false }])
+  await expect(page.locator('.drawing-large')).toHaveCount(0)
   await app.close()
 })
