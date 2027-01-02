@@ -1,23 +1,15 @@
 /* noise.so: what stands beside the kernel of a board. Copyright 2026 the MechMesh authors.
  *
- * LICENCE: Apache-2.0, like the rest of MechMesh. Four facts matter for that choice; they also stand in README.md
- * beside this file, with the point that is open:
- *
- * (1) The PC's loader puts it into the process of the kernel, a GPL-2.0 program, with LD_PRELOAD; it is never
- *     loaded into the user's programs.
- * (2) It replaces functions of the C library that the kernel calls (getrandom, open, write, socket, connect,
- *     memfd_create, kill), no function of the kernel: random numbers from the seed; a memory file that the
- *     controller made; sockets that exist already; the heap at a fixed place; signals that are never broken off.
- * (3) It includes one header of Linux for user programs, linux/prctl.h, "GPL-2.0 WITH Linux-syscall-note", the
- *     exception for such headers.
- * (4) It lies in one archive with the built kernel, as a file of its own. Apache-2.0 beside GPL-2.0 rests on the
- *     two being separate works, which (1) to (3) speak for [argued, not legal advice].
+ * LICENCE: Apache-2.0, like the rest of MechMesh. The four facts that matter for that choice, and the point that is
+ * open, stand in README.md beside this file.
  *
  * What the starter of a board must do: switch the random placing of memory off (personality ADDR_NO_RANDOMIZE), or
- * the kernel starts itself a second time; hand over the descriptors below, open; and set these variables:
- *   MECHMESH_SEED     a number, 64 bits
+ * the kernel starts itself a second time; hand over the descriptors below, open; and set these variables. Each number
+ * is plain decimal; anything else counts as missing:
+ *   MECHMESH_SEED     0 to 18446744073709551615
  *   MECHMESH_MEMORY   descriptor of the board's memory file: full size ("mem="), sealed against shrinking and growing
- *   MECHMESH_SOCKETS  NAME=descriptor, with commas between: connected stream sockets. NAME is the path that the kernel is told
+ *   MECHMESH_SOCKETS  NAME=descriptor, with commas between: connected stream sockets, each for one use. NAME is the
+ *                     path that the kernel is told
  */
 #define _GNU_SOURCE
 #include <dlfcn.h>
@@ -47,7 +39,7 @@
 static uint64_t seed;
 static int memory = -1;                                 /* the descriptor that was handed over */
 static int unnamed = -1;                                /* the newest file without a name, until it gets its size */
-static const char *sockets = "";
+static char *sockets = "";                              /* the list; what may not be used (again) is crossed out in it */
 
 /* An error for a person: on the kernel's own output, which is the board's console. No memory is asked for here. */
 static void say(const char *what, const char *which)
@@ -58,6 +50,17 @@ static void say(const char *what, const char *which)
     int kept = errno;
     if (syscall(SYS_write, 2, line, n) < 0) { /* nobody listens */ }
     errno = kept;
+}
+
+/* A whole number in decimal, at most `most`, and nothing else up to `end` or the end of the text. */
+static int decimal(const char *text, char end, uint64_t most, uint64_t *value)
+{
+    const char *at = text;
+    for (*value = 0; *at >= '0' && *at <= '9'; at++) {
+        if (*value > (most - (*at - '0')) / 10) return 0;
+        *value = *value * 10 + (*at - '0');
+    }
+    return at > text && (!*at || *at == end);
 }
 
 /* 1. Random numbers from the seed. Linux feeds its own generator from here at the start; splitmix64, one byte a step. */
@@ -114,7 +117,16 @@ ssize_t write(int fd, const void *data, size_t length)
     return -1;
 }
 
-/* 4. Sockets that the controller has connected already. So the fence can refuse every new one. */
+/* 4. Sockets that the controller has connected already. So the fence can refuse every new one. A handed number is free
+ *    after its use and soon belongs to something else, so its name and its number are crossed out then. */
+#define EACH(entry) for (char *entry = sockets; entry; entry = strchr(entry, ','), entry = entry ? entry + 1 : 0)
+static int handed(const char *entry, const char *name)  /* its descriptor; -1: none, or the entry has another name */
+{
+    const char *is = memrchr(entry, '=', strcspn(entry, ","));
+    uint64_t fd;
+    if (!is || !decimal(is + 1, ',', INT32_MAX, &fd)) return -1;
+    return name && (strlen(name) != (size_t)(is - entry) || memcmp(name, entry, is - entry)) ? -1 : (int)fd;
+}
 int socket(int family, int type, int protocol)
 {
     (void)protocol;
@@ -128,13 +140,12 @@ int connect(int fd, const struct sockaddr *to, socklen_t length)
     char path[sizeof ((struct sockaddr_un *)to)->sun_path + 1] = "";
     if (to->sa_family == AF_UNIX && length > sizeof(sa_family_t))
         strncpy(path, ((const struct sockaddr_un *)to)->sun_path, sizeof path - 1);
-    size_t n = strlen(path);
-    for (const char *entry = sockets; n && entry; entry = strchr(entry, ','), entry = entry ? entry + 1 : 0)
-        if (!strncmp(entry, path, n) && entry[n] == '=') {
-            int handed = atoi(entry + n + 1);
-            if (dup3(handed, fd, O_CLOEXEC) < 0) { say("a socket that was handed over is not open: ", path); return -1; }
-            return close(handed), 0;
-        }
+    int from = -1;
+    EACH(entry) if (from < 0 && *path) from = handed(entry, path);
+    if (from >= 0 && dup3(from, fd, O_CLOEXEC) >= 0) {
+        EACH(entry) if (handed(entry, path) >= 0 || handed(entry, 0) == from) *entry = 1;
+        return close(from), 0;
+    }
     say("a socket was not handed over: ", path);
     errno = ENOENT;
     return -1;
@@ -171,7 +182,7 @@ static void heap_back(void)
     uintptr_t end = 0, now = (uintptr_t)sbrk(0);
     dl_iterate_phdr(program_end, &end);
     end = (end + 4095) & ~(uintptr_t)4095;
-    if (now - end < 1 << 20) return;                    /* it is there already */
+    if (now - end < 1 << 20) return;                    /* the kernel leaves a gap under 1 MB out of its count */
     char text[2048], *word;
     int fd = open("/proc/self/stat", O_RDONLY | O_CLOEXEC);
     ssize_t n = fd < 0 ? -1 : read(fd, text, sizeof text - 1);
@@ -191,10 +202,16 @@ static void heap_back(void)
 
 __attribute__((constructor)) static void begin(void)
 {
-    const char *s = getenv("MECHMESH_SEED"), *m = getenv("MECHMESH_MEMORY"), *l = getenv("MECHMESH_SOCKETS");
-    if (!s) { say("MECHMESH_SEED is not set, so no run could be repeated", ""); _exit(2); }
-    seed = strtoull(s, 0, 0);
-    if (m) memory = atoi(m);
+    char *s = getenv("MECHMESH_SEED"), *m = getenv("MECHMESH_MEMORY"), *l = getenv("MECHMESH_SOCKETS");
+    if (!s || !decimal(s, 0, UINT64_MAX, &seed)) { say("MECHMESH_SEED is missing or no whole number, so no run could be repeated", ""); _exit(2); }
+    uint64_t fd;
+    struct stat file;
+    if (m && decimal(m, 0, INT32_MAX, &fd) && !fstat(fd, &file) && S_ISREG(file.st_mode)) memory = fd;
     if (l) sockets = l;
+    EACH(entry) {                                       /* what is not there now must not be found there later */
+        int from = handed(entry, 0), kind = 0;
+        socklen_t length = sizeof kind;
+        if (from >= 0 && (getsockopt(from, SOL_SOCKET, SO_TYPE, &kind, &length) || kind != SOCK_STREAM)) *entry = 1;
+    }
     heap_back();
 }
