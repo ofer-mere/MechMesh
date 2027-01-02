@@ -274,7 +274,7 @@ fn what_cannot_be_a_frame_is_refused(can: &dyn Can) -> Found {
     // Different mistakes, different sentences.
     sentences.sort();
     sentences.dedup();
-    if found.is_empty() && sentences.len() < 5 {
+    if found.is_empty() && sentences.len() < 6 {
         found.push(format!("several mistakes have one sentence: {sentences:?}"));
     }
     let mut refused = |what: &str, answer: Result<u32, String>| {
