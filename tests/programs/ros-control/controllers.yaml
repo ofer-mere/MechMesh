@@ -1,0 +1,19 @@
+controller_manager:
+  ros__parameters:
+    update_rate: 200
+    joint_states: { type: joint_state_broadcaster/JointStateBroadcaster }
+    wheels: { type: diff_drive_controller/DiffDriveController }
+    arm: { type: joint_trajectory_controller/JointTrajectoryController }
+wheels:
+  ros__parameters:
+    left_wheel_names: [left]
+    right_wheel_names: [right]
+    wheel_separation: 0.4
+    wheel_radius: 0.1
+    publish_rate: 50.0
+    cmd_vel_timeout: 0.5
+arm:
+  ros__parameters:
+    joints: [j1, j2]
+    command_interfaces: [position]
+    state_interfaces: [position, velocity]

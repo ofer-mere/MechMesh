@@ -1,0 +1,17 @@
+<?xml version="1.0"?>
+<!-- Two wheels and two arm joints. The hardware is ros2_control's own stand-in: what is commanded is reported back. -->
+<robot name="wheel_and_arm">
+  <link name="base"/>
+  <link name="left_link"/> <link name="right_link"/> <link name="upper_arm"/> <link name="lower_arm"/>
+  <joint name="left" type="continuous"><parent link="base"/><child link="left_link"/><axis xyz="0 1 0"/><origin xyz="0 0.2 0"/></joint>
+  <joint name="right" type="continuous"><parent link="base"/><child link="right_link"/><axis xyz="0 1 0"/><origin xyz="0 -0.2 0"/></joint>
+  <joint name="j1" type="revolute"><parent link="base"/><child link="upper_arm"/><axis xyz="0 1 0"/><limit lower="-3" upper="3" effort="10" velocity="3"/></joint>
+  <joint name="j2" type="revolute"><parent link="upper_arm"/><child link="lower_arm"/><axis xyz="0 1 0"/><origin xyz="0 0 0.3"/><limit lower="-3" upper="3" effort="10" velocity="3"/></joint>
+  <ros2_control name="stand_in" type="system">
+    <hardware><plugin>mock_components/GenericSystem</plugin><param name="calculate_dynamics">true</param></hardware>
+    <joint name="left"><command_interface name="velocity"/><state_interface name="position"><param name="initial_value">0.0</param></state_interface><state_interface name="velocity"/></joint>
+    <joint name="right"><command_interface name="velocity"/><state_interface name="position"><param name="initial_value">0.0</param></state_interface><state_interface name="velocity"/></joint>
+    <joint name="j1"><command_interface name="position"/><state_interface name="position"><param name="initial_value">0.0</param></state_interface><state_interface name="velocity"/></joint>
+    <joint name="j2"><command_interface name="position"/><state_interface name="position"><param name="initial_value">0.0</param></state_interface><state_interface name="velocity"/></joint>
+  </ros2_control>
+</robot>
