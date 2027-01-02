@@ -213,3 +213,44 @@ fn a_folder_of_its_own() {
     assert_eq!(std::os::unix::fs::PermissionsExt::mode(&fs::metadata(&suite.folder).unwrap().permissions()) & 0o777, 0o700);
     fs::remove_dir_all(&suite.folder).unwrap();
 }
+
+/// Every part of the two robots is started again and then loses its power for 300 ms, each at a moment of its own that no rhythm has. No part crashes, and
+/// afterwards something arrives on every link that carries something all the time.
+#[test]
+fn every_part_of_a_robot_begins_again() {
+    let place = Place::new();
+    for name in ["arm-v1", "ground-robot-v1"] {
+        let example = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples").join(name);
+        let (folder, paths) = (place.0.join(name), example.join("paths"));
+        fs::create_dir_all(folder.join("paths")).unwrap();
+        for path in paths.is_dir().then(|| fs::read_dir(&paths).unwrap()).into_iter().flatten() {
+            let path = path.unwrap();
+            fs::copy(path.path(), folder.join("paths").join(path.file_name())).unwrap();
+        }
+        let (file, text) = (folder.join("project.yaml"), fs::read_to_string(example.join("project.yaml")).unwrap());
+        fs::write(&file, &text).unwrap();
+        let prepared = prepare(&file, &mut place.checker(), &Wishes { scenario: Some("stop".into()), ..Wishes::default() }, &Lists::default());
+        let system = prepared.unwrap_or_else(|why| panic!("{}", told(why))).system;
+
+        let parts: Vec<&str> = system.parts.iter().filter(|part| part.behaviour.is_some()).map(|part| part.name.as_str()).collect();
+        assert!(parts.len() >= 5, "{name}: {parts:?}");
+        let (mut events, mut at) = (String::new(), 1_000_000_123u64);
+        for what in ["restart: ", "for: 300ms, power_off: "] {
+            for part in &parts {
+                events += &format!("      - {{ at: {at}ns, {what}{part} }}\n");
+                at += 387_654_321;
+            }
+        }
+        let busy = system.links.iter().filter(|link| link.break_test.as_ref().is_some_and(|test| test.rises == mm_contract::Rises::WhileWorking));
+        let end = at + 3_000_000_000;
+        let tests: String =
+            busy.map(|link| format!("      {0}: {{ check: {0}.delivered, change: true, above: 0, must: at_end, during: [{at}ns, {end}ns] }}\n", link.name)).collect();
+        let scenario = format!("scenarios:\n  again:\n    duration: {end}ns\n    events:\n{events}    tests:\n{tests}");
+        fs::write(&file, text.replacen("scenarios:\n", &scenario, 1)).unwrap();
+
+        let (suite, _) = place.test(&folder, &TestWishes { scenarios: vec!["again".into()], ..TestWishes::default() });
+        let report = report(&suite, "again");
+        assert!(suite.passed, "{name}: {} {} {:#}", report["reason"], report["text"], report["tests"]);
+        assert_eq!(report["events"].as_array().map(Vec::len), Some(2 * parts.len()), "{name}");
+    }
+}
