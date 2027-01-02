@@ -1,5 +1,6 @@
 """Tests of measured.py with messages made by hand: python3 -m unittest discover -s tools/data"""
 import contextlib
+import hashlib
 import io
 import struct
 import tempfile
@@ -76,9 +77,64 @@ class Measured(unittest.TestCase):
         head = b'# Chipset: u-blox  ZED-F9P\n# "sernum":"12345","subtype1":"FWVER=HPG 1.32,PROTVER=27.31"\n$GPGGA,FWVER=NO\n'
         self.assertEqual(measured.named(head), ["Chipset: u-blox  ZED-F9P", "FWVER=HPG 1.32", "PROTVER=27.31"])
 
-    def test_an_empty_folder_is_a_mistake_and_not_a_result(self):
-        with tempfile.TemporaryDirectory() as folder, contextlib.redirect_stderr(io.StringIO()):
-            self.assertEqual(measured.main(Path(folder)), 2)
+    def test_a_dop_of_zero_is_no_reading(self):
+        zero = frame(1, 4, struct.pack("<I7H", 1000, 300, 250, 100, 0, 0, 90, 90))
+        self.assertIsNone(measured.accuracy(measured.read(pvt(1000, 3, 500) + zero + sat(1000, (0, 30, 50, True)))[0]))
+
+    def test_clock_with_and_without_a_fix(self):
+        def clk(tow, t, f):
+            return frame(1, 0x22, struct.pack("<IiiII", tow, -5, 7, t, f))
+
+        status = frame(1, 3, struct.pack("<IBBBBII", 2000, 0, 0, 0, 0, 0, 0))
+        sol = frame(1, 6, struct.pack("<IiHBB36x", 3000, 0, 0, 3, 1))
+        dead_reckoning = pvt(4000, 1, 0)
+        data = b"abc" + clk(1000, 22, 1572) + pvt(1000, 3, 0) + clk(2000, 77, 5661) + status + clk(3000, 22, 1572) + sol + clk(4000, 9, 9) + dead_reckoning + clk(5000, 1, 1)
+        self.assertEqual(measured.clock(data), {True: [(22, 1572, 3), (22, 1572, data.index(clk(3000, 22, 1572)))],
+                                                False: [(77, 5661, data.index(clk(2000, 77, 5661))), (9, 9, data.index(clk(4000, 9, 9)))]})
+
+
+class AllOrNothing(unittest.TestCase):
+    """Counts like "4 of 7" are printed for the whole set of recordings only."""
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.folder, self.files = Path(folder.name), [{"file": "orbits/day.rnx", "source": "igs", "sha256": "not looked at"}]
+        for name in ("recordings/a.log", "recordings/b.log", "clock/c.log"):
+            content = name.encode() + pvt(1000, 3, 500) + dop(1000) + sat(1000, (0, 30, 50, True))
+            (self.folder / name).parent.mkdir(exist_ok=True)
+            (self.folder / name).write_bytes(content)
+            self.files.append({"file": name, "source": "gpsd", "sha256": hashlib.sha256(content).hexdigest()})
+
+    def run_main(self):
+        out, self.err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(self.err):
+            return measured.main(self.folder, self.files), out.getvalue()
+
+    def test_the_whole_set_is_counted_and_the_clock_recordings_are_not_among_it(self):
+        code, said = self.run_main()
+        self.assertEqual(code, 0)
+        self.assertIn("h 2 of 2 at", said)
+
+    def test_a_missing_recording_is_named_and_nothing_is_counted(self):
+        for name in ("recordings/b.log", "clock/c.log"):
+            self.setUp()
+            (self.folder / name).unlink()
+            self.assertEqual(self.run_main(), (3, ""))
+            self.assertIn(name, self.err.getvalue())
+
+    def test_a_cut_recording_is_named_and_nothing_is_counted(self):
+        (self.folder / "recordings/b.log").unlink()
+        path = self.folder / "recordings/a.log"
+        path.write_bytes(path.read_bytes()[:-20])
+        self.assertEqual(self.run_main(), (1, ""))
+        self.assertIn("a.log", self.err.getvalue())
+
+    def test_recordings_in_which_nothing_can_be_counted(self):
+        for file in self.files[1:]:
+            (self.folder / file["file"]).write_bytes(b"nothing")
+            file["sha256"] = hashlib.sha256(b"nothing").hexdigest()
+        self.assertEqual(self.run_main()[0], 0)
 
 
 if __name__ == "__main__":

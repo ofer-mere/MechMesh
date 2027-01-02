@@ -29,6 +29,7 @@ One `.tar.gz` with the program, the app, `library/`, `python/` and `examples/`. 
 ```sh
 bash scripts/program-licences.sh > licences.txt                                    # licences of the Rust packages
 bash scripts/make-archive.sh target/release/mechmesh licences.txt out              # prints the path of the archive
+python3 tools/data/fetch.py                                                        # before it is given to others: must end with PASSED
 xvfb-run -a bash scripts/test-archive.sh out/*.tar.gz                              # unpacks it and runs the examples in the window
 ```
 

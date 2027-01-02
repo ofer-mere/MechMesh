@@ -58,9 +58,11 @@ jobs:
 
   data:
     name: "Data of other people: fetch it and check it"
-    # Three results. Passed. Failed: a file is not what the list says. Not run: a server did not answer; this does not
-    # stop a merge, but it stops a release, so the run shows a warning.
-    runs-on: ubuntu-latest
+    # Passed. Failed: a file is not what the list says, or this machine could not keep it. Not run: a server did not
+    # answer; this does not stop a merge, and the run shows a warning.
+    # The oldest system that we promise, for its Python 3.10.
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30 # fetch.py itself begins no new try after 15
     steps:
       - uses: actions/checkout@v4
       - name: The fetch script against a server on this machine
@@ -78,7 +80,7 @@ jobs:
           python3 -u tools/data/fetch.py | tee fetch.txt || code=$?
           tail -n 1 fetch.txt >> "$GITHUB_STEP_SUMMARY"
           if [ "$code" = 3 ]; then
-            echo "::warning title=Data not run::A server did not answer, so the comparison data is not complete. This stops a release."
+            echo "::warning title=Data not run::A server did not answer, so the comparison data is not complete and nothing was compared with it."
             exit 0
           fi
           [ "$code" = 0 ] && echo "complete=yes" >> "$GITHUB_OUTPUT"

@@ -4,7 +4,7 @@
 sources:
   - name: gpsd
     maker: the gpsd project, folder test/daemon of its source, commit 27ecdbcf5fad700033a28ff1faf8def0c454c9e6
-    licence: BSD-2-Clause. Each of the 17 files names it in its head, and the file COPYING of the project holds it
+    licence: BSD-2-Clause. Each of the 19 files names it in its head, and the file COPYING of the project holds it
     terms_read: https://gitlab.com/gpsd/gpsd/-/raw/27ecdbcf5fad700033a28ff1faf8def0c454c9e6/COPYING on 2027-01-02
     cite: recordings of the gpsd project, https://gpsd.io
     not_in_repository: the heads of the files hold names and mail addresses of the people who made the recordings
@@ -122,6 +122,21 @@ files:
     day: 2026 day 239
     bytes: 99605
     sha256: 605c14db9d4c685570b0d7b8463aa6cb55d364cda01c7506960582f5ee8547ed
+  # Two more recordings, only for the message NAV-CLOCK. The 17 under recordings/ are the ones that directions are compared with.
+  - file: clock/navisys-gr8013.log
+    source: gpsd
+    address: https://gitlab.com/gpsd/gpsd/-/raw/27ecdbcf5fad700033a28ff1faf8def0c454c9e6/test/daemon/navisys-gr8013.log
+    day: 2024 day 88
+    for: NAV-CLOCK with a fix, firmware SPG 3.01
+    bytes: 19614
+    sha256: 4e012de2cfe540bcf2cec41a9282808f6c26660ba2ca3952ff70a6f397a99815
+  - file: clock/navisys-gr701w.log
+    source: gpsd
+    address: https://gitlab.com/gpsd/gpsd/-/raw/27ecdbcf5fad700033a28ff1faf8def0c454c9e6/test/daemon/navisys-gr701w.log
+    day: 2024 day 88
+    for: NAV-CLOCK without a fix, u-blox 7
+    bytes: 33434
+    sha256: 9afef8c9f1d454a15c0245b8198c0f9cc1c779a91b6be7263107ab7c691ebc16
   - file: orbits/BRDC00IGS_R_20172000000_01D_MN.rnx
     source: igs-broadcast
     address: esa-gssc:/gnss/data/daily/2017/200/BRDC00IGS_R_20172000000_01D_MN.rnx.gz

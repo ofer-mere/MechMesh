@@ -4,6 +4,7 @@
     python3 tools/data/directions.py <gp.csv> > tools/data/directions-gps.csv
 
 <gp.csv> holds the orbits of CelesTrak (https://celestrak.org/NORAD/elements/gp.php?GROUP=gps-ops&FORMAT=csv). The
+policy https://celestrak.org/usage-policy.php asks to fetch them once and only when needed. The
 program Skyfield (MIT licence, from PyPI) turns them into directions. Our own sky has no part in this.
 """
 

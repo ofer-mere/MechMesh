@@ -2,11 +2,14 @@
 """What real u-blox receivers report, read from the fetched recordings. Standard library only.
 
     python3 tools/data/fetch.py
-    python3 tools/data/measured.py [folder with the recordings]
+    python3 tools/data/measured.py [folder that fetch.py filled]
 
 Prints, for every recording: the reported accuracy against the DOP and the signal, how it grows without a fix, the
 signal by elevation, the flags of a known time, and the texts of MON-VER. Then how many recordings agree. A value that
-few recordings show belongs in no definition. Exit: 0 printed, 2 no recordings.
+few recordings show belongs in no definition. The last table is NAV-CLOCK, from these and two more recordings.
+
+"4 of 7" means nothing when some recordings are missing. So every recording of manifest.yaml must be there and right;
+else nothing is counted. Ends with 0 printed, 1 a recording is not that of the list, 3 a recording is missing.
 """
 import collections
 import re
@@ -14,6 +17,8 @@ import statistics
 import struct
 import sys
 from pathlib import Path
+
+import fetch
 
 BANDS = (0, 15, 30, 45, 60, 75, 91)
 
@@ -70,7 +75,7 @@ def accuracy(epochs):
     rows, aided = [], 0
     for epoch in epochs.values():
         pvt, dop, used = epoch.get("pvt"), epoch.get("dop"), [cno for _, cno, use in epoch.get("sats", []) if use]
-        if pvt and dop and used and pvt["fix"] == 3 and dop["h"] <= 50:
+        if pvt and dop and used and pvt["fix"] == 3 and 0 < dop["h"] <= 50 and dop["v"] > 0 and dop["p"] > 0:
             rows.append((statistics.mean(used), pvt["h"] / dop["h"], pvt["v"] / dop["v"], pvt["s"] / dop["p"], pvt["time_ns"]))
             aided += bool(pvt["flags"] & 0xC0)  # position from the carrier phase, with a base station
     return (len(rows), aided, *map(statistics.median, zip(*rows))) if rows else None
@@ -101,6 +106,24 @@ def signal(epochs):
     return [(statistics.mean(seen[i]), len(seen[i])) if seen[i] else None for i in range(len(BANDS) - 1)]
 
 
+def clock(data):
+    """NAV-CLOCK with a 2D or 3D fix and without one: {True or False: [(tAcc ns, fAcc ps/s, byte of the message)]}."""
+    fixes, seen, at = {}, [], 0
+    for group, kind, body in frames(data):
+        place = {0x07: 20, 0x06: 10, 0x03: 4}.get(kind)  # where PVT, SOL and STATUS say which fix it is
+        if group == 1 and place and len(body) > place:
+            fixes[struct.unpack_from("<I", body)[0]] = body[place] in (2, 3, 4)
+        elif (group, kind) == (1, 0x22) and len(body) == 20:
+            at = data.find(b"\xb5\x62\x01\x22\x14\x00" + body, at)
+            seen.append((struct.unpack_from("<I", body)[0], *struct.unpack_from("<II", body, 12), at))
+            at += 1
+    out = {}
+    for tow, *row in seen:
+        if tow in fixes:
+            out.setdefault(fixes[tow], []).append(tuple(row))
+    return out
+
+
 def agree(values, width=0.15):
     """The largest group of values that lie within `width` of its own median: (how many, median)."""
     best = (0, None)
@@ -111,12 +134,29 @@ def agree(values, width=0.15):
     return best
 
 
-def main(folder):
-    paths = sorted(folder.glob("*.log"))
-    if not paths:
-        print(f"no recordings in {folder}: run fetch.py first", file=sys.stderr)
-        return 2
-    data = {path.stem: path.read_bytes() for path in paths}
+def recordings(folder, files):
+    """{name: content} of every recording in the list, or the number to end with."""
+    data, code = {}, fetch.PASSED
+    for file in files:
+        if file["source"] == "gpsd":
+            path = folder / file["file"]
+            if not path.is_file():
+                print(f"missing: {path}", file=sys.stderr)
+                code = code or fetch.NOT_RUN
+            elif fetch.sha256_of(path) != file["sha256"]:
+                print(f"not the file of the list: {path}", file=sys.stderr)
+                code = fetch.FAILED
+            else:
+                data[file["file"]] = path.read_bytes()
+    return code or data
+
+
+def main(folder, files=None):
+    every_one = recordings(folder, files or fetch.read_list((fetch.HERE / "manifest.yaml").read_text(encoding="utf-8"))[1])
+    if isinstance(every_one, int):
+        print("Nothing was counted. First run: python3 tools/data/fetch.py", file=sys.stderr)
+        return every_one
+    data = {Path(name).stem: content for name, content in sorted(every_one.items()) if name.startswith("recordings/")}
     all_of = {name: read(content) for name, content in data.items()}
     all_heads = {name: named(content) for name, content in data.items()}
     print("== reported accuracy, 3D fixes: epochs, of them by carrier phase, signal dB-Hz, h/HDOP m, v/VDOP m, speed/PDOP m/s, time ns")
@@ -132,7 +172,7 @@ def main(folder):
             text = ", ".join(f"{label} {n} of {len(rows)} at {mid:.2f}" for label, k in (("h", 3), ("v", 4), ("speed", 5)) for n, mid in [agree([r[k] for r in rows])])
             print(f"   without carrier phase, {low} to {high} dB-Hz, within 15 %: {text}")
     every = [row[6] for epochs, _, _ in all_of.values() if (row := accuracy(epochs))]
-    n, mid = agree(every)
+    n, mid = agree(every) if every else (0, float("nan"))
     print(f"   time accuracy, all recordings, within 15 %: {n} of {len(every)} at {mid:.0f} ns")
     print("== no fix: seconds, growth of the speed accuracy m/s2, largest speed m/s, h m, v m")
     for name, (epochs, _, _) in all_of.items():
@@ -163,8 +203,16 @@ def main(folder):
             print("    " + " | ".join(version))
         for kind, body in sorted(blocks.items()):
             print(f"    06 {kind:02x}, {len(body)} bytes: {body[:64].hex()}")
+    print("== NAV-CLOCK, tAcc ns / fAcc ps/s: messages, smallest and largest of each, the first pair that comes most often, the middle one by tAcc")
+    for name, content in sorted(every_one.items()):
+        for fix, rows in sorted(clock(content).items(), reverse=True):
+            (often, times), = collections.Counter(row[:2] for row in rows).most_common(1)
+            at = next(row[2] for row in rows if row[:2] == often)
+            middle = sorted(rows)[len(rows) // 2]
+            print(f"{Path(name).stem:28}{'with a fix' if fix else 'without'}: {len(rows)}, tAcc {min(r[0] for r in rows)} to {max(r[0] for r in rows)}, fAcc {min(r[1] for r in rows)} to "
+                  f"{max(r[1] for r in rows)}; {often[0]}/{often[1]} x{times} from byte {at}; {middle[0]}/{middle[1]} at byte {middle[2]}")
     return 0
 
 
 if __name__ == "__main__":
-    sys.exit(main(Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).parent / "fetched" / "recordings"))
+    sys.exit(main(Path(sys.argv[1]) if len(sys.argv) > 1 else fetch.HERE / "fetched"))
