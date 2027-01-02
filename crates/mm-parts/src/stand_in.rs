@@ -11,7 +11,8 @@
 //!
 //! **Requests:** exactly one may be under way at a port. On a port without a link, or whose plug is out, a request is still sent, and this part ends
 //! it itself at the times of [`Line::unanswered`]: `NoAddress`, or `QueueFull` if another one had not ended. When the plug is pulled, the one that
-//! the link had ends as `NoAddress` so long after the pull.
+//! the link had ends as `NoAddress` so long after the pull. Until such a request has ended the port is busy, also if the plug is back: then the link
+//! refuses the next one. A request that was refused never makes a port busy.
 
 use crate::common::{Shown, advanced, count, started};
 use crate::cyclic::Cyclic;
@@ -76,8 +77,20 @@ enum End {
     Link,
     /// The link, which refused it because it had another one. A pulled plug changes nothing about that.
     Refused,
-    /// This part, at this moment.
+    /// This part, at this moment: nobody was there.
     Here(Time),
+    /// This part, at this moment: it was refused, because the port had another one.
+    RefusedHere(Time),
+}
+
+impl End {
+    /// The moment, if this part ends it.
+    fn here(self) -> Option<Time> {
+        match self {
+            End::Here(at) | End::RefusedHere(at) => Some(at),
+            End::Link | End::Refused => None,
+        }
+    }
 }
 
 /// `t` plus so many nanoseconds. None: no run gets there.
@@ -153,22 +166,21 @@ impl Port {
         }
     }
 
-    /// Who will end a request that is asked now.
+    /// Who will end a request that is asked now, after what is due now has ended.
     fn end_of_the_next(&self, now: Time) -> End {
-        match self.unanswered.filter(|_| !(self.connected && self.inside)) {
-            Some(times) => {
-                let wait = if self.asked.is_empty() { times.no_address } else { times.queue_full };
-                End::Here(after(now, wait).unwrap_or(Time::MAX))
-            }
-            // What this part ends itself is no longer in the link
-            None if self.asked.iter().any(|asked| asked.end == End::Link) => End::Refused,
-            None => End::Link,
+        let busy = self.asked.iter().any(|asked| matches!(asked.end, End::Link | End::Here(_)));
+        let at = |wait| after(now, wait).unwrap_or(Time::MAX);
+        match (self.unanswered.filter(|_| !(self.connected && self.inside)), busy) {
+            (Some(times), false) => End::Here(at(times.no_address)),
+            (Some(times), true) => End::RefusedHere(at(times.queue_full)),
+            (None, false) => End::Link,
+            (None, true) => End::Refused,
         }
     }
 
     /// The link or a device says how a request ended. False: no such request waits for a word from there.
     fn ended(&mut self, id: Count, status: Status) -> bool {
-        let Some(place) = self.asked.iter().position(|asked| asked.id == id && !matches!(asked.end, End::Here(_))) else { return false };
+        let Some(place) = self.asked.iter().position(|asked| asked.id == id && asked.end.here().is_none()) else { return false };
         self.asked.remove(place);
         self.errors += u64::from(status != Status::Ok);
         true
@@ -176,7 +188,7 @@ impl Port {
 
     fn end_what_is_due(&mut self, now: Time) {
         let before = self.asked.len();
-        self.asked.retain(|asked| !matches!(asked.end, End::Here(at) if at <= now));
+        self.asked.retain(|asked| asked.end.here().is_none_or(|at| at > now));
         self.errors += (before - self.asked.len()) as u64;
     }
 
@@ -288,7 +300,7 @@ impl StandIn {
             done.sent.push(Sending::new(&**name, now, offer));
         }
         self.say(&mut done, now);
-        let ends = self.ports.values().flat_map(|port| &port.asked).filter_map(|asked| if let End::Here(at) = asked.end { Some(at) } else { None });
+        let ends = self.ports.values().flat_map(|port| &port.asked).filter_map(|asked| asked.end.here());
         if let Some(wake) = self.entries.iter().filter_map(|entry| entry.times.next()).chain(ends).min() {
             done.next = Next::Wake(wake);
         }
@@ -327,5 +339,56 @@ impl Part for StandIn {
             }
         }
         advanced(advance, Ok(self.turn(advance.part, advance.time)))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use mm_contract::I2cLine;
+    use mm_types::BitRate;
+
+    /// 100 kHz: nobody answers after 110,000 ns, and a second request is refused after 1,000.
+    fn port() -> Port {
+        Port::new(&PortSpec::new("i2c", true, Some(Line::I2c(I2cLine::controller(BitRate::new(100_000).unwrap())))))
+    }
+
+    fn asks(port: &mut Port, now: u64) -> End {
+        let now = Time::new(now).unwrap();
+        port.end_what_is_due(now);
+        let end = port.end_of_the_next(now);
+        port.asked.push(Asked { id: Count::from(now.ns() as u32), end });
+        end
+    }
+
+    /// The third request comes after the end of the first one and before the end of the second one, which was refused.
+    #[test]
+    fn a_refused_request_keeps_no_port_busy() {
+        let mut port = port();
+        let at = |ns| Time::new(ns).unwrap();
+        port.plug(false, Time::ZERO);
+        assert!(asks(&mut port, 0) == End::Here(at(110_000)));
+        assert!(asks(&mut port, 109_500) == End::RefusedHere(at(110_500)));
+        assert!(asks(&mut port, 110_200) == End::Here(at(220_200)));
+        port.end_what_is_due(at(220_200));
+        assert_eq!((port.errors, port.asked.len()), (3, 0));
+    }
+
+    /// The plug is back, but the first request has not ended: the link refuses the next one, and a second pull changes nothing for that.
+    #[test]
+    fn busy_also_when_the_plug_is_back() {
+        let mut port = port();
+        let at = |ns| Time::new(ns).unwrap();
+        assert!(asks(&mut port, 0) == End::Link);
+        port.plug(false, at(10_000));
+        port.plug(true, at(20_000));
+        assert!(asks(&mut port, 119_999) == End::Refused);
+        port.plug(false, at(119_999));
+        assert!(port.asked[0].end == End::Here(at(120_000)) && port.asked[1].end == End::Refused);
+        port.plug(true, at(119_999));
+        assert!(asks(&mut port, 120_000) == End::Link, "free in the instant of the end");
+        // The word of the link about the refused one still has its request
+        assert!(port.ended(Count::from(119_999_u32), Status::QueueFull));
+        assert_eq!((port.errors, port.asked.len()), (2, 1));
     }
 }

@@ -285,10 +285,11 @@ class Part:
             if isinstance(x, bool) or not isinstance(x, int) or not 0 <= x < limit:
                 raise ValueError(f"{x!r} is not {name}")
         number, self._asked = self._asked, self._asked + 1
-        busy = any(key[0] == port and key not in self._set for key in self._waiting)
+        alone = self._alone.get(port, 0) > self.now_ns  # the port is busy until that request has ended, also if its plug is back
+        busy = alone or any(key[0] == port and key not in self._set for key in self._waiting)
         self._waiting[port, number] = fn
         if not self.ports[port]["connected"] or not self.ports[port].get("plugged", True):
-            if self._alone.get(port, 0) > self.now_ns:
+            if alone:
                 self._end_alone(port, number, "queue_full", self.now_ns + _REFUSED_AFTER_NS)
             else:
                 self._nobody_answers(port, number)
