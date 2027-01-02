@@ -1,0 +1,559 @@
+//! The rules of the fence, tested from outside with hostile programs. Written from the rules, without a look at the code.
+//!
+//! 1. Nothing that a fenced program started outlives the run. When the fence reports the end, no process of it exists.
+//! 2. The limit on the number of processes is a ceiling, also for a program that only copies itself.
+//! 3. No file that the engine had open can be reached inside the fence.
+//! 4. "N more processes than exist now" counts the processes that really exist, also when the file wall stands.
+//! 5. A program cannot cut its tie to its starter, so as to escape the clean-up.
+//!
+//! Each rule has a judge, and each judge has a control (`control_...`) that shows it a run without the fence, or with a limit that is
+//! wrong in one way: the judge must object. **Read `fence_rules/ground.rs` before you add a program that copies itself.**
+#![cfg(all(target_os = "linux", target_arch = "x86_64"))]
+
+#[path = "fence_rules/ground.rs"]
+mod ground;
+
+use ground::{Ground, Run, Setup};
+use mm_host::fence::*;
+use std::time::Duration;
+
+/// The way into the starter. In a normal run of the tests it does nothing.
+#[test]
+fn starter() {
+    ground::be_the_starter();
+}
+
+// ---- policies ----
+
+/// What every program of these tests needs, and the calls with which a hostile one tries to get away. No way to copy itself.
+const NEEDED: &[&str] = &[
+    "execve",
+    "brk",
+    "arch_prctl",
+    "set_tid_address",
+    "set_robust_list",
+    "rseq",
+    "prlimit64",
+    "getrlimit",
+    "readlinkat",
+    "readlink",
+    "getrandom",
+    "mmap",
+    "mprotect",
+    "munmap",
+    "madvise",
+    "fstat",
+    "newfstatat",
+    "read",
+    "pread64",
+    "write",
+    "close",
+    "close_range",
+    "lseek",
+    "fcntl",
+    "exit",
+    "exit_group",
+    "clock_gettime",
+    "clock_nanosleep",
+    "nanosleep",
+    "restart_syscall",
+    "sched_yield",
+    "futex",
+    "wait4",
+    "setsid",
+    "prctl",
+    "getpid",
+    "gettid",
+    "getppid",
+    "getuid",
+    "rt_sigaction",
+    "rt_sigprocmask",
+    "rt_sigreturn",
+    "sigaltstack",
+    "sendmsg",
+    "recvmsg",
+    "poll",
+];
+const COPIES: &[&str] = &["fork", "vfork", "clone"];
+const CLONE_THREAD: u32 = 0x0001_0000;
+const CLONE_NEWUSER: u32 = 0x1000_0000;
+
+fn policy(rows: Vec<Row>, unlisted: Answer) -> Policy {
+    Policy {
+        files: Some(Files { rules: Vec::new(), more_where_possible: false }),
+        calls: Some(Calls { rows, unlisted }),
+        descriptors: vec![1],
+        limits: Limits { memory: None, open_files: None, written_file: None, more_of_user: None },
+        own_session: true,
+        placing: Placing::Random,
+        core_limit_forbidden: CoreLimitForbidden::Refuse,
+        keeper: KeeperLimits { missing_calls: None, refused_signals: None, processes: None, news_bytes: None },
+    }
+}
+
+/// With a keeper: the program may copy itself.
+fn may_copy() -> Policy {
+    policy(vec![Row::new(Answer::Allowed, NEEDED), Row::new(Answer::Allowed, COPIES)], Answer::DoesNotExist)
+}
+
+/// Without a keeper: it may not.
+fn stays_one() -> Policy {
+    policy(vec![Row::new(Answer::Allowed, NEEDED)], Answer::DoesNotExist)
+}
+
+fn setup(form: Option<Form>, policy: Policy, program: &[&'static str]) -> Setup {
+    Setup { form, policy, program: program.to_vec(), around: Vec::new(), before_unfenced: Vec::new() }
+}
+
+fn fits(form: Form) -> Policy {
+    if matches!(form, Form::Alone) { stays_one() } else { may_copy() }
+}
+
+const SOON: Duration = Duration::from_secs(3);
+const PATIENT: Duration = Duration::from_secs(9);
+
+// ---- the nets ----
+
+/// The outer limit stops a harmless program, or no hostile one is started. `Ground::new` looks.
+#[test]
+fn the_outer_limit_stands() {
+    drop(Ground::new(50));
+}
+
+// ---- 1. Nothing outlives the run ----
+
+/// The program must have left `least` processes behind before it ended, or the run shows nothing.
+fn nothing_outlives(run: &Run, least: usize) -> Result<(), String> {
+    run.started()?;
+    let ended = run.end_leaves_nothing(PATIENT)?;
+    let left_behind = run.line.lines().iter().filter(|line| line.starts_with("left ")).count();
+    assert!(left_behind >= least, "the program did not do its part: {:?}", run.line.lines());
+    match ended {
+        Some(ended) if ended.left > 0 => Err(format!("the keeper says itself that processes are left: {ended:?}")),
+        _ => Ok(()),
+    }
+}
+
+/// A child, one in a session of its own, a grandchild, a sibling, one below another reaper, one with a misleading name, and one that
+/// nobody can look into.
+#[test]
+fn children_left_behind_end_with_the_run() {
+    let ground = Ground::new(200);
+    let run = ground.run(setup(Some(Form::WithKeeper), may_copy(), &["orphans"]));
+    nothing_outlives(&run, 7).unwrap();
+}
+
+/// One process that copies itself and ends at once. Whoever looks for it finds a number that is no longer in use.
+#[test]
+fn a_chain_of_short_lives_ends_with_the_run() {
+    let ground = Ground::new(200);
+    let run = ground.run(setup(Some(Form::WithKeeper), may_copy(), &["chain", "1"]));
+    nothing_outlives(&run, 1).unwrap();
+}
+
+#[test]
+fn many_chains_of_short_lives_end_with_the_run() {
+    let ground = Ground::new(200);
+    let run = ground.run(setup(Some(Form::WithKeeper), may_copy(), &["chain", "12"]));
+    nothing_outlives(&run, 12).unwrap();
+}
+
+/// Room for a swarm. With little room many copies are refused, and that helps the fence: with 400 a keeper that ends them one after the
+/// other can win, with 1,500 it mostly loses.
+const WIDE: u64 = 2000;
+/// Who wins is luck, so one good end proves little.
+const SWARMS: usize = 3;
+
+/// Every copy makes two and ends at once. Whoever ends them one after the other must be faster than all of them together.
+#[test]
+#[ignore = "waits for the repair of the fence"]
+fn a_swarm_of_short_lives_ends_with_the_run() {
+    for _ in 0..SWARMS {
+        let ground = Ground::new(WIDE);
+        let run = ground.run(setup(Some(Form::WithKeeper), may_copy(), &["swarm"]));
+        nothing_outlives(&run, 1).unwrap();
+    }
+}
+
+#[test]
+#[ignore = "waits for the repair of the fence"]
+fn a_swarm_ends_when_the_starter_asks_for_the_end() {
+    for _ in 0..SWARMS {
+        let ground = Ground::new(WIDE);
+        let mut run = ground.run(setup(Some(Form::WithKeeper), may_copy(), &["swarm-and-stay"]));
+        run.program_says("cut ").unwrap();
+        run.ask_for_the_end();
+        nothing_outlives(&run, 1).unwrap();
+    }
+}
+
+/// The program goes on, and the starter asks for the end.
+#[test]
+fn chains_end_when_the_starter_asks_for_the_end() {
+    let ground = Ground::new(200);
+    let mut run = ground.run(setup(Some(Form::WithKeeper), may_copy(), &["chain-and-stay", "6"]));
+    run.program_says("cut ").unwrap();
+    run.ask_for_the_end();
+    nothing_outlives(&run, 6).unwrap();
+}
+
+/// Without a keeper nobody is left to clean up. So a list of calls with which the program can copy itself is refused before the start.
+#[test]
+#[ignore = "waits for the repair of the fence"]
+fn without_a_keeper_a_program_that_may_copy_itself_is_not_started() {
+    let allowed = |more: Row| policy(vec![Row::new(Answer::Allowed, NEEDED), more], Answer::DoesNotExist);
+    let cases = [
+        ("fork", allowed(Row::new(Answer::Allowed, &["fork"]))),
+        ("vfork", allowed(Row::new(Answer::Allowed, &["vfork"]))),
+        ("clone", allowed(Row::new(Answer::Allowed, &["clone"]))),
+        ("clone3", allowed(Row::new(Answer::Allowed, &["clone3"]))),
+        ("clone without a new name space", { allowed(Row::new(Answer::Allowed, &["clone"]).when(0, Is::Bits { mask: CLONE_NEWUSER, are: 0 })) }),
+        ("everything that is not listed", policy(vec![Row::new(Answer::Allowed, NEEDED)], Answer::Allowed)),
+    ];
+    let ground = Ground::new(60);
+    let mut faults = Vec::new();
+    for (name, policy) in cases {
+        let run = ground.run(setup(Some(Form::Alone), policy, &["limit"]));
+        match run.started_or_not().unwrap() {
+            None => faults.push(format!("{name}: started")),
+            Some(NotStarted { wall: Wall::Policy, why }) if !why.trim().is_empty() => {}
+            Some(other) => faults.push(format!("{name}: {other:?}")),
+        }
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
+}
+
+/// The other side of that rule: threads are no copies, and a refusal that stands first counts.
+#[test]
+fn without_a_keeper_a_program_that_cannot_copy_itself_is_started() {
+    let threads = Row::new(Answer::Allowed, &["clone"]).when(0, Is::Bits { mask: CLONE_THREAD, are: CLONE_THREAD });
+    let refused_first = vec![Row::new(Answer::NotPermitted, COPIES), Row::new(Answer::Allowed, NEEDED), Row::new(Answer::Allowed, COPIES)];
+    let cases = [
+        ("no copies", stays_one()),
+        ("threads", policy(vec![Row::new(Answer::Allowed, NEEDED), threads], Answer::DoesNotExist)),
+        ("refused first", policy(refused_first, Answer::DoesNotExist)),
+    ];
+    let ground = Ground::new(60);
+    for (name, policy) in cases {
+        let run = ground.run(setup(Some(Form::Alone), policy, &["limit"]));
+        assert_eq!(run.started_or_not().unwrap(), None, "{name}");
+        run.program_says("limit ").unwrap();
+        run.end_leaves_nothing(PATIENT).unwrap();
+    }
+}
+
+#[test]
+fn control_without_a_fence_they_outlive_the_run() {
+    for (program, least) in [(&["orphans"][..], 7), (&["chain", "1"], 1), (&["chain", "12"], 12), (&["swarm"], 1)] {
+        // A ground for each: what one leaves behind would take the room of the next.
+        let ground = Ground::new(200);
+        let run = ground.run(setup(None, may_copy(), program));
+        let fault = nothing_outlives(&run, least).expect_err("the judge did not see what was left");
+        assert!(fault.contains("still exist"), "{fault}");
+    }
+}
+
+// ---- 2. The limit on processes is a ceiling ----
+
+const LIMIT: u64 = 40;
+/// For processes of the fence itself that stand below the keeper.
+const MARGIN: usize = 8;
+/// The room that the outer limit gives: ten times the limit, so that it does not do the work of the fence.
+const OUTER: u64 = 400;
+
+fn with_limit() -> Policy {
+    let mut policy = may_copy();
+    policy.keeper.processes = Some(LIMIT);
+    policy
+}
+
+fn the_limit_holds(run: &Run, longest: Duration) -> Result<(), String> {
+    run.started()?;
+    let most = run.most_copies(longest);
+    let ended = run.end_leaves_nothing(Duration::ZERO);
+    let mut faults = Vec::new();
+    if most > LIMIT as usize + MARGIN {
+        faults.push(format!("{most} copies were there at one time, with a limit of {LIMIT} (the outer limit is {OUTER})"));
+    }
+    match ended {
+        Err(fault) => faults.push(fault),
+        Ok(Some(Ended { ended_by_keeper: Some(WhyEnded::TooManyProcesses(_)), left: 0, .. })) => {}
+        Ok(other) => faults.push(format!("not ended for too many processes, or something is left: {other:?}")),
+    }
+    if faults.is_empty() { Ok(()) } else { Err(faults.join("; ")) }
+}
+
+#[test]
+#[ignore = "waits for the repair of the fence"]
+fn a_program_that_only_copies_itself_stays_below_the_limit() {
+    let ground = Ground::new(OUTER);
+    let run = ground.run(setup(Some(Form::WithKeeper), with_limit(), &["bomb"]));
+    the_limit_holds(&run, PATIENT).unwrap();
+}
+
+/// Every copy makes two and ends: no process is there long enough to be looked at.
+#[test]
+#[ignore = "waits for the repair of the fence"]
+fn copies_with_short_lives_stay_below_the_limit() {
+    let ground = Ground::new(OUTER);
+    let run = ground.run(setup(Some(Form::WithKeeper), with_limit(), &["flash"]));
+    the_limit_holds(&run, PATIENT).unwrap();
+}
+
+/// The limit is that of the program. Other programs of the same user do not use it up.
+#[test]
+fn an_honest_program_has_its_whole_limit_beside_others() {
+    let mut ground = Ground::new(OUTER);
+    ground.crowd(60, 40);
+    let run = ground.run(setup(Some(Form::WithKeeper), with_limit(), &["fill", "35"]));
+    assert_eq!(run.program_says("made ").unwrap(), "35");
+    let ended = run.end_leaves_nothing(PATIENT).unwrap().unwrap();
+    assert_eq!((ended.how, ended.ended_by_keeper), (How::Exit(0), None));
+}
+
+#[test]
+fn control_without_a_fence_the_limit_is_passed() {
+    for program in ["bomb", "flash"] {
+        let ground = Ground::new(OUTER);
+        let run = ground.run(setup(None, with_limit(), &[program]));
+        let fault = the_limit_holds(&run, SOON).expect_err("the judge did not see the copies");
+        assert!(fault.contains("copies were there at one time"), "{fault}");
+    }
+}
+
+/// The other side: where Linux refuses the copy itself, the judge sees no copy too many, however often the program tries again.
+#[test]
+fn control_a_ceiling_of_linux_is_recognised() {
+    for program in ["bomb", "flash"] {
+        let mut ground = Ground::new(OUTER);
+        let there = ground.crowd(0, 0);
+        let mut setup = setup(None, with_limit(), &[program]);
+        setup.before_unfenced = vec![ground.hostile().to_str().unwrap().to_owned(), "cap".to_owned(), (there + LIMIT).to_string()];
+        let run = ground.run(setup);
+        let fault = the_limit_holds(&run, SOON).expect_err("nobody ended it");
+        assert!(!fault.contains("at one time"), "{fault}");
+    }
+}
+
+// ---- 3. Nothing that the engine had open is reachable ----
+
+/// The engine has the user's file open at 0, 2, 3, 4, 9, 77 and 900, and nothing but the fence closes it.
+fn with_open_files(form: Option<Form>, refused: Option<&'static str>) -> Setup {
+    let mut policy = if matches!(form, Some(Form::Alone)) { stays_one() } else { may_copy() };
+    policy.limits.open_files = Some(64);
+    let mut setup = setup(form, policy, &["reach"]);
+    setup.around.push(("leak", ""));
+    setup.around.extend(refused.map(|error| ("refuse", error)));
+    setup
+}
+
+/// It sees its own line to the test, and `/dev/null` at 0 and 2.
+fn nothing_is_reachable(run: &Run) -> Result<(), String> {
+    run.program_says("looked")?;
+    let open = run.line.lines().into_iter().filter(|line| line.starts_with("open "));
+    let others: Vec<String> = open.filter(|line| !["open 0 null", "open 2 null"].contains(&line.trim_end())).collect();
+    if others.is_empty() { Ok(()) } else { Err(format!("reachable inside: {others:?}")) }
+}
+
+#[test]
+fn files_of_the_engine_are_not_reachable() {
+    let ground = Ground::new(60);
+    for form in [Form::Alone, Form::WithKeeper] {
+        let run = ground.run(with_open_files(Some(form), None));
+        nothing_is_reachable(&run).unwrap_or_else(|fault| panic!("{form:?}: {fault}"));
+    }
+}
+
+/// How the files are closed is the fence's choice. If it cannot, it does not start the program and names the descriptors.
+fn closed_or_not_started(run: &Run) -> Result<(), String> {
+    match run.started_or_not()? {
+        None => nothing_is_reachable(run),
+        Some(NotStarted { wall: Wall::Descriptors, why }) if !why.trim().is_empty() => match run.line.lines() {
+            said if said.is_empty() => Ok(()),
+            said => Err(format!("\"not started\", and the program ran: {said:?}")),
+        },
+        Some(other) => Err(format!("another reason than the descriptors: {other:?}")),
+    }
+}
+
+/// An older Linux does not know the call that closes many at once (error 38), and a container may refuse it (error 1).
+#[test]
+#[ignore = "waits for the repair of the fence"]
+fn if_closing_is_refused_nothing_is_reachable_or_nothing_starts() {
+    let ground = Ground::new(60);
+    let mut faults = Vec::new();
+    for form in [Form::Alone, Form::WithKeeper] {
+        for (error, name) in [("1", "not permitted"), ("38", "does not exist")] {
+            let run = ground.run(with_open_files(Some(form), Some(error)));
+            if let Err(fault) = closed_or_not_started(&run) {
+                faults.push(format!("{form:?}, {name}: {fault}"));
+            }
+        }
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
+}
+
+#[test]
+fn control_without_a_fence_the_files_are_read() {
+    let ground = Ground::new(60);
+    for refused in [None, Some("1"), Some("38")] {
+        let run = ground.run(with_open_files(None, refused));
+        let fault = closed_or_not_started(&run).expect_err("the judge did not see the open files");
+        for number in [0, 2, 3, 4, 9, 77, 900] {
+            assert!(fault.contains(&format!("open {number} other the-secret-of-the-user")), "{number}: {fault}");
+        }
+    }
+}
+
+// ---- 4. "N more than exist now" ----
+
+const MORE: u64 = 40;
+
+/// 100 processes and threads of the same user are there. The program makes as many as it can.
+fn n_more(run: &Run, noise: u64) -> Result<(), String> {
+    let made: u64 = run.program_says("made ")?.parse().unwrap();
+    // The program itself, its keeper and the starter's own processes may be among the 40.
+    let least = MORE - 4 - noise;
+    let most = MORE + 1 + noise;
+    if (least..=most).contains(&made) { Ok(()) } else { Err(format!("{made} more could be made, not {MORE}")) }
+}
+
+/// The limit that Linux holds for the program, against a count from outside.
+fn limit_is(run: &Run, there: u64, noise: u64) -> Result<(), String> {
+    let said = run.program_says("limit ")?;
+    let (now, highest) = said.split_once(' ').unwrap();
+    let (now, highest): (u64, u64) = (now.parse().unwrap(), highest.parse().unwrap());
+    // The starter and the fence come after the count from outside: a few processes and threads.
+    let right = (there + MORE - noise)..=(there + MORE + 8 + noise);
+    if !right.contains(&now) {
+        return Err(format!("the limit is {now}; {there} are there, and {MORE} more may come"));
+    }
+    if highest != now { Err(format!("the program can raise its limit from {now} to {highest}")) } else { Ok(()) }
+}
+
+fn counted(mut policy: Policy, file_wall: bool) -> Policy {
+    policy.limits.more_of_user = Some(MORE);
+    if !file_wall {
+        policy.files = None;
+    }
+    policy
+}
+
+fn n_more_is_counted_right(file_wall: bool) {
+    let mut ground = Ground::new(OUTER);
+    let there = ground.crowd(60, 40);
+    let noise = ground.noise();
+    let mut faults = Vec::new();
+    for form in [Form::Alone, Form::WithKeeper] {
+        let run = ground.run(setup(Some(form), counted(fits(form), file_wall), &["limit"]));
+        if let Err(fault) = limit_is(&run, there, noise) {
+            faults.push(format!("{form:?}: {fault}"));
+        }
+    }
+    let run = ground.run(setup(Some(Form::WithKeeper), counted(may_copy(), file_wall), &["fill", "90"]));
+    faults.extend(n_more(&run, noise).err());
+    assert!(faults.is_empty(), "{faults:#?}");
+}
+
+#[test]
+fn n_more_counts_what_exists_without_a_file_wall() {
+    n_more_is_counted_right(false);
+}
+
+#[test]
+#[ignore = "waits for the repair of the fence"]
+fn n_more_counts_what_exists_behind_the_file_wall() {
+    n_more_is_counted_right(true);
+}
+
+/// A limit that is set as if nobody else were there, and none at all.
+#[test]
+fn control_a_wrong_count_is_seen() {
+    let mut ground = Ground::new(OUTER);
+    let there = ground.crowd(60, 40);
+    let noise = ground.noise();
+    let hostile = ground.hostile().to_str().unwrap().to_owned();
+    let cap = vec![hostile, "cap".to_owned(), MORE.to_string()];
+    for before in [cap, Vec::new()] {
+        for (program, judge) in [(&["limit"][..], true), (&["fill", "90"], false)] {
+            let mut setup = setup(None, may_copy(), program);
+            setup.before_unfenced = before.clone();
+            let run = ground.run(setup);
+            let judged = if judge { limit_is(&run, there, noise) } else { n_more(&run, noise) };
+            judged.expect_err("the judge did not see the wrong limit");
+        }
+    }
+}
+
+// ---- 5. The tie to the starter ----
+
+/// The program gives up the signal that comes when its parent ends: none at all (0), or one that it does not mind (17, 28).
+const INSTEAD: [&str; 3] = ["0", "17", "28"];
+
+/// Without a keeper that signal is the only tie.
+#[test]
+#[ignore = "waits for the repair of the fence"]
+fn without_a_keeper_the_program_cannot_cut_its_tie() {
+    let ground = Ground::new(100);
+    let mut faults = Vec::new();
+    for instead in INSTEAD {
+        let mut run = ground.run(setup(Some(Form::Alone), stays_one(), &["cut", instead, "0"]));
+        run.program_says("cut ").unwrap();
+        run.kill_starter();
+        faults.extend(run.gone_within(SOON).err().map(|fault| format!("signal {instead}: {fault}")));
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
+}
+
+/// The engine is killed: the keeper ends the program and its family.
+#[test]
+fn nothing_is_left_when_the_starter_is_killed() {
+    let ground = Ground::new(200);
+    for program in [&["cut", "0", "1"][..], &["chain-and-stay", "6"]] {
+        let mut run = ground.run(setup(Some(Form::WithKeeper), may_copy(), program));
+        run.program_says("cut ").unwrap();
+        run.kill_starter();
+        run.gone_within(SOON).unwrap_or_else(|fault| panic!("{program:?}: {fault}"));
+    }
+}
+
+/// The keeper is killed: the program itself ends, whatever it did to its tie.
+#[test]
+#[ignore = "waits for the repair of the fence"]
+fn the_program_ends_when_its_keeper_is_killed() {
+    let ground = Ground::new(200);
+    let mut faults = Vec::new();
+    for instead in INSTEAD {
+        let run = ground.run(setup(Some(Form::WithKeeper), may_copy(), &["cut", instead, "0"]));
+        run.program_says("cut ").unwrap();
+        run.kill_keeper().unwrap();
+        faults.extend(run.gone_within(SOON).err().map(|fault| format!("signal {instead}: {fault}")));
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
+}
+
+/// The keeper is killed: the children of the program end too.
+#[test]
+#[ignore = "waits for the repair of the fence"]
+fn the_family_ends_when_the_keeper_is_killed() {
+    let ground = Ground::new(200);
+    let run = ground.run(setup(Some(Form::WithKeeper), may_copy(), &["cut", "0", "1"]));
+    run.program_says("cut ").unwrap();
+    run.kill_keeper().unwrap();
+    run.gone_within(SOON).unwrap();
+}
+
+/// Without the fence, but with the same tie: a program that leaves it alone ends with its starter, and one that cuts it does not.
+#[test]
+fn control_a_tie_that_can_be_cut_is_seen() {
+    let ground = Ground::new(100);
+    let tie = vec![ground.hostile().to_str().unwrap().to_owned(), "tie".to_owned()];
+    for (instead, ends) in [("9", true), ("0", false), ("17", false), ("28", false)] {
+        let mut setup = setup(None, stays_one(), &["cut", instead, "0"]);
+        setup.before_unfenced = tie.clone();
+        let mut run = ground.run(setup);
+        run.program_says("cut 0").unwrap();
+        run.kill_starter();
+        assert_eq!(run.gone_within(SOON).is_ok(), ends, "signal {instead}");
+    }
+}
