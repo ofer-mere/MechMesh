@@ -197,8 +197,9 @@ fn some(n: usize) -> Vec<u8> {
 
 // ---- Rule 5: pieces of bytes, and rounding ---------------------------------------------------------------------------------------
 
-/// Rule 5, test, and rule 5.2 for the half stop bit; `expected.md` 5a; the numbers with 1.5 stop bits from the design's review. An
-/// engine that adds up a rounded byte time gets 86,805,000 or 86,806,000.
+/// Rule 5, test, and rule 5.2 for the half stop bit: 1000 bytes without a pause from 0 at 115200 bit/s and 10 bits per byte end at
+/// 86,805,555 ns, and with 1.5 stop bits (21 half bits per byte) at 91,145,833 ns. An engine that adds up a rounded byte time gets
+/// 86,805,000 or 86,806,000.
 #[test]
 fn a_thousand_bytes_end_at_the_exact_moment() {
     let formats = [
@@ -226,8 +227,8 @@ fn a_thousand_bytes_end_at_the_exact_moment() {
     }
 }
 
-/// Rule 5.3 and 5.4; `expected.md` 5b: "next byte 0 ns after the end: same run and same chunk; 1 ns after: a new chunk". Three
-/// bytes at 115200 end at 260,416 ns.
+/// Rule 5.3 and 5.4: a next byte 0 ns after the end of the one before is in the same run and the same chunk; 1 ns after, it begins a
+/// new chunk. Three bytes at 115200 end at 260,416 ns.
 #[test]
 fn a_pause_is_more_than_0_ns() {
     let two_writes = |second: u64| wire(PLAIN).run(&[(0, "a.uart", b"abc"), (second, "a.uart", b"def")]);
@@ -259,7 +260,7 @@ fn the_end_of_a_write_does_not_end_a_piece() {
     }
 }
 
-/// Rule 5.5; `expected.md` 5c; `max(1, floor(longest_piece_ns * 2 * baud / (half_bits * 10^9)))`.
+/// Rule 5.5: a chunk holds `max(1, floor(longest_piece_ns * 2 * baud / (half_bits * 10^9)))` bytes at most.
 #[test]
 fn the_longest_piece() {
     let longest = |plug: Plug| wire(plug).run(&[(0, "a.uart", &some(40))]).lengths("a.uart")[0];
@@ -409,8 +410,8 @@ const LOST_FROM_B: [usize; 55] = [
     680, 713, 719, 740, 760, 774, 852, 866, 898, 903, 908, 938, 954, 957, 969, 973, 981, 985, 998,
 ];
 
-/// Rule 1, table, with its four numbers, and three more; `expected.md` 1d: the threshold for
-/// 5 %. It runs already, because the arithmetic of rule 1 exists.
+/// Rule 1, table, with its four numbers, and three more; rule 1.8: the threshold for a loss of 5 % is 0.05 * 2^64, cut to a whole
+/// number: 922,337,203,685,477,580. It runs already, because the arithmetic of rule 1 exists.
 #[test]
 fn the_numbers_of_rule_1() {
     let seed = Seed::from(1);
@@ -429,8 +430,8 @@ fn the_numbers_of_rule_1() {
     }
 }
 
-/// Rule 1.5, "the count is per byte, not per chunk"; `expected.md` 1c: the same bytes are lost with pieces of 1, 7 and 11 bytes. And rule
-/// 1.3: the port that sends is part of the luck.
+/// Rule 1.5, "the count is per byte, not per chunk": the same bytes are lost with pieces of 1, 7 and 11 bytes. And rule 1.3: the port
+/// that sends is part of the luck.
 #[test]
 fn the_same_bytes_are_lost_however_they_are_cut() {
     // 7 bytes need 607,638.9 ns
@@ -461,7 +462,7 @@ fn another_seed_and_another_name_lose_other_bytes() {
     assert_eq!(first_five(Wire { name: "wire", ..wire(PLAIN) }), [25, 45, 50, 61, 76]);
 }
 
-/// `expected.md` 1d: "Loss 0: nothing lost; loss 1: all lost, 100,000 draws each". Without the condition nothing is lost.
+/// Rule 1.8: a loss of 0 loses nothing and a loss of 1 loses all, with 100,000 draws each. Without the condition nothing is lost.
 #[test]
 fn loss_0_loses_nothing_and_loss_1_loses_all() {
     let data = some(100_000);
