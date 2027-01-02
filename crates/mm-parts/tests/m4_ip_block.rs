@@ -5,6 +5,8 @@
 //! - **What of IP:** ARP, IPv4, one gateway, answers to `ping`, UDP, TCP. Pieces of packets are dropped and counted, and so are packets with a wrong checksum
 //!   and packets for another address. More than 1,500 bytes do not go. A closed UDP port is answered with "port unreachable", a closed TCP port with a reset.
 //! - **Time:** what arrived can be read before the turn ends. No wake in the past. A partner that is absent costs about one question a second.
+//! - **A station that never answers:** three packets wait for it. For UDP the block asks at once, after 1 s and after 2 s, and after 3 s it gives up; every UDP
+//!   packet that is lost so is counted in `no_neighbour`. A TCP connection goes on asking once a second as long as it wants to send.
 //! - **After a loss** TCP waits 1 s, and then twice as long each time. Every byte arrives once and in order. After a cut of 20 s the data goes on within 12 s, and
 //!   after any cut within 33 s, if nothing else is lost [measured: 11.0 s and 32.0 s with the library that is used].
 //! - **Four faults of that library** must not show: two sides that both send never lock; "no room" that confirms nothing does not end the sending; an absent
@@ -12,8 +14,8 @@
 //!
 //! The expected bytes are written from RFC 768, 791, 792, 826, 1122 and 9293.
 //!
-//! **Not judged, because the rules do not say it:** what becomes of a packet that waits for a station which never answers, and when it gives up asking; how often a
-//! closed port answers; two listeners on one port. The limit of 1,000 wakes of one microsecond in a row cannot be seen through this interface.
+//! **Not judged, because the rules do not say it:** how long a packet waits that comes while the block already asks for that station; how often a closed port
+//! answers; two listeners on one port. The limit of 1,000 wakes of one microsecond in a row cannot be seen through this interface.
 
 mod m4_tools;
 
@@ -607,6 +609,44 @@ fn an_absent_one_hides_nobody(make: MakeBlock) {
     }
 }
 
+/// Ruled on 2 January 2027. Four datagrams for a station that is not there: three wait, and the fourth one is lost at once. Questions at 0, 1 and 2 s, and at 3 s
+/// the three are lost too. Nothing more is asked until the next datagram, and that one begins anew. If the station comes in time, the three leave in their order.
+fn an_absent_station_costs_three_questions(make: MakeBlock) {
+    let mut rig = Rig::cold(make, 1);
+    let port = rig.block.udp(US_UDP.1).unwrap();
+    let to = (ABSENT, 5000);
+    rig.program(S, |block| (1..=4).for_each(|mark| block.udp_send(port, to, &[mark])));
+    assert_eq!(rig.block.dropped(), Drops { no_neighbour: 1, ..Drops::default() });
+    rig.until(4 * S - 1);
+    assert_eq!(rig.block.dropped().no_neighbour, 1, "it gives up too early");
+    rig.until(4 * S + MS);
+    assert_eq!(rig.block.dropped(), Drops { no_neighbour: 4, ..Drops::default() });
+    rig.until(20 * S);
+    assert_eq!(rig.questions(), [S, 2 * S, 3 * S].map(|at| (at, ABSENT)));
+    rig.program(20 * S, |block| (5..=8).for_each(|mark| block.udp_send(port, to, &[mark])));
+    rig.there.push((ABSENT, [2, 0, 0, 0, 7, 99]));
+    rig.until(40 * S);
+    assert_eq!(rig.questions()[3..], [(20 * S, ABSENT), (21 * S, ABSENT)]);
+    let went: Vec<_> = rig.packets().into_iter().map(|(at, _, packet)| (at, packet[28])).collect();
+    assert_eq!((went, rig.block.dropped().no_neighbour), ([5, 6, 7].map(|mark| (21 * S + 10 * US, mark)).to_vec(), 5));
+}
+
+/// A connection asks for its absent partner once a second, also when a datagram for the same station was given up, and only as long as it wants to send: after it
+/// was closed there are no more questions. Its own packets are not counted, because nothing of it is lost.
+fn a_connection_goes_on_asking(make: MakeBlock) {
+    let mut rig = Rig::cold(make, 1);
+    let port = rig.block.udp(US_UDP.1).unwrap();
+    let id = rig.program(S, |block| {
+        block.udp_send(port, (ABSENT, 5000), b"x");
+        block.tcp_connect((ABSENT, 7000)).unwrap()
+    });
+    rig.until(30 * S - 1);
+    assert_eq!((rig.questions(), rig.block.dropped().no_neighbour), ((1..30).map(|k| (k * S, ABSENT)).collect::<Vec<_>>(), 1));
+    rig.program(30 * S - 1, |block| block.close(id));
+    rig.until(60 * S);
+    assert!(rig.questions().len() <= 30, "{} questions for a connection that is over", rig.questions().len());
+}
+
 /// A partner that is absent costs about one frame and one turn a second, no more. When it is there at last, the connection opens within 2 s.
 fn a_silent_partner(make: MakeBlock) {
     let mut rig = Rig::cold(make, 1);
@@ -794,6 +834,8 @@ m4_checks![
     unread_data_stays,
     the_first_number,
     an_absent_one_hides_nobody,
+    an_absent_station_costs_three_questions,
+    a_connection_goes_on_asking,
     a_silent_partner,
     an_opening_from_nowhere,
     many_broken_frames,
@@ -854,6 +896,12 @@ fn every_check_can_be_passed_and_finds_its_wrong_block() {
         TrustsTheLength: many_broken_frames;
         LargeForAll: the_longest_segment;
         SilentAboutRoom: room_again;
+        WaitsForEver: an_absent_station_costs_three_questions;
+        ManyWait: an_absent_station_costs_three_questions;
+        SilentAboutTheAbsent: an_absent_station_costs_three_questions, a_connection_goes_on_asking;
+        CountsOnlyTheFourth: an_absent_station_costs_three_questions;
+        GivesUpTcp: a_connection_goes_on_asking;
+        AsksForTheClosed: a_connection_goes_on_asking;
         WakesInThePast: it_waits_twice_as_long_each_time, a_silent_partner;
     ];
     let names: Vec<_> = CHECKS.iter().map(|(name, _)| *name).collect();

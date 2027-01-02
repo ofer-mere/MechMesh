@@ -32,6 +32,8 @@ pub struct Drops {
     pub too_long: u64,
     /// Pieces of packets
     pub fragments: u64,
+    /// UDP packets for a station that did not answer
+    pub no_neighbour: u64,
 }
 /// One Ethernet port with an address. The numbers that it gives out name a UDP port or a TCP connection.
 pub trait Block {
@@ -104,6 +106,12 @@ pub enum Wrong {
     LargeForAll,
     SilentAboutRoom,
     WakesInThePast,
+    WaitsForEver,
+    ManyWait,
+    SilentAboutTheAbsent,
+    CountsOnlyTheFourth,
+    GivesUpTcp,
+    AsksForTheClosed,
 }
 
 const MOST: usize = 1460;
@@ -152,7 +160,12 @@ enum Phase {
 #[derive(Default)]
 struct Waits {
     packets: VecDeque<Vec<u8>>,
+    /// The next question
     again: u64,
+    /// When it gives up what is not of a connection
+    until: Option<u64>,
+    /// The program asks for the station itself: see `reaches`
+    held: bool,
 }
 struct UdpPort {
     local: u16,
@@ -251,19 +264,51 @@ impl Small {
     /// Sends a packet, or lets it wait for the address of the next station.
     fn send(&mut self, packet: Vec<u8>) {
         let to: Ip = packet[16..20].try_into().unwrap();
-        let hop = match self.gateway {
-            Some(gateway) if !self.near(to) && self.wrong != Wrong::AsksForFarAddresses => gateway,
-            _ => to,
-        };
+        let hop = self.hop(to);
         match self.known.get(&hop) {
             Some((mac, until)) if *until > self.now => self.out.push(frame(*mac, self.me.1, 0x0800, &packet)),
             _ => {
                 let waits = self.waits.entry(hop).or_default();
-                if waits.packets.len() < 3 {
+                if waits.packets.len() < 3 || self.wrong == Wrong::ManyWait {
                     waits.packets.push_back(packet);
+                } else if packet[9] == UDP && self.wrong != Wrong::SilentAboutTheAbsent {
+                    self.drops.no_neighbour += 1;
                 }
             }
         }
+    }
+    /// Gives up what waited for 3 s. A connection that still has something to send goes on asking.
+    fn give_up(&mut self) {
+        if self.wrong == Wrong::WaitsForEver {
+            return;
+        }
+        let wants = |tcp: &Tcp| tcp.state != Phase::Over && (tcp.una != tcp.most || !tcp.data.is_empty());
+        let hops: Vec<Ip> = self.tcp.iter().filter(|tcp| wants(tcp) || self.wrong == Wrong::AsksForTheClosed).filter_map(|tcp| tcp.peer).map(|(to, _)| self.hop(to)).collect();
+        let (now, wrong, drops) = (self.now, self.wrong, &mut self.drops);
+        self.waits.retain(|hop, waits| {
+            let tcp = hops.contains(hop);
+            // It began to wait in this turn: the program sends before it says what time it is
+            if waits.packets.iter().any(|packet| packet[9] != TCP) {
+                waits.until.get_or_insert(now + 3 * S);
+            }
+            if waits.until.is_some_and(|at| at <= now) {
+                waits.until = None;
+                let lost = waits.packets.iter().filter(|packet| packet[9] == UDP).count() as u64;
+                drops.no_neighbour += if matches!(wrong, Wrong::SilentAboutTheAbsent | Wrong::CountsOnlyTheFourth) { 0 } else { lost };
+                waits.packets.retain(|packet| packet[9] == TCP);
+                if wrong == Wrong::GivesUpTcp {
+                    return waits.held;
+                }
+            }
+            if !tcp {
+                waits.packets.retain(|packet| packet[9] != TCP);
+            }
+            tcp || waits.held || waits.until.is_some()
+        });
+    }
+    /// Who gets a packet for this address: its station, or the gateway.
+    fn hop(&self, to: Ip) -> Ip {
+        self.gateway.filter(|_| !self.near(to) && self.wrong != Wrong::AsksForFarAddresses).unwrap_or(to)
     }
     fn learn(&mut self, (ip, mac): Station) {
         if !self.near(ip) || ip == [0; 4] {
@@ -518,6 +563,10 @@ impl Small {
             self.send(packet);
         }
     }
+    /// How many bytes of this side the other one has not confirmed, sent or not.
+    pub fn unconfirmed(&self, id: usize) -> usize {
+        self.tcp[id].data.len()
+    }
     /// When the other side last said something.
     pub fn heard(&self, id: usize) -> u64 {
         self.tcp[id].heard
@@ -528,10 +577,10 @@ impl Small {
     }
     /// Whether a packet for this address leaves at once. If not, it asks for the station until an answer comes.
     pub fn reaches(&mut self, to: Ip) -> bool {
-        let hop = self.gateway.filter(|_| !self.near(to)).unwrap_or(to);
+        let hop = self.hop(to);
         let known = self.known.get(&hop).is_some_and(|(_, until)| *until > self.now);
         if !known {
-            self.waits.entry(hop).or_default();
+            self.waits.entry(hop).or_default().held = true;
         }
         known
     }
@@ -752,6 +801,7 @@ impl Block for Small {
         for (id, from, data) in std::mem::take(&mut self.late) {
             self.udp[id].came.push_back((from, data));
         }
+        self.give_up();
         let (me, wrong) = (self.me, self.wrong);
         let between = if wrong == Wrong::Impatient { S / 1_000 } else { S };
         let mut wake: Option<u64> = None;
@@ -769,7 +819,7 @@ impl Block for Small {
                 self.out.push(arp(true, me, (*ip, [0; 6])));
                 waits.again = now + between;
             }
-            wake = wake.into_iter().chain([waits.again]).min();
+            wake = wake.into_iter().chain([waits.again]).chain(waits.until).min();
         }
         let unread = self.tcp.iter().filter_map(|t| t.over_at).map(|at| at + 10 * S).filter(|at| *at > now && wrong == Wrong::LosesUnread);
         let timers = self.tcp.iter().filter(|t| t.state != Phase::Over).filter_map(|t| t.timer);

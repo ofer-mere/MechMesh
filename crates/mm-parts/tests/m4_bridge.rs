@@ -1,22 +1,24 @@
 //! Rule tests of the bridge between a serial port and an Ethernet, behaviour `serial-ip-bridge`.
 //!
 //! - **From the serial side:** bytes are collected. A packet closes when `pack_size` bytes are there, or when no byte came for `pack_gap`. With a gap of 0 it closes
-//!   at the end of a run of bytes, and the arrival says whether more follow without a pause (`next_by`). What the network does not take waits in `buffer`.
+//!   at the end of a run of bytes, and the arrival says whether more follow without a pause (`next_by`). What the network does not take waits in `buffer`,
+//!   and so does what TCP has sent and the client has not confirmed: `buffer` is everything that has not safely left the bridge.
 //! - **To the serial side:** a UDP datagram that does not fit whole into `buffer` is dropped. Of a TCP connection it reads only as much as fits, so the sender slows
 //!   down and nothing is lost.
 //! - **Modes:** `tcp-server` has one client, and drops what comes from the serial side while there is none. `tcp-client` connects to `remote` at the start and again
-//!   1 s after each end. `udp` sends to `remote`, or to whoever wrote last if there is no `remote`.
-//! - **When `buffer` is full, the new data is dropped.** Everything that is dropped is counted, in bytes, at the port that could not take it.
+//!   1 s after each end, and drops what comes from the serial side while there is no connection. `udp` sends to `remote`, or to whoever wrote last if there is no
+//!   `remote`. It takes what anybody writes.
+//! - **When `buffer` is full, the new data is dropped.** Everything that is dropped is counted, in bytes, at the port that could not take it: `eth_dropped` is
+//!   what came from the serial side, and `serial_dropped` what came from the network. When a connection breaks, what was not confirmed is dropped. So a byte that
+//!   did arrive may be counted, and none that did not is hidden.
 //! - **A client that vanishes:** when nothing came from it for `idle_timeout`, the bridge ends the connection. In the last half of that time it asks, so a client that
-//!   is alive and silent stays. `new_client` says what happens when a second one comes: it `replaces` the first, or it is `refused`.
+//!   is alive and silent stays. The same for the server of a `tcp-client`. `new_client` says what happens when a second one comes: it `replaces` the first, or it is `refused`.
 //! - `send_queue` and `receive_buffer` are no settings of a bridge: they are refused, with the name of the right one.
 //!
 //! The bridge acts in the instant in which something arrives. All settings and addresses here are invented.
 //!
-//! **Not judged, because the rules do not say it:** whether bytes that TCP has sent, and that the client has not confirmed, count in `buffer` too; what a `tcp-client`
-//! does with serial bytes while it has no connection; whether a datagram from somebody else than `remote` is taken; what is counted of bytes that were handed to a
-//! connection which then broke; whether `idle_timeout` counts for a server that vanishes; a pause that is exactly as long as `pack_gap`; the exact names of the two
-//! counts.
+//! **Not judged, because the rules do not say it:** a pause that is exactly as long as `pack_gap`; whether a packet that fits only in part into `buffer` is taken in
+//! part with TCP.
 
 mod m4_tools;
 
@@ -42,8 +44,8 @@ enum Went {
 struct Outputs {
     connected: bool,
     /// Bytes from the serial side that the network did not take, and the other way round
-    dropped_at_eth: usize,
-    dropped_at_serial: usize,
+    eth_dropped: usize,
+    serial_dropped: usize,
 }
 trait Bridge {
     fn turn(&mut self, now: u64, came: Vec<Came>) -> (Vec<Went>, Option<u64>);
@@ -402,7 +404,7 @@ fn to_whoever_wrote_last(make: MakeBridge) {
     assert_eq!(seen.out(), b"firstsecond");
     let heard = |who: usize| seen.hosts[who].datagrams.iter().map(|(_, data)| data.clone()).collect::<Vec<_>>();
     assert_eq!((heard(0), heard(1)), (vec![b"to the first".to_vec()], vec![b"to the second".to_vec()]));
-    assert_eq!((seen.outputs.dropped_at_eth, seen.outputs.dropped_at_serial), (5, 0));
+    assert_eq!((seen.outputs.eth_dropped, seen.outputs.serial_dropped), (5, 0));
 }
 
 /// Three datagrams of 1,000 bytes at once, and room for 2,048: the third one is dropped whole, and counted at the serial port. 2,000 bytes take 174 ms at 115,200
@@ -414,7 +416,7 @@ fn a_datagram_that_does_not_fit(make: MakeBridge) {
     list.push((2 * S, Do::Datagram(0, data[3].clone())));
     let seen = play(make, &bridge("udp"), &list, 10 * S);
     assert_eq!(seen.out(), [&data[0][..], &data[1], &data[3]].concat());
-    assert_eq!((seen.outputs.dropped_at_eth, seen.outputs.dropped_at_serial), (0, 1_000));
+    assert_eq!((seen.outputs.eth_dropped, seen.outputs.serial_dropped), (0, 1_000));
 }
 
 /// The computer is switched off, and the bridge cannot find it. 30 packets of 100 bytes come, and `buffer` holds 2,048: the first ones wait and arrive when it is
@@ -429,7 +431,25 @@ fn what_waits_for_an_absent_computer(make: MakeBridge) {
     let (old, new) = heard.split_at(heard.len() - 8);
     assert!(data.starts_with(old) && new == b"and then");
     assert!((1_900..=2_200).contains(&old.len()), "{} bytes waited", old.len());
-    assert_eq!(seen.outputs.dropped_at_eth, 3_000 - old.len());
+    assert_eq!(seen.outputs.eth_dropped, 3_000 - old.len());
+}
+
+/// With a `remote` the bytes of the serial side go there and nowhere else. What somebody else writes is given to the serial side all the same.
+fn somebody_else_writes(make: MakeBridge) {
+    let list = [
+        (0, Do::Meet(0)),
+        (0, Do::Meet(1)),
+        (S, Do::Datagram(1, b"stranger".to_vec())),
+        (2 * S, Do::Serial(b"to the remote".to_vec(), None)),
+        (3 * S, Do::Datagram(0, b"friend".to_vec())),
+        (4 * S, Do::Datagram(1, b"again".to_vec())),
+        (5 * S, Do::Serial(b"and more".to_vec(), None)),
+    ];
+    let seen = play(make, &bridge("udp"), &list, 10 * S);
+    assert_eq!(seen.out(), b"strangerfriendagain");
+    let heard = |who: usize| seen.hosts[who].datagrams.iter().map(|(_, data)| data.clone()).collect::<Vec<_>>();
+    assert_eq!((heard(0), heard(1)), (vec![b"to the remote".to_vec(), b"and more".to_vec()], vec![]));
+    assert_eq!(seen.outputs, Outputs::default());
 }
 
 // ---- tcp-server ----------------------------------------------------------------------------------------------------------------------------------------------------
@@ -452,7 +472,7 @@ fn one_client_after_the_other(make: MakeBridge) {
     assert_eq!((seen.hosts[0].talks[0].all(), seen.hosts[1].talks[0].all()), (b"to the client".to_vec(), b"to the next".to_vec()));
     assert!(seen.hosts[0].talks[0].over.is_some_and(|at| at < 6 * S), "the bridge closes too");
     assert_eq!(seen.connected.iter().map(|(at, yes)| (at / S, *yes)).collect::<Vec<_>>(), [(2, true), (5, false), (7, true)]);
-    assert_eq!((seen.outputs.dropped_at_eth, seen.outputs.dropped_at_serial), (18, 0));
+    assert_eq!((seen.outputs.eth_dropped, seen.outputs.serial_dropped), (18, 0));
 }
 
 /// 200,000 bytes each way at the same time, at 1,000,000 baud. TCP slows the computer down to the speed of the cable, so nothing is dropped.
@@ -463,7 +483,7 @@ fn many_bytes_both_ways(make: MakeBridge) {
     let seen = play_sorted(make, &Spec { baud: 1_000_000, ..bridge("tcp-server") }, list, 60 * S);
     assert!(seen.out() == data[0], "{} of 200,000 bytes at the cable", seen.out().len());
     assert!(seen.hosts[0].talks[0].all() == data[1], "{} of 200,000 bytes at the computer", seen.hosts[0].talks[0].all().len());
-    assert_eq!((seen.outputs.dropped_at_eth, seen.outputs.dropped_at_serial), (0, 0));
+    assert_eq!((seen.outputs.eth_dropped, seen.outputs.serial_dropped), (0, 0));
     // 200,000 bytes of 10 bits take 2 s
     assert!(seen.serial.last().unwrap().2 < 5 * S, "it took {} ms", seen.serial.last().unwrap().2 / MS);
 }
@@ -558,17 +578,49 @@ fn a_cut_of_the_network(make: MakeBridge) {
     list.extend(pieces(S, 100 * MS, 1_000, &data));
     let seen = play_sorted(make, &bridge("tcp-server"), list, 100 * S);
     let heard = seen.hosts[0].talks[0].all();
-    assert_eq!((heard.len() + seen.outputs.dropped_at_eth, seen.outputs.dropped_at_serial), (440_000, 0));
+    assert_eq!((heard.len() + seen.outputs.eth_dropped, seen.outputs.serial_dropped), (440_000, 0));
     let mut rest = data.iter();
     assert!(heard.iter().all(|byte| rest.any(|one| one == byte)), "another order, or bytes that nobody sent");
     assert!(heard.starts_with(&data[..92_000]), "what waited is lost");
-    assert!(seen.outputs.dropped_at_eth > 0, "it has room without end");
+    assert!(seen.outputs.eth_dropped > 0, "it has room without end");
     // The piece before the last one that came before the data went on. It was full long before, and the new bytes are dropped, not the old ones
     let on = seen.hosts[0].talks[0].heard.iter().find(|(at, _)| *at > 30 * S).unwrap().0;
     let piece = ((on - S) / (100 * MS) - 1) as usize * 1_000;
     let late = &data[piece..piece + 20];
     assert!(!heard.windows(20).any(|some| some == late), "it drops old bytes for new ones");
     assert!(heard.ends_with(&data[412_000..]), "it does not go on");
+}
+
+/// The setting limits what is kept in a cut, whatever the network block holds itself. The cable is cut at 10 s, and 5,000 bytes come after it, in pieces of 100.
+/// With room for 2,048 the first 20 pieces are kept, and perhaps 48 bytes of the next one. With room for 10,000 all of them are kept.
+fn the_buffer_limits_what_a_cut_keeps(make: MakeBridge) {
+    let data = bytes(5_000, 6);
+    for (buffer, kept) in [(2_048, 2_000..=2_048), (10_000, 5_000..=5_000)] {
+        let mut list = vec![(S, Do::Connect(0)), (10 * S, Do::Cable(false)), (30 * S, Do::Cable(true))];
+        list.extend(pieces(11 * S, 10 * MS, 100, &data));
+        let seen = play_sorted(make, &Spec { buffer, ..bridge("tcp-server") }, list, 60 * S);
+        let heard = seen.hosts[0].talks[0].all();
+        assert!(data.starts_with(&heard) && kept.contains(&heard.len()), "{} bytes were kept, with room for {buffer}", heard.len());
+        assert_eq!((seen.outputs.eth_dropped, seen.outputs.connected), (5_000 - heard.len(), true));
+    }
+}
+
+/// The client loses its power, and 100 bytes come that it never confirms. They are counted when the connection ends: after 60 s without a word, or when the next
+/// client replaces it. The next client does not get them, and what the first one had confirmed is not counted.
+fn what_a_broken_connection_loses(make: MakeBridge) {
+    for next in [80 * S, 13 * S] {
+        let list = [
+            (S, Do::Connect(0)),
+            (2 * S, Do::Serial(hello(), None)),
+            (10 * S, Do::Power(0, false)),
+            (11 * S, Do::Serial(bytes(100, 7), None)),
+            (next, Do::Connect(1)),
+            (next + S, Do::Serial(b"good".to_vec(), None)),
+        ];
+        let seen = play(make, &bridge("tcp-server"), &list, 100 * S);
+        assert_eq!((seen.hosts[0].talks[0].all(), seen.hosts[1].talks[0].all()), (hello(), b"good".to_vec()));
+        assert_eq!((seen.outputs.eth_dropped, seen.outputs.serial_dropped), (100, 0), "the next one came at {} s", next / S);
+    }
 }
 
 // ---- tcp-client ----------------------------------------------------------------------------------------------------------------------------------------------------
@@ -592,6 +644,30 @@ fn it_calls_until_somebody_listens(make: MakeBridge) {
     assert_eq!(calls.len(), 12, "at 0 to 11 s: {calls:?}");
     assert!(calls.windows(2).all(|two| (S..=S + 10 * MS).contains(&(two[1] - two[0]))), "{calls:?}");
     assert_eq!((seen.connected.len(), seen.outputs.connected), (1, true));
+}
+
+/// Nobody listens until 5 s, so what the serial side says at 2 s is dropped and counted, and the server does not get it later.
+fn nobody_to_tell(make: MakeBridge) {
+    let list = [(2 * S, Do::Serial(b"nobody".to_vec(), None)), (5 * S, Do::Listen(0)), (8 * S, Do::Serial(hello(), None))];
+    let seen = play(make, &bridge("tcp-client"), &list, 10 * S);
+    let heard: Vec<u8> = seen.hosts[0].talks.iter().flat_map(Talk::all).collect();
+    assert_eq!((heard, seen.outputs.eth_dropped), (hello(), 6));
+}
+
+/// The server loses its power at 10 s, and its last word was shortly before. 60 s later the bridge ends the connection, and 1 s after that it calls again: with an
+/// opening, or with the question for the station. The server is back at 75 s and gets the next call. Both with a silent and with a busy serial side.
+fn a_server_that_vanishes(make: MakeBridge) {
+    for busy in [false, true] {
+        let mut list = vec![(0, Do::Listen(0)), (9 * S + 500 * MS, Do::Write(0, hello())), (10 * S, Do::Power(0, false)), (75 * S, Do::Power(0, true)), (75 * S, Do::Listen(0))];
+        list.extend(busy_or_not(busy));
+        let seen = play_sorted(make, &bridge("tcp-client"), list, 140 * S);
+        let [(_, true), (ended, false), (again, true)] = seen.connected[..] else { panic!("busy: {busy}: {:?}", seen.connected) };
+        assert!((69 * S + 500 * MS..=71 * S).contains(&ended), "busy: {busy}: it ended at {} ms", ended / MS);
+        let call = |frame: &[u8]| matches!(read_arp(frame), Some((true, ..))) || packet_in(frame).is_some_and(|p| p[9] == TCP && p[33] == SYN);
+        let first = seen.frames.iter().find(|(at, frame)| *at > ended && call(frame)).unwrap().0;
+        assert!((ended + S..=ended + S + 20 * MS).contains(&first), "busy: {busy}: it calls {} ms later", (first - ended) / MS);
+        assert!((75 * S..90 * S).contains(&again), "busy: {busy}: it is there again at {} ms", again / MS);
+    }
 }
 
 /// The computer is off at the start, and comes at 30 s. The bridge finds it within 3 s, if it asks for it about once a second.
@@ -633,6 +709,7 @@ m4_checks![
     to_whoever_wrote_last,
     a_datagram_that_does_not_fit,
     what_waits_for_an_absent_computer,
+    somebody_else_writes,
     one_client_after_the_other,
     many_bytes_both_ways,
     what_was_written_before_the_end,
@@ -641,8 +718,12 @@ m4_checks![
     a_client_that_stays_away,
     a_silent_client_stays,
     a_cut_of_the_network,
+    the_buffer_limits_what_a_cut_keeps,
+    what_a_broken_connection_loses,
     it_calls_and_calls_again,
     it_calls_until_somebody_listens,
+    nobody_to_tell,
+    a_server_that_vanishes,
     it_calls_until_somebody_is_there,
     refused_settings,
 ];
@@ -682,6 +763,12 @@ enum Wrong {
     GivesUp,
     TakesOtherKeys,
     TakesAnyRemote,
+    TheBlockHasMoreRoom,
+    HidesTheUnconfirmed,
+    SavesForTheNext,
+    DropsStrangers,
+    AnswersStrangers,
+    TrustsTheServer,
 }
 
 /// A small bridge, right or wrong in one way.
@@ -744,7 +831,7 @@ fn model(wrong: Wrong, spec: &Spec) -> Result<Box<dyn Bridge>, String> {
 impl Model {
     fn lose(&mut self, bytes: usize) {
         if self.wrong != Wrong::CountsNoBytes {
-            self.outputs.dropped_at_eth += bytes;
+            self.outputs.eth_dropped += bytes;
         }
     }
     /// How much can still wait for the serial cable.
@@ -765,7 +852,8 @@ impl Model {
     fn close_packet(&mut self, length: usize) {
         let packet: Vec<u8> = self.collected.drain(..length).collect();
         if self.spec.mode == "udp" {
-            let Some(to) = self.remote.or(self.last) else {
+            let to = if self.wrong == Wrong::AnswersStrangers { self.last.or(self.remote) } else { self.remote.or(self.last) };
+            let Some(to) = to else {
                 if self.wrong != Wrong::SilentWithoutPartner {
                     self.lose(packet.len());
                 }
@@ -781,12 +869,17 @@ impl Model {
             self.lose(packet.len());
         } else {
             self.waits.extend(packet);
-            let over = self.waits.len().saturating_sub(self.spec.buffer);
+            // Everything that has not safely left
+            let sent = match self.client {
+                Some(client) if !matches!(self.wrong, Wrong::TheBlockHasMoreRoom | Wrong::DropsTheOldest) => self.ip.unconfirmed(client),
+                _ => 0,
+            };
+            let over = (self.waits.len() + sent).saturating_sub(self.spec.buffer);
             if over > 0 && self.wrong != Wrong::WaitsWithoutEnd {
                 if self.wrong == Wrong::DropsTheOldest {
                     self.waits.drain(..over);
                 } else {
-                    self.waits.truncate(self.spec.buffer);
+                    self.waits.truncate(self.waits.len().saturating_sub(over));
                 }
                 self.lose(over);
             }
@@ -809,13 +902,24 @@ impl Model {
             _ => pause,
         };
     }
+    /// The connection broke: nobody knows whether what was not confirmed has arrived.
+    fn broke(&mut self, client: usize) {
+        if self.wrong == Wrong::SavesForTheNext {
+            return;
+        }
+        let lost = self.waits.len() + if self.wrong == Wrong::HidesTheUnconfirmed { 0 } else { self.ip.unconfirmed(client) };
+        self.waits.clear();
+        self.lose(lost);
+    }
     fn gone(&mut self, now: u64) {
         self.client = None;
         if self.wrong != Wrong::StaysConnected {
             self.outputs.connected = false;
         }
-        self.lose(self.waits.len());
-        self.waits.clear();
+        if self.wrong != Wrong::KeepsForTheNext {
+            self.lose(self.waits.len());
+            self.waits.clear();
+        }
         if self.spec.mode == "tcp-client" && self.wrong != Wrong::CallsOnce {
             self.calls = Some(if self.wrong == Wrong::CallsAtOnce { now + MS } else { now + S });
         }
@@ -863,6 +967,7 @@ impl Model {
             Some(_) if self.wrong == Wrong::ServesTheOldOne => {}
             Some(_) if refuse => self.ip.end(new),
             Some(old) => {
+                self.broke(old);
                 self.ip.end(old);
                 self.client = Some(new);
             }
@@ -884,6 +989,9 @@ impl Bridge for Model {
             self.clients(now);
         } else {
             while let Some((from, mut data)) = self.ip.udp_receive(self.udp) {
+                if wrong == Wrong::DropsStrangers && self.remote.is_some_and(|remote| remote != from) {
+                    continue;
+                }
                 if self.last.is_none() || wrong != Wrong::ToWhoeverWroteFirst {
                     self.last = Some(from);
                 }
@@ -891,7 +999,7 @@ impl Bridge for Model {
                 if data.len() > room {
                     let lost = if wrong == Wrong::CutsADatagram { data.len() - room } else { data.len() };
                     data.truncate(data.len() - lost);
-                    self.outputs.dropped_at_serial += if wrong == Wrong::CountsNoDatagram { 0 } else { lost };
+                    self.outputs.serial_dropped += if wrong == Wrong::CountsNoDatagram { 0 } else { lost };
                 }
                 self.give_serial(now, data, &mut out);
             }
@@ -917,20 +1025,23 @@ impl Bridge for Model {
             if data.len() == room {
                 wake.push(now.max(self.free) - self.free.saturating_sub(now) / 2 + US);
             }
-            self.outputs.dropped_at_serial += data.len().saturating_sub(room);
+            self.outputs.serial_dropped += data.len().saturating_sub(room);
             data.truncate(room);
             self.give_serial(now, data, &mut out);
             let taken = self.ip.tcp_write(client, self.waits.make_contiguous());
             self.waits.drain(..taken);
             let heard = self.ip.heard(client);
+            let trusts = wrong == Wrong::NoTimeout || (wrong == Wrong::TrustsTheServer && self.spec.mode == "tcp-client");
             let (asks, ends) = (heard + self.spec.idle_timeout / 2, heard + self.spec.idle_timeout);
             let asks = if wrong == Wrong::AsksAllTheTime { heard + S } else { asks };
             if self.ip.tcp_state(client) == State::TheyClosed || (wrong == Wrong::LosesTheRest && self.ip.they_closed(client)) {
                 self.ip.close(client);
                 self.gone(now);
             } else if self.ip.tcp_state(client) == State::Over {
+                self.broke(client);
                 self.gone(now);
-            } else if now >= ends && wrong != Wrong::NoTimeout {
+            } else if now >= ends && !trusts {
+                self.broke(client);
                 self.ip.end(client);
                 self.gone(now);
             } else {
@@ -939,7 +1050,7 @@ impl Bridge for Model {
                     self.ip.ask(client);
                 }
                 wake.push(asks.max(self.asked + 5 * S.min(asks - heard)));
-                wake.extend((wrong != Wrong::NoTimeout).then_some(ends));
+                wake.extend((!trusts).then_some(ends));
             }
         }
         wake.extend(self.calls);
@@ -992,6 +1103,13 @@ fn every_check_can_be_passed_and_finds_its_wrong_bridge() {
         GivesUp: it_calls_until_somebody_is_there;
         TakesOtherKeys: refused_settings;
         TakesAnyRemote: refused_settings;
+        TheBlockHasMoreRoom: the_buffer_limits_what_a_cut_keeps;
+        HidesTheUnconfirmed: what_a_broken_connection_loses;
+        SavesForTheNext: what_a_broken_connection_loses;
+        DropsStrangers: somebody_else_writes;
+        AnswersStrangers: somebody_else_writes;
+        KeepsForTheNext: nobody_to_tell;
+        TrustsTheServer: a_server_that_vanishes;
     ];
     let names: Vec<_> = CHECKS.iter().map(|(name, _)| *name).collect();
     let texts: Vec<_> = wrong.iter().map(|(what, _)| format!("{what:?}")).collect();
