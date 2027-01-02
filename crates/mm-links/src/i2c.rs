@@ -8,7 +8,9 @@
 //!   `answer_delay`, as it is at the moment of the answer.
 //! - **Who is next:** ports that wait compete when the bus gets free. The lowest address wins, as on the wires (3.1.8 there); for the same address the
 //!   earlier request, and then the name of the port.
-//! - **One request for each port.** A second one ends as `queue_full` one smallest delay later.
+//! - **One request for each port.** A second one ends as `queue_full` one smallest delay later. A port is busy until its request has ended, whoever
+//!   ends it: also one that was asked with the plug out, or that a pulled plug took away, which the side of the part ends at the time of
+//!   [`Line::unanswered`]. To be back on the bus in the meantime does not free it. A loss of power does.
 //! - **Nobody has the address:** `no_address` after 11 periods.
 //! - **The device does not answer,** because it has crashed, has no power, is unplugged, or the wires were cut or got stuck in the middle:
 //!   `device_silent` when the answer would have ended without holding. If that moment is over, or nearer than the smallest delay of the link, the
@@ -63,6 +65,17 @@ struct End {
     name: PortName,
     contact: Contact,
     does: Does,
+    /// Until when a request of this port goes on that is no longer here, because its plug was out.
+    alone_until: Option<Time>,
+}
+
+impl End {
+    /// The link has nothing more to do with a request of this port, and the side of the part ends it.
+    fn goes_on_alone(&mut self, t: Time) {
+        if let Does::Asks { unanswered, .. } = &self.does {
+            self.alone_until = Some(later(t, unanswered.no_address.ns()));
+        }
+    }
 }
 
 enum Does {
@@ -180,7 +193,7 @@ impl Bus {
                     return Err(format!("{link}: {} and {name} have the same address {new:#x}", same.name));
                 }
             }
-            list.push(End { name: name.clone(), contact: Contact::new(), does });
+            list.push(End { name: name.clone(), contact: Contact::new(), does, alone_until: None });
         }
         list.sort_by(|a, b| a.name.cmp(&b.name));
         if let Some(twice) = list.windows(2).find(|pair| pair[0].name == pair[1].name) {
@@ -233,10 +246,12 @@ impl Bus {
         self.waiting.retain(|a| a.from != end);
         for n in on_bus.into_iter().chain(waits) {
             self.give_up(n, end, why);
+            self.ends[end].goes_on_alone(t);
         }
         if why == Why::NoPower {
             // A part that is started again knows nothing of what it asked before
             self.refused.retain(|r| r.1 != end);
+            self.ends[end].alone_until = None;
         }
     }
 
@@ -250,11 +265,15 @@ impl Bus {
         let refused = at.after(unanswered.queue_full.ns())?;
         let n = number(self.count);
         self.count += 1;
+        let alone = self.ends[from].alone_until.is_some_and(|until| until > at);
         if !self.ends[from].contact.inside {
             self.give_up(n, from, Why::Cut);
+            if !alone {
+                self.ends[from].goes_on_alone(at);
+            }
         } else if !self.ends[from].contact.powered() {
             self.give_up(n, from, Why::NoPower);
-        } else if self.waiting.iter().chain(self.runs.as_ref().map(|r| &r.ask)).any(|a| a.from == from) {
+        } else if alone || self.waiting.iter().chain(self.runs.as_ref().map(|r| &r.ask)).any(|a| a.from == from) {
             self.give_up(n, from, Why::QueueFull);
             self.refused.push((refused, from, request.id));
         } else {
@@ -493,5 +512,26 @@ mod tests {
         ends.push((port("other.i2c"), ends[1].1.clone()));
         let spec = LinkSpec::new("link", "core/link", "i2c-bus", 1000_u32.into(), ends.iter().map(|e| e.0.clone()).collect());
         assert!(crate::make(&spec, &ends, &Seed::from(1)).is_err_and(|e| e.contains("same address")));
+    }
+
+    /// 11 periods are 27,500 ns. A request that the side of the part ends keeps the port busy, also when the plug is back.
+    #[test]
+    fn a_port_is_busy_until_its_request_has_ended() {
+        let refused = |at: u64, id| format!("{at} a.i2c says Response {{ id: Count({id}), status: QueueFull }}");
+        // Asked with the plug out at 100,000: it ends at 127,500. Or the plug took it away at 100,000
+        let out = || vec![(90_000, plug("a.i2c", false)), (100_000, ask(1)), (110_000, plug("a.i2c", true))];
+        let taken = || vec![(95_000, ask(1)), (100_000, plug("a.i2c", false)), (110_000, plug("a.i2c", true))];
+        for begin in [out, taken] as [fn() -> Vec<(u64, Do)>; 2] {
+            let with = |more: Vec<(u64, Do)>| run(begin().into_iter().chain(more).collect());
+            assert_eq!(with(vec![(127_499, ask(2))]), [refused(128_499, 2)]);
+            assert_eq!(with(vec![(127_500, ask(2))]), ["152500 low.i2c asks 2", "1177500 a.i2c answers 2 Ok"]);
+            // A refused one does not make it longer, whoever refuses it
+            assert_eq!(with(vec![(120_000, ask(2)), (127_500, ask(3))]), [refused(121_000, 2), "152500 low.i2c asks 3".into(), "1177500 a.i2c answers 3 Ok".into()]);
+            let again = vec![(120_000, plug("a.i2c", false)), (121_000, ask(2)), (122_000, plug("a.i2c", true)), (127_500, ask(3))];
+            assert_eq!(with(again), ["152500 low.i2c asks 3", "1177500 a.i2c answers 3 Ok"]);
+            // A part that starts again knows nothing of it
+            let restart = vec![(115_000, power("a.i2c", false)), (115_000, power("a.i2c", true)), (115_000, ask(3))];
+            assert_eq!(with(restart), ["140000 low.i2c asks 3", "1165000 a.i2c answers 3 Ok"]);
+        }
     }
 }
