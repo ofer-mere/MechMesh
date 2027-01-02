@@ -259,3 +259,11 @@ files:
     packed_bytes: 1349055
     bytes: 12302643
     sha256: 80d6e1b935946e50e0ae4ec68088a9ce1d4467d6351a334ad6fe5ae105f28974
+  - file: orbits/BRDC00IGS_R_20270010000_01D_MN.rnx
+    source: igs-broadcast
+    address: esa-gssc:/gnss/data/daily/2027/001/BRDC00IGS_R_20270010000_01D_MN.rnx.gz
+    second_address: https://igs.bkg.bund.de/root_ftp/IGS/BRDC/2027/001/BRDC00IGS_R_20270010000_01D_MN.rnx.gz
+    for: the directions of Skyfield
+    packed_bytes: 1304524
+    bytes: 12004312
+    sha256: 84827deb37cbda380adaac03a0ba56eafa4563c14fbe99bb569908b9172f2909

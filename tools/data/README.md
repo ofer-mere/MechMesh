@@ -2,13 +2,15 @@
 
 | File | What it is |
 |---|---|
-| `manifest.yaml` | The list: 17 recordings of real receivers (gpsd project) and the daily orbit files of the IGS for their days and for the example's days. For each: address, size, SHA-256, licence, and what must be cited |
+| `manifest.yaml` | The list: 17 recordings of real receivers (gpsd project) and the daily orbit files of the IGS for their days, for the example's days and for 1 January 2027. For each: address, size, SHA-256, licence, and what must be cited |
 | `fetch.py` | Fetches the files of the list into `fetched/`, which Git ignores, and checks each one. Only Python's standard library |
 | `test_fetch.py` | Checks of `fetch.py` against a small server on this PC. Needs no network |
+| `directions-gps.csv` | Where the GPS satellites stand for 5 places and 4 times on 1 January 2027: 246 readings, by the program Skyfield and orbits of CelesTrak. Our own sky has no part in it. To compare, take the orbit file of that day from `manifest.yaml` |
+| `directions.py` | The script that made it. It needs `skyfield` from PyPI. Nobody has to run it again |
 | `leap-seconds.list` | The leap second table of the IERS, unchanged. "This file is in the public domain" (its line 50). Good until 28 June 2027 |
 
 ```
-python3 tools/data/fetch.py                       # 1 to 2 minutes, 185 MB
+python3 tools/data/fetch.py                       # 1 to 2 minutes, 205 MB
 python3 -m unittest discover -s tools/data
 ```
 
