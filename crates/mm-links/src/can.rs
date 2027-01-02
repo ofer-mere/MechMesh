@@ -6,11 +6,11 @@
 //! - **Who is next,** when the bus gets free: the lowest identifier. The bus itself cannot decide between two ports with the same one, so
 //!   MechMesh takes the frame that was offered first and then the name of the port, and counts it in `same_identifier`.
 //! - **Nothing is lost on the way.** A port sends a frame again until somebody has taken it: after a disturbed attempt (fault `disturbed`, one draw for
-//!   each attempt, S + 20 bits), a cut, or when no listener is left. A frame that never arrives was dropped in its port.
+//!   each attempt, S + 20 bits), when no listener is left (the same time, because the sender misses the acknowledge), or after a cut. A frame that never arrives was dropped in its port.
 //! - **Listeners** are the ports with the same bit rate whose plug is inside and that have power. A frame begins only if there is one. One that
 //!   goes away in the middle has a lost arrival if another one has taken the frame, also if it is back before the end: nobody can take a frame
-//!   without its beginning. For the power the moment counts at which the first bit reaches the listener. What is on its way to a plug that is
-//!   pulled is lost.
+//!   without its beginning. Who listens is fixed when the frame begins: a port that comes back after that gets nothing, also before the first bit
+//!   can have reached it.
 //! - **The queue of a port** holds its waiting frames and the one on the bus until that one has arrived. With `replace` a frame throws away
 //!   what waits in the same port with the same identifier, but never the one on the bus.
 //! - **Cut:** all ports are alone; frames wait. **A port unplugged:** its frames wait too, and what it offers then is dropped. **Without
@@ -369,14 +369,15 @@ impl Link for Bus {
             return self.again(frame);
         }
         let late = |moment: Time| moment.after(self.smallest).unwrap_or(Time::MAX);
-        let first_bit = late(times.starts);
-        let takes = |i: &usize| !broken && !pulled.contains(i) && self.nodes[*i].contact.hears(first_bit);
+        let takes = |i: &usize| !broken && !pulled.contains(i) && self.nodes[*i].contact.hears(times.starts);
         if !broken && !to.iter().any(takes) {
-            // Nobody has taken it
+            // Nobody has taken it, so the sender signals an error
+            self.free = times.free_damaged.max(t);
+            self.load.last.1 = self.free;
             return self.again(frame);
         }
         for i in to {
-            let (items, lost) = if takes(&i) { (vec![Item::Can(Can::new(frame.frame.clone(), first_bit, late(times.ends)))], vec![]) } else { (vec![], vec![0]) };
+            let (items, lost) = if takes(&i) { (vec![Item::Can(Can::new(frame.frame.clone(), late(times.starts), late(times.ends)))], vec![]) } else { (vec![], vec![0]) };
             out.push(Delivery::new(frame.n, self.nodes[frame.from].name.clone(), self.nodes[i].name.clone(), frame.offered, items, lost));
         }
         *(if broken { &mut self.lost } else { &mut self.delivered }) += 1;
@@ -537,22 +538,26 @@ mod tests {
     }
 
     /// Power or plug, gone and back inside one frame: the frame is not taken. Alone, it is sent again; beside another listener it is lost here only.
-    /// The first bit reaches a listener at 1,000.
     #[test]
     fn a_listener_that_was_away_inside_the_frame() {
         for away in [power, plug] {
             let list = |off, on| vec![(0, frame("a.can", 0x123)), (off, away("b.can", false)), (on, away("b.can", true))];
             let alone = play(&mut *bus(&["a.can", "b.can"]), list(20_000, 30_000), |_| None, SECOND);
             let whole = play(&mut *bus(&["a.can", "b.can"]), vec![(0, frame("a.can", 0x123))], |_| None, SECOND);
-            // 35 bits with the stuff bits: the arrival after 44 bits and 1 us, the bus free after 48
-            assert_eq!((whole, alone), (vec!["89000 b.can 123".into()], vec!["185000 b.can 123".to_string()]));
+            // 35 bits with the stuff bits: the arrival after 44 bits and 1 us, the next attempt after 55
+            assert_eq!((whole, alone), (vec!["89000 b.can 123".into()], vec!["199000 b.can 123".to_string()]));
             let beside = run(list(20_000, 30_000));
             assert_eq!(beside.iter().map(|l| l.split_once(' ').unwrap().1).collect::<Vec<_>>(), ["b.can lost", "c.can 123"]);
         }
-        // Back before the first bit is there: a plug has lost what was on its way, and a part with power takes all of it
-        let list = |away: fn(&str, bool) -> Do, on| vec![(0, frame("a.can", 0x123)), (100, away("b.can", false)), (on, away("b.can", true))];
-        for (away, on, good) in [(power as fn(&str, bool) -> Do, 999, true), (power, 1_000, false), (plug, 999, false)] {
-            assert_eq!(run(list(away, on))[0].ends_with("b.can 123"), good, "{on}");
+        // Who listens is fixed at the begin, here at 50,000: power one nanosecond before is in time. Later, also before the first bit is there, is not,
+        // and who was away at the begin has no lost arrival either
+        let list = |away: fn(&str, bool) -> Do, off, on| vec![(off, away("b.can", false)), (on, away("b.can", true)), (50_000, frame("a.can", 0x123))];
+        let late = |away: fn(&str, bool) -> Do, off, on| vec![(off, away("b.can", false)), (50_000, frame("a.can", 0x123)), (on, away("b.can", true))];
+        for away in [power as fn(&str, bool) -> Do, plug] {
+            assert_eq!(run(list(away, 100, 49_999)), ["139000 b.can 123", "139000 c.can 123"]);
+            assert_eq!(run(late(away, 100, 50_500)), ["139000 c.can 123"]);
+            let inside = vec![(50_000, frame("a.can", 0x123)), (50_100, away("b.can", false)), (50_500, away("b.can", true))];
+            assert_eq!(run(inside), ["139000 b.can lost", "139000 c.can 123"]);
         }
     }
 }
