@@ -534,14 +534,46 @@
     "kind": "model"
    },
    "realism": {
-    "lowest": "behaviour",
+    "lowest": "placeholder",
     "highest": "behaviour",
-    "aspects": [],
+    "aspects": [
+     {
+      "name": "timing",
+      "level": "placeholder"
+     },
+     {
+      "name": "sharing",
+      "level": "behaviour"
+     },
+     {
+      "name": "faults",
+      "level": "traffic"
+     }
+    ],
     "checked": "not-checked",
-    "not_modelled": []
+    "not_modelled": [
+     "it does not notice that a cable was pulled",
+     "its own computing time",
+     "loops: it has no spanning tree",
+     "VLANs",
+     "groups that are learned: a multicast goes to every port"
+    ]
    },
    "invented": true,
-   "settings": [],
+   "settings": [
+    {
+     "name": "forget_after",
+     "text": "300s",
+     "from": "type",
+     "invented": true
+    },
+    {
+     "name": "table_size",
+     "text": "1024",
+     "from": "type",
+     "invented": true
+    }
+   ],
    "ports": [
     {
      "name": "p1",
@@ -1143,7 +1175,7 @@
       },
       {
        "name": "protocols",
-       "text": "[canopen]",
+       "text": "[x-generic-motor-drive]",
        "from": "type",
        "invented": true
       }
@@ -1248,7 +1280,7 @@
       },
       {
        "name": "protocols",
-       "text": "[canopen]",
+       "text": "[x-generic-motor-drive]",
        "from": "type",
        "invented": true
       }
@@ -1624,19 +1656,8 @@
    "inside": null,
    "body": "robot",
    "copy_of": null,
-   "way": {
-    "name": "model",
-    "kind": "model"
-   },
-   "realism": {
-    "lowest": "placeholder",
-    "highest": "placeholder",
-    "aspects": [],
-    "checked": "not-checked",
-    "not_modelled": [
-     "emptying: power is only checked, no current flows"
-    ]
-   },
+   "way": null,
+   "realism": null,
    "invented": true,
    "settings": [
     {
@@ -2580,13 +2601,21 @@
     "highest": "behaviour",
     "aspects": [],
     "checked": "not-checked",
-    "not_modelled": []
+    "not_modelled": [
+     "bounce"
+    ]
    },
    "invented": true,
    "settings": [
     {
      "name": "pressed",
      "text": "false",
+     "from": "type",
+     "invented": true
+    },
+    {
+     "name": "closes_to",
+     "text": "high",
      "from": "type",
      "invented": true
     }
@@ -3105,12 +3134,24 @@
     "kind": "model"
    },
    "realism": {
-    "lowest": "behaviour",
+    "lowest": "traffic",
     "highest": "behaviour",
-    "aspects": [],
+    "aspects": [
+     {
+      "name": "timing",
+      "level": "behaviour"
+     },
+     {
+      "name": "faults",
+      "level": "traffic"
+     }
+    ],
     "checked": "not-checked",
     "not_modelled": [
-     "agreeing on a speed"
+     "agreeing on a speed: the time without a link after the plug goes in",
+     "damaged frames",
+     "pause frames",
+     "length: it is not simulated, and changes neither delay nor loss"
     ]
    },
    "invented": true,
@@ -3152,12 +3193,24 @@
     "kind": "model"
    },
    "realism": {
-    "lowest": "behaviour",
+    "lowest": "traffic",
     "highest": "behaviour",
-    "aspects": [],
+    "aspects": [
+     {
+      "name": "timing",
+      "level": "behaviour"
+     },
+     {
+      "name": "faults",
+      "level": "traffic"
+     }
+    ],
     "checked": "not-checked",
     "not_modelled": [
-     "agreeing on a speed"
+     "agreeing on a speed: the time without a link after the plug goes in",
+     "damaged frames",
+     "pause frames",
+     "length: it is not simulated, and changes neither delay nor loss"
     ]
    },
    "invented": true,
@@ -3199,12 +3252,24 @@
     "kind": "model"
    },
    "realism": {
-    "lowest": "behaviour",
+    "lowest": "traffic",
     "highest": "behaviour",
-    "aspects": [],
+    "aspects": [
+     {
+      "name": "timing",
+      "level": "behaviour"
+     },
+     {
+      "name": "faults",
+      "level": "traffic"
+     }
+    ],
     "checked": "not-checked",
     "not_modelled": [
-     "agreeing on a speed"
+     "agreeing on a speed: the time without a link after the plug goes in",
+     "damaged frames",
+     "pause frames",
+     "length: it is not simulated, and changes neither delay nor loss"
     ]
    },
    "invented": true,
@@ -3246,12 +3311,24 @@
     "kind": "model"
    },
    "realism": {
-    "lowest": "behaviour",
+    "lowest": "traffic",
     "highest": "behaviour",
-    "aspects": [],
+    "aspects": [
+     {
+      "name": "timing",
+      "level": "behaviour"
+     },
+     {
+      "name": "faults",
+      "level": "traffic"
+     }
+    ],
     "checked": "not-checked",
     "not_modelled": [
-     "agreeing on a speed"
+     "agreeing on a speed: the time without a link after the plug goes in",
+     "damaged frames",
+     "pause frames",
+     "length: it is not simulated, and changes neither delay nor loss"
     ]
    },
    "invented": true,
@@ -3390,7 +3467,10 @@
     "aspects": [],
     "checked": "not-checked",
     "not_modelled": [
-     "a device that goes on holding the data line after its asker is gone"
+     "an exchange with a refused byte takes its whole time",
+     "a device that goes on holding the data line after its asker is gone",
+     "two controllers that begin at once and sort it out bit by bit",
+     "noise on the wires"
     ]
    },
    "invented": true,
@@ -3617,8 +3697,13 @@
     ],
     "checked": "not-checked",
     "not_modelled": [
-     "error states of a node",
-     "a node that is alone on the bus",
+     "a cut isolates every node",
+     "open, never shorted",
+     "the repeats of a node that is alone",
+     "error counters and bus off, also above 11 % disturbed",
+     "two nodes that send the same identifier spoil each other",
+     "a node with another bit rate destroys the traffic of the others",
+     "length: it is not simulated, and changes no delay",
      "a node that comes back in the first bit of a frame and still hears it"
     ]
    },
@@ -3679,11 +3764,26 @@
     "kind": "model"
    },
    "realism": {
-    "lowest": "behaviour",
+    "lowest": "traffic",
     "highest": "behaviour",
-    "aspects": [],
+    "aspects": [
+     {
+      "name": "timing",
+      "level": "behaviour"
+     },
+     {
+      "name": "faults",
+      "level": "traffic"
+     }
+    ],
     "checked": "not-checked",
-    "not_modelled": []
+    "not_modelled": [
+     "bounce",
+     "voltage",
+     "rising time: a change arrives after the delay, at once and complete",
+     "a cut and a repair in the very same instant: they may make a slow wire faster",
+     "pulses, analog voltages, signals of radio receivers and of encoders: only a level can travel in this version"
+    ]
    },
    "invented": true,
    "settings": [],

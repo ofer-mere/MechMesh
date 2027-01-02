@@ -1,5 +1,4 @@
 placeholder[generic-parts] examples/broken/145-turned-by-metres.yaml: 1 parts are generic. All their values are invented: button
 error[bad-value] examples/broken/145-turned-by-metres.yaml bench: facing.yaw: '1m' is a length, but an angle is needed
-notice[cannot-run-yet] examples/broken/145-turned-by-metres.yaml: can be checked, but not run: the code of 1 parts does not exist yet (contact)
-1 errors, 0 warnings, 0 not checked, 1 about invented values, 1 to know
+1 errors, 0 warnings, 0 not checked, 1 about invented values, 0 to know
 exit 1

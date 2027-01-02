@@ -3,6 +3,6 @@ notice[generic-links] examples/broken/43-not-the-intended-speed.yaml: 1 links ha
 error[must-match] examples/broken/43-not-the-intended-speed.yaml bus: one.can has bitrate 500000, but this bus is meant to use 1000000
 error[must-match] examples/broken/43-not-the-intended-speed.yaml bus: two.can has bitrate 500000, but this bus is meant to use 1000000
 not-checked[termination] examples/broken/43-not-the-intended-speed.yaml bus: nobody says whether one.can, two.can has a terminator
-notice[cannot-run-yet] examples/broken/43-not-the-intended-speed.yaml: can be checked, but not run: the code of 2 parts and 1 links does not exist yet (can-bus, renode)
+notice[cannot-run-yet] examples/broken/43-not-the-intended-speed.yaml: can be checked, but not run: the code of 2 parts does not exist yet (renode)
 2 errors, 0 warnings, 1 not checked, 1 about invented values, 2 to know
 exit 1

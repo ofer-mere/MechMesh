@@ -1,5 +1,6 @@
 placeholder[generic-parts] examples/broken/17-power-overload.yaml: 4 parts are generic. All their values are invented: battery, pi_a, pi_b, board
 error[power-current] examples/broken/17-power-overload.yaml five_volts: the loads can draw or ask for 6.25A, battery.regulated gives 6A
-notice[cannot-run-yet] examples/broken/17-power-overload.yaml: can be checked, but not run: the code of 2 parts does not exist yet (battery, renode)
-1 errors, 0 warnings, 0 not checked, 1 about invented values, 1 to know
+warning[silent] examples/broken/17-power-overload.yaml battery: has no way to run yet. It will be silent in a run
+notice[cannot-run-yet] examples/broken/17-power-overload.yaml: can be checked, but not run: the code of 1 parts does not exist yet (renode)
+1 errors, 1 warnings, 0 not checked, 1 about invented values, 1 to know
 exit 1

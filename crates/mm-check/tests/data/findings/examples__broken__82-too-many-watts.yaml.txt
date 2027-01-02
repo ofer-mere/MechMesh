@@ -1,6 +1,6 @@
 placeholder[generic-parts] examples/broken/82-too-many-watts.yaml: 1 parts are generic. All their values are invented: battery
 error[power-current] examples/broken/82-too-many-watts.yaml wires: the loads can draw or ask for 8A, battery.regulated gives 6A
+warning[silent] examples/broken/82-too-many-watts.yaml battery: has no way to run yet. It will be silent in a run
 warning[silent] examples/broken/82-too-many-watts.yaml load: has no way to run yet. It will be silent in a run
-notice[cannot-run-yet] examples/broken/82-too-many-watts.yaml: can be checked, but not run: the code of 1 parts does not exist yet (battery)
-1 errors, 1 warnings, 0 not checked, 1 about invented values, 1 to know
+1 errors, 2 warnings, 0 not checked, 1 about invented values, 0 to know
 exit 1

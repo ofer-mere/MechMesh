@@ -6,7 +6,7 @@ A test (`the_list_of_changes_is_complete` in `reference_findings.rs`) takes thes
 
 The files are written again with `cargo test -p mm-check --test reference_findings -- --ignored`.
 
-**Entries: 124.** They come from these decisions of December 2026:
+**Entries: 142.** They come from these decisions since December 2026:
 
 - **A link whose code does not exist yet counts** in the notice `cannot-run-yet`, as a part does (27 December). Since milestone 1 the library lists `serial-wire` as built in, so the serial cable is not counted there any more; where a line is the prototype's again because of that, it has no entry. The other decisions about rules of that day changed nothing in these files.
 - **MechMesh simulates no motion** (26 December). So `wheeled-physics`, `multibody-physics` and `multirotor-physics` left the library with their code names (`differential-drive`, `rigid-body-thrust`, and the adapters `mujoco` and `gazebo`). In the examples a body now stands still or follows a written path. A broken example whose rule is about an outside simulator uses a stand-in from `examples/broken/stand-in`.
@@ -15,11 +15,12 @@ The files are written again with `cargo test -p mm-check --test reference_findin
 - **One thing that is missing gives one finding for one part** (27 December). A part that needs `world.origin` for two reasons has one finding that names both.
 - **The word physics left the sentences that are also true for a written path** (27 December). They say "the part that moves it" or "moves a body" now.
 - **Milestone 3** (27 December). What is not built is an error with the rule `cannot-run-yet`. The event `corrupt` of `examples/arm` was one, so that event sets `loss` now; its expected lines are the same. An assembly can bring the part that moves it, unless that part can move many bodies. In example 55 the autopilot is switched off. The examples 46, 138, 152 and 155 were changed so that they still have one mistake only; their expected lines are the same.
+- **The code of milestone 3 is there** (2 January 2027). CAN bus, Ethernet cable, switch, I2C bus, signal wire, contact and written paths have code now, so the notice `cannot-run-yet` names them no more, and it is gone where nothing else was missing. Many lines are the prototype's again because of that and have no entry any more. Nobody simulates a battery, so its definition names no behaviour, and the checker says that it will be silent. Example 135 is about a part without code, so it has another part now.
 
 ### examples/outside-library
 
 - old: `notice[cannot-run-yet] examples/outside-library/project.yaml: can be checked, but not run: the code of 4 parts does not exist yet (gripper, register-device, renode)`
-  - new: `notice[cannot-run-yet] examples/outside-library/project.yaml: can be checked, but not run: the code of 4 parts and 2 links does not exist yet (gripper, i2c-bus, register-device, renode, rs485-bus)`
+  - new: `notice[cannot-run-yet] examples/outside-library/project.yaml: can be checked, but not run: the code of 4 parts and 1 links does not exist yet (gripper, register-device, renode, rs485-bus)`
   - why: a link whose code does not exist yet counts too
 
 ### examples/arm/project.yaml
@@ -28,8 +29,8 @@ The files are written again with `cargo test -p mm-check --test reference_findin
   - new: `placeholder[generic-parts] examples/arm/project.yaml: 13 parts are generic. All their values are invented: controller, planner, joint1, joint2, joint3, joint4, joint5, joint6, wheel1, wheel2, force_sensor, wrist_camera, stop_button`
   - why: the physics part is gone, and its body stands still
 - old: `notice[cannot-run-yet] examples/arm/project.yaml: can be checked, but not run: the code of 12 parts does not exist yet (contact, ethercat-servo, modbus-device, motor-drive, mujoco, test-pattern-camera)`
-  - new: `notice[cannot-run-yet] examples/arm/project.yaml: can be checked, but not run: the code of 11 parts and 11 links does not exist yet (can-bus, contact, ethercat-servo, ethercat-wire, ethernet-wire, modbus-device, motor-drive, rs485-bus, signal-wire, test-pattern-camera, usb-wire)`
-  - why: a link whose code does not exist yet counts too; the physics part is gone, and its body stands still
+  - new: `notice[cannot-run-yet] examples/arm/project.yaml: can be checked, but not run: the code of 10 parts and 8 links does not exist yet (ethercat-servo, ethercat-wire, modbus-device, motor-drive, rs485-bus, test-pattern-camera, usb-wire)`
+  - why: a link whose code does not exist yet counts too; the code of contact exists now (milestone 3); the physics part is gone, and its body stands still
 
 ### examples/draft4/project.yaml
 
@@ -37,7 +38,7 @@ The files are written again with `cargo test -p mm-check --test reference_findin
   - new: `placeholder[generic-parts] examples/draft4/project.yaml: 5 parts are generic. All their values are invented: computer, drive_left, drive_right, gps, laptop`
   - why: the physics part is gone, and its body stands still
 - old: `notice[cannot-run-yet] examples/draft4/project.yaml: can be checked, but not run: the code of 4 parts does not exist yet (differential-drive, gnss-receiver, motor-drive)`
-  - new: `notice[cannot-run-yet] examples/draft4/project.yaml: can be checked, but not run: the code of 3 parts and 2 links does not exist yet (can-bus, distance-and-airtime, gnss-receiver, motor-drive)`
+  - new: `notice[cannot-run-yet] examples/draft4/project.yaml: can be checked, but not run: the code of 3 parts and 1 links does not exist yet (distance-and-airtime, gnss-receiver, motor-drive)`
   - why: a link whose code does not exist yet counts too; the physics part is gone, and its body stands still
 
 ### examples/ground-robot/project.yaml
@@ -45,14 +46,20 @@ The files are written again with `cargo test -p mm-check --test reference_findin
 - old: `placeholder[generic-parts] examples/ground-robot/project.yaml: 15 parts are generic. All their values are invented: physics, computer, switch, lidar, camera, imu, drive_left, drive_right, gps, gps_bridge, wifi, battery, safety_board, bumper, laptop`
   - new: `placeholder[generic-parts] examples/ground-robot/project.yaml: 15 parts are generic. All their values are invented: path, computer, switch, lidar, camera, imu, drive_left, drive_right, gps, gps_bridge, wifi, battery, safety_board, bumper, laptop`
   - why: a written path moves the body now, not a physics part
+- old: nothing
+  - new: `warning[silent] examples/ground-robot/project.yaml battery: has no way to run yet. It will be silent in a run`
+  - why: the definition of the battery has no behaviour any more: nobody simulates it, and the checker says so (milestone 3)
 - old: `notice[cannot-run-yet] examples/ground-robot/project.yaml: can be checked, but not run: the code of 16 parts does not exist yet (battery, contact, differential-drive, ethernet-switch, gnss-receiver, imu-registers, lidar-udp, motor-drive, register-device, renode, serial-ip-bridge, test-pattern-camera, transparent-serial-radio, wifi-station)`
-  - new: `notice[cannot-run-yet] examples/ground-robot/project.yaml: can be checked, but not run: the code of 16 parts and 10 links does not exist yet (battery, can-bus, contact, distance-and-airtime, ethernet-switch, ethernet-wire, gnss-receiver, i2c-bus, imu-registers, lidar-udp, motor-drive, path-from-file, register-device, renode, serial-ip-bridge, signal-wire, test-pattern-camera, transparent-serial-radio, usb-wire, wifi-station)`
-  - why: a link whose code does not exist yet counts too; a written path moves the body now, not a physics part
+  - new: `notice[cannot-run-yet] examples/ground-robot/project.yaml: can be checked, but not run: the code of 12 parts and 3 links does not exist yet (distance-and-airtime, gnss-receiver, imu-registers, lidar-udp, motor-drive, register-device, renode, serial-ip-bridge, test-pattern-camera, transparent-serial-radio, usb-wire, wifi-station)`
+  - why: a link whose code does not exist yet counts too; the code of contact, ethernet-switch exists now (milestone 3); the battery has no behaviour any more, so no code of it is missing; a written path moves the body now, not a physics part
+- old: `0 errors, 0 warnings, 5 not checked, 2 about invented values, 2 to know`
+  - new: `0 errors, 1 warnings, 5 not checked, 2 about invented values, 2 to know`
+  - why: the lines above this one change the sum
 
 ### examples/outside-library/project.yaml
 
 - old: `notice[cannot-run-yet] examples/outside-library/project.yaml: can be checked, but not run: the code of 4 parts does not exist yet (gripper, register-device, renode)`
-  - new: `notice[cannot-run-yet] examples/outside-library/project.yaml: can be checked, but not run: the code of 4 parts and 2 links does not exist yet (gripper, i2c-bus, register-device, renode, rs485-bus)`
+  - new: `notice[cannot-run-yet] examples/outside-library/project.yaml: can be checked, but not run: the code of 4 parts and 1 links does not exist yet (gripper, register-device, renode, rs485-bus)`
   - why: a link whose code does not exist yet counts too
 
 ### examples/team/project.yaml
@@ -61,14 +68,17 @@ The files are written again with `cargo test -p mm-check --test reference_findin
   - new: `placeholder[generic-parts] examples/team/project.yaml: 28 parts are generic. All their values are invented: robot1/computer, robot1/gps, robot1/wheel1, robot1/wheel2, robot1/radio, robot2/computer, robot2/gps, robot2/wheel1, robot2/wheel2, robot2/radio, robot3/computer, robot3/gps, robot3/wheel1, robot3/wheel2, robot3/radio, robot4/computer, robot4/gps, robot4/wheel1, robot4/wheel2, robot4/radio, robot5/computer, robot5/gps, robot5/wheel1, robot5/wheel2, robot5/radio, station_radio, station, jammer`
   - why: the physics part is gone, and its body stands still
 - old: `notice[cannot-run-yet] examples/team/project.yaml: can be checked, but not run: the code of 23 parts does not exist yet (differential-drive, gnss-receiver, ip-mesh-radio, motor-drive, noise-source)`
-  - new: `notice[cannot-run-yet] examples/team/project.yaml: can be checked, but not run: the code of 22 parts and 12 links does not exist yet (can-bus, distance-and-airtime, ethernet-wire, gnss-receiver, ip-mesh-radio, motor-drive, noise-source)`
+  - new: `notice[cannot-run-yet] examples/team/project.yaml: can be checked, but not run: the code of 22 parts and 1 links does not exist yet (distance-and-airtime, gnss-receiver, ip-mesh-radio, motor-drive, noise-source)`
   - why: a link whose code does not exist yet counts too; the physics part is gone, and its body stands still
 
 ### examples/broken/08-wrong-unit.yaml
 
 - old: `notice[cannot-run-yet] examples/broken/08-wrong-unit.yaml: can be checked, but not run: the code of 2 parts does not exist yet (ethernet-switch)`
-  - new: `notice[cannot-run-yet] examples/broken/08-wrong-unit.yaml: can be checked, but not run: the code of 2 parts and 1 links does not exist yet (ethernet-switch, ethernet-wire)`
-  - why: a link whose code does not exist yet counts too
+  - new: nothing, it stood before `1 errors, 0 warnings, 0 not checked, 1 about invented values, 1 to know`
+  - why: the code of ethernet-switch exists now (milestone 3)
+- old: `1 errors, 0 warnings, 0 not checked, 1 about invented values, 2 to know`
+  - new: `1 errors, 0 warnings, 0 not checked, 1 about invented values, 1 to know`
+  - why: the line above this one changes the sum
 
 ### examples/broken/10-same-node-id.yaml
 
@@ -76,11 +86,11 @@ The files are written again with `cargo test -p mm-check --test reference_findin
   - new: `placeholder[generic-parts] examples/broken/10-same-node-id.yaml: 2 parts are generic. All their values are invented: drive_left, drive_right`
   - why: the physics part is gone, and its body stands still
 - old: `not-checked[body-mass] examples/broken/10-same-node-id.yaml robot: has no 'mass' and no 'model', so physics must invent how heavy it is`
-  - new: nothing, it stood before `notice[cannot-run-yet] examples/broken/10-same-node-id.yaml: can be checked, but not run: the code of 2 parts and 1 links does not exist yet (can-bus, motor-drive)`
+  - new: nothing, it stood before `notice[cannot-run-yet] examples/broken/10-same-node-id.yaml: can be checked, but not run: the code of 2 parts does not exist yet (motor-drive)`
   - why: nobody needs to know how heavy a body is that stands still
 - old: `notice[cannot-run-yet] examples/broken/10-same-node-id.yaml: can be checked, but not run: the code of 3 parts does not exist yet (differential-drive, motor-drive)`
-  - new: `notice[cannot-run-yet] examples/broken/10-same-node-id.yaml: can be checked, but not run: the code of 2 parts and 1 links does not exist yet (can-bus, motor-drive)`
-  - why: a link whose code does not exist yet counts too; the physics part is gone, and its body stands still
+  - new: `notice[cannot-run-yet] examples/broken/10-same-node-id.yaml: can be checked, but not run: the code of 2 parts does not exist yet (motor-drive)`
+  - why: the physics part is gone, and its body stands still
 - old: `1 errors, 0 warnings, 2 not checked, 1 about invented values, 2 to know`
   - new: `1 errors, 0 warnings, 1 not checked, 1 about invented values, 2 to know`
   - why: the lines above this one change the sum
@@ -88,20 +98,35 @@ The files are written again with `cargo test -p mm-check --test reference_findin
 ### examples/broken/11-wrong-port-kind.yaml
 
 - old: `notice[cannot-run-yet] examples/broken/11-wrong-port-kind.yaml: can be checked, but not run: the code of 2 parts does not exist yet (ethernet-switch, gnss-receiver)`
-  - new: `notice[cannot-run-yet] examples/broken/11-wrong-port-kind.yaml: can be checked, but not run: the code of 2 parts and 1 links does not exist yet (ethernet-switch, ethernet-wire, gnss-receiver)`
-  - why: a link whose code does not exist yet counts too
+  - new: `notice[cannot-run-yet] examples/broken/11-wrong-port-kind.yaml: can be checked, but not run: the code of 1 parts does not exist yet (gnss-receiver)`
+  - why: the code of ethernet-switch exists now (milestone 3)
 
 ### examples/broken/14-ip-through-switch.yaml
 
 - old: `notice[cannot-run-yet] examples/broken/14-ip-through-switch.yaml: can be checked, but not run: the code of 3 parts does not exist yet (ethernet-switch, lidar-udp)`
-  - new: `notice[cannot-run-yet] examples/broken/14-ip-through-switch.yaml: can be checked, but not run: the code of 3 parts and 2 links does not exist yet (ethernet-switch, ethernet-wire, lidar-udp)`
-  - why: a link whose code does not exist yet counts too
+  - new: `notice[cannot-run-yet] examples/broken/14-ip-through-switch.yaml: can be checked, but not run: the code of 2 parts does not exist yet (lidar-udp)`
+  - why: the code of ethernet-switch exists now (milestone 3)
 
-### examples/broken/16-loss-on-can.yaml
+### examples/broken/15-event-path.yaml
 
-- old: `notice[cannot-run-yet] examples/broken/16-loss-on-can.yaml: can be checked, but not run: the code of 2 parts does not exist yet (renode)`
-  - new: `notice[cannot-run-yet] examples/broken/16-loss-on-can.yaml: can be checked, but not run: the code of 2 parts and 1 links does not exist yet (can-bus, renode)`
-  - why: a link whose code does not exist yet counts too
+- old: `notice[cannot-run-yet] examples/broken/15-event-path.yaml: can be checked, but not run: the code of 1 parts does not exist yet (ethernet-switch)`
+  - new: nothing, it stood before `1 errors, 0 warnings, 0 not checked, 1 about invented values, 0 to know`
+  - why: the code of ethernet-switch exists now (milestone 3)
+- old: `1 errors, 0 warnings, 0 not checked, 1 about invented values, 1 to know`
+  - new: `1 errors, 0 warnings, 0 not checked, 1 about invented values, 0 to know`
+  - why: the line above this one changes the sum
+
+### examples/broken/17-power-overload.yaml
+
+- old: nothing
+  - new: `warning[silent] examples/broken/17-power-overload.yaml battery: has no way to run yet. It will be silent in a run`
+  - why: the definition of the battery has no behaviour any more: nobody simulates it, and the checker says so (milestone 3)
+- old: `notice[cannot-run-yet] examples/broken/17-power-overload.yaml: can be checked, but not run: the code of 2 parts does not exist yet (battery, renode)`
+  - new: `notice[cannot-run-yet] examples/broken/17-power-overload.yaml: can be checked, but not run: the code of 1 parts does not exist yet (renode)`
+  - why: the battery has no behaviour any more, so no code of it is missing
+- old: `1 errors, 0 warnings, 0 not checked, 1 about invented values, 1 to know`
+  - new: `1 errors, 1 warnings, 0 not checked, 1 about invented values, 1 to know`
+  - why: the lines above this one change the sum
 
 ### examples/broken/19-joined-bodies.yaml
 
@@ -118,10 +143,10 @@ The files are written again with `cargo test -p mm-check --test reference_findin
   - new: `error[joined-bodies] examples/broken/19-joined-bodies.yaml arm: is moved by arm_path, but it rides on rover, which is moved by rover_path. Joined bodies push on each other, so one part must move both`
   - why: a written path moves the body now, not a physics part; the word physics left the sentence, because it is also true for a written path
 - old: `notice[cannot-run-yet] examples/broken/19-joined-bodies.yaml: can be checked, but not run: the code of 2 parts does not exist yet (differential-drive, mujoco)`
-  - new: `notice[cannot-run-yet] examples/broken/19-joined-bodies.yaml: can be checked, but not run: the code of 2 parts does not exist yet (path-from-file)`
+  - new: nothing, it stood before `1 errors, 0 warnings, 0 not checked, 1 about invented values, 0 to know`
   - why: a written path moves the body now, not a physics part
 - old: `1 errors, 0 warnings, 2 not checked, 1 about invented values, 1 to know`
-  - new: `1 errors, 0 warnings, 0 not checked, 1 about invented values, 1 to know`
+  - new: `1 errors, 0 warnings, 0 not checked, 1 about invented values, 0 to know`
   - why: the lines above this one change the sum
 
 ### examples/broken/20-idle-motion-source.yaml
@@ -133,7 +158,7 @@ The files are written again with `cargo test -p mm-check --test reference_findin
   - new: nothing, it stood before `error[motion-source] examples/broken/20-idle-motion-source.yaml fc: computes motion with way 'sitl_own_physics', but no body is moved by it. Name it in 'motion', or set its way to none`
   - why: nobody needs to know how heavy a body is that follows a written path
 - old: `notice[cannot-run-yet] examples/broken/20-idle-motion-source.yaml: can be checked, but not run: the code of 2 parts does not exist yet (ardupilot-sitl, rigid-body-thrust)`
-  - new: `notice[cannot-run-yet] examples/broken/20-idle-motion-source.yaml: can be checked, but not run: the code of 2 parts does not exist yet (ardupilot-sitl, path-from-file)`
+  - new: `notice[cannot-run-yet] examples/broken/20-idle-motion-source.yaml: can be checked, but not run: the code of 1 parts does not exist yet (ardupilot-sitl)`
   - why: a written path moves the body now, not a physics part
 - old: `1 errors, 0 warnings, 3 not checked, 1 about invented values, 1 to know`
   - new: `1 errors, 0 warnings, 2 not checked, 1 about invented values, 1 to know`
@@ -154,10 +179,10 @@ The files are written again with `cargo test -p mm-check --test reference_findin
   - new: `error[motion-source] examples/broken/21-one-path-two-bodies.yaml path: can move one body, but moves left, right`
   - why: a written path moves the body now, not a physics part; the file has a new name
 - old: `notice[cannot-run-yet] examples/broken/21-one-body-physics.yaml: can be checked, but not run: the code of 1 parts does not exist yet (rigid-body-thrust)`
-  - new: `notice[cannot-run-yet] examples/broken/21-one-path-two-bodies.yaml: can be checked, but not run: the code of 1 parts does not exist yet (path-from-file)`
+  - new: nothing, it stood before `1 errors, 0 warnings, 0 not checked, 1 about invented values, 0 to know`
   - why: a written path moves the body now, not a physics part; the file has a new name
 - old: `1 errors, 0 warnings, 2 not checked, 1 about invented values, 1 to know`
-  - new: `1 errors, 0 warnings, 0 not checked, 1 about invented values, 1 to know`
+  - new: `1 errors, 0 warnings, 0 not checked, 1 about invented values, 0 to know`
   - why: the lines above this one change the sum
 
 ### examples/broken/25-outside-simulator-without-steps.yaml
@@ -178,12 +203,6 @@ The files are written again with `cargo test -p mm-check --test reference_findin
   - new: `1 errors, 0 warnings, 0 not checked, 0 about invented values, 0 to know`
   - why: the line above this one changes the sum
 
-### examples/broken/29-fault-not-declared.yaml
-
-- old: `notice[cannot-run-yet] examples/broken/29-fault-not-declared.yaml: can be checked, but not run: the code of 1 parts does not exist yet (imu-registers)`
-  - new: `notice[cannot-run-yet] examples/broken/29-fault-not-declared.yaml: can be checked, but not run: the code of 1 parts and 1 links does not exist yet (i2c-bus, imu-registers)`
-  - why: a link whose code does not exist yet counts too
-
 ### examples/broken/30-chain-on-ordinary-cable.yaml
 
 - old: `placeholder[generic-parts] examples/broken/30-chain-on-ordinary-cable.yaml: 3 parts are generic. All their values are invented: physics, drive1, drive2`
@@ -193,8 +212,8 @@ The files are written again with `cargo test -p mm-check --test reference_findin
   - new: nothing, it stood before `error[tight-chain] examples/broken/30-chain-on-ordinary-cable.yaml wire: drive1 and drive2 pass frames on within a very short time. Join them with a link type that is a tight chain`
   - why: nobody needs to know how heavy a body is that stands still
 - old: `notice[cannot-run-yet] examples/broken/30-chain-on-ordinary-cable.yaml: can be checked, but not run: the code of 3 parts does not exist yet (ethercat-servo, mujoco)`
-  - new: `notice[cannot-run-yet] examples/broken/30-chain-on-ordinary-cable.yaml: can be checked, but not run: the code of 2 parts and 1 links does not exist yet (ethercat-servo, ethernet-wire)`
-  - why: a link whose code does not exist yet counts too; the physics part is gone, and its body stands still
+  - new: `notice[cannot-run-yet] examples/broken/30-chain-on-ordinary-cable.yaml: can be checked, but not run: the code of 2 parts does not exist yet (ethercat-servo)`
+  - why: the physics part is gone, and its body stands still
 - old: `1 errors, 0 warnings, 1 not checked, 1 about invented values, 2 to know`
   - new: `1 errors, 0 warnings, 0 not checked, 1 about invented values, 2 to know`
   - why: the lines above this one change the sum
@@ -202,8 +221,11 @@ The files are written again with `cargo test -p mm-check --test reference_findin
 ### examples/broken/34-events-clash.yaml
 
 - old: `notice[cannot-run-yet] examples/broken/34-events-clash.yaml: can be checked, but not run: the code of 2 parts does not exist yet (ethernet-switch)`
-  - new: `notice[cannot-run-yet] examples/broken/34-events-clash.yaml: can be checked, but not run: the code of 2 parts and 1 links does not exist yet (ethernet-switch, ethernet-wire)`
-  - why: a link whose code does not exist yet counts too
+  - new: nothing, it stood before `1 errors, 0 warnings, 0 not checked, 1 about invented values, 1 to know`
+  - why: the code of ethernet-switch exists now (milestone 3)
+- old: `1 errors, 0 warnings, 0 not checked, 1 about invented values, 2 to know`
+  - new: `1 errors, 0 warnings, 0 not checked, 1 about invented values, 1 to know`
+  - why: the line above this one changes the sum
 
 ### examples/broken/35-step-rate-changes-in-run.yaml
 
@@ -235,6 +257,15 @@ The files are written again with `cargo test -p mm-check --test reference_findin
   - new: `1 errors, 0 warnings, 0 not checked, 1 about invented values, 1 to know`
   - why: the lines above this one change the sum
 
+### examples/broken/41-part-of-a-nanosecond.yaml
+
+- old: `notice[cannot-run-yet] examples/broken/41-part-of-a-nanosecond.yaml: can be checked, but not run: the code of 1 parts does not exist yet (ethernet-switch)`
+  - new: nothing, it stood before `1 errors, 0 warnings, 0 not checked, 1 about invented values, 0 to know`
+  - why: the code of ethernet-switch exists now (milestone 3)
+- old: `1 errors, 0 warnings, 0 not checked, 1 about invented values, 1 to know`
+  - new: `1 errors, 0 warnings, 0 not checked, 1 about invented values, 0 to know`
+  - why: the line above this one changes the sum
+
 ### examples/broken/42-parity-differs.yaml
 
 - old: `placeholder[generic-parts] examples/broken/42-parity-differs.yaml: 3 parts are generic. All their values are invented: physics, gripper, computer`
@@ -249,24 +280,6 @@ The files are written again with `cargo test -p mm-check --test reference_findin
 - old: `1 errors, 0 warnings, 2 not checked, 1 about invented values, 2 to know`
   - new: `1 errors, 0 warnings, 1 not checked, 1 about invented values, 2 to know`
   - why: the lines above this one change the sum
-
-### examples/broken/43-not-the-intended-speed.yaml
-
-- old: `notice[cannot-run-yet] examples/broken/43-not-the-intended-speed.yaml: can be checked, but not run: the code of 2 parts does not exist yet (renode)`
-  - new: `notice[cannot-run-yet] examples/broken/43-not-the-intended-speed.yaml: can be checked, but not run: the code of 2 parts and 1 links does not exist yet (can-bus, renode)`
-  - why: a link whose code does not exist yet counts too
-
-### examples/broken/44-three-terminators.yaml
-
-- old: `notice[cannot-run-yet] examples/broken/44-three-terminators.yaml: can be checked, but not run: the code of 3 parts does not exist yet (renode)`
-  - new: `notice[cannot-run-yet] examples/broken/44-three-terminators.yaml: can be checked, but not run: the code of 3 parts and 1 links does not exist yet (can-bus, renode)`
-  - why: a link whose code does not exist yet counts too
-
-### examples/broken/45-terminator-in-the-middle.yaml
-
-- old: `notice[cannot-run-yet] examples/broken/45-terminator-in-the-middle.yaml: can be checked, but not run: the code of 3 parts does not exist yet (renode)`
-  - new: `notice[cannot-run-yet] examples/broken/45-terminator-in-the-middle.yaml: can be checked, but not run: the code of 3 parts and 1 links does not exist yet (can-bus, renode)`
-  - why: a link whose code does not exist yet counts too
 
 ### examples/broken/46-direction-on-a-bus.yaml
 
@@ -286,8 +299,11 @@ The files are written again with `cargo test -p mm-check --test reference_findin
 ### examples/broken/48-queue-on-a-cable.yaml
 
 - old: `notice[cannot-run-yet] examples/broken/48-queue-on-a-cable.yaml: can be checked, but not run: the code of 2 parts does not exist yet (ethernet-switch)`
-  - new: `notice[cannot-run-yet] examples/broken/48-queue-on-a-cable.yaml: can be checked, but not run: the code of 2 parts and 1 links does not exist yet (ethernet-switch, ethernet-wire)`
-  - why: a link whose code does not exist yet counts too
+  - new: nothing, it stood before `1 errors, 0 warnings, 0 not checked, 1 about invented values, 1 to know`
+  - why: the code of ethernet-switch exists now (milestone 3)
+- old: `1 errors, 0 warnings, 0 not checked, 1 about invented values, 2 to know`
+  - new: `1 errors, 0 warnings, 0 not checked, 1 about invented values, 1 to know`
+  - why: the line above this one changes the sum
 
 ### examples/broken/49-gps-without-a-place.yaml
 
@@ -303,26 +319,41 @@ The files are written again with `cargo test -p mm-check --test reference_findin
 
 ### examples/broken/52-cannot-be-accepted.yaml
 
+- old: `notice[cannot-run-yet] examples/broken/52-cannot-be-accepted.yaml: can be checked, but not run: the code of 1 parts does not exist yet (ethernet-switch)`
+  - new: nothing, it stood before `error[not-acceptable] examples/broken/52-cannot-be-accepted.yaml accepted (unknown-type, switch): only these can be accepted: answer-delay, bandwidth, body-mass, built-in-physics, channel-overlap, clock-too-fast, ip-address-twice, ip-networks-differ, max-chunk, must-differ, must-match, no-route, not-set, open-input, port-not-reachable, port-types-differ, power-current, power-voltage, queue, radio-range, signal-level, silent, stop-input, termination, tight-chain, unknown-speed, world-value`
+  - why: the code of ethernet-switch exists now (milestone 3)
 - old: `error[not-acceptable] examples/broken/52-cannot-be-accepted.yaml accepted (unknown-type, switch): only these can be accepted: answer-delay, bandwidth, body-mass, built-in-physics, channel-overlap, clock-too-fast, ip-address-twice, ip-networks-differ, max-chunk, must-differ, must-match, no-route, not-set, port-not-reachable, port-types-differ, power-current, power-voltage, queue, radio-range, signal-level, silent, termination, tight-chain, unknown-speed, world-value`
   - new: `error[not-acceptable] examples/broken/52-cannot-be-accepted.yaml accepted (unknown-type, switch): only these can be accepted: answer-delay, bandwidth, body-mass, built-in-physics, channel-overlap, clock-too-fast, ip-address-twice, ip-networks-differ, max-chunk, must-differ, must-match, no-route, not-set, open-input, port-not-reachable, port-types-differ, power-current, power-voltage, queue, radio-range, signal-level, silent, stop-input, termination, tight-chain, unknown-speed, world-value`
   - why: the new warnings about open inputs are about whether things fit, so a user can accept them with a reason
+- old: `1 errors, 0 warnings, 0 not checked, 1 about invented values, 1 to know`
+  - new: `1 errors, 0 warnings, 0 not checked, 1 about invented values, 0 to know`
+  - why: the lines above this one change the sum
+
+### examples/broken/53-accepted-but-gone.yaml
+
+- old: `notice[cannot-run-yet] examples/broken/53-accepted-but-gone.yaml: can be checked, but not run: the code of 1 parts does not exist yet (ethernet-switch)`
+  - new: nothing, it stood before `warning[accepted-unused] examples/broken/53-accepted-but-gone.yaml accepted (silent, switch): this finding does not exist any more. Remove the entry`
+  - why: the code of ethernet-switch exists now (milestone 3)
+- old: `0 errors, 1 warnings, 0 not checked, 1 about invented values, 1 to know`
+  - new: `0 errors, 1 warnings, 0 not checked, 1 about invented values, 0 to know`
+  - why: the line above this one changes the sum
 
 ### examples/broken/55-shared-pins.yaml
 
 - old: `warning[built-in-physics] examples/broken/55-shared-pins.yaml fc: moves its body with physics inside its own program. A fault in a motor, battery or bus on the canvas will not change the motion`
-  - new: nothing, it stood before `notice[cannot-run-yet] examples/broken/55-shared-pins.yaml: can be checked, but not run: the code of 2 links does not exist yet (signal-wire)`
+  - new: nothing, it stood before `1 errors, 1 warnings, 0 not checked, 1 about invented values, 0 to know`
   - why: the autopilot is switched off in the example now, because a wire for `rc-signal` or `analog` to a part that runs is not built and would be two more mistakes
 - old: `not-checked[world-value] examples/broken/55-shared-pins.yaml fc: measures the magnetic field, but neither world.origin nor world.magnetic_field is given`
-  - new: nothing, it stood before `notice[cannot-run-yet] examples/broken/55-shared-pins.yaml: can be checked, but not run: the code of 2 links does not exist yet (signal-wire)`
+  - new: nothing, it stood before `1 errors, 1 warnings, 0 not checked, 1 about invented values, 0 to know`
   - why: the autopilot is switched off in the example now, because a wire for `rc-signal` or `analog` to a part that runs is not built and would be two more mistakes
 - old: `not-checked[world-value] examples/broken/55-shared-pins.yaml fc: measures pressure of the air, but world.pressure is not given`
-  - new: nothing, it stood before `notice[cannot-run-yet] examples/broken/55-shared-pins.yaml: can be checked, but not run: the code of 2 links does not exist yet (signal-wire)`
+  - new: nothing, it stood before `1 errors, 1 warnings, 0 not checked, 1 about invented values, 0 to know`
   - why: the autopilot is switched off in the example now, because a wire for `rc-signal` or `analog` to a part that runs is not built and would be two more mistakes
 - old: `notice[cannot-run-yet] examples/broken/55-shared-pins.yaml: can be checked, but not run: the code of 1 parts does not exist yet (ardupilot-sitl)`
-  - new: `notice[cannot-run-yet] examples/broken/55-shared-pins.yaml: can be checked, but not run: the code of 2 links does not exist yet (signal-wire)`
-  - why: the autopilot is switched off in the example now, because a wire for `rc-signal` or `analog` to a part that runs is not built and would be two more mistakes; a link whose code does not exist yet counts too
+  - new: nothing, it stood before `1 errors, 1 warnings, 0 not checked, 1 about invented values, 0 to know`
+  - why: the autopilot is switched off in the example now, because a wire for `rc-signal` or `analog` to a part that runs is not built and would be two more mistakes
 - old: `1 errors, 2 warnings, 2 not checked, 1 about invented values, 1 to know`
-  - new: `1 errors, 1 warnings, 0 not checked, 1 about invented values, 1 to know`
+  - new: `1 errors, 1 warnings, 0 not checked, 1 about invented values, 0 to know`
   - why: the lines above this one change the sum
 
 ### examples/broken/60-parity-not-written.yaml
@@ -340,47 +371,59 @@ The files are written again with `cargo test -p mm-check --test reference_findin
   - new: `0 errors, 1 warnings, 1 not checked, 1 about invented values, 2 to know`
   - why: the lines above this one change the sum
 
-### examples/broken/62-limited-link-without-queue.yaml
+### examples/broken/64-power-nobody-found.yaml
 
+- old: `notice[cannot-run-yet] examples/broken/64-power-nobody-found.yaml: can be checked, but not run: the code of 1 parts does not exist yet (battery)`
+  - new: nothing, it stood before `warning[silent] examples/broken/64-power-nobody-found.yaml battery: has no way to run yet. It will be silent in a run`
+  - why: the battery has no behaviour any more, so no code of it is missing
 - old: nothing
-  - new: `notice[cannot-run-yet] examples/broken/62-limited-link-without-queue.yaml: can be checked, but not run: the code of 1 links does not exist yet (ethernet-wire)`
-  - why: a link whose code does not exist yet counts too
-- old: `0 errors, 0 warnings, 2 not checked, 1 about invented values, 1 to know`
-  - new: `0 errors, 0 warnings, 2 not checked, 1 about invented values, 2 to know`
-  - why: the line above this one changes the sum
+  - new: `warning[silent] examples/broken/64-power-nobody-found.yaml battery: has no way to run yet. It will be silent in a run`
+  - why: the definition of the battery has no behaviour any more: nobody simulates it, and the checker says so (milestone 3)
+- old: `0 errors, 0 warnings, 1 not checked, 2 about invented values, 1 to know`
+  - new: `0 errors, 1 warnings, 1 not checked, 2 about invented values, 0 to know`
+  - why: the lines above this one change the sum
 
-### examples/broken/63-speed-nobody-found.yaml
+### examples/broken/67-radio-rules-missing.yaml
 
-- old: `notice[cannot-run-yet] examples/broken/63-speed-nobody-found.yaml: can be checked, but not run: the code of 1 parts does not exist yet (imu-registers)`
-  - new: `notice[cannot-run-yet] examples/broken/63-speed-nobody-found.yaml: can be checked, but not run: the code of 1 parts and 1 links does not exist yet (i2c-bus, imu-registers)`
-  - why: a link whose code does not exist yet counts too
-
-### examples/broken/68-same-number-on-a-board.yaml
-
-- old: nothing
-  - new: `notice[cannot-run-yet] examples/broken/68-same-number-on-a-board.yaml: can be checked, but not run: the code of 1 links does not exist yet (can-bus)`
-  - why: a link whose code does not exist yet counts too
-- old: `1 errors, 0 warnings, 1 not checked, 2 about invented values, 1 to know`
-  - new: `1 errors, 0 warnings, 1 not checked, 2 about invented values, 2 to know`
+- old: `notice[cannot-run-yet] examples/broken/67-radio-rules-missing.yaml: can be checked, but not run: the code of 1 parts does not exist yet (ethernet-switch)`
+  - new: nothing, it stood before `0 errors, 0 warnings, 1 not checked, 1 about invented values, 0 to know`
+  - why: the code of ethernet-switch exists now (milestone 3)
+- old: `0 errors, 0 warnings, 1 not checked, 1 about invented values, 1 to know`
+  - new: `0 errors, 0 warnings, 1 not checked, 1 about invented values, 0 to know`
   - why: the line above this one changes the sum
 
 ### examples/broken/74-ethernet-speed-nobody-found.yaml
 
 - old: `notice[cannot-run-yet] examples/broken/74-ethernet-speed-nobody-found.yaml: can be checked, but not run: the code of 1 parts does not exist yet (ethernet-switch)`
-  - new: `notice[cannot-run-yet] examples/broken/74-ethernet-speed-nobody-found.yaml: can be checked, but not run: the code of 1 parts and 1 links does not exist yet (ethernet-switch, ethernet-wire)`
-  - why: a link whose code does not exist yet counts too
+  - new: nothing, it stood before `0 errors, 1 warnings, 1 not checked, 1 about invented values, 1 to know`
+  - why: the code of ethernet-switch exists now (milestone 3)
+- old: `0 errors, 1 warnings, 1 not checked, 1 about invented values, 2 to know`
+  - new: `0 errors, 1 warnings, 1 not checked, 1 about invented values, 1 to know`
+  - why: the line above this one changes the sum
 
-### examples/broken/76-clock-too-fast.yaml
+### examples/broken/82-too-many-watts.yaml
 
-- old: `notice[cannot-run-yet] examples/broken/76-clock-too-fast.yaml: can be checked, but not run: the code of 2 parts does not exist yet (imu-registers, renode)`
-  - new: `notice[cannot-run-yet] examples/broken/76-clock-too-fast.yaml: can be checked, but not run: the code of 2 parts and 1 links does not exist yet (i2c-bus, imu-registers, renode)`
-  - why: a link whose code does not exist yet counts too
+- old: nothing
+  - new: `warning[silent] examples/broken/82-too-many-watts.yaml battery: has no way to run yet. It will be silent in a run`
+  - why: the definition of the battery has no behaviour any more: nobody simulates it, and the checker says so (milestone 3)
+- old: `notice[cannot-run-yet] examples/broken/82-too-many-watts.yaml: can be checked, but not run: the code of 1 parts does not exist yet (battery)`
+  - new: nothing, it stood before `1 errors, 2 warnings, 0 not checked, 1 about invented values, 0 to know`
+  - why: the battery has no behaviour any more, so no code of it is missing
+- old: `1 errors, 1 warnings, 0 not checked, 1 about invented values, 1 to know`
+  - new: `1 errors, 2 warnings, 0 not checked, 1 about invented values, 0 to know`
+  - why: the lines above this one change the sum
 
-### examples/broken/80-role-not-chosen.yaml
+### examples/broken/83-supply-too-weak.yaml
 
-- old: `notice[cannot-run-yet] examples/broken/80-role-not-chosen.yaml: can be checked, but not run: the code of 1 parts does not exist yet (renode)`
-  - new: `notice[cannot-run-yet] examples/broken/80-role-not-chosen.yaml: can be checked, but not run: the code of 1 parts and 1 links does not exist yet (i2c-bus, renode)`
-  - why: a link whose code does not exist yet counts too
+- old: nothing
+  - new: `warning[silent] examples/broken/83-supply-too-weak.yaml battery: has no way to run yet. It will be silent in a run`
+  - why: the definition of the battery has no behaviour any more: nobody simulates it, and the checker says so (milestone 3)
+- old: `notice[cannot-run-yet] examples/broken/83-supply-too-weak.yaml: can be checked, but not run: the code of 1 parts does not exist yet (battery)`
+  - new: nothing, it stood before `1 errors, 2 warnings, 0 not checked, 1 about invented values, 0 to know`
+  - why: the battery has no behaviour any more, so no code of it is missing
+- old: `1 errors, 1 warnings, 0 not checked, 1 about invented values, 1 to know`
+  - new: `1 errors, 2 warnings, 0 not checked, 1 about invented values, 0 to know`
+  - why: the lines above this one change the sum
 
 ### examples/broken/93-pause-gets-lost.yaml
 
@@ -396,6 +439,15 @@ The files are written again with `cargo test -p mm-check --test reference_findin
 - old: `notice[cannot-run-yet] examples/broken/99-radios-on-two-channels.yaml: can be checked, but not run: the code of 2 parts does not exist yet (transparent-serial-radio)`
   - new: `notice[cannot-run-yet] examples/broken/99-radios-on-two-channels.yaml: can be checked, but not run: the code of 2 parts and 1 links does not exist yet (distance-and-airtime, transparent-serial-radio)`
   - why: a link whose code does not exist yet counts too
+
+### examples/broken/104-wall-in-metres-of-loss.yaml
+
+- old: `notice[cannot-run-yet] examples/broken/104-wall-in-metres-of-loss.yaml: can be checked, but not run: the code of 1 parts does not exist yet (ethernet-switch)`
+  - new: nothing, it stood before `1 errors, 0 warnings, 0 not checked, 1 about invented values, 0 to know`
+  - why: the code of ethernet-switch exists now (milestone 3)
+- old: `1 errors, 0 warnings, 0 not checked, 1 about invented values, 1 to know`
+  - new: `1 errors, 0 warnings, 0 not checked, 1 about invented values, 0 to know`
+  - why: the line above this one changes the sum
 
 ### examples/broken/105-channel-and-frequency.yaml
 
@@ -413,12 +465,6 @@ The files are written again with `cargo test -p mm-check --test reference_findin
 
 - old: `notice[cannot-run-yet] examples/broken/115-two-pairs-in-one-air.yaml: can be checked, but not run: the code of 4 parts does not exist yet (framed-telemetry-radio)`
   - new: `notice[cannot-run-yet] examples/broken/115-two-pairs-in-one-air.yaml: can be checked, but not run: the code of 4 parts and 1 links does not exist yet (distance-and-airtime, framed-telemetry-radio)`
-  - why: a link whose code does not exist yet counts too
-
-### examples/broken/116-can-in-the-program-layer.yaml
-
-- old: `notice[cannot-run-yet] examples/broken/116-can-in-the-program-layer.yaml: can be checked, but not run: the code of 1 parts does not exist yet (motor-drive)`
-  - new: `notice[cannot-run-yet] examples/broken/116-can-in-the-program-layer.yaml: can be checked, but not run: the code of 1 parts and 1 links does not exist yet (can-bus, motor-drive)`
   - why: a link whose code does not exist yet counts too
 
 ### examples/broken/117-assembly-with-its-own-simulator.yaml
@@ -444,9 +490,6 @@ The files are written again with `cargo test -p mm-check --test reference_findin
 - old: `error[motion-source] examples/broken/118-nobody-moves-the-robot.yaml robot: nobody says who moves its body 'robot/base'. Write motion: { by: <the physics part> } on this assembly, or motion: fixed`
   - new: `error[motion-source] examples/broken/118-nobody-moves-the-robot.yaml robot: nobody says who moves its body 'robot/base'. Write motion: { by: <the part that moves it> } on this assembly, or motion: fixed`
   - why: the word physics left the sentence, because it is also true for a written path
-- old: `notice[cannot-run-yet] examples/broken/118-nobody-moves-the-robot.yaml: can be checked, but not run: the code of 4 parts does not exist yet (gnss-receiver, ip-mesh-radio, motor-drive)`
-  - new: `notice[cannot-run-yet] examples/broken/118-nobody-moves-the-robot.yaml: can be checked, but not run: the code of 4 parts and 2 links does not exist yet (can-bus, ethernet-wire, gnss-receiver, ip-mesh-radio, motor-drive)`
-  - why: a link whose code does not exist yet counts too
 
 ### examples/broken/119-switching-off-the-simulator.yaml
 
@@ -478,13 +521,49 @@ The files are written again with `cargo test -p mm-check --test reference_findin
   - new: `notice[cannot-run-yet] examples/broken/132-how-far-does-it-hear.yaml: can be checked, but not run: the code of 2 parts and 1 links does not exist yet (distance-and-airtime, framed-telemetry-radio)`
   - why: a link whose code does not exist yet counts too
 
-### examples/broken/138-second-input-gets-too-little.yaml
+### examples/broken/135-code-does-not-exist-yet.yaml
 
-- old: nothing
-  - new: `notice[cannot-run-yet] examples/broken/138-second-input-gets-too-little.yaml: can be checked, but not run: the code of 1 links does not exist yet (signal-wire)`
-  - why: a link whose code does not exist yet counts too
-- old: `1 errors, 2 warnings, 0 not checked, 0 about invented values, 0 to know`
-  - new: `1 errors, 2 warnings, 0 not checked, 0 about invented values, 1 to know`
+- old: `placeholder[generic-parts] examples/broken/135-code-does-not-exist-yet.yaml: 1 parts are generic. All their values are invented: button`
+  - new: `placeholder[generic-parts] examples/broken/135-code-does-not-exist-yet.yaml: 1 parts are generic. All their values are invented: bridge`
+  - why: the code of the stop button exists now (milestone 3), so the example has another part
+- old: `notice[cannot-run-yet] examples/broken/135-code-does-not-exist-yet.yaml: can be checked, but not run: the code of 1 parts does not exist yet (contact)`
+  - new: `notice[cannot-run-yet] examples/broken/135-code-does-not-exist-yet.yaml: can be checked, but not run: the code of 1 parts does not exist yet (serial-ip-bridge)`
+  - why: the code of the stop button exists now (milestone 3), so the example has another part
+
+### examples/broken/136-moves-a-joint-that-is-not-there.yaml
+
+- old: `notice[cannot-run-yet] examples/broken/136-moves-a-joint-that-is-not-there.yaml: can be checked, but not run: the code of 1 parts does not exist yet (contact)`
+  - new: nothing, it stood before `1 errors, 0 warnings, 0 not checked, 1 about invented values, 0 to know`
+  - why: the code of contact exists now (milestone 3)
+- old: `1 errors, 0 warnings, 0 not checked, 1 about invented values, 1 to know`
+  - new: `1 errors, 0 warnings, 0 not checked, 1 about invented values, 0 to know`
+  - why: the line above this one changes the sum
+
+### examples/broken/144-place-in-volts.yaml
+
+- old: `notice[cannot-run-yet] examples/broken/144-place-in-volts.yaml: can be checked, but not run: the code of 1 parts does not exist yet (contact)`
+  - new: nothing, it stood before `1 errors, 0 warnings, 0 not checked, 1 about invented values, 0 to know`
+  - why: the code of contact exists now (milestone 3)
+- old: `1 errors, 0 warnings, 0 not checked, 1 about invented values, 1 to know`
+  - new: `1 errors, 0 warnings, 0 not checked, 1 about invented values, 0 to know`
+  - why: the line above this one changes the sum
+
+### examples/broken/145-turned-by-metres.yaml
+
+- old: `notice[cannot-run-yet] examples/broken/145-turned-by-metres.yaml: can be checked, but not run: the code of 1 parts does not exist yet (contact)`
+  - new: nothing, it stood before `1 errors, 0 warnings, 0 not checked, 1 about invented values, 0 to know`
+  - why: the code of contact exists now (milestone 3)
+- old: `1 errors, 0 warnings, 0 not checked, 1 about invented values, 1 to know`
+  - new: `1 errors, 0 warnings, 0 not checked, 1 about invented values, 0 to know`
+  - why: the line above this one changes the sum
+
+### examples/broken/146-starts-before-the-start.yaml
+
+- old: `notice[cannot-run-yet] examples/broken/146-starts-before-the-start.yaml: can be checked, but not run: the code of 1 parts does not exist yet (contact)`
+  - new: nothing, it stood before `1 errors, 0 warnings, 0 not checked, 1 about invented values, 0 to know`
+  - why: the code of contact exists now (milestone 3)
+- old: `1 errors, 0 warnings, 0 not checked, 1 about invented values, 1 to know`
+  - new: `1 errors, 0 warnings, 0 not checked, 1 about invented values, 0 to know`
   - why: the line above this one changes the sum
 
 ### examples/broken/150-two-ports-send-on-one-bus.yaml
@@ -495,36 +574,6 @@ The files are written again with `cargo test -p mm-check --test reference_findin
 - old: `1 errors, 1 warnings, 1 not checked, 0 about invented values, 1 to know`
   - new: `1 errors, 1 warnings, 1 not checked, 0 about invented values, 2 to know`
   - why: the line above this one changes the sum
-
-### examples/broken/152-more-than-its-own-kind-stands.yaml
-
-- old: nothing
-  - new: `notice[cannot-run-yet] examples/broken/152-more-than-its-own-kind-stands.yaml: can be checked, but not run: the code of 1 links does not exist yet (signal-wire)`
-  - why: a link whose code does not exist yet counts too
-- old: `1 errors, 2 warnings, 0 not checked, 0 about invented values, 0 to know`
-  - new: `1 errors, 2 warnings, 0 not checked, 0 about invented values, 1 to know`
-  - why: the line above this one changes the sum
-
-### examples/broken/155-too-much-voltage-and-no-level.yaml
-
-- old: nothing
-  - new: `notice[cannot-run-yet] examples/broken/155-too-much-voltage-and-no-level.yaml: can be checked, but not run: the code of 1 links does not exist yet (signal-wire)`
-  - why: a link whose code does not exist yet counts too
-- old: `1 errors, 2 warnings, 1 not checked, 0 about invented values, 0 to know`
-  - new: `1 errors, 2 warnings, 1 not checked, 0 about invented values, 1 to know`
-  - why: the line above this one changes the sum
-
-### examples/broken/157-assembly-without-this-port.yaml
-
-- old: `notice[cannot-run-yet] examples/broken/157-assembly-without-this-port.yaml: can be checked, but not run: the code of 4 parts does not exist yet (gnss-receiver, ip-mesh-radio, motor-drive)`
-  - new: `notice[cannot-run-yet] examples/broken/157-assembly-without-this-port.yaml: can be checked, but not run: the code of 4 parts and 3 links does not exist yet (can-bus, ethernet-wire, gnss-receiver, ip-mesh-radio, motor-drive)`
-  - why: a link whose code does not exist yet counts too
-
-### examples/broken/162-assembly-that-is-turned.yaml
-
-- old: `notice[cannot-run-yet] examples/broken/162-assembly-that-is-turned.yaml: can be checked, but not run: the code of 4 parts does not exist yet (gnss-receiver, ip-mesh-radio, motor-drive)`
-  - new: `notice[cannot-run-yet] examples/broken/162-assembly-that-is-turned.yaml: can be checked, but not run: the code of 4 parts and 2 links does not exist yet (can-bus, ethernet-wire, gnss-receiver, ip-mesh-radio, motor-drive)`
-  - why: a link whose code does not exist yet counts too
 
 ### examples/broken/164-loses-more-than-everything.yaml
 

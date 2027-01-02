@@ -11,6 +11,6 @@ not-checked[sky] examples/team/project.yaml robot3/gps: world.sky.positioning is
 not-checked[sky] examples/team/project.yaml robot4/gps: world.sky.positioning is not given, so nobody knows which satellites it will see
 not-checked[sky] examples/team/project.yaml robot5/gps: world.sky.positioning is not given, so nobody knows which satellites it will see
 not-checked[bandwidth] examples/team/project.yaml shared_air: nobody says how much this link can carry
-notice[cannot-run-yet] examples/team/project.yaml: can be checked, but not run: the code of 22 parts and 12 links does not exist yet (can-bus, distance-and-airtime, ethernet-wire, gnss-receiver, ip-mesh-radio, motor-drive, noise-source)
+notice[cannot-run-yet] examples/team/project.yaml: can be checked, but not run: the code of 22 parts and 1 links does not exist yet (distance-and-airtime, gnss-receiver, ip-mesh-radio, motor-drive, noise-source)
 0 errors, 0 warnings, 11 not checked, 1 about invented values, 2 to know
 exit 0

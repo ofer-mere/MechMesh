@@ -1,5 +1,4 @@
 placeholder[generic-parts] examples/broken/67-radio-rules-missing.yaml: 1 parts are generic. All their values are invented: a
 not-checked[radio-region] examples/broken/67-radio-rules-missing.yaml world: there are no radio rules in the library yet, so frequencies and powers were not compared with them
-notice[cannot-run-yet] examples/broken/67-radio-rules-missing.yaml: can be checked, but not run: the code of 1 parts does not exist yet (ethernet-switch)
-0 errors, 0 warnings, 1 not checked, 1 about invented values, 1 to know
+0 errors, 0 warnings, 1 not checked, 1 about invented values, 0 to know
 exit 0

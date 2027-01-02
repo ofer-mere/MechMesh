@@ -1,5 +1,4 @@
 placeholder[generic-parts] examples/broken/53-accepted-but-gone.yaml: 1 parts are generic. All their values are invented: switch
-notice[cannot-run-yet] examples/broken/53-accepted-but-gone.yaml: can be checked, but not run: the code of 1 parts does not exist yet (ethernet-switch)
 warning[accepted-unused] examples/broken/53-accepted-but-gone.yaml accepted (silent, switch): this finding does not exist any more. Remove the entry
-0 errors, 1 warnings, 0 not checked, 1 about invented values, 1 to know
+0 errors, 1 warnings, 0 not checked, 1 about invented values, 0 to know
 exit 0

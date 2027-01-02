@@ -783,7 +783,7 @@
       },
       {
        "name": "protocols",
-       "text": "[canopen]",
+       "text": "[x-generic-motor-drive]",
        "from": "type",
        "invented": true
       }
@@ -891,7 +891,7 @@
       },
       {
        "name": "protocols",
-       "text": "[canopen]",
+       "text": "[x-generic-motor-drive]",
        "from": "type",
        "invented": true
       }
@@ -1787,7 +1787,7 @@
       },
       {
        "name": "protocols",
-       "text": "[canopen]",
+       "text": "[x-generic-motor-drive]",
        "from": "type",
        "invented": true
       }
@@ -1895,7 +1895,7 @@
       },
       {
        "name": "protocols",
-       "text": "[canopen]",
+       "text": "[x-generic-motor-drive]",
        "from": "type",
        "invented": true
       }
@@ -2791,7 +2791,7 @@
       },
       {
        "name": "protocols",
-       "text": "[canopen]",
+       "text": "[x-generic-motor-drive]",
        "from": "type",
        "invented": true
       }
@@ -2899,7 +2899,7 @@
       },
       {
        "name": "protocols",
-       "text": "[canopen]",
+       "text": "[x-generic-motor-drive]",
        "from": "type",
        "invented": true
       }
@@ -3795,7 +3795,7 @@
       },
       {
        "name": "protocols",
-       "text": "[canopen]",
+       "text": "[x-generic-motor-drive]",
        "from": "type",
        "invented": true
       }
@@ -3903,7 +3903,7 @@
       },
       {
        "name": "protocols",
-       "text": "[canopen]",
+       "text": "[x-generic-motor-drive]",
        "from": "type",
        "invented": true
       }
@@ -4799,7 +4799,7 @@
       },
       {
        "name": "protocols",
-       "text": "[canopen]",
+       "text": "[x-generic-motor-drive]",
        "from": "type",
        "invented": true
       }
@@ -4907,7 +4907,7 @@
       },
       {
        "name": "protocols",
-       "text": "[canopen]",
+       "text": "[x-generic-motor-drive]",
        "from": "type",
        "invented": true
       }
@@ -5735,8 +5735,13 @@
     ],
     "checked": "not-checked",
     "not_modelled": [
-     "error states of a node",
-     "a node that is alone on the bus",
+     "a cut isolates every node",
+     "open, never shorted",
+     "the repeats of a node that is alone",
+     "error counters and bus off, also above 11 % disturbed",
+     "two nodes that send the same identifier spoil each other",
+     "a node with another bit rate destroys the traffic of the others",
+     "length: it is not simulated, and changes no delay",
      "a node that comes back in the first bit of a frame and still hears it"
     ]
    },
@@ -5785,12 +5790,24 @@
     "kind": "model"
    },
    "realism": {
-    "lowest": "behaviour",
+    "lowest": "traffic",
     "highest": "behaviour",
-    "aspects": [],
+    "aspects": [
+     {
+      "name": "timing",
+      "level": "behaviour"
+     },
+     {
+      "name": "faults",
+      "level": "traffic"
+     }
+    ],
     "checked": "not-checked",
     "not_modelled": [
-     "agreeing on a speed"
+     "agreeing on a speed: the time without a link after the plug goes in",
+     "damaged frames",
+     "pause frames",
+     "length: it is not simulated, and changes neither delay nor loss"
     ]
    },
    "invented": true,
@@ -5897,8 +5914,13 @@
     ],
     "checked": "not-checked",
     "not_modelled": [
-     "error states of a node",
-     "a node that is alone on the bus",
+     "a cut isolates every node",
+     "open, never shorted",
+     "the repeats of a node that is alone",
+     "error counters and bus off, also above 11 % disturbed",
+     "two nodes that send the same identifier spoil each other",
+     "a node with another bit rate destroys the traffic of the others",
+     "length: it is not simulated, and changes no delay",
      "a node that comes back in the first bit of a frame and still hears it"
     ]
    },
@@ -5947,12 +5969,24 @@
     "kind": "model"
    },
    "realism": {
-    "lowest": "behaviour",
+    "lowest": "traffic",
     "highest": "behaviour",
-    "aspects": [],
+    "aspects": [
+     {
+      "name": "timing",
+      "level": "behaviour"
+     },
+     {
+      "name": "faults",
+      "level": "traffic"
+     }
+    ],
     "checked": "not-checked",
     "not_modelled": [
-     "agreeing on a speed"
+     "agreeing on a speed: the time without a link after the plug goes in",
+     "damaged frames",
+     "pause frames",
+     "length: it is not simulated, and changes neither delay nor loss"
     ]
    },
    "invented": true,
@@ -6059,8 +6093,13 @@
     ],
     "checked": "not-checked",
     "not_modelled": [
-     "error states of a node",
-     "a node that is alone on the bus",
+     "a cut isolates every node",
+     "open, never shorted",
+     "the repeats of a node that is alone",
+     "error counters and bus off, also above 11 % disturbed",
+     "two nodes that send the same identifier spoil each other",
+     "a node with another bit rate destroys the traffic of the others",
+     "length: it is not simulated, and changes no delay",
      "a node that comes back in the first bit of a frame and still hears it"
     ]
    },
@@ -6109,12 +6148,24 @@
     "kind": "model"
    },
    "realism": {
-    "lowest": "behaviour",
+    "lowest": "traffic",
     "highest": "behaviour",
-    "aspects": [],
+    "aspects": [
+     {
+      "name": "timing",
+      "level": "behaviour"
+     },
+     {
+      "name": "faults",
+      "level": "traffic"
+     }
+    ],
     "checked": "not-checked",
     "not_modelled": [
-     "agreeing on a speed"
+     "agreeing on a speed: the time without a link after the plug goes in",
+     "damaged frames",
+     "pause frames",
+     "length: it is not simulated, and changes neither delay nor loss"
     ]
    },
    "invented": true,
@@ -6221,8 +6272,13 @@
     ],
     "checked": "not-checked",
     "not_modelled": [
-     "error states of a node",
-     "a node that is alone on the bus",
+     "a cut isolates every node",
+     "open, never shorted",
+     "the repeats of a node that is alone",
+     "error counters and bus off, also above 11 % disturbed",
+     "two nodes that send the same identifier spoil each other",
+     "a node with another bit rate destroys the traffic of the others",
+     "length: it is not simulated, and changes no delay",
      "a node that comes back in the first bit of a frame and still hears it"
     ]
    },
@@ -6271,12 +6327,24 @@
     "kind": "model"
    },
    "realism": {
-    "lowest": "behaviour",
+    "lowest": "traffic",
     "highest": "behaviour",
-    "aspects": [],
+    "aspects": [
+     {
+      "name": "timing",
+      "level": "behaviour"
+     },
+     {
+      "name": "faults",
+      "level": "traffic"
+     }
+    ],
     "checked": "not-checked",
     "not_modelled": [
-     "agreeing on a speed"
+     "agreeing on a speed: the time without a link after the plug goes in",
+     "damaged frames",
+     "pause frames",
+     "length: it is not simulated, and changes neither delay nor loss"
     ]
    },
    "invented": true,
@@ -6383,8 +6451,13 @@
     ],
     "checked": "not-checked",
     "not_modelled": [
-     "error states of a node",
-     "a node that is alone on the bus",
+     "a cut isolates every node",
+     "open, never shorted",
+     "the repeats of a node that is alone",
+     "error counters and bus off, also above 11 % disturbed",
+     "two nodes that send the same identifier spoil each other",
+     "a node with another bit rate destroys the traffic of the others",
+     "length: it is not simulated, and changes no delay",
      "a node that comes back in the first bit of a frame and still hears it"
     ]
    },
@@ -6433,12 +6506,24 @@
     "kind": "model"
    },
    "realism": {
-    "lowest": "behaviour",
+    "lowest": "traffic",
     "highest": "behaviour",
-    "aspects": [],
+    "aspects": [
+     {
+      "name": "timing",
+      "level": "behaviour"
+     },
+     {
+      "name": "faults",
+      "level": "traffic"
+     }
+    ],
     "checked": "not-checked",
     "not_modelled": [
-     "agreeing on a speed"
+     "agreeing on a speed: the time without a link after the plug goes in",
+     "damaged frames",
+     "pause frames",
+     "length: it is not simulated, and changes neither delay nor loss"
     ]
    },
    "invented": true,
@@ -6480,12 +6565,24 @@
     "kind": "model"
    },
    "realism": {
-    "lowest": "behaviour",
+    "lowest": "traffic",
     "highest": "behaviour",
-    "aspects": [],
+    "aspects": [
+     {
+      "name": "timing",
+      "level": "behaviour"
+     },
+     {
+      "name": "faults",
+      "level": "traffic"
+     }
+    ],
     "checked": "not-checked",
     "not_modelled": [
-     "agreeing on a speed"
+     "agreeing on a speed: the time without a link after the plug goes in",
+     "damaged frames",
+     "pause frames",
+     "length: it is not simulated, and changes neither delay nor loss"
     ]
    },
    "invented": true,
