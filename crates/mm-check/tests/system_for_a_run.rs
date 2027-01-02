@@ -1,0 +1,428 @@
+//! What a checked project hands to the engine: the facts of ports, links, lists and registers, in the form of a run.
+//!
+//! Every project here stands as text beside the test that uses it. The source is the documentation of `System` and its parts in `mm-contract`.
+
+use mm_check::{Checker, Places, Prepared, resolve};
+use mm_contract::*;
+use mm_types::{BitRate, Count, ExactDecimal, Time};
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU32, Ordering};
+
+const HEAD: &str = "format: 1\nkind: project\nname: p\nlibraries: { lib: core }\nworld: { start: \"2026-06-01T10:00:00Z\", seed: 1 }\n";
+
+/// The library of these tests. All of it is made up.
+const LIBRARY: [(&str, &str); 14] = [
+    (
+        "library.yaml",
+        "format: 1\nkind: library\nname: mechmesh/core\nversion: 0.1.0\nlicense: Apache-2.0
+behaviours: { own: { builtin: true }, stand-in: { builtin: true }, path-from-file: { builtin: true }, later: { planned: true }, started: { launch: python3 x.py } }",
+    ),
+    (
+        "components/host.yaml",
+        "ports: { e: { type: 100base-tx }, c: { type: can, bitrate: 500000 }, q: { type: i2c, level: 3.3V, role: controller, clock: 400kHz }, s: { type: uart, level: 3.3V, baud: 9600, parity: even },
+  a: { type: gpio, level: 3.3V, role: both }, b: { type: gpio, level: 3.3V, role: both, pull: up } }
+default_way: list
+ways: { list: { kind: model, behaviour: stand-in, modelled: traffic, checked: not-checked }, own: { kind: model, behaviour: own, modelled: behaviour, checked: not-checked } }",
+    ),
+    ("components/socket.yaml", "ports: { e: { type: 1000base-t, send_queue: 9000B, mac: \"02:00:00:00:00:0a\" }, x: { type: ethernet } }\ndefault_way: model\nways: { model: { kind: model, behaviour: own, modelled: behaviour, checked: not-checked } }"),
+    ("components/node.yaml", "ports: { c: { type: can, bitrate: 500000, send_queue: 64B }, halt: { type: gpio, level: 3.3V, role: input, pull: down, stops_at: low } }\ndefault_way: model\nways: { model: { kind: model, behaviour: own, modelled: behaviour, checked: not-checked } }"),
+    (
+        "components/chip.yaml",
+        "ports: { q: { type: i2c, level: 3.3V, role: target, address: 0x40, max_clock: 400kHz, answer_delay: 2us } }
+settings: { heat: { type: temperature, default: 5degC } }
+registers:
+  over: [q]
+  style: chip
+  byte_order: high-byte-first
+  reads: one
+  unmapped: zero
+  bytes_per_address: 2
+  map:
+    id: { address: 0xFE, access: read, reset: 513 }
+    warm: { address: 1, size: 2, access: read-write, signed: true, scale: 0.01, from: settings.heat }
+    count: { address: 4, access: write, from: code }
+default_way: model
+ways: { model: { kind: model, behaviour: own, modelled: behaviour, checked: not-checked } }",
+    ),
+    ("components/servo.yaml", "ports: { in: { type: pwm, level: 3.3V, role: input }, out: { type: pwm, level: 3.3V, role: output } }\ndefault_way: model\nways: { model: { kind: model, behaviour: own, modelled: behaviour, checked: not-checked } }"),
+    ("components/cart.yaml", "ports: {}\npayload: { files: { path: { needed_by: [model], help: x } } }\ndefault_way: model\nways: { model: { kind: model, behaviour: path-from-file, modelled: behaviour, checked: not-checked, moves: one-body } }"),
+    ("components/foreign.yaml", "ports: { c: { type: can, bitrate: 500000 } }\ndefault_way: model\nways: { model: { kind: model, behaviour: started, modelled: behaviour, checked: not-checked } }"),
+    ("components/future.yaml", "ports: { c: { type: can, bitrate: 500000 } }\ndefault_way: model\nways: { model: { kind: model, behaviour: later, modelled: behaviour, checked: not-checked } }"),
+    (
+        "assemblies/rover.yaml",
+        "settings: { route: { type: file, help: x } }
+bodies: { frame: { motion: { by: legs }, mass: 2kg }, mast: { motion: fixed, attached_to: frame, at: [0m, 1mm, 2.5m], facing: { yaw: 90deg, pitch: 1rad } } }
+components: { legs: { type: this/cart, run: { files: { path: $(route) } } }, brain: { type: this/node } }",
+    ),
+    (
+        "links/cord.yaml",
+        "shape: cable\njoins: [ethernet]\nconditions: { delay: { help: x }, loss: { help: x, default: 1% }, rate_limit: { help: x } }\nsmallest_delay: 1us\nports_notice_cut: true
+break_test: { slow: { set: delay, to: 10ms }, shows: delivered }\ndefault_way: model\nways: { model: { kind: model, behaviour: own, modelled: behaviour, checked: not-checked } }",
+    ),
+    (
+        "links/trunk.yaml",
+        "shape: bus\njoins: [can]\nwho_sends: lowest-identifier\nsends_again: true\nfaults: { disturbed: { type: ratio, help: x } }\nsmallest_delay: 2us\nports_notice_cut: false
+break_test: { slow: { set: disturbed, to: 5% }, shows: delivered }\ndefault_way: model\nways: { model: { kind: model, behaviour: own, modelled: behaviour, checked: not-checked } }",
+    ),
+    (
+        "links/rail.yaml",
+        "shape: bus\njoins: [i2c]\nwho_sends: controller-asks\nsmallest_delay: 1us\nports_notice_cut: false
+break_test: { slow: { each_port: answer_delay, to: 5ms }, shows: delivered }\ndefault_way: model\nways: { model: { kind: model, behaviour: own, modelled: behaviour, checked: not-checked } }",
+    ),
+    (
+        "links/wire.yaml",
+        "shape: cable\njoins: [signal]\nconditions: { delay: { help: x } }\noutputs: { changes: { type: whole, help: x } }\nsmallest_delay: 1us\nports_notice_cut: false
+break_test: { shows: changes, rises: at-cut-and-repair }\ndefault_way: model\nways: { model: { kind: model, behaviour: own, modelled: behaviour, checked: not-checked } }",
+    ),
+];
+
+/// A new folder with the library and this project.
+fn folder(project: &str, files: &[(&str, &str)]) -> PathBuf {
+    static NEXT: AtomicU32 = AtomicU32::new(0);
+    let top = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("system-for-a-run-{}-{}", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed)));
+    let _ = fs::remove_dir_all(&top);
+    for (path, text) in LIBRARY {
+        let file = top.join("core").join(path);
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        let id = file.file_stem().unwrap().to_str().unwrap();
+        let kind = [("components", "component"), ("assemblies", "assembly"), ("links", "link")].into_iter().find(|(folder, _)| path.starts_with(folder));
+        let head = kind.map_or_else(String::new, |(_, kind)| format!("format: 1\nkind: {kind}\nid: {id}\nname: {id}\nsummary: Made up for a test\nplaceholder_values: true\n"));
+        fs::write(file, head + text).unwrap();
+    }
+    fs::create_dir_all(top.join("p")).unwrap();
+    fs::write(top.join("p/project.yaml"), format!("{HEAD}{project}")).unwrap();
+    for (name, text) in files {
+        fs::write(top.join("p").join(name), text).unwrap();
+    }
+    resolve(&top)
+}
+
+fn try_with(project: &str, files: &[(&str, &str)], scenario: Option<&str>, end: Option<Time>) -> Result<Prepared, Vec<String>> {
+    let top = folder(project, files);
+    let mut checker = Checker::new(Places { root: top.join("p"), core: top.join("core"), sources: None });
+    let checked = checker.system(&top.join("p")).unwrap();
+    let errors: Vec<String> = checked.report.errors().map(|finding| finding.to_string()).collect();
+    assert!(errors.is_empty(), "{errors:#?}");
+    let made = checker.prepared(&checked, scenario, end);
+    fs::remove_dir_all(top).unwrap();
+    made
+}
+
+fn with(project: &str) -> Prepared {
+    try_with(project, &[], None, Some(s(1))).unwrap()
+}
+
+fn s(s: u64) -> Time {
+    Time::new(s * 1_000_000_000).unwrap()
+}
+
+fn dec(text: &str) -> Value {
+    Value::Decimal(ExactDecimal::parse(text).unwrap())
+}
+
+fn whole(n: i64) -> Value {
+    Value::try_from(n).unwrap()
+}
+
+fn name(text: &str) -> PortName {
+    let (part, port) = text.rsplit_once('.').unwrap();
+    PortName::new(part, port).unwrap()
+}
+
+fn line(p: &Prepared, port: &str) -> Option<Line> {
+    p.system.port(&name(port)).unwrap().line.clone()
+}
+
+fn ethernet(p: &Prepared, port: &str) -> EthernetLine {
+    let Some(Line::Ethernet(line)) = line(p, port) else { panic!("{port} is no socket") };
+    line
+}
+
+fn rate(n: u64) -> BitRate {
+    BitRate::new(n).unwrap()
+}
+
+// ---- the waiting line of a socket -------------------------------------------------------------------------------------------------------
+
+#[test]
+fn the_queue_of_the_project_counts_first() {
+    let p = with("components: { a: { type: lib/socket, ports: { e: { send_queue: 3kB } } } }");
+    assert_eq!(ethernet(&p, "a.e").queue_bytes, Some(Count::from(3000u32)));
+}
+
+#[test]
+fn then_the_queue_of_the_definition() {
+    let p = with("components: { a: { type: lib/socket } }");
+    assert_eq!(ethernet(&p, "a.e").queue_bytes, Some(Count::from(9000u32)));
+}
+
+#[test]
+fn a_queue_that_nobody_gives_has_no_limit() {
+    let p = with("components: { a: { type: lib/host } }");
+    assert_eq!(ethernet(&p, "a.e").queue_bytes, None);
+}
+
+// ---- the facts of ports -----------------------------------------------------------------------------------------------------------------
+
+#[test]
+fn a_socket_has_a_speed_an_address_and_a_name_of_its_own() {
+    let p = with(
+        "components: { a: { type: lib/host, ports: { e: { address: 10.0.0.2/24, gateway: 10.0.0.1 } } }, b: { type: lib/host, ports: { e: { speed: 10Mbit/s, address: 10.0.0.3 } } },
+  d: { type: lib/socket, ports: { x: { speed: 10Mbit/s, address: \"fd00::1/64\" } } }, slow: { type: lib/socket } }",
+    );
+    let (a, b) = (ethernet(&p, "a.e"), ethernet(&p, "b.e"));
+    assert_eq!((a.rate, b.rate), (rate(100_000_000), rate(10_000_000)));
+    assert_eq!((a.address.as_deref(), a.prefix, a.gateway.as_deref()), (Some("10.0.0.2"), Some(24), Some("10.0.0.1")));
+    assert_eq!((b.address.as_deref(), b.prefix, b.gateway), (Some("10.0.0.3"), None, None), "it does not say the size of its network");
+    let six = ethernet(&p, "d.x");
+    assert_eq!((six.address.as_deref(), six.prefix), (Some("fd00::1"), None));
+    // 02 and the first five bytes of the SHA-256 of the full name, here from `printf a.e | sha256sum`
+    assert_eq!((a.mac.as_str(), b.mac.as_str()), ("02:fd:ac:86:d2:46", "02:39:c8:65:68:37"));
+    assert_eq!(ethernet(&p, "d.e").mac, "02:00:00:00:00:0a", "what somebody wrote stays");
+    assert_eq!(line(&p, "slow.x"), None, "nobody knows its speed, and no cable is at it");
+}
+
+#[test]
+fn a_cable_at_a_socket_without_a_speed_is_refused() {
+    let why =
+        try_with("components: { a: { type: lib/socket }, b: { type: lib/socket } }\nlinks: { l: { cable: lib/cord, ports: [a.x, b.e] } }", &[], None, Some(s(1))).unwrap_err();
+    assert_eq!(why.len(), 1, "{why:?}");
+    assert!(why[0].starts_with("a.x: nobody knows how fast this socket is"), "{why:?}");
+}
+
+#[test]
+fn ports_of_other_kinds() {
+    let p = with("components: { h: { type: lib/host, stand_in: { lamp: { port: a, every: 1s, level: high } } }, m: { type: lib/node }, c: { type: lib/chip } }");
+    let Some(Line::Can(can)) = line(&p, "m.c") else { panic!() };
+    assert_eq!((can.bitrate, can.longest_queue), (rate(500_000), Count::from(4u32)), "64 bytes are 4 frames");
+    let Some(Line::Can(can)) = line(&p, "h.c") else { panic!() };
+    assert_eq!(can.longest_queue, Count::from(14u32), "nobody says it");
+    let Some(Line::I2c(asks)) = line(&p, "h.q") else { panic!() };
+    assert_eq!((asks.role, asks.clock, asks.address), (BusRole::Controller, Some(rate(400_000)), None), "a port without a link needs its clock too");
+    let Some(Line::I2c(answers)) = line(&p, "c.q") else { panic!() };
+    assert_eq!((answers.role, answers.clock, answers.address, answers.answer_delay_ns), (BusRole::Target, None, Some(0x40), Count::from(2000u32)));
+    let pin = |port: &str| if let Some(Line::Signal(line)) = line(&p, port) { (line.role, line.pull, line.stops_at) } else { panic!("{port}") };
+    assert_eq!(pin("h.a"), (PinRole::Output, None, None), "its list sets a level there");
+    assert_eq!(pin("h.b"), (PinRole::Input, Some(Pull::Up), None), "its list says nothing about it");
+    assert_eq!(pin("m.halt"), (PinRole::Input, Some(Pull::Down), Some(StopsAt::Low)));
+    let Some(Line::Serial(serial)) = line(&p, "h.s") else { panic!() };
+    assert_eq!((serial.baud().get(), serial.data_bits(), serial.parity(), serial.half_stop_bits()), (9600, 8, Parity::Even, 2));
+}
+
+// ---- what is loaded ---------------------------------------------------------------------------------------------------------------------
+
+#[test]
+fn the_list_of_a_stand_in_names_an_address_and_not_a_part() {
+    let p = with(
+        "components:
+  a: { type: lib/host, stand_in: { one: { port: e, every: 10ms, from: 5ms, ethernet: { to: b.e, type: 0x88B5, data: \"01 02\" } } } }
+  b: { type: lib/socket }
+links: { l: { cable: lib/cord, ports: [a.e, b.e] } }",
+    );
+    let Some(Payload::StandIn { entries }) = &p.system.parts[0].payload else { panic!() };
+    let StandInDoes::Ethernet { frame } = &entries["one"].does else { panic!() };
+    assert_eq!(frame.data[..6], [2, 0, 0, 0, 0, 0x0a], "the address of b.e");
+    assert_eq!(frame.data[6..12], [2, 0xfd, 0xac, 0x86, 0xd2, 0x46], "its own");
+    assert!(p.system.parts[1].payload.is_none());
+}
+
+#[test]
+fn registers_as_the_definition_writes_them() {
+    let p = with("components: { c: { type: lib/chip } }");
+    let Some(Payload::Registers(r)) = &p.system.parts[0].payload else { panic!() };
+    assert_eq!(
+        (r.over.as_slice(), r.byte_order, r.reads, r.writes, r.bytes_per_address, r.unmapped),
+        (["q".to_string()].as_slice(), ByteOrder::HighByteFirst, Step::One, Step::Next, 2, Unmapped::Zero)
+    );
+    let mut id = Register::new(0xFE, 1, Access::Read);
+    id.reset = Some(Count::from(513u32));
+    let mut warm = Register::new(1, 2, Access::ReadWrite);
+    (warm.signed, warm.scale, warm.from) = (true, Some(ExactDecimal::parse("0.01").unwrap()), Some(ValueFrom::Setting("heat".into())));
+    let mut count = Register::new(4, 1, Access::Write);
+    count.from = Some(ValueFrom::Code);
+    assert_eq!(r.map, [("count".to_string(), count), ("id".to_string(), id), ("warm".to_string(), warm)].into());
+}
+
+// ---- links ------------------------------------------------------------------------------------------------------------------------------
+
+const LINKS: &str =
+    "components: { a: { type: lib/host }, b: { type: lib/host }, m: { type: lib/node }, c2: { type: lib/chip, ports: { q: { address: 0x41 } } }, c1: { type: lib/chip } }
+links:
+  w: { cable: lib/wire, ports: [a.a, m.halt] }
+  e: { cable: lib/cord, ports: [a.e, b.e], delay: 1ms }
+  c: { bus: lib/trunk, ports: [a.c, m.c] }
+  q: { bus: lib/rail, ports: [c2.q, a.q, c1.q] }
+";
+
+#[test]
+fn a_link_says_how_it_can_be_broken() {
+    let p = with(LINKS);
+    let names: Vec<&str> = p.system.links.iter().map(|link| link.name.as_str()).collect();
+    assert_eq!(names, ["c", "e", "q", "w"]);
+    let [c, e, q, w] = &p.system.links[..] else { panic!() };
+    let slow = |link: &LinkSpec| link.break_test.as_ref().unwrap().slow.clone();
+    assert_eq!(slow(c), Some(Slow::Set { key: "disturbed".into(), to: dec("0.05"), written: "5%".into() }));
+    assert_eq!(slow(e), Some(Slow::Set { key: "delay".into(), to: whole(10_000_000), written: "10ms".into() }));
+    // The port that asks never answers, so it cannot be slow with an answer
+    assert_eq!(slow(q), Some(Slow::EachPort { key: "answer_delay".into(), to: whole(5_000_000), written: "5ms".into(), ports: vec![name("c1.q"), name("c2.q")] }));
+    assert_eq!(slow(w), None);
+    let shows = |link: &LinkSpec| link.break_test.as_ref().map(|test| (test.shows.clone(), test.rises)).unwrap();
+    assert_eq!(shows(w), ("changes".into(), Rises::AtCutAndRepair));
+    assert_eq!(shows(e), ("delivered".into(), Rises::WhileWorking));
+    assert_eq!([c, e, q, w].map(|link| link.sends_again), [true, false, false, false]);
+    assert_eq!((c.smallest_delay_ns, e.smallest_delay_ns), (Count::from(2000u32), Count::from(1000u32)));
+    assert_eq!(e.conditions, [("delay".to_string(), whole(1_000_000)), ("loss".to_string(), dec("0.01"))].into(), "the usual loss comes from the definition");
+}
+
+#[test]
+fn the_beginning_of_links_and_ports() {
+    let p = with(LINKS);
+    let of = |on: Target| p.present.values.iter().filter(|(target, _)| *target == on).map(|(_, value)| value.clone()).collect::<Vec<_>>();
+    let link = |link: &str, key: &str| Target::Link { link: link.into(), key: key.into(), from: None };
+    let port = |port: &str, key: &str| Target::Port { port: name(port), key: key.into() };
+    assert_eq!(of(link("e", "loss")), [dec("0.01")]);
+    assert_eq!(of(link("e", "rate_limit")), [dec("100000000")], "without a limit the slower socket is the limit, and never 0");
+    assert_eq!(of(link("c", "disturbed")), [dec("0")]);
+    assert_eq!(of(port("c1.q", "answer_delay")), [whole(2000)]);
+    assert_eq!(of(port("a.q", "answer_delay")), []);
+    assert_eq!(of(port("a.e", "mac")), [], "fixed in a run");
+    assert_eq!(of(Target::Setting { part: "c1".into(), key: "heat".into() }), [dec("5")]);
+    for (n, (target, _)) in p.present.values.iter().enumerate() {
+        assert!(!p.present.values[..n].iter().any(|(other, _)| other == target), "twice: {target:?}");
+    }
+}
+
+// ---- wires on which nobody runs ---------------------------------------------------------------------------------------------------------
+
+#[test]
+fn a_wire_that_is_not_built_and_on_which_nobody_runs_is_left_out() {
+    let ends = "x: { type: lib/servo, way: none }, z: { type: unknown, has_ports: { in: { type: pwm, level: 3.3V, role: input } } }";
+    let p = with(&format!("components: {{ {ends}, m: {{ type: lib/node }} }}\nlinks: {{ w: {{ cable: lib/wire, ports: [x.out, z.in] }} }}"));
+    assert_eq!(p.system.links, []);
+    assert!(p.system.parts.iter().all(|part| part.ports.values().all(|port| !port.connected)), "no link of the run ends there");
+    assert_eq!(p.notes.iter().filter(|note| *note == "w: no part on it runs, so nothing travels on it").count(), 1, "{:?}", p.notes);
+    // A level is built, so a wire of that kind stays, whoever is at it
+    let p = with("components: { x: { type: lib/host, way: none }, z: { type: lib/node, way: none } }\nlinks: { w: { cable: lib/wire, ports: [x.a, z.halt] } }");
+    assert_eq!(p.system.links.len(), 1);
+    assert!(p.system.port(&name("z.halt")).unwrap().connected);
+}
+
+/// A part without power runs: somebody can switch it on. So the checker refuses its wire, and no run begins.
+#[test]
+fn a_part_without_power_counts_as_running() {
+    let top = folder("components: { x: { type: lib/servo, powered: false }, z: { type: lib/servo, way: none } }\nlinks: { w: { cable: lib/wire, ports: [x.out, z.in] } }", &[]);
+    let mut checker = Checker::new(Places { root: top.join("p"), core: top.join("core"), sources: None });
+    let checked = checker.system(&top.join("p")).unwrap();
+    assert!(checked.system.is_none() && checked.report.errors().any(|finding| finding.rule == "cannot-run-yet"));
+    assert!(checker.prepared(&checked, None, Some(s(1))).unwrap_err()[0].contains("has errors"));
+    fs::remove_dir_all(top).unwrap();
+}
+
+// ---- copies and bodies ------------------------------------------------------------------------------------------------------------------
+
+const TEAM: &str = "components:
+  r:
+    type: lib/rover
+    count: 3
+    settings: { route: ./1.csv }
+    copies: { r2: { settings: { route: ./2.csv } }, r3: { settings: { route: ./3.csv } } }
+bodies: { box: { motion: fixed, at: [1m, -2m, 0.0000000005m] } }
+scenarios: { s: { duration: 10s, events: [{ at: 1s, restart: r2/brain }, { at: 9s, note: late }] } }
+";
+const PATHS: [(&str, &str); 3] = [("1.csv", "0,1,0,0,0,0,0\n"), ("2.csv", "0,2,0,0,0,0,0\n"), ("3.csv", "0,3,0,0,0,0,0\n")];
+
+#[test]
+fn three_copies_follow_three_paths() {
+    let end = Some(s(30));
+    let p = try_with(TEAM, &PATHS, None, end).unwrap();
+    let east: Vec<(String, String, i64)> = p
+        .system
+        .bodies
+        .iter()
+        .filter_map(|body| if let Moves::Path { by, points } = &body.moves { Some((body.name.clone(), by.clone(), points[0].pose.east.get())) } else { None })
+        .collect();
+    let expected = [1, 2, 3].map(|n| (format!("r{n}/frame"), format!("r{n}/legs"), i64::from(n) * 1_000_000_000));
+    assert_eq!(east, expected);
+    assert!(p.system.parts.iter().filter(|part| part.name.ends_with("/legs")).all(|part| part.behaviour.is_none()), "the record of positions follows the path");
+    let body = |name: &str| p.system.bodies.iter().find(|body| body.name == name).unwrap();
+    let mast = body("r2/mast");
+    assert_eq!((mast.attached_to.as_deref(), mast.moves.clone()), (Some("r2/frame"), Moves::Fixed));
+    assert_eq!([mast.place.north, mast.place.up, mast.place.yaw, mast.place.pitch].map(|n| n.get()), [1_000_000, 2_500_000_000, 90_000_000_000, 57_295_779_513]);
+    assert_eq!([body("box").place.north, body("box").place.up].map(|n| n.get()), [-2_000_000_000, 1], "half a nanometre goes away from zero");
+}
+
+#[test]
+fn the_restart_of_one_copy_names_one_part() {
+    let p = try_with(TEAM, &PATHS, None, Some(s(30))).unwrap();
+    let again: Vec<&Asked> = p.system.events.iter().filter(|asked| matches!(asked.verb, Verb::Restart { .. })).collect();
+    assert_eq!(again.len(), 1);
+    assert_eq!(again[0].verb, Verb::Restart { part: "r2/brain".into() });
+    assert_eq!(p.system.end, s(30), "what the caller says counts more than the duration");
+}
+
+#[test]
+fn power_and_start_of_a_part() {
+    let p = with(
+        "components: { m: { type: lib/node, count: 2, start_offset: 3ms, copies: { m2: { start_offset: 7ms } } }, asleep: { type: lib/node, powered: false, start_offset: 0ms } }",
+    );
+    assert_eq!(
+        p.system.parts.iter().map(|part| (part.name.as_str(), part.powered, part.start_offset.ns())).collect::<Vec<_>>(),
+        [("asleep", false, 0), ("m1", true, 3_000_000), ("m2", true, 7_000_000)]
+    );
+    assert_eq!(p.present.off.iter().collect::<Vec<_>>(), ["asleep"]);
+}
+
+// ---- what stands in the way -------------------------------------------------------------------------------------------------------------
+
+#[test]
+fn everything_that_stands_in_the_way_is_said_at_once() {
+    let project = "components: { a: { type: lib/future }, b: { type: lib/foreign }, d: { type: lib/foreign } }\ntests: { t: { check: b.c.bitrate, equals: 5 } }";
+    let why = try_with(project, &[], None, None).unwrap_err();
+    for words in ["nobody says how long the run lasts", "a: the code of the behaviour \"later\" does not exist yet", "the test t: b.c.bitrate is a port-setting"] {
+        assert_eq!(why.iter().filter(|line| line.contains(words)).count(), 1, "{words}: {why:#?}");
+    }
+    let several = "components: {}\nscenarios: { one: { duration: 1s }, two: { duration: 2s } }";
+    assert!(try_with(several, &[], None, None).unwrap_err()[0].contains("one, two"));
+    assert_eq!(try_with(several, &[], Some("two"), None).unwrap().system.end, s(2));
+}
+
+/// The checker never looks at code, so whoever starts it fills in the fingerprint.
+#[test]
+fn code_that_is_started_has_no_fingerprint_yet() {
+    let p = with("components: { b: { type: lib/foreign } }");
+    let Some(behaviour) = &p.system.parts[0].behaviour else { panic!() };
+    assert_eq!((behaviour.name.as_str(), &behaviour.code), ("started", &Code::Files { sha256: String::new() }));
+}
+
+// ---- tests and the script ---------------------------------------------------------------------------------------------------------------
+
+#[test]
+fn where_a_test_looks_and_in_which_unit() {
+    let project = format!(
+        "{LINKS}time: {{ script_reaction: 2ms }}
+scenarios:
+  s:
+    duration: 4s
+    script: ./drive.py
+    tests:
+      a: {{ check: e.delay_max, between: [1ms, 2s], must: at_end }}
+      b: {{ check: e.delivered_ratio, above: 50% }}
+      c: {{ check: c1.q.received, not: 0 }}
+      d: {{ script: ./judge.py, needs: [a] }}
+"
+    );
+    let p = try_with(&project, &[("drive.py", ""), ("judge.py", "")], None, None).unwrap();
+    let whole_run = (Time::ZERO, s(4));
+    let look = |at, is, must| How::Look { at, is, change: false, during: whole_run, must };
+    let link = |value: &str| Looked::Link { link: "e".into(), value: value.into() };
+    assert_eq!(p.tests[0].how, look(link("delay_max"), Compare::Between(whole(1_000_000), whole(2_000_000_000)), Must::AtEnd));
+    assert_eq!(p.tests[0].unit, Unit::new("ms", ExactDecimal::parse("1000000").unwrap()), "the unit of the lower end");
+    assert_eq!(p.tests[1].how, look(link("delivered_ratio"), Compare::Above(dec("0.5")), Must::Always));
+    assert_eq!(p.tests[1].unit, Unit::new("%", ExactDecimal::parse("0.01").unwrap()));
+    assert_eq!(p.tests[2].how, look(Looked::Port { port: name("c1.q"), value: "received".into() }, Compare::Not(whole(0)), Must::Always));
+    assert_eq!(p.tests[2].unit, None);
+    assert_eq!((&p.tests[3].how, p.tests[3].needs.as_slice()), (&How::Script { file: "./judge.py".into() }, ["a".to_string()].as_slice()));
+    assert_eq!(p.script.as_deref(), Some("./drive.py"));
+    assert_eq!(p.system.script_reaction.ns(), 2_000_000);
+}

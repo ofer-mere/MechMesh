@@ -1,15 +1,19 @@
 //! A checked project for a program that runs it: the flat system, and what the project itself wrote.
 //!
 //! Nothing here decides or reports anything new. The answer owns its data, so the checker is free again afterwards.
+//!
+//! How one part, one port and one link of it look in a run stands in `in_run.rs`, and the scenario in `prepared.rs`.
 
 use crate::checker::Checker;
 use crate::files::is_in_part_folder;
 use crate::library::Library;
 use crate::model::{Libraries, Link, Model, Part};
+use crate::place::At;
 use crate::protocols::Protocols;
 use crate::report::Report;
 use crate::values::merge;
-use mm_types::Value;
+use crate::work::Budget;
+use mm_types::{Map, Value};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -34,6 +38,7 @@ pub struct Flat {
     /// In the order of the file.
     pub links: Vec<Placed<Link>>,
     protocols: Protocols,
+    libraries: Libraries,
 }
 
 /// A part or a link, with what the model does not keep of it.
@@ -54,6 +59,18 @@ impl Flat {
     /// The facts about a protocol, from the vocabulary or from a library of the project.
     pub fn protocol(&self, name: &str) -> Option<&Value> {
         self.protocols.get(name)
+    }
+
+    /// The model once more, for questions about paths, events and bodies. It was without an error when `self` was made from it, so nothing is
+    /// reported here. `file`: as findings name it.
+    pub(crate) fn model<'c>(&self, checker: &'c Checker, file: &str) -> Model<'c> {
+        checker.work.restart(Budget::Project);
+        checker.work.begin(|| "the system for the run".to_string());
+        let mut model = Model::new(checker, At::file(file), self.libraries.clone(), self.protocols.clone());
+        model.time = self.project.map("time").clone();
+        model.world = self.project.get("world").cloned().unwrap_or_else(Value::new_map);
+        model.add(&self.project, "", &self.libraries, &Map::new(), &mut Report::new());
+        model
     }
 }
 
@@ -109,7 +126,7 @@ impl Checker {
 }
 
 fn flat(model: &Model, project: Value) -> Flat {
-    let mut out = Flat { project: Value::new_map(), parts: Vec::new(), links: Vec::new(), protocols: model.protocols.clone() };
+    let mut out = Flat { project: Value::new_map(), parts: Vec::new(), links: Vec::new(), protocols: model.protocols.clone(), libraries: model.libraries.clone() };
     collect(model, &project, "", &model.libraries, &mut out);
     out.project = project;
     out
