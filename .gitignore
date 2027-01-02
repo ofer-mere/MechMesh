@@ -22,3 +22,6 @@ app/screenshots/
 
 # Experiment scratch space
 experiments/**/tmp/
+
+# Files that tools/data/fetch.py fetches
+tools/data/fetched/

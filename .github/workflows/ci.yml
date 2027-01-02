@@ -56,6 +56,41 @@ jobs:
         run: python3 -m unittest discover -s tests -t .
         working-directory: python
 
+  data:
+    name: "Data of other people: fetch it and check it"
+    # Three results. Passed. Failed: a file is not what the list says. Not run: a server did not answer; this does not
+    # stop a merge, but it stops a release, so the run shows a warning.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: The fetch script against a server on this machine
+        run: python3 -m unittest discover -s tools/data
+      - name: Files of an earlier run
+        id: kept
+        uses: actions/cache/restore@v4
+        with:
+          path: tools/data/fetched
+          key: data-${{ hashFiles('tools/data/manifest.yaml') }}
+      - name: Fetch what is missing and check every file
+        id: fetch
+        run: |
+          code=0
+          python3 -u tools/data/fetch.py | tee fetch.txt || code=$?
+          tail -n 1 fetch.txt >> "$GITHUB_STEP_SUMMARY"
+          if [ "$code" = 3 ]; then
+            echo "::warning title=Data not run::A server did not answer, so the comparison data is not complete. This stops a release."
+            exit 0
+          fi
+          [ "$code" = 0 ] && echo "complete=yes" >> "$GITHUB_OUTPUT"
+          exit "$code"
+        shell: bash
+      - name: Keep the files for the next run
+        if: steps.fetch.outputs.complete == 'yes' && steps.kept.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: tools/data/fetched
+          key: data-${{ hashFiles('tools/data/manifest.yaml') }}
+
   app:
     name: "App: lint, types, unit tests, window tests"
     runs-on: ubuntu-latest

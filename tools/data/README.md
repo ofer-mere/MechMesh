@@ -1,0 +1,17 @@
+# Data of other people that our comparisons need
+
+| File | What it is |
+|---|---|
+| `manifest.yaml` | The list: 17 recordings of real receivers (gpsd project) and the daily orbit files of the IGS for their days and for the example's days. For each: address, size, SHA-256, licence, and what must be cited |
+| `fetch.py` | Fetches the files of the list into `fetched/`, which Git ignores, and checks each one. Only Python's standard library |
+| `test_fetch.py` | Checks of `fetch.py` against a small server on this PC. Needs no network |
+| `leap-seconds.list` | The leap second table of the IERS, unchanged. "This file is in the public domain" (its line 50). Good until 28 June 2027 |
+
+```
+python3 tools/data/fetch.py                       # 1 to 2 minutes, 185 MB
+python3 -m unittest discover -s tools/data
+```
+
+`fetch.py` has three results. **Passed:** every file is there and right. **Failed:** a file is not what the list says; nothing of it is kept, and a person decides whether the list changes. **Not run:** a server did not answer. "Not run" does not stop a merge. It stops a release, because then the comparison was not made.
+
+`leap-seconds.list` was taken from the package `tzdata` 2026f of Ubuntu, because the server of the IERS could not be reached. The check line in the file (`#h`, a SHA-1 of its data) was computed again and is right.

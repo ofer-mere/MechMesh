@@ -1,0 +1,261 @@
+# The files of other people that our comparisons need. `fetch.py` beside this file reads it.
+# None of them is in this repository. The fingerprint is that of the unpacked content.
+
+sources:
+  - name: gpsd
+    maker: the gpsd project, folder test/daemon of its source, commit 27ecdbcf5fad700033a28ff1faf8def0c454c9e6
+    licence: BSD-2-Clause. Each of the 17 files names it in its head, and the file COPYING of the project holds it
+    terms_read: https://gitlab.com/gpsd/gpsd/-/raw/27ecdbcf5fad700033a28ff1faf8def0c454c9e6/COPYING on 2027-01-02
+    cite: recordings of the gpsd project, https://gpsd.io
+    not_in_repository: the heads of the files hold names and mail addresses of the people who made the recordings
+  - name: igs-broadcast
+    maker: International GNSS Service (IGS), combined daily broadcast orbits BRDC00IGS. The head of each file says "MergeMNfile.tcl, IGS"
+    licence: no named licence. IGS terms of use of 5 August 2020, "made openly available for use without restriction". Passing on a copy is neither named nor forbidden
+    terms_read: https://igs.org/wp-content/uploads/2020/09/IGS-Data-and-Product-Disclaimer-and-Terms-of-Use-200805.pdf on 2027-01-02
+    cite: International GNSS Service (IGS), daily combined broadcast ephemerides, fetched from the GNSS Science Support Centre of ESA, a Global Data Center of the IGS
+    not_in_repository: each file has 5 to 13 MB
+    places: igs.org/data-access names gssc.esa.int as a Global Data Center. Its own terms (gssc.esa.int/tou1, 18 June 2026) leave the data of others under the terms of their maker
+
+# second_address: the server on which the IGS file is made. It did not answer when this list was written, so nobody has
+# compared its copies with these fingerprints yet. It has no IGS file for the days before 2022, as far as we know.
+
+files:
+  - file: recordings/ublox-neo-m8n.log
+    source: gpsd
+    address: https://gitlab.com/gpsd/gpsd/-/raw/27ecdbcf5fad700033a28ff1faf8def0c454c9e6/test/daemon/ublox-neo-m8n.log
+    day: 2017 day 200
+    bytes: 5054
+    sha256: fa04c90dd94262b0afcd66955683754f3ac8cab0586b293923eec5dcd676eeaf
+  - file: recordings/ublox-zed-f9p-hp.log
+    source: gpsd
+    address: https://gitlab.com/gpsd/gpsd/-/raw/27ecdbcf5fad700033a28ff1faf8def0c454c9e6/test/daemon/ublox-zed-f9p-hp.log
+    day: 2019 day 112
+    bytes: 12571
+    sha256: 32d553f828c109ae2a7ec5d8df3c4b8151706fdaa7cb239e6460ec9626148ad6
+  - file: recordings/ublox-zed-f9t-rtcm3.log
+    source: gpsd
+    address: https://gitlab.com/gpsd/gpsd/-/raw/27ecdbcf5fad700033a28ff1faf8def0c454c9e6/test/daemon/ublox-zed-f9t-rtcm3.log
+    day: 2019 day 290
+    bytes: 33096
+    sha256: a2648c5e319dba422032fd2ec4c7b8094bc49b82d50c0b93c6180f3fe43b7e48
+  - file: recordings/ublox-zed-f9p-sfrbx.log
+    source: gpsd
+    address: https://gitlab.com/gpsd/gpsd/-/raw/27ecdbcf5fad700033a28ff1faf8def0c454c9e6/test/daemon/ublox-zed-f9p-sfrbx.log
+    day: 2020 day 162
+    bytes: 7895
+    sha256: 465e6f4fceac5ad70928242fd9baee43ea82508a35a3ef838e006e223ab2107e
+  - file: recordings/ublox-neo-m8u.log
+    source: gpsd
+    address: https://gitlab.com/gpsd/gpsd/-/raw/27ecdbcf5fad700033a28ff1faf8def0c454c9e6/test/daemon/ublox-neo-m8u.log
+    day: 2021 day 146
+    bytes: 21343
+    sha256: 6bc38a1ca70dd76968e9efa2bb735dd9aff6a52c47d57268a7d2b0d223425b18
+  - file: recordings/ublox-neo-m8p.log
+    source: gpsd
+    address: https://gitlab.com/gpsd/gpsd/-/raw/27ecdbcf5fad700033a28ff1faf8def0c454c9e6/test/daemon/ublox-neo-m8p.log
+    day: 2021 day 161
+    bytes: 32596
+    sha256: 640b2ae27ae7e6e787208908769e5ba9a67c59c2cff0157a92459a0cdffbba85
+  - file: recordings/ublox-neo-m8u-hnr.log
+    source: gpsd
+    address: https://gitlab.com/gpsd/gpsd/-/raw/27ecdbcf5fad700033a28ff1faf8def0c454c9e6/test/daemon/ublox-neo-m8u-hnr.log
+    day: 2021 day 167
+    bytes: 3599
+    sha256: 027a8da7730bfa4bc316b83294a8239c2b24e025b6e951be494b8ef507005804
+  - file: recordings/ublox-f9p-rtcm.log
+    source: gpsd
+    address: https://gitlab.com/gpsd/gpsd/-/raw/27ecdbcf5fad700033a28ff1faf8def0c454c9e6/test/daemon/ublox-f9p-rtcm.log
+    day: 2022 day 144
+    bytes: 6257
+    sha256: d2ab1880afa4f3802849905b1e38c8ff5eee15dd6eb08ac666cafe9d1e00d310
+  - file: recordings/ublox-zed-f9p-rtk.log
+    source: gpsd
+    address: https://gitlab.com/gpsd/gpsd/-/raw/27ecdbcf5fad700033a28ff1faf8def0c454c9e6/test/daemon/ublox-zed-f9p-rtk.log
+    day: 2022 day 284
+    bytes: 9283
+    sha256: fef2058a6d4613bfaebc1b271f71185f5fd22f96740f39eee1663cb2fea22ce7
+  - file: recordings/ublox-glo.log
+    source: gpsd
+    address: https://gitlab.com/gpsd/gpsd/-/raw/27ecdbcf5fad700033a28ff1faf8def0c454c9e6/test/daemon/ublox-glo.log
+    day: 2023 day 179
+    bytes: 168595
+    sha256: 767aa0fb33233c56d592bcb7ddce25d7ac88cbb768cb176296face092703f5b2
+  - file: recordings/ublox-neo-m8l.log
+    source: gpsd
+    address: https://gitlab.com/gpsd/gpsd/-/raw/27ecdbcf5fad700033a28ff1faf8def0c454c9e6/test/daemon/ublox-neo-m8l.log
+    day: 2024 day 030
+    bytes: 66281
+    sha256: 946be8373e055b854ea5a00fe56d1a27791098e68f05aada1fae039cd5e0960f
+  - file: recordings/ublox8-uniqid-monhw.log
+    source: gpsd
+    address: https://gitlab.com/gpsd/gpsd/-/raw/27ecdbcf5fad700033a28ff1faf8def0c454c9e6/test/daemon/ublox8-uniqid-monhw.log
+    day: 2024 day 084
+    bytes: 8673
+    sha256: b9194193de42544e4d4b0f607df61ba81ab1be8270dd49040b78ba92737ae65f
+  - file: recordings/ublox-lea-m8f.log
+    source: gpsd
+    address: https://gitlab.com/gpsd/gpsd/-/raw/27ecdbcf5fad700033a28ff1faf8def0c454c9e6/test/daemon/ublox-lea-m8f.log
+    day: 2025 day 101
+    bytes: 13913
+    sha256: 5da1c2ef3b9a00c9d73badecc0946d9398fb2fc37a69ebcfaa345e911f1c1609
+  - file: recordings/ublox-zed-f9r.log
+    source: gpsd
+    address: https://gitlab.com/gpsd/gpsd/-/raw/27ecdbcf5fad700033a28ff1faf8def0c454c9e6/test/daemon/ublox-zed-f9r.log
+    day: 2025 day 101
+    bytes: 158083
+    sha256: fff1771a198603b6a4a936a023352abedd5be36c17e637c13d0c5c221d0326aa
+  - file: recordings/ublox-zed-f9t-ubx_nmea_l5.log
+    source: gpsd
+    address: https://gitlab.com/gpsd/gpsd/-/raw/27ecdbcf5fad700033a28ff1faf8def0c454c9e6/test/daemon/ublox-zed-f9t-ubx_nmea_l5.log
+    day: 2025 day 212
+    bytes: 31754
+    sha256: 0531482cc9eacc2e8fa7db0a90cd8d46b317fc3e22becfc116f2793ca808bbdc
+  - file: recordings/ublox-neo-f9v.log
+    source: gpsd
+    address: https://gitlab.com/gpsd/gpsd/-/raw/27ecdbcf5fad700033a28ff1faf8def0c454c9e6/test/daemon/ublox-neo-f9v.log
+    day: 2025 day 257
+    bytes: 7487
+    sha256: bbbde84fd34fe974654aa4ff1d52dd085f9ddc7f227efbc836b7a87108b9180d
+  - file: recordings/ublox-x20d.log
+    source: gpsd
+    address: https://gitlab.com/gpsd/gpsd/-/raw/27ecdbcf5fad700033a28ff1faf8def0c454c9e6/test/daemon/ublox-x20d.log
+    day: 2026 day 239
+    bytes: 99605
+    sha256: 605c14db9d4c685570b0d7b8463aa6cb55d364cda01c7506960582f5ee8547ed
+  - file: orbits/BRDC00IGS_R_20172000000_01D_MN.rnx
+    source: igs-broadcast
+    address: esa-gssc:/gnss/data/daily/2017/200/BRDC00IGS_R_20172000000_01D_MN.rnx.gz
+    for: ublox-neo-m8n
+    packed_bytes: 628723
+    bytes: 5331386
+    sha256: 3a068dfac626b7786920fc22e36753cb990d53d3bc44bfe0175172350e7fcc93
+  - file: orbits/BRDC00IGS_R_20191120000_01D_MN.rnx
+    source: igs-broadcast
+    address: esa-gssc:/gnss/data/daily/2019/112/BRDC00IGS_R_20191120000_01D_MN.rnx.gz
+    for: ublox-zed-f9p-hp
+    packed_bytes: 944900
+    bytes: 8073103
+    sha256: 599ef16f435dd3a7aceccfc7c8d5a63d6157e1ac86bc6a9b2694a23eba0c7812
+  - file: orbits/BRDC00IGS_R_20192900000_01D_MN.rnx
+    source: igs-broadcast
+    address: esa-gssc:/gnss/data/daily/2019/290/BRDC00IGS_R_20192900000_01D_MN.rnx.gz
+    for: ublox-zed-f9t-rtcm3
+    packed_bytes: 872753
+    bytes: 7430740
+    sha256: fd90fc2405cfb67402f904846bef8a159b39bd8812ea46e4b4268389a60ccfad
+  - file: orbits/BRDC00IGS_R_20201620000_01D_MN.rnx
+    source: igs-broadcast
+    address: esa-gssc:/gnss/data/daily/2020/162/BRDC00IGS_R_20201620000_01D_MN.rnx.gz
+    for: ublox-zed-f9p-sfrbx
+    packed_bytes: 1002327
+    bytes: 8684967
+    sha256: f4990cc17171dd121d8ca1d9596b6cbcc5f7b70ac1ca43372430414ec2024e6f
+  - file: orbits/BRDC00IGS_R_20211460000_01D_MN.rnx
+    source: igs-broadcast
+    address: esa-gssc:/gnss/data/daily/2021/146/BRDC00IGS_R_20211460000_01D_MN.rnx.gz
+    for: ublox-neo-m8u
+    packed_bytes: 1201584
+    bytes: 10451946
+    sha256: 40d294f9e051bc8f90abbe31b5d2ede18a38edec75bcfe975eecc3d0913588da
+  - file: orbits/BRDC00IGS_R_20211610000_01D_MN.rnx
+    source: igs-broadcast
+    address: esa-gssc:/gnss/data/daily/2021/161/BRDC00IGS_R_20211610000_01D_MN.rnx.gz
+    for: ublox-neo-m8p
+    packed_bytes: 1194902
+    bytes: 10411468
+    sha256: 8549ddf8589842240f1d3fdf0f4719181bdda062d13878977492c133a5a8344f
+  - file: orbits/BRDC00IGS_R_20211670000_01D_MN.rnx
+    source: igs-broadcast
+    address: esa-gssc:/gnss/data/daily/2021/167/BRDC00IGS_R_20211670000_01D_MN.rnx.gz
+    for: ublox-neo-m8u-hnr
+    packed_bytes: 1195478
+    bytes: 10367066
+    sha256: 2a454aea44d05f7e2aef3d46a428dd1990af5f5768b7c62888468262d86a11df
+  - file: orbits/BRDC00IGS_R_20221440000_01D_MN.rnx
+    source: igs-broadcast
+    address: esa-gssc:/gnss/data/daily/2022/144/BRDC00IGS_R_20221440000_01D_MN.rnx.gz
+    second_address: https://igs.bkg.bund.de/root_ftp/IGS/BRDC/2022/144/BRDC00IGS_R_20221440000_01D_MN.rnx.gz
+    for: ublox-f9p-rtcm
+    packed_bytes: 1293340
+    bytes: 11702837
+    sha256: 36cbafd736325f08d31993c1b5a007f980d3e592b332f623f51ed8e39e7aad22
+  - file: orbits/BRDC00IGS_R_20222840000_01D_MN.rnx
+    source: igs-broadcast
+    address: esa-gssc:/gnss/data/daily/2022/284/BRDC00IGS_R_20222840000_01D_MN.rnx.gz
+    second_address: https://igs.bkg.bund.de/root_ftp/IGS/BRDC/2022/284/BRDC00IGS_R_20222840000_01D_MN.rnx.gz
+    for: ublox-zed-f9p-rtk
+    packed_bytes: 1271349
+    bytes: 11606952
+    sha256: 3b5b31456923fd342c6f5374c4e755700436fc94ba8c1ec5d29b17f33ef1afc0
+  - file: orbits/BRDC00IGS_R_20231790000_01D_MN.rnx
+    source: igs-broadcast
+    address: esa-gssc:/gnss/data/daily/2023/179/BRDC00IGS_R_20231790000_01D_MN.rnx.gz
+    second_address: https://igs.bkg.bund.de/root_ftp/IGS/BRDC/2023/179/BRDC00IGS_R_20231790000_01D_MN.rnx.gz
+    for: ublox-glo
+    packed_bytes: 1288582
+    bytes: 11910962
+    sha256: 7bada58d7db95e7531168a70e52063d10c8781eab955ab3bd3053448a3d6f48f
+  - file: orbits/BRDC00IGS_R_20240300000_01D_MN.rnx
+    source: igs-broadcast
+    address: esa-gssc:/gnss/data/daily/2024/030/BRDC00IGS_R_20240300000_01D_MN.rnx.gz
+    second_address: https://igs.bkg.bund.de/root_ftp/IGS/BRDC/2024/030/BRDC00IGS_R_20240300000_01D_MN.rnx.gz
+    for: ublox-neo-m8l
+    packed_bytes: 1278145
+    bytes: 11854780
+    sha256: ec9bfb1b83a6f1043b1f3f82c7a25f34f4d41b3964223be553ad98d6e89ce3d5
+  - file: orbits/BRDC00IGS_R_20240840000_01D_MN.rnx
+    source: igs-broadcast
+    address: esa-gssc:/gnss/data/daily/2024/084/BRDC00IGS_R_20240840000_01D_MN.rnx.gz
+    second_address: https://igs.bkg.bund.de/root_ftp/IGS/BRDC/2024/084/BRDC00IGS_R_20240840000_01D_MN.rnx.gz
+    for: ublox8-uniqid-monhw
+    packed_bytes: 1228537
+    bytes: 11377371
+    sha256: 4f31d446efc363ef7f1b3cea7c48cf0d26ddda2416c8ac092cb9fdddcc7f0c0a
+  - file: orbits/BRDC00IGS_R_20251010000_01D_MN.rnx
+    source: igs-broadcast
+    address: esa-gssc:/gnss/data/daily/2025/101/BRDC00IGS_R_20251010000_01D_MN.rnx.gz
+    second_address: https://igs.bkg.bund.de/root_ftp/IGS/BRDC/2025/101/BRDC00IGS_R_20251010000_01D_MN.rnx.gz
+    for: ublox-lea-m8f, ublox-zed-f9r
+    packed_bytes: 1232601
+    bytes: 10743533
+    sha256: 28e3bf2b8a48a51a917987cf63b2ad0c049cf8484f2d5902aaf9825dd5671584
+  - file: orbits/BRDC00IGS_R_20252120000_01D_MN.rnx
+    source: igs-broadcast
+    address: esa-gssc:/gnss/data/daily/2025/212/BRDC00IGS_R_20252120000_01D_MN.rnx.gz
+    second_address: https://igs.bkg.bund.de/root_ftp/IGS/BRDC/2025/212/BRDC00IGS_R_20252120000_01D_MN.rnx.gz
+    for: ublox-zed-f9t-ubx_nmea_l5
+    packed_bytes: 1359516
+    bytes: 12942365
+    sha256: 07a78ce9a48f723df928940e5f9945abb1a028003890fec1b7f27d9b25edea05
+  - file: orbits/BRDC00IGS_R_20252570000_01D_MN.rnx
+    source: igs-broadcast
+    address: esa-gssc:/gnss/data/daily/2025/257/BRDC00IGS_R_20252570000_01D_MN.rnx.gz
+    second_address: https://igs.bkg.bund.de/root_ftp/IGS/BRDC/2025/257/BRDC00IGS_R_20252570000_01D_MN.rnx.gz
+    for: ublox-neo-f9v
+    packed_bytes: 1378218
+    bytes: 13127126
+    sha256: fb8d1d266f148db8b5e8aa8d140b3d65316a3bdb2b20f1f81e952022157b32ac
+  - file: orbits/BRDC00IGS_R_20262390000_01D_MN.rnx
+    source: igs-broadcast
+    address: esa-gssc:/gnss/data/daily/2026/239/BRDC00IGS_R_20262390000_01D_MN.rnx.gz
+    second_address: https://igs.bkg.bund.de/root_ftp/IGS/BRDC/2026/239/BRDC00IGS_R_20262390000_01D_MN.rnx.gz
+    for: ublox-x20d
+    packed_bytes: 1266905
+    bytes: 11297807
+    sha256: 09514a46586ee9bf83ab5cef8db3ec245e26633abb53439f2e3700b828f8f20b
+  - file: orbits/BRDC00IGS_R_20263560000_01D_MN.rnx
+    source: igs-broadcast
+    address: esa-gssc:/gnss/data/daily/2026/356/BRDC00IGS_R_20263560000_01D_MN.rnx.gz
+    second_address: https://igs.bkg.bund.de/root_ftp/IGS/BRDC/2026/356/BRDC00IGS_R_20263560000_01D_MN.rnx.gz
+    for: the example valid-data
+    packed_bytes: 1345410
+    bytes: 12309955
+    sha256: a7be43d1ac5ab0fdbac9b1131be26e00a0c4792511d0c1f4d168b7acd1234049
+  - file: orbits/BRDC00IGS_R_20263570000_01D_MN.rnx
+    source: igs-broadcast
+    address: esa-gssc:/gnss/data/daily/2026/357/BRDC00IGS_R_20263570000_01D_MN.rnx.gz
+    second_address: https://igs.bkg.bund.de/root_ftp/IGS/BRDC/2026/357/BRDC00IGS_R_20263570000_01D_MN.rnx.gz
+    for: the example valid-data, the day after
+    packed_bytes: 1349055
+    bytes: 12302643
+    sha256: 80d6e1b935946e50e0ae4ec68088a9ce1d4467d6351a334ad6fe5ae105f28974
