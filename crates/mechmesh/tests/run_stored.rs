@@ -55,7 +55,7 @@ fn a_recording_that_is_gone_is_not_stored() {
     assert_eq!(records(&moved).last().unwrap().1["verdict"], "passed");
     let report = report(&moved);
     assert_eq!((&report["verdict"], &report["reason"]), (&json!("failed"), &json!("cannot-record")));
-    assert!(report["error"].as_str().unwrap().contains("removed or moved"));
+    assert!(report["text"].as_str().unwrap().contains("removed or moved"));
 
     // The control: nobody touches it
     let out = place.0.join("untouched");
@@ -105,7 +105,7 @@ fn a_disk_that_is_full() {
     let said = with_files_up_to(&place, 20, &out);
     assert_eq!(said.status.code(), Some(1), "{}", words(&said));
     assert!(words(&said).contains("the recording cannot be written") && words(&said).contains("did not finish"), "{}", words(&said));
-    assert!(report(&out)["error"].as_str().unwrap().contains("the recording cannot be written"));
+    assert!(report(&out)["text"].as_str().unwrap().contains("the recording cannot be written"));
     assert_eq!(place.compare(&out, &out).status.code(), Some(2));
 }
 

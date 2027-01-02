@@ -306,7 +306,7 @@ impl<'c, S: Sink> Run<'c, S> {
             end: Some(self.end),
             speed: self.pace.speed(),
             real_speed: if moves { self.measured.2 } else { 0.0 },
-            links: self.engine.counters().into_iter().map(|(name, counters)| (name, counters.into())).collect(),
+            links: self.watch.link_states(&self.engine),
             parts: BTreeMap::new(),
             bodies: BTreeMap::new(),
             outputs: self.outputs.clone(),

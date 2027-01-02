@@ -158,10 +158,8 @@ fn what_cannot_be_run_yet() {
             vec![("cable.yaml", "behaviour: serial-wire", "behaviour: own"), ("library.yaml", "planned: true }", "planned: true }, own: { launch: python3 p.py }")],
         ),
         // The scenario
-        ("scenarios.s: the scenario has events", vec![("project.yaml", "duration: 1s", "duration: 1s, events: [{ at: 500ms, set: cable.loss, to: 10% }]")]),
         ("scenarios.s: the scenario has a script", vec![("project.yaml", "duration: 1s", "duration: 1s, script: events.py")]),
-        ("scenarios.s: the scenario has tests", vec![("project.yaml", "duration: 1s", "duration: 1s, tests: { t: { check: reader.lines_received, above: 1, must: at_end } }")]),
-        ("tests: the project has tests", vec![("project.yaml", "", "tests: { t: { check: reader.lines_received, above: 1, must: at_end } }")]),
+        ("the test t: it is a script", vec![("project.yaml", "", "tests: { t: { script: judge.py } }")]),
         ("several scenarios. Choose one with --scenario: s, long", vec![("project.yaml", "duration: 1s }", "duration: 1s }, long: { duration: 2s }")]),
         ("Say it with --for", vec![("project.yaml", "scenarios: { s: { duration: 1s } }", "")]),
         ("duration: a run can last at most 104 days", vec![("project.yaml", "duration: 1s", "duration: 2497h")]),
@@ -189,7 +187,6 @@ fn what_cannot_be_run_yet() {
         ("gps, message lines: it goes over several ports", vec![("sensor.yaml", "", many)]),
         ("gps, message lines: line is sent on-request", vec![("sensor.yaml", "", request)]),
         ("gps, message lines: line is sent on-change", vec![("sensor.yaml", "", &change)]),
-        ("gps: it is off at the beginning", vec![("project.yaml", sensor, text!("{sensor}, powered: false"))]),
         ("gps: it makes a hot start", vec![("project.yaml", sensor, text!("{sensor}, start: hot")), ("sensor.yaml", "", "starts: [cold, hot]")]),
     ];
     for (sentence, changes) in cases {
@@ -197,6 +194,17 @@ fn what_cannot_be_run_yet() {
         assert_eq!(said.len(), 1, "one thing is wrong, and one sentence says it: {said:?}");
         assert!(said[0].contains(sentence), "{sentence:?} is not in {said:?}");
     }
+}
+
+/// What the first milestone refused, and what runs since then.
+#[test]
+fn events_tests_and_power_can_be_run() {
+    let sensor = "gps: { type: mine/sensor";
+    let scenario = "duration: 1s, events: [{ at: 500ms, set: cable.loss, to: 10% }], tests: { own: { check: reader.lines_received, above: 1, must: at_end } }";
+    let all = "tests: { shared: { check: cable.delivered, above: 1, must: at_end } }";
+    let prepared = ready(&[("project.yaml", "duration: 1s", scenario), ("project.yaml", "", all), ("project.yaml", sensor, text!("{sensor}, powered: false"))]);
+    assert_eq!((prepared.system.events.len(), prepared.tests.iter().map(|test| test.name.as_str()).collect::<Vec<_>>()), (1, vec!["shared", "own"]));
+    assert_eq!(prepared.notes, [""; 0]);
 }
 
 /// A real example: its computers run programs of the user, and its robot drives. Every reason is told, each with the name of its thing.
@@ -214,8 +222,14 @@ fn everything_is_told_at_once() {
     let device = "ways: { other: { kind: real, host_ports: { uart: serial-device } } }\ndefault_way: other";
     let said = sentences(&[("sensor.yaml", "", device), ("project.yaml", "", "time: { mode: real }")], &Wishes::default());
     assert!(said.len() == 2 && said.iter().any(|s| s.contains("gps: the way \"other\" is of the kind \"real\"")), "{said:?}");
-    let said =
-        sentences(&[("project.yaml", "", "time: { mode: real }"), ("project.yaml", "gps: { type: mine/sensor", "gps: { type: mine/sensor, powered: false")], &Wishes::default());
+    let said = sentences(
+        &[
+            ("project.yaml", "", "time: { mode: real }"),
+            ("project.yaml", "gps: { type: mine/sensor", "gps: { type: mine/sensor, start: hot"),
+            ("sensor.yaml", "", "starts: [cold, hot]"),
+        ],
+        &Wishes::default(),
+    );
     assert_eq!(said.len(), 2, "{said:?}");
     assert!(said.iter().all(|s| s.ends_with("MechMesh cannot run this yet")), "{said:?}");
 }
@@ -342,7 +356,7 @@ fn what_is_not_simulated_is_told() {
         let notes = notes(changes);
         assert!(notes.len() == 1 && notes[0].contains(word), "{word:?}: {notes:?}");
     };
-    one(&[("project.yaml", "", "variants: { slow: { gps.rate: 1Hz } }")], "variants (slow). This run was the project without them");
+    one(&[("project.yaml", "", "variants: { slow: { gps.rate: 1Hz } }")], "variants (slow). This run is the project without them");
     one(&[("project.yaml", "", "time: { mode: fast, pace: 2 }")], "the pace was not used");
     one(&[("project.yaml", gps, text!("{gps}, ports: {{ uart: {{ receive_buffer: 128B }} }}"))], "receive_buffer (128B) is not simulated yet");
     one(&[("project.yaml", gps, "box: { type: unknown, has_ports: { a: { type: uart, level: 3.3V, baud: 9600 } } }\n  gps: { type: mine/sensor")], "box has only ports");

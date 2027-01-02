@@ -65,7 +65,7 @@ fn main() {
         let report = run(prepared, &how, &lists).unwrap();
         let file = serde_json::to_value(&report.file).unwrap();
         assert_eq!(file["verdict"], "passed", "{file}");
-        assert_eq!(file["hosting"]["parts"]["reader"], if processes == Processes::One { "in the engine's process" } else { "in a process of its own" });
+        assert_eq!(file["hosting"]["processes"], if processes == Processes::One { "one" } else { "each" });
         std::fs::read_to_string(place.join(name).join("recording.jsonl")).unwrap()
     };
     let (here, child) = (recording(Processes::One, "here"), recording(Processes::Each, "child"));
