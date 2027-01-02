@@ -1,6 +1,6 @@
 # MechMesh: the exact rules
 
-*This is the project's working paper for the timing rules of the engine. The code cites it as "rule 5.3". It was written on 25 December 2026 for an earlier design draft and was published as it stands on 27 December 2026, with this note in front.*
+*This is the project's working paper for the timing rules of the engine. The code cites it as "rule 5.3". It was written on 25 December 2026 for an earlier design draft and was published as it stands on 27 December 2026, with this note in front. On 2 January 2027 rule 11 and what belongs to it were corrected: boards use the official Linux kernel, unchanged.*
 
 **Read it with three things in mind:**
 
@@ -17,7 +17,7 @@ Milestone 1 of the roadmap builds rules 1, 5, 6, 8, 10, 13 and 14.6 for bytes on
 
 These are the rules that two careful engineers could read in different ways and then build two different engines. For each: the rule, what supports it, and a small test project with the result to expect.
 
-**What experiment 25 did.** It wrote a small engine from this document, ran 61 tests and 26 pairs of rules on it, each in five orders of the participants, and ran rules 5, 11 and 13 also on real kernel boards. Engines that were made wrong on purpose had to fail. The lead ran it again with the same result. **Rule 14 failed as it was written, and several others were unclear. This version has the corrected texts.** The corrected tests should become the acceptance test of the core.
+**What experiment 25 did.** It wrote a small engine from this document, ran 61 tests and 26 pairs of rules on it, each in five orders of the participants, and ran rules 5, 11 and 13 also on real kernel boards (rule 11 on a changed kernel that is no longer used; see there). Engines that were made wrong on purpose had to fail. The lead ran it again with the same result. **Rule 14 failed as it was written, and several others were unclear. This version has the corrected texts.** The corrected tests should become the acceptance test of the core.
 
 **Passing in a miniature engine shows that a rule is consistent and buildable. It does not show that it is true to real hardware.** The same author wrote the engine and the tests.
 
@@ -190,18 +190,24 @@ Test values (from experiment 25's program; the standard tool `sha256sum` gave th
 
 ### Rule 11. Waiting loops and clock reads
 
-1. **On a kernel board:** each clock read costs 256 ns. Each call to Linux costs 1 microsecond, **always the same**. Experiment 7's kernel let this charge grow: after 1000 questions without news, one thousandth of the time already charged, at least 1 and at most 100 microseconds. Experiment 19 shows why that must go (point 8).
-2. A loop that provably returns to the same state is put to sleep: for 1/64 of the time already waited, at least 10 microseconds, at most 1 ms. Recognition starts after 20 ms of processor time.
-3. A loop that changes something while it waits is stopped by a watchdog, unless the slow mode is on.
+*Corrected on 2 January 2027. The text before described a Linux kernel that the experiments had changed. MechMesh does not use it: a board runs the official kernel, unchanged (see the roadmap). The points keep their numbers, because other places name them.*
+
+1. **On a kernel board** (the official kernel, unchanged), simulated time moves while a program runs only through some of the calls that it makes to Linux. A question for the time costs 256 ns. A call that fails costs a little too. A call that succeeds and brings no news, such as "is there data?" with a time limit of 0, costs nothing. A program that reads the processor's own counter directly (`rdtsc`) sees real time.
+2. **So a program that waits in a loop without sleeping is not helped.** If its calls cost nothing, or if it makes none, simulated time stands still for ever: it *freezes*. If it asks for the time again and again, simulated time moves, but the wait takes very long in real time: it *creeps*. Nothing puts such a loop to sleep.
+3. **The engine finds such a program from outside and stops the run.** It counts the processor time that the board's own processes use on the PC. *Suspect:* in the last 5 processor seconds the simulated time of the board moved by less than 5 % of that (0.25 s). *Confirmed:* the same for 5 more, and the same process was the busiest in both halves. The run then ends and names the program. The board's kernel is never asked, because a question would change the run.
 4. **Under the program layer:** a fixed number of clock reads without another call turns into one short sleep.
-5. All these numbers are part of the engine's version. Nobody may tune them for speed. They are written into the recording.
-6. The watchdog uses real time, so *when* it stops a run does not repeat. The run is then "failed", never "passed". **It also stops an honest calculation that is longer than its limit.** The project can raise the limit (D10).
-7. **The watchdog only sees programs that never call Linux.** A program that keeps calling Linux, without news and without simulated time moving, must be found too: count the calls at one simulated moment. **This is not built.** Until it exists, such a loop only leads to a time-out that names the board, not the program.
-8. **Two faults of experiment 7's kernel, both repaired in experiment 19 [measured 19].** The growing charge stretched a start-up loop with 131,072 clock reads to 13 s; with a constant charge it takes 0.44 s. And the kernel counted real-time events, so the speed of the PC reached the scheduling; the repaired kernel does not count them. Every change of the kernel needs a test that changes its real-time behaviour on purpose and expects an equal recording.
+5. The costs of point 1 are those of the kernel, so they belong to its version and its settings. The numbers of point 4 are part of the engine's version. Nobody may tune either for speed.
+6. *When* the rule of point 3 strikes depends on the PC and does not repeat. The run is then "failed" with "stopped: a program that never rests"; never "passed", and never "crashed". **It also stops an honest calculation that is longer than its limit,** because from outside both look the same; the message says so. The user can raise the limit or switch it off. The limit is written into the report, not into the recording.
+7. **The rule of point 3 also finds programs that keep calling Linux,** because it counts processor time and not calls. One more net is for a board that is stuck while nobody works: a turn longer than `time.freeze_limit` in real time, in which the board used less than 1 second of processor time, ends the run as "broken" and names the board.
+8. No real-time event of the PC may reach the scheduling inside a board. Every new kernel version and every change of its settings needs a test that changes the PC's load on purpose and expects an equal recording.
 
-*Stands on:* [measured 7]; [measured 25, kernel boards] for the test below, **with the growing charge, on the kernel before the repairs**. The 256 ns is the kernel's own [checked, 4]; the 1 microsecond is Shadow's default [checked, 7]. The numbers of points 2 to 4 were chosen without a source [to prove].
+Boards are not in the engine yet. Points 3, 6 and 7 are the design for them; experiments tried them.
 
-*Test.* (a) A program asks "how many bytes are waiting?" in a loop; one byte arrives at 0.2 s. **Expected:** the program sees it a little after 0.2 s, and 12 of 12 runs give the same moment. Experiment 25 saw 0.200200 s with the growing charge, after 6,602 questions. With the constant charge it should be about 0.200001 s after about 200,000 questions [measured in part, 25]; this test must be repeated on the repaired kernel. (b) A program only looks at a variable, which is set after 0.2 s. **Expected:** the same moment in 12 of 12 runs; 25 saw 0.200420 s. (c) With all charges off, loop (b) freezes and the watchdog names the program. Loop (a) freezes too, and today the watchdog stays silent. Experiment 7 saw waits of 0.2 s end up to 3 % late for its other kinds of loop; nobody has explained that.
+*Stands on:* point 1: the kernel's source [checked, 4, 7]. Point 2: [measured 4, 7, 28]. Point 3: four programs that wait in a loop were named in 17 of 17 runs, and nothing was named in 16 runs with proper waiting [measured 28]; counting real time instead of processor time blamed honest programs on a busy PC [measured 28]; on other kernels of the PC and inside the fence [measured 35]. A question to the board's kernel changes the run [measured 28]. Point 7: a loop that calls Linux all the time was named [measured 35]; the last net is [argued]. The numbers of point 4 were chosen without a source [to prove].
+
+*Test.* (a) A program asks "how many bytes are waiting?" in a loop; one byte is to arrive at 0.2 s. **Expected:** it never arrives, because time stands still; the run ends as "failed" and names the program. (b) A program only looks at a variable that another one sets after 0.2 s. **Expected:** the same. (c) A program waits 2 s by asking for the time in a loop. **Expected with the limit of point 3:** the run is stopped and names the program. **With the limit switched off:** it ends with the right result, slowly, and equal runs are equal. (d) A program that sleeps, or waits with a time limit, runs to its end on an idle and on a busy PC, and is never named.
+
+*What experiment 25 measured here* (0.200200 s and 0.200420 s for loops (a) and (b)) belongs to the changed kernel and does not hold for boards. The changed kernel let such loops end, by charging a little time for each call and by putting a loop to sleep that it recognised. It stays a known way back, which only the project's owner can take.
 
 ### Rule 12. Two askers of one device in one instant
 
@@ -294,7 +300,7 @@ A Linux board repeats only if all of this is the same in both runs:
 | Build date, build number and host name of the kernel | Needed [measured 7] |
 | Size of the kernel's memory. With Linux's address randomisation on, it changed by hundreds of MB from run to run, without a message | Needed [measured 23] |
 | Mode: fast or safe. Program output was equal, the recording was not | Needed [measured 23] |
-| No real time inside the board's scheduling | Broken by experiment 7's kernel, met by the repaired one: 6 idle and 6 loaded runs of a complete ROS 2 test were equal [measured 19, not yet re-run by the lead; the repair was tested against one workload] |
+| No real time inside the board's scheduling | Needed. The official, unchanged kernel meets it: 6 idle and 6 loaded runs were equal, test after test [measured 28]. Only the changed kernel of experiment 7 broke it, and that one is not used |
 | How the simulated network card reports "sent". With an interrupt, and without one, programs get other results: 39.4 against 45.2 s for one TCP transfer. Which is closer to real hardware is **open** | The version of the device model belongs in the recording [measured 13] |
 | Files start fresh; nothing of an earlier run is visible. The board reads a frozen image with a checksum, never a folder that something else can write to: five compiled Python files, stored between two runs, changed the recording | Needed [measured 5; 19] |
 | One processor per kernel | Needed by the kernel's time mode [checked, 4] |
@@ -333,8 +339,7 @@ Two more proposals came from single rules: waiting I2C questions compete again w
 - How a component gets random numbers from its own stream (rule 1).
 - Whether a change of a port setting shortens `echo` (rule 14.2).
 - How a board tells the engine that it refuses data (rule 13.5).
-- A watchdog for programs that keep calling Linux (rule 11.7).
-- Rule 11's test on the repaired kernel, with the constant charge.
+- Whether the limit of rule 11.3 would stop an honest start on a very slow PC.
 - Rule 2, point 2: that one decoder over all chunks gives the same bytes for every chunk length.
 - Rule 2 for a bus that is split in the middle.
 - Rule 7.4: a motion source with ports.
