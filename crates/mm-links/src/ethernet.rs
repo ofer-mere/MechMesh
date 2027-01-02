@@ -8,6 +8,7 @@
 //! - **Cut:** what is on its way is lost, with an `rx` that says so when it would have arrived; what waits in a port or is offered during the cut is
 //!   a drop. The plug of a port: the same for what this port sends, and what is on its way to it is lost, also if the plug is back in
 //!   time. What the other port sends meanwhile gets the wire and is lost at the end of it.
+//! - **A socket that gets its power** takes a frame only if the first bit reaches it later. Nobody sends again what it missed.
 //! - Both plugs notice when the cable stops to work, and when it works again: a cut, a plug, or the power of the other end.
 //! - Nothing overtakes, also when the delay gets shorter.
 //!
@@ -307,20 +308,19 @@ impl Link for Cable {
 
     fn deliver(&mut self, t: Time, out: &mut Vec<Delivery>) {
         for i in 0..2 {
-            let (to, hears) = (self.ends[1 - i].name.clone(), self.ends[1 - i].contact.hears(t));
-            let end = &mut self.ends[i];
-            while end.going.front().is_some_and(|f| f.arrives == t) {
-                let Some(Frame { n, offered, data, on_wire, lost, .. }) = end.going.pop_front() else { break };
-                let (items, lost) = if lost || !hears {
+            while self.ends[i].going.front().is_some_and(|f| f.arrives == t) {
+                let Some(Frame { n, offered, data, on_wire, lost, .. }) = self.ends[i].going.pop_front() else { break };
+                let (from, to) = (&self.ends[i], &self.ends[1 - i]);
+                // As long on the wire at the receiver as at the sender. The arrival is not before the end, so there is room
+                let starts = on_wire.starts.after(t.ns() - on_wire.ends.ns()).unwrap_or(t);
+                let (items, lost) = if lost || !to.contact.hears(starts) {
                     self.lost += 1;
                     (vec![], vec![0])
                 } else {
                     self.delivered += 1;
-                    // As long on the wire at the receiver as at the sender. The arrival is not before the end, so there is room
-                    let starts = on_wire.starts.after(t.ns() - on_wire.ends.ns()).unwrap_or(t);
                     (vec![Item::Ethernet(Ethernet::new(data, starts, t))], vec![])
                 };
-                out.push(Delivery::new(n, end.name.clone(), to.clone(), offered, items, lost));
+                out.push(Delivery::new(n, from.name.clone(), to.name.clone(), offered, items, lost));
             }
         }
     }
@@ -468,5 +468,21 @@ mod tests {
         let lines = run(0, list);
         assert_eq!(lines.last().map(String::as_str), Some("6760 b.eth lost"));
         assert_eq!(lines.iter().filter(|l| l.contains("Up")).count(), 4);
+    }
+
+    /// The first bit reaches the other end at 1,000 ns, or 50,000 later with that delay. Nobody sends again what a socket without power missed.
+    #[test]
+    fn a_socket_that_starts_inside_a_frame() {
+        let last = |delay, on| run(delay, vec![(0, frame("a.eth", 1)), (100, power("b.eth", false)), (on, power("b.eth", true))]).pop().unwrap();
+        for (delay, on, end) in [(0, 999, "6760 b.eth frame 1"), (0, 1_000, "6760 b.eth lost"), (50_000, 50_999, "56760 b.eth frame 1"), (50_000, 51_000, "56760 b.eth lost")] {
+            assert_eq!(last(delay, on), end);
+        }
+    }
+
+    /// Without a limit nothing is refused.
+    #[test]
+    fn a_socket_without_a_limit() {
+        let lines = run(0, (0..200).map(|i| (0, frame("a.eth", i))).collect());
+        assert!(lines.len() == 200 && lines.iter().enumerate().all(|(i, l)| l.ends_with(&format!("frame {i}"))), "{lines:?}");
     }
 }

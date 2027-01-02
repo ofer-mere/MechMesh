@@ -7,6 +7,8 @@
 //! - **The delay** of a piece is that of its first bit. Nothing overtakes, also when the delay gets shorter.
 //! - **The sender loses its power:** a piece whose last bit has left arrives, all other bytes are lost. What the port sends after it got its
 //!   power again does not wait for them.
+//! - **The receiver gets its power:** it takes each byte whose first bit reaches it later, also out of the middle of a piece. How long a piece is, is a
+//!   choice of MechMesh and no fact of the cable.
 //! - Every byte that is lost has a `tx`, and an `rx` that says so at the moment at which it would have arrived. This cable never drops.
 
 use crate::common;
@@ -148,5 +150,28 @@ mod tests {
             (50_000, text("a.uart", &[3])),
         ];
         assert_eq!(run(list).0, ["11000 b.uart lost", "11000 a.uart lost", "61000 b.uart [3]"]);
+    }
+
+    /// Five bytes in one piece; the first bits reach the other end at 1,000, 11,000, 21,000, 31,000 and 41,000.
+    #[test]
+    fn a_receiver_that_starts_inside_a_piece() {
+        let after = |off, on| run(vec![(0, text("a.uart", &[1, 2, 3, 4, 5])), (off, power("b.uart", false)), (on, power("b.uart", true))]);
+        assert_eq!(after(100, 999), (vec!["51000 b.uart [1, 2, 3, 4, 5]".to_string()], 5));
+        assert_eq!(after(100, 1_000), (vec!["51000 b.uart [2, 3, 4, 5]".to_string()], 4));
+        assert_eq!(after(22_000, 30_999), (vec!["51000 b.uart [4, 5]".to_string()], 2));
+        assert_eq!(after(22_000, 31_000), (vec!["51000 b.uart [5]".to_string()], 1));
+        assert_eq!(after(22_000, 41_000), (vec!["51000 b.uart lost".to_string()], 0));
+    }
+
+    /// Byte 3 is lost by luck or by the start, never counted twice.
+    #[test]
+    fn a_start_inside_a_piece_that_has_lost_bytes() {
+        let mut link = cable();
+        let half = set("loss", Value::Decimal(mm_types::ExactDecimal::try_from("0.5".parse::<mm_types::Decimal>().unwrap()).unwrap()));
+        let list = vec![(0, half), (0, text("a.uart", &[7; 50])), (100_000, power("b.uart", false)), (200_000, power("b.uart", true))];
+        play(&mut *link, list, |_| None, 1_000_000_000);
+        let c = link.counters();
+        assert_eq!((c.sent.get(), c.in_flight.get()), (50, 0));
+        assert!((1..30).contains(&c.delivered.get()), "{c:?}");
     }
 }

@@ -7,7 +7,7 @@ use std::collections::VecDeque;
 /// Whether the plug of a port is inside and its part has power.
 pub struct Contact {
     pub inside: bool,
-    /// From when on it takes what arrives. None: it has no power. It takes nothing in the instant in which the power comes.
+    /// From when on it can hear a first bit. None: it has no power. It takes nothing in the instant in which the power comes.
     hears_from: Option<Time>,
 }
 
@@ -26,7 +26,8 @@ impl Contact {
         self.inside && self.powered()
     }
 
-    /// Does it take what arrives at `t`?
+    /// Does it take an item whose first bit reaches it at `t`? To be asked when the item arrives: then a power that went in between counts too. A level
+    /// has no length, so there `t` is the arrival. What a pulled plug loses is the link's own to remember.
     pub fn hears(&self, t: Time) -> bool {
         self.inside && self.hears_from.is_some_and(|from| from <= t)
     }

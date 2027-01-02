@@ -8,7 +8,9 @@
 //! - **Nothing is lost on the way.** A port sends a frame again until somebody has taken it: after a disturbed attempt (fault `disturbed`, one draw for
 //!   each attempt, S + 20 bits), a cut, or when no listener is left. A frame that never arrives was dropped in its port.
 //! - **Listeners** are the ports with the same bit rate whose plug is inside and that have power. A frame begins only if there is one. One that
-//!   goes away in the middle has a lost arrival if another one has taken the frame.
+//!   goes away in the middle has a lost arrival if another one has taken the frame, also if it is back before the end: nobody can take a frame
+//!   without its beginning. For the power the moment counts at which the first bit reaches the listener. What is on its way to a plug that is
+//!   pulled is lost.
 //! - **The queue of a port** holds its waiting frames and the one on the bus until that one has arrived. With `replace` a frame throws away
 //!   what waits in the same port with the same identifier, but never the one on the bus.
 //! - **Cut:** all ports are alone; frames wait. **A port unplugged:** its frames wait too, and what it offers then is dropped. **Without
@@ -93,6 +95,8 @@ struct OnWire {
     broken: bool,
     /// The listeners at the begin.
     to: Vec<usize>,
+    /// Those of them whose plug was out since then.
+    pulled: Vec<usize>,
 }
 
 impl OnWire {
@@ -351,7 +355,7 @@ impl Link for Bus {
         sent.attempt = frame.attempt;
         sent.tied_with = tied.into_iter().map(|i| self.nodes[i].name.clone()).collect();
         out.push(sent);
-        self.wire = Some(OnWire { frame, times, damaged, broken: false, to });
+        self.wire = Some(OnWire { frame, times, damaged, broken: false, to, pulled: vec![] });
     }
 
     fn next(&self) -> Option<Time> {
@@ -359,25 +363,23 @@ impl Link for Bus {
     }
 
     fn deliver(&mut self, t: Time, out: &mut Vec<Delivery>) {
-        let Some(OnWire { frame, times, damaged, broken, to }) = self.wire.take_if(|w| w.next() == t) else { return };
+        let Some(OnWire { frame, times, damaged, broken, to, pulled }) = self.wire.take_if(|w| w.next() == t) else { return };
         if damaged && !broken {
             self.resent += 1;
             return self.again(frame);
         }
-        if !broken && !to.iter().any(|i| self.nodes[*i].contact.hears(t)) {
+        let late = |moment: Time| moment.after(self.smallest).unwrap_or(Time::MAX);
+        let first_bit = late(times.starts);
+        let takes = |i: &usize| !broken && !pulled.contains(i) && self.nodes[*i].contact.hears(first_bit);
+        if !broken && !to.iter().any(takes) {
             // Nobody has taken it
             return self.again(frame);
         }
-        *(if broken { &mut self.lost } else { &mut self.delivered }) += 1;
-        let late = |moment: Time| moment.after(self.smallest).unwrap_or(Time::MAX);
         for i in to {
-            let (items, lost) = if broken || !self.nodes[i].contact.hears(t) {
-                (vec![], vec![0])
-            } else {
-                (vec![Item::Can(Can::new(frame.frame.clone(), late(times.starts), late(times.ends)))], vec![])
-            };
+            let (items, lost) = if takes(&i) { (vec![Item::Can(Can::new(frame.frame.clone(), first_bit, late(times.ends)))], vec![]) } else { (vec![], vec![0]) };
             out.push(Delivery::new(frame.n, self.nodes[frame.from].name.clone(), self.nodes[i].name.clone(), frame.offered, items, lost));
         }
+        *(if broken { &mut self.lost } else { &mut self.delivered }) += 1;
     }
 
     fn report(&mut self, t: Time, out: &mut Vec<Report>) {
@@ -406,9 +408,12 @@ impl Link for Bus {
             }
             LinkChange::Restore => self.cut = false,
             LinkChange::Plug { port, inside } => {
-                let out = self.node(port).filter(|i| self.nodes[*i].contact.plug(*inside) && !inside);
-                if out.is_some() && self.wire.as_ref().map(|w| w.frame.from) == out {
-                    self.break_off(t);
+                if let Some(out) = self.node(port).filter(|i| self.nodes[*i].contact.plug(*inside) && !inside) {
+                    match &mut self.wire {
+                        Some(wire) if wire.frame.from == out => self.break_off(t),
+                        Some(wire) => wire.pulled.push(out),
+                        None => {}
+                    }
                 }
             }
             LinkChange::Power { port, on } => {
@@ -529,5 +534,25 @@ mod tests {
         assert!(bus.load.seconds.len() <= 3 && bus.load.seconds.capacity() <= 8);
         assert!(bus.waiting.capacity() <= 8 && bus.drops.capacity() == 0);
         assert_eq!(bus.load.at(t), Decimal::ONE);
+    }
+
+    /// Power or plug, gone and back inside one frame: the frame is not taken. Alone, it is sent again; beside another listener it is lost here only.
+    /// The first bit reaches a listener at 1,000.
+    #[test]
+    fn a_listener_that_was_away_inside_the_frame() {
+        for away in [power, plug] {
+            let list = |off, on| vec![(0, frame("a.can", 0x123)), (off, away("b.can", false)), (on, away("b.can", true))];
+            let alone = play(&mut *bus(&["a.can", "b.can"]), list(20_000, 30_000), |_| None, SECOND);
+            let whole = play(&mut *bus(&["a.can", "b.can"]), vec![(0, frame("a.can", 0x123))], |_| None, SECOND);
+            // 35 bits with the stuff bits: the arrival after 44 bits and 1 us, the bus free after 48
+            assert_eq!((whole, alone), (vec!["89000 b.can 123".into()], vec!["185000 b.can 123".to_string()]));
+            let beside = run(list(20_000, 30_000));
+            assert_eq!(beside.iter().map(|l| l.split_once(' ').unwrap().1).collect::<Vec<_>>(), ["b.can lost", "c.can 123"]);
+        }
+        // Back before the first bit is there: a plug has lost what was on its way, and a part with power takes all of it
+        let list = |away: fn(&str, bool) -> Do, on| vec![(0, frame("a.can", 0x123)), (100, away("b.can", false)), (on, away("b.can", true))];
+        for (away, on, good) in [(power as fn(&str, bool) -> Do, 999, true), (power, 1_000, false), (plug, 999, false)] {
+            assert_eq!(run(list(away, on))[0].ends_with("b.can 123"), good, "{on}");
+        }
     }
 }

@@ -85,17 +85,31 @@ struct Row {
 }
 
 pub(crate) struct Going {
+    n: Count,
     arrives: Time,
-    /// In bytes, with the lost ones.
-    length: u64,
-    delivery: Delivery,
+    sent_at: Time,
+    /// With the lost ones.
+    data: Vec<u8>,
+    /// With the times at the receiver.
+    run: Run,
+    /// The number of the first byte in that run.
+    first: u64,
+    next_by: Option<Time>,
+    /// The places of the lost ones, rising.
+    lost: Vec<u32>,
 }
 
 impl Going {
     pub fn lose(&mut self) {
-        self.delivery.items.clear();
+        self.lose_where(|_| true);
+    }
+
+    /// Loses each byte whose first bit reaches the receiver at such a moment.
+    fn lose_where(&mut self, lost: impl Fn(Time) -> bool) {
+        let before = std::mem::take(&mut self.lost);
+        let starts = |i: u32| seen(self.run.byte(self.first + u64::from(i)));
         // A place in a piece fits into 32 bits: see `longest`
-        self.delivery.lost = (0..self.length as u32).collect();
+        self.lost = (0..self.data.len() as u32).filter(|i| before.binary_search(i).is_ok() || lost(starts(*i))).collect();
     }
 }
 
@@ -373,13 +387,10 @@ impl Link for SerialWire {
                 let next = more.then(|| seen(here.next_by(end, self.longest)));
                 // The next piece begins now, so its delay is known
                 let next_there = next.map(|next| later(next, way.delay).max(arrives));
-                let length = data.len() as u64;
-                let items = groups(&data, &lost, there, first, next_there);
-                let delivery = Delivery::new(n, way.from.clone(), way.to.clone(), seen(here.byte(first)), items, lost);
-                let sent = Item::Bytes(Bytes::new(data, Some(Timing::new(here, bounded(first))), next));
+                let sent = Item::Bytes(Bytes::new(data.clone(), Some(Timing::new(here, bounded(first))), next));
                 out.push(Sent::new(n, way.from.clone(), sent, vec![Leg::new(way.to.clone(), arrives)]));
                 let place = way.going.partition_point(|g| g.arrives <= arrives);
-                way.going.insert(place, Going { arrives, length, delivery });
+                way.going.insert(place, Going { n, arrives, sent_at: seen(here.byte(first)), data, run: there, first, next_by: next_there, lost });
             }
             way.forget();
         }
@@ -391,17 +402,17 @@ impl Link for SerialWire {
     }
 
     fn deliver(&mut self, t: Time, out: &mut Vec<Delivery>) {
-        let hears = [1, 0].map(|to: usize| self.contacts[to].hears(t));
-        for (way, hears) in self.ways.iter_mut().zip(hears) {
+        for (way, to) in self.ways.iter_mut().zip([&self.contacts[1], &self.contacts[0]]) {
             while way.going.front().is_some_and(|g| g.arrives == t) {
                 let Some(mut piece) = way.going.pop_front() else { break };
-                if !hears {
-                    piece.lose();
+                // A port that got its power inside the piece has the bytes that began after it
+                if !to.hears(seen(piece.run.byte(piece.first))) {
+                    piece.lose_where(|starts| !to.hears(starts));
                 }
-                let lost = piece.delivery.lost.len() as u64;
-                self.lost += lost;
-                self.delivered += piece.length - lost;
-                out.push(piece.delivery);
+                let Going { n, sent_at, data, run, first, next_by, lost, .. } = piece;
+                self.lost += lost.len() as u64;
+                self.delivered += (data.len() - lost.len()) as u64;
+                out.push(Delivery::new(n, way.from.clone(), way.to.clone(), sent_at, groups(&data, &lost, run, first, next_by), lost));
             }
         }
     }
