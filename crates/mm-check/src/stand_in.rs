@@ -123,7 +123,6 @@ impl Model<'_> {
     }
 
     /// The list of a part as a run needs it. Nothing if the chosen way does not play one. The project was checked, so nothing is left out.
-    #[expect(dead_code, reason = "the preparation of a run (package W7b) is the first to ask for it")]
     pub(crate) fn stand_in_entries(&self, path: &str, part: &Part) -> Option<BTreeMap<String, StandInEntry>> {
         let list = part.stand_in.as_map().into_iter().flatten();
         self.plays_a_list(part).then(|| list.filter_map(|(name, entry)| Some((name.clone(), self.entry(path, part, entry).ok()?))).collect())

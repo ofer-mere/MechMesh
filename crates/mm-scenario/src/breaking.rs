@@ -1,6 +1,6 @@
 use crate::number::{at, compare, seconds};
 use crate::{TestOutcome, Values};
-use mm_contract::{Asked, BreakTest, By, LinkSpec, Looked, Rises, Slow, System, Target, TestRecord, TestResult, Value, Verb, order_of};
+use mm_contract::{Asked, BreakTest, By, LinkSpec, Looked, Rises, Slow, System, Target, TestRecord, TestResult, Value, Verb};
 use mm_types::{Count, LONGEST_RUN, Time};
 
 const SECOND: u64 = 1_000_000_000;
@@ -143,7 +143,7 @@ pub fn generate(quiet: Quiet) -> Generated {
             }
         }
     }
-    made.events.sort_by_cached_key(|event| (event.at, order_of(&event.verb)));
+    made.events.sort_by_cached_key(|event| (event.at, event.verb.order()));
     made.end = Time::new(begin).unwrap_or(LONGEST_RUN);
     made
 }

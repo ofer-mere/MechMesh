@@ -5,7 +5,8 @@ not-checked[weak-evidence] examples/ground-robot/project.yaml hand_radio: ebyte-
 placeholder[generic-parts] examples/ground-robot/project.yaml: 15 parts are generic. All their values are invented: path, computer, switch, lidar, camera, imu, drive_left, drive_right, gps, gps_bridge, wifi, battery, safety_board, bumper, laptop
 notice[generic-links] examples/ground-robot/project.yaml: 11 links have a type with invented default values: computer_eth (ethernet-cable), lidar_eth (ethernet-cable), gps_eth (ethernet-cable), wifi_eth (ethernet-cable), gps_cable (serial-cable), camera_usb (usb-cable), stop_radio_cable (serial-cable), hand_radio_cable (serial-cable), stop_air (radio-channel), drive_can (can-bus), wifi_air (radio-channel)
 not-checked[termination] examples/ground-robot/project.yaml drive_can: nobody says whether computer.can0, safety_board.can has a terminator
+warning[silent] examples/ground-robot/project.yaml battery: has no way to run yet. It will be silent in a run
 not-checked[sky] examples/ground-robot/project.yaml gps: world.sky.positioning is not given, so nobody knows which satellites it will see
-notice[cannot-run-yet] examples/ground-robot/project.yaml: can be checked, but not run: the code of 16 parts and 10 links does not exist yet (battery, can-bus, contact, distance-and-airtime, ethernet-switch, ethernet-wire, gnss-receiver, i2c-bus, imu-registers, lidar-udp, motor-drive, path-from-file, register-device, renode, serial-ip-bridge, signal-wire, test-pattern-camera, transparent-serial-radio, usb-wire, wifi-station)
-0 errors, 0 warnings, 5 not checked, 2 about invented values, 2 to know
+notice[cannot-run-yet] examples/ground-robot/project.yaml: can be checked, but not run: the code of 12 parts and 3 links does not exist yet (distance-and-airtime, gnss-receiver, imu-registers, lidar-udp, motor-drive, register-device, renode, serial-ip-bridge, test-pattern-camera, transparent-serial-radio, usb-wire, wifi-station)
+0 errors, 1 warnings, 5 not checked, 2 about invented values, 2 to know
 exit 0

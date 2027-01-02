@@ -1,1 +1,1 @@
-notice | cannot-run-yet | project.yaml | "can-bus"
+notice | cannot-run-yet | project.yaml | "rs485-bus"

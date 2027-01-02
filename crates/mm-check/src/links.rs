@@ -13,7 +13,7 @@ use std::collections::hash_map::Entry;
 use std::collections::{HashMap, HashSet};
 
 /// The kinds of signal that are more than a level. They can be drawn and compared, but no wire carries them yet.
-const NOT_BUILT_SIGNALS: [&str; 4] = ["pwm", "analog", "rc-signal", "encoder"];
+pub(crate) const NOT_BUILT_SIGNALS: [&str; 4] = ["pwm", "analog", "rc-signal", "encoder"];
 
 /// One end of a link, with everything that the rules ask about it.
 #[derive(Clone, Copy)]

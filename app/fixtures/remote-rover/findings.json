@@ -3,7 +3,7 @@
  "file": "app/samples/remote-rover/project.yaml",
  "counts": {
   "error": 1,
-  "warning": 0,
+  "warning": 3,
   "not-checked": 6,
   "placeholder": 3,
   "notice": 4,
@@ -47,6 +47,19 @@
    "on": {
     "kind": "link",
     "path": "wheels"
+   }
+  },
+  {
+   "level": "warning",
+   "rule": "silent",
+   "text": "has no way to run yet. It will be silent in a run",
+   "file": "app/samples/remote-rover/project.yaml",
+   "line": null,
+   "variant": null,
+   "place": "battery",
+   "on": {
+    "kind": "part",
+    "path": "battery"
    }
   },
   {
@@ -128,6 +141,19 @@
    }
   },
   {
+   "level": "warning",
+   "rule": "silent",
+   "text": "has no way to run yet. It will be silent in a run",
+   "file": "app/samples/remote-rover/project.yaml",
+   "line": null,
+   "variant": "slow_bus",
+   "place": "battery",
+   "on": {
+    "kind": "part",
+    "path": "battery"
+   }
+  },
+  {
    "level": "accepted",
    "rule": "silent",
    "text": "has no way to run yet. It will be silent in a run (accepted: The customer has not described this box yet)",
@@ -193,6 +219,19 @@
    }
   },
   {
+   "level": "warning",
+   "rule": "silent",
+   "text": "has no way to run yet. It will be silent in a run",
+   "file": "app/samples/remote-rover/project.yaml",
+   "line": null,
+   "variant": "parked",
+   "place": "battery",
+   "on": {
+    "kind": "part",
+    "path": "battery"
+   }
+  },
+  {
    "level": "accepted",
    "rule": "silent",
    "text": "has no way to run yet. It will be silent in a run (accepted: The customer has not described this box yet)",
@@ -221,7 +260,7 @@
   {
    "level": "notice",
    "rule": "cannot-run-yet",
-   "text": "can be checked, but not run: the code of 8 parts and 7 links does not exist yet (battery, can-bus, ethernet-switch, ethernet-wire, ip-cloud, ip-gateway, leo-broadband, leo-terminal, motor-drive, nat-router, path-from-file)",
+   "text": "can be checked, but not run: the code of 5 parts and 2 links does not exist yet (ip-cloud, ip-gateway, leo-broadband, leo-terminal, motor-drive, nat-router)",
    "file": "app/samples/remote-rover/project.yaml",
    "line": null,
    "variant": null,

@@ -104,7 +104,7 @@
   {
    "level": "notice",
    "rule": "cannot-run-yet",
-   "text": "can be checked, but not run: the code of 11 parts and 11 links does not exist yet (can-bus, contact, ethercat-servo, ethercat-wire, ethernet-wire, modbus-device, motor-drive, rs485-bus, signal-wire, test-pattern-camera, usb-wire)",
+   "text": "can be checked, but not run: the code of 10 parts and 8 links does not exist yet (ethercat-servo, ethercat-wire, modbus-device, motor-drive, rs485-bus, test-pattern-camera, usb-wire)",
    "file": "examples/arm/project.yaml",
    "line": null,
    "variant": null,

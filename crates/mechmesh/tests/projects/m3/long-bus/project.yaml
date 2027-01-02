@@ -1,0 +1,38 @@
+# One CAN bus with 32 nodes: a controller and 31 drives. At 1 Mbit/s it is about a third full.
+format: 1
+kind: project
+name: long-bus
+libraries: { lib: core }
+world: { start: "2026-06-01T10:00:00Z", seed: 32 }
+
+components:
+  controller:
+    type: lib/linux-computer
+    way: stand_in
+    # Two drives are told to turn. The others hear nothing, and stay where they are
+    ports: { can0: { bitrate: 1000000, terminator: true } }
+    stand_in:
+      first: { port: can0, every: 20ms, can: { id: 513, data: "01 64 00" } }     # 10 deg/s
+      last: { port: can0, every: 20ms, can: { id: 543, data: "01 9C FF" } }      # -10 deg/s
+  drive:
+    type: lib/simple-can-drive
+    count: 31
+    ports: { can: { bitrate: 1000000 } }
+    settings: { node_id: $(index) }
+    copies: { drive31: { ports: { can: { terminator: true } } } }
+  button: { type: lib/emergency-stop }
+
+links:
+  can: { bus: lib/can-bus, ports_in_order: true, ports: [controller.can0, drive.can] }
+  stop: { bus: lib/signal-net, ports: [button.contact, drive.stop] }
+
+scenarios:
+  two_turn:
+    duration: 4s
+    events: [{ at: 2s, set: can.disturbed, to: 5%, for: 1s }]
+    tests:
+      first: { check: drive1.velocity, equals: 10deg/s, during: [1s, 4s] }
+      last: { check: drive31.velocity, equals: -10deg/s, during: [1s, 4s] }
+      others_stand: { check: drive16.position, equals: 0deg }
+      it_carries_all: { check: can.load, between: [20%, 90%], during: [1s, 4s] }
+      some_came_twice: { check: can.resent, above: 0, must: at_end }

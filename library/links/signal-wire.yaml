@@ -10,6 +10,20 @@ smallest_delay: 1us
 ports_notice_cut: false
 conditions:
   delay: { help: A change arrives later }
+outputs:
+  changes: { type: whole, help: "How often what a reader sees became another level, over all readers" }
+# Nothing counts on a wire that only changes now and then. So the test cuts it, and the readers must see that.
+break_test: { shows: changes, rises: at-cut-and-repair }
 default_way: model
 ways:
-  model: { kind: model, behaviour: signal-wire, modelled: behaviour, checked: not-checked }
+  model:
+    kind: model
+    behaviour: signal-wire
+    modelled: { timing: behaviour, faults: traffic }
+    checked: not-checked
+    not_modelled:
+      - bounce
+      - voltage
+      - "rising time: a change arrives after the delay, at once and complete"
+      - "a cut and a repair in the very same instant: they may make a slow wire faster"
+      - "pulses, analog voltages, signals of radio receivers and of encoders: only a level can travel in this version"

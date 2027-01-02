@@ -156,14 +156,46 @@
     "kind": "model"
    },
    "realism": {
-    "lowest": "behaviour",
+    "lowest": "placeholder",
     "highest": "behaviour",
-    "aspects": [],
+    "aspects": [
+     {
+      "name": "timing",
+      "level": "placeholder"
+     },
+     {
+      "name": "sharing",
+      "level": "behaviour"
+     },
+     {
+      "name": "faults",
+      "level": "traffic"
+     }
+    ],
     "checked": "not-checked",
-    "not_modelled": []
+    "not_modelled": [
+     "it does not notice that a cable was pulled",
+     "its own computing time",
+     "loops: it has no spanning tree",
+     "VLANs",
+     "groups that are learned: a multicast goes to every port"
+    ]
    },
    "invented": true,
-   "settings": [],
+   "settings": [
+    {
+     "name": "forget_after",
+     "text": "300s",
+     "from": "type",
+     "invented": true
+    },
+    {
+     "name": "table_size",
+     "text": "1024",
+     "from": "type",
+     "invented": true
+    }
+   ],
    "ports": [
     {
      "name": "p1",
@@ -351,12 +383,24 @@
     "kind": "model"
    },
    "realism": {
-    "lowest": "behaviour",
+    "lowest": "traffic",
     "highest": "behaviour",
-    "aspects": [],
+    "aspects": [
+     {
+      "name": "timing",
+      "level": "behaviour"
+     },
+     {
+      "name": "faults",
+      "level": "traffic"
+     }
+    ],
     "checked": "not-checked",
     "not_modelled": [
-     "agreeing on a speed"
+     "agreeing on a speed: the time without a link after the plug goes in",
+     "damaged frames",
+     "pause frames",
+     "length: it is not simulated, and changes neither delay nor loss"
     ]
    },
    "invented": true,

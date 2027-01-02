@@ -250,8 +250,8 @@ pub enum Phase {
     Do,
     /// A step of `over`, 1 to 100. Step 100 is exactly the goal.
     Step(#[serde(deserialize_with = "strict::step")] u8),
-    /// The end of `for`. **One event can have several undos,** all with its number: when a value for all senders of a link ends, the value for all
-    /// goes back first, and then each sender that had a value of its own gets that back, in the order of their names.
+    /// The end of `for`. One event can have several: when a value for all senders of a link goes back, each sender that had a value of its own
+    /// gets that back too. The value for all comes first, then the senders by their names.
     Undo,
 }
 
@@ -329,6 +329,52 @@ impl Does {
 }
 
 impl Verb {
+    /// The full name of what it changes: `can.disturbed`, `left.can.answer_delay`; for a cut the link, for power the part, for a plug the port, and for a
+    /// note its text.
+    pub fn name(&self) -> String {
+        match self {
+            Verb::Set { on, .. } => match on {
+                Target::Link { link: thing, key, .. } | Target::Setting { part: thing, key } | Target::Fault { part: thing, key } => format!("{thing}.{key}"),
+                Target::Port { port, key } => format!("{port}.{key}"),
+            },
+            Verb::Cut { link } | Verb::Restore { link } => link.clone(),
+            Verb::PowerOff { part } | Verb::PowerOn { part } | Verb::Restart { part } => part.clone(),
+            Verb::Unplug { port } | Verb::PlugIn { port } => port.to_string(),
+            Verb::Note { text } => text.clone(),
+        }
+    }
+
+    /// The word of the project file.
+    pub fn word(&self) -> &'static str {
+        match self {
+            Verb::Set { .. } => "set",
+            Verb::Cut { .. } => "cut",
+            Verb::Restore { .. } => "restore",
+            Verb::PowerOff { .. } => "power_off",
+            Verb::PowerOn { .. } => "power_on",
+            Verb::Restart { .. } => "restart",
+            Verb::Unplug { .. } => "unplug",
+            Verb::PlugIn { .. } => "plug_in",
+            Verb::Note { .. } => "note",
+        }
+    }
+
+    /// The place among the events of one moment: by the full name of what is changed, then by the word of the verb, then by the sender for which a value
+    /// counts. One for all senders comes first, then they follow by their names as they are written.
+    ///
+    /// [`System::events`] has this order, and the events get their numbers in it. Whoever needs the order takes it from here, so that there is only one.
+    pub fn order(&self) -> (String, &'static str, Option<String>) {
+        let sender = match self {
+            Verb::Set { on: Target::Link { from, .. }, .. } => from.as_ref(),
+            _ => None,
+        };
+        let sender = sender.map(|sender| match sender {
+            Sender::Port(port) => port.to_string(),
+            Sender::Side(side) => side.clone(),
+        });
+        (self.name(), self.word(), sender)
+    }
+
     /// What this verb does at its moment. The one place that says it, for events of the file, of a script and by hand.
     /// With `over` only step 100 does exactly this.
     pub fn does(&self) -> Does {
@@ -360,9 +406,9 @@ pub struct AskedRecord {
     #[serde(rename = "time_ns")]
     pub time: Time,
     pub by: By,
-    /// Counts the events of a run in the order in which their moments come, from 0. Those of one moment are counted in the order of
-    /// [`order_of`], which is that of [`System::events`](crate::System::events), and not in the order in which they were asked for. So an event keeps
-    /// its number when its line is written into the project file. Every [`EventRecord`](crate::EventRecord) of it has the same number.
+    /// Counts the events of a run in the order in which their moments come, from 0. Those that begin in one instant get their numbers in
+    /// the order of [`Verb::order`], and not in the order in which they were asked for: so a click keeps its number when its line is written
+    /// into the project file. Every [`EventRecord`](crate::EventRecord) of it has the same number.
     pub number: Count,
     pub verb: Verb,
     /// As in [`Asked::written`]. The line for the project file is this and `at` with [`time`](AskedRecord::time) in whole nanoseconds.
@@ -445,35 +491,6 @@ pub trait EventSource: Send {
 
     /// A part changed a value of its own port. The source needs it to know what a later `for` goes back to. Nobody calls it in milestone 3.
     fn now_is(&mut self, port: &PortName, key: &str, value: &Value);
-}
-
-/// The place of an event among those of one moment, in [`System::events`](crate::System::events) and in the numbers of the recording: the full name of
-/// what it changes (for a note its text), the word of its verb, and the name of the sender for which a value counts. One for all comes first. The one
-/// function that says so, for the checker, for the source of the events and for whoever makes events.
-pub fn order_of(verb: &Verb) -> (String, &'static str, Option<String>) {
-    let (name, word) = match verb {
-        Verb::Set { on, .. } => {
-            let (name, from) = match on {
-                Target::Link { link, key, from } => (format!("{link}.{key}"), from.as_ref()),
-                Target::Setting { part, key } | Target::Fault { part, key } => (format!("{part}.{key}"), None),
-                Target::Port { port, key } => (format!("{port}.{key}"), None),
-            };
-            let from = from.map(|from| match from {
-                Sender::Port(port) => port.to_string(),
-                Sender::Side(side) => side.clone(),
-            });
-            return (name, "set", from);
-        }
-        Verb::Cut { link } => (link.clone(), "cut"),
-        Verb::Restore { link } => (link.clone(), "restore"),
-        Verb::PowerOff { part } => (part.clone(), "power_off"),
-        Verb::PowerOn { part } => (part.clone(), "power_on"),
-        Verb::Restart { part } => (part.clone(), "restart"),
-        Verb::Unplug { port } => (port.to_string(), "unplug"),
-        Verb::PlugIn { port } => (port.to_string(), "plug_in"),
-        Verb::Note { text } => (text.clone(), "note"),
-    };
-    (name, word, None)
 }
 
 /// The first two events that change one thing at the same time, as positions in `events`: first the one that begins earlier. None: all

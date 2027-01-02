@@ -3,7 +3,7 @@
  "file": "examples/ground-robot/project.yaml",
  "counts": {
   "error": 0,
-  "warning": 0,
+  "warning": 1,
   "not-checked": 5,
   "placeholder": 2,
   "notice": 2,
@@ -102,6 +102,19 @@
    }
   },
   {
+   "level": "warning",
+   "rule": "silent",
+   "text": "has no way to run yet. It will be silent in a run",
+   "file": "examples/ground-robot/project.yaml",
+   "line": null,
+   "variant": null,
+   "place": "battery",
+   "on": {
+    "kind": "part",
+    "path": "battery"
+   }
+  },
+  {
    "level": "not-checked",
    "rule": "sky",
    "text": "world.sky.positioning is not given, so nobody knows which satellites it will see",
@@ -117,7 +130,7 @@
   {
    "level": "notice",
    "rule": "cannot-run-yet",
-   "text": "can be checked, but not run: the code of 16 parts and 10 links does not exist yet (battery, can-bus, contact, distance-and-airtime, ethernet-switch, ethernet-wire, gnss-receiver, i2c-bus, imu-registers, lidar-udp, motor-drive, path-from-file, register-device, renode, serial-ip-bridge, signal-wire, test-pattern-camera, transparent-serial-radio, usb-wire, wifi-station)",
+   "text": "can be checked, but not run: the code of 12 parts and 3 links does not exist yet (distance-and-airtime, gnss-receiver, imu-registers, lidar-udp, motor-drive, register-device, renode, serial-ip-bridge, test-pattern-camera, transparent-serial-radio, usb-wire, wifi-station)",
    "file": "examples/ground-robot/project.yaml",
    "line": null,
    "variant": null,

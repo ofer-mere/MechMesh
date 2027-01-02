@@ -193,7 +193,6 @@ mod product {
     use super::*;
 
     #[test]
-    #[ignore = "waits for W7b"]
     fn the_order_of_one_instant() {
         let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join("m3_one_instant");
         std::fs::create_dir_all(&folder).unwrap();
@@ -222,27 +221,22 @@ mod product {
     }
 
     #[test]
-    #[ignore = "waits for W7b"]
     fn written_out() {
         super::written_out(&made());
     }
     #[test]
-    #[ignore = "waits for W7b"]
     fn words_and_ends() {
         super::words_and_ends(&made());
     }
     #[test]
-    #[ignore = "waits for W7b"]
     fn a_path_for_each_copy() {
         super::a_path_for_each_copy(&made());
     }
     #[test]
-    #[ignore = "waits for W7b"]
     fn the_present() {
         super::the_present(&made());
     }
     #[test]
-    #[ignore = "waits for W7b"]
     fn the_tests() {
         super::the_tests(&made());
     }

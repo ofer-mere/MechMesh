@@ -1,5 +1,4 @@
 placeholder[generic-parts] examples/broken/41-part-of-a-nanosecond.yaml: 1 parts are generic. All their values are invented: a
 error[bad-value] examples/broken/41-part-of-a-nanosecond.yaml scenarios.one.events[1]: '0.5ns' is not a whole number of nanoseconds
-notice[cannot-run-yet] examples/broken/41-part-of-a-nanosecond.yaml: can be checked, but not run: the code of 1 parts does not exist yet (ethernet-switch)
-1 errors, 0 warnings, 0 not checked, 1 about invented values, 1 to know
+1 errors, 0 warnings, 0 not checked, 1 about invented values, 0 to know
 exit 1

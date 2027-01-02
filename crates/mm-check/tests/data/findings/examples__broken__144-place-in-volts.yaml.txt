@@ -1,5 +1,4 @@
 error[bad-value] examples/broken/144-place-in-volts.yaml button: at: '5V' is a voltage, but a length is needed
 placeholder[generic-parts] examples/broken/144-place-in-volts.yaml: 1 parts are generic. All their values are invented: button
-notice[cannot-run-yet] examples/broken/144-place-in-volts.yaml: can be checked, but not run: the code of 1 parts does not exist yet (contact)
-1 errors, 0 warnings, 0 not checked, 1 about invented values, 1 to know
+1 errors, 0 warnings, 0 not checked, 1 about invented values, 0 to know
 exit 1

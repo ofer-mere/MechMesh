@@ -174,8 +174,8 @@ test('the walk with the mouse and the real program', async () => {
   await expect(wrong).toHaveCount(0)
   await quiet(page)
   await picture(page, 'walk-repaired')
-  // Exactly the five that cannot be solved in the app yet.
-  expect(await rulesNow(page)).toEqual(['cannot-run-yet', 'generic-links', 'generic-parts', 'silent', 'sky'])
+  // Exactly the six that cannot be solved in the app yet. Two are silent: the computer without a program, and the battery.
+  expect(await rulesNow(page)).toEqual(['cannot-run-yet', 'generic-links', 'generic-parts', 'silent', 'silent', 'sky'])
 
   // The cable goes into another port. It keeps all that is said about it.
   await wholeMap()
