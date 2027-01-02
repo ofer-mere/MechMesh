@@ -128,7 +128,6 @@ fn judge(case: &Case, (code, ran): &Answer) -> Result<(), String> {
 }
 
 #[test]
-#[ignore = "waits for W8a"]
 fn exit_codes() {
     let place = Place::new("m3-codes");
     for (n, case) in CASES.iter().enumerate() {
@@ -186,7 +185,6 @@ fn result(word: &Json) -> R {
 
 /// `mechmesh run` keeps its codes, and a scenario with tests is judged there too.
 #[test]
-#[ignore = "waits for W8a"]
 fn a_run_is_judged_too() {
     let place = Place::new("m3-run");
     for (test, code, reason) in [(FOUR_LINES, 0, None), (FIVE_LINES, 1, Some("test-failed")), (TOO_EARLY, 1, Some("test-invalid"))] {
@@ -203,7 +201,6 @@ fn a_run_is_judged_too() {
 
 /// Whoever gives no length, or one too many, is told what to do: "say how long with --for, for example --for 10s, or write a scenario with a duration"
 #[test]
-#[ignore = "waits for W8a"]
 fn the_sentences_about_the_length() {
     let place = Place::new("m3-length");
     for (what, need) in [("no scenario and no length", ["--for", "scenario"]), ("a scenario and a length", ["--for", "scenario"])] {
@@ -222,7 +219,6 @@ fn the_sentences_about_the_length() {
 /// that is the longest gap, so a window is 1.48125 s. Slow from 2 s, normal from 3.48125 s, cut from 4.9625 s, repaired from 6.44375 s to 9.925 s. The
 /// last byte before the cut arrives at 4.507844711 s, and the lines of 5, 5.5 and 6 s are offered in the cut.
 #[test]
-#[ignore = "waits for W8a"]
 fn breaking_the_links_needs_no_length() {
     let place = Place::new("m3-break");
     let project = place.write("p/project.yaml", &with_cable(""));
@@ -240,7 +236,6 @@ fn breaking_the_links_needs_no_length() {
 
 /// Nothing was judged: 2, and a sentence.
 #[test]
-#[ignore = "waits for W8a"]
 fn nothing_to_judge() {
     let place = Place::new("m3-two");
     let good = format!(
@@ -270,7 +265,6 @@ fn nothing_to_judge() {
 /// nothing starts.
 #[cfg(target_os = "linux")]
 #[test]
-#[ignore = "waits for W8a"]
 fn runs_that_fail_and_runs_without_trust() {
     let place = Place::new("m3-crash");
     let code = "    part.output('a', 2.0)\n    def act():\n        raise ValueError('no such thing')\n    part.after(mechmesh.SECOND, act)";
@@ -408,7 +402,6 @@ fn cable(way: &Way, tests: &str) -> String {
 }
 
 #[test]
-#[ignore = "waits for W8a"]
 fn delays_and_ratio() {
     let place = Place::new("m3-delays");
     for (n, way) in WAYS_OF_THE_CABLE.iter().enumerate() {
@@ -423,7 +416,6 @@ fn delays_and_ratio() {
 
 /// A test sees them as they are at each moment: "all from 0 to now". Before 5 s every byte had the short delay, also in the mean of a moment.
 #[test]
-#[ignore = "waits for W8a"]
 fn a_test_looks_at_the_delays() {
     let place = Place::new("m3-looks");
     let tests = "      mean_before: { check: cable.delay_mean, equals: 1251us, during: [1s, 5s] }
