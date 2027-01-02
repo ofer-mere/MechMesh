@@ -4,6 +4,8 @@
 //! a mistake of it cannot be on both sides.
 #![allow(dead_code, reason = "each test file uses its own part of this")]
 
+pub mod small;
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
@@ -220,35 +222,41 @@ pub fn play(make: Make, spec: &Spec, there: &[Station], list: &[(u64, Came)], en
 
 /// `right` passes every check, each of `wrong` fails at least the checks that are named for it, and no check is without a wrong part that fails it.
 pub fn try_checks(checks: &[(&'static str, Check)], right: Make, wrong: &[(&str, Make, &[&str])]) {
-    let fails = |check: &Check, make: Make| catch_unwind(AssertUnwindSafe(|| check(make))).is_err();
-    let failed: Vec<_> = checks.iter().filter(|(_, check)| fails(check, right)).map(|(name, _)| name).collect();
+    let names: Vec<_> = checks.iter().map(|(name, _)| *name).collect();
+    let listed: Vec<_> = wrong.iter().map(|(what, _, named)| (*what, *named)).collect();
+    try_all(&names, &listed, &|check, model| checks[check].1(model.map_or(right, |k| wrong[k].1)));
+}
+/// The same for checks of any form. `run` runs one check with the right model (none), or with the wrong one of this number.
+pub fn try_all(checks: &[&'static str], wrong: &[(&str, &[&str])], run: &dyn Fn(usize, Option<usize>)) {
+    let fails = |check: usize, model: Option<usize>| catch_unwind(AssertUnwindSafe(|| run(check, model))).is_err();
+    let failed: Vec<_> = (0..checks.len()).filter(|check| fails(*check, None)).map(|check| checks[check]).collect();
     assert!(failed.is_empty(), "the right part fails {failed:?}");
     let mut found = BTreeSet::new();
-    for (what, make, named) in wrong {
+    for (k, (what, named)) in wrong.iter().enumerate() {
         // The slow ones only meet the wrong parts that name them
-        let fast = |(name, _): &&(&'static str, Check)| !name.starts_with("many") || named.contains(name);
-        let failed: Vec<&str> = checks.iter().filter(fast).filter(|(_, check)| fails(check, *make)).map(|(name, _)| *name).collect();
+        let fast = |check: &usize| !checks[*check].starts_with("many") || named.contains(&checks[*check]);
+        let failed: Vec<&str> = (0..checks.len()).filter(fast).filter(|check| fails(*check, Some(k))).map(|check| checks[check]).collect();
         println!("FOUND {what}: {failed:?}");
         for name in *named {
             assert!(failed.contains(name), "the part with {what:?} passes {name}. It fails only {failed:?}");
         }
         found.extend(failed);
     }
-    let empty: Vec<_> = checks.iter().map(|(name, _)| *name).filter(|name| !found.contains(name)).collect();
+    let empty: Vec<_> = checks.iter().filter(|name| !found.contains(**name)).collect();
     assert!(empty.is_empty(), "no wrong part fails {empty:?}");
 }
 
-/// One test of the real part for each check, and the list of all checks for the test of the tests.
+/// One test of the real part for each check, and the list of all checks for the test of the tests. `Check` and `real` are those of the file that calls this.
 #[macro_export]
 macro_rules! m4_checks {
     ($($name:ident),* $(,)?) => {
-        const CHECKS: &[(&'static str, $crate::m4_tools::Check)] = &[$((stringify!($name), $name)),*];
+        const CHECKS: &[(&'static str, Check)] = &[$((stringify!($name), $name)),*];
         mod real {
             $(
                 #[test]
                 #[ignore = "waits for the parts of milestone 4"]
                 fn $name() {
-                    super::$name(&super::m4_tools::real);
+                    super::$name(&super::real);
                 }
             )*
         }
