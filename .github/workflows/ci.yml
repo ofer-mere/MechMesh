@@ -9,6 +9,28 @@ permissions:
   contents: read
 
 jobs:
+  commits:
+    name: Commits are authored by people
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: No commit names an AI tool as author or co-author
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.base_ref }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          if [ "$EVENT" = pull_request ]; then
+            range="origin/$BASE..HEAD^2"
+          elif git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            range="$BEFORE..HEAD"
+          else
+            range="HEAD~1..HEAD"
+          fi
+          bash scripts/check-commits.sh "$range"
+
   rust:
     name: Format, lint and test
     runs-on: ubuntu-latest
