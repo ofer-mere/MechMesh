@@ -50,7 +50,8 @@ export function TopView({ view }: { view: SystemView }) {
   const all = Object.entries(bodies ?? {})
   // What was in the picture stays in it, for as long as the same run is shown.
   const [seen, setSeen] = useState<{ run: number | null; bounds: Bounds | null }>({ run, bounds: ofPaths })
-  const bounds = grown(seen.run === run ? seen.bounds : ofPaths, boundsOf(all.map(([, p]) => p)))
+  // The paths can come after the first places.
+  const bounds = grown(grown(seen.run === run ? seen.bounds : null, ofPaths), boundsOf(all.map(([, p]) => p)))
   if (bounds !== seen.bounds || seen.run !== run) setSeen({ run, bounds })
 
   const camera = room && (mine ?? fit(bounds, room))

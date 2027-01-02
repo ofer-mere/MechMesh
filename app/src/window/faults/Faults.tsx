@@ -20,10 +20,11 @@ function hintOf({ kind, least, most, usual, choices }: NonNullable<Action['value
 }
 
 function Row({ action, disabled }: { action: Action; disabled: boolean }) {
-  const { act, said, doing } = useFaults()
+  const { act, said: all, doing } = useFaults()
   const [to, setTo] = useState('')
   const [lasts, setLasts] = useState('')
   const id = idOf(action)
+  const said = all[id]
   const { value } = action
   const choices = value?.choices ?? (value?.kind === 'switch' ? ['true', 'false'] : undefined)
   const name = visible(action.label)
@@ -62,7 +63,7 @@ function Row({ action, disabled }: { action: Action; disabled: boolean }) {
       </fieldset>
       {value && hintOf(value) !== '' && <small>{visible(hintOf(value))}</small>}
       <Unseen text={to + lasts} />
-      <p role="status" className={said?.ok === false ? 'refused' : ''}>{doing === id ? 'Asking…' : said?.id === id ? visible(said.text) : ''}</p>
+      <p role="status" className={said?.ok === false ? 'refused' : ''}>{doing === id ? 'Asking…' : said ? visible(said.text) : ''}</p>
     </form>
   )
 }

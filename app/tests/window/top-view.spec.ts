@@ -1,4 +1,6 @@
 // The bodies seen from above, in the real window, with a stand-in engine (tests/stand-in/faults.mjs).
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { expect as plain, test, type Page } from '@playwright/test'
 import { bigProject } from '../fixtures'
 import { EMPTY, play, press } from './scene'
@@ -91,5 +93,46 @@ test('two hundred bodies and ten states a second: the window stays usable', asyn
   expect(measured.states).toBeGreaterThan(35)
   expect(measured.p95).toBeLessThan(200)
   expect(click).toBeLessThan(1500)
+  await app.close()
+})
+
+test('the paths are in the picture also if the first state comes before them, and what is too far away is told', async () => {
+  const { app, page } = await play('early', { scenarios: LONG, bodies: 2, early: true, state: { bodies: { robot: [1, 1, 0, 0], lost: [2e10, 0, 0, 0] } } })
+  await press(page, 'Run')
+  await press(page, 'Top view')
+  await expect(page.locator('.plane .path')).toHaveCount(2)
+  await expect(page.locator('[data-body-mark]')).toHaveCount(1)
+  await expect(page.locator('.bodies .missing')).toHaveText('1 body is too far away to be drawn.')
+  const room = await page.locator('.plane').boundingBox()
+  for (const path of await page.locator('.plane .path').all()) {
+    const box = await path.boundingBox()
+    if (!room || !box) throw new Error('nothing is drawn')
+    expect(box.x >= room.x && box.y >= room.y && box.x + box.width <= room.x + room.width && box.y + box.height <= room.y + room.height).toBe(true)
+  }
+  await app.close()
+})
+
+test('Delete and F2 do nothing while the map is hidden', async () => {
+  const { app, page, folder } = await play('hidden-map', { scenarios: LONG, bodies: 2, report: EMPTY })
+  const file = resolve(folder, 'project.yaml')
+  const asked = () => readFileSync(resolve(folder, 'stand-in-calls.jsonl'), 'utf8').split('\n').filter((l) => l.includes('remove') && l.includes('gps')).length
+  const before = readFileSync(file, 'utf8')
+  await press(page, 'Run')
+  await page.locator('.react-flow__node[data-id="part:gps"] .names strong').click()
+  await expect(page.locator('.card')).toContainText('gps')
+  for (const [view, place] of [['Top view', '.bodies h2'], ['Report', '.report-page']] as const) {
+    await press(page, view)
+    await page.locator(place).click()
+    await page.keyboard.press('Delete')
+    await page.keyboard.press('F2')
+    await page.waitForTimeout(700)
+    expect([asked(), readFileSync(file, 'utf8')], view).toEqual([0, before])
+  }
+  // On the map the key works as before, and no name is being typed.
+  await press(page, 'Map')
+  await expect(page.locator('.card input.name, .card .renaming input')).toHaveCount(0)
+  await page.locator('.react-flow__node[data-id="part:gps"] .names strong').click()
+  await page.keyboard.press('Delete')
+  await expect.poll(asked).toBe(1)
   await app.close()
 })

@@ -33,6 +33,10 @@ test('what was not modelled, the stand-ins and the invalid tests stand before ev
   })
   const first = page.locator('.report-page .first')
   for (const words of ['computer', 'fall: left.velocity was never told.', '1 test is invalid', 'heat: drive_left, gps', 'rain: gps', 'noise: drive_can', 'power_24v: It is checked, not simulated.', 'The moment of this event lies after the end', 'They do not react to the drives.']) await expect(first).toContainText(words)
+  await expect(first.locator('[data-part-of="stand-ins"]')).toHaveText('Stand-insThis computer did not run your programs, but a written list:computer')
+  await expect(first.locator('[data-part-of="notes"]')).toContainText('a.led is on no link: 1 thing that was sent there is lost')
+  await expect(page.getByTestId('report-reason')).toHaveText('test-failed')
+  await expect(page.locator('[data-report-link="can"]')).toContainText('yes') // no word about it means that it works
   const results = ['section[aria-label="Tests"]', 'section[aria-label="Events"]', 'section[aria-label="Links"]', 'section[aria-label="Parts that are gone"]']
   const end = await first.evaluate((e) => e.getBoundingClientRect().bottom)
   for (const r of results) expect(await top(page, `.report-page ${r}`), r).toBeGreaterThanOrEqual(end)

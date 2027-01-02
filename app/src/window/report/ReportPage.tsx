@@ -87,6 +87,12 @@ function First({ report, view }: { report: Report; view: SystemView }) {
           </Some>
         )}
       </div>
+      {report.notes.length > 0 && (
+        <div data-part-of="notes">
+          <h4>What the engine notes about this run</h4>
+          <Some of={report.notes}>{(t, i) => <li key={i} className="whole">{visible(t)}</li>}</Some>
+        </div>
+      )}
       {not_broken.length > 0 && (
         <div data-part-of="not-broken">
           <h4>Links that were not broken</h4>
@@ -264,6 +270,7 @@ function Whole({ report, view }: { report: Report; view: SystemView }) {
     <>
       <h2>Report of {visible(report.project.name)}</h2>
       <p className={`verdict-line ${report.verdict ?? 'failed'}`} data-testid="report-verdict">{visible(verdictWords(report))}</p>
+      {report.reason !== undefined && <p>Reason in one word: <code data-testid="report-reason">{visible(report.reason)}</code></p>}
       <p>
         {report.scenario === undefined ? 'Run without a scenario' : <>Scenario <strong>{visible(report.scenario)}</strong></>}
         , {report.time_ns === undefined ? 'no moment was worked through' : <>worked through up to {moment(report.time_ns)}</>} of {duration(report.end_ns)}.
@@ -278,7 +285,6 @@ function Whole({ report, view }: { report: Report; view: SystemView }) {
       <Tests tests={report.tests} />
       <Events report={report} view={view} />
       <Links links={report.links} view={view} />
-      <Texts title="Notes" texts={report.notes} />
       <Texts title="What the checker said" texts={report.findings} />
       <Labels realism={report.realism} view={view} />
       <HowItRan report={report} />

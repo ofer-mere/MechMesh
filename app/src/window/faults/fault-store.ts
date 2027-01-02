@@ -14,8 +14,8 @@ interface FaultState {
   trouble: string | null
   /** The thing whose actions are shown. It is the chosen one of the map, if the map has it. */
   picked: On | null
-  /** What came of the last action. */
-  said: { id: string; text: string; ok: boolean } | null
+  /** What came of the last actions: the name of the action to its sentence. */
+  said: Readonly<Record<string, { text: string; ok: boolean }>>
   /** The action that waits for its answer. */
   doing: string | null
   pick: (on: On | null) => void
@@ -31,23 +31,28 @@ export const useFaults = create<FaultState>()((set) => ({
   offered: null,
   trouble: null,
   picked: null,
-  said: null,
+  said: {},
   doing: null,
 
   pick(on) {
-    set({ picked: on, said: null })
+    set({ picked: on, said: {} })
     const { view, choose } = useStore.getState()
     if (on && view && isOnMap(view, on)) choose(on)
   },
 
   async act(action, to, lasts) {
     const { run } = useRun.getState()
-    if (run === null || useFaults.getState().doing !== null) return
+    if (run === null) return
     const id = idOf(action)
-    set({ doing: id, said: null })
+    const { doing } = useFaults.getState()
+    if (doing !== null) {
+      if (doing !== id) set((s) => ({ said: { ...s.said, [id]: { text: 'Not done. The change before this one has no answer yet. Try it again.', ok: false } } }))
+      return
+    }
+    set({ doing: id, said: {} })
     const tell = (text: string, ok: boolean) => {
       // The answer of an older run says nothing about this one.
-      if (useRun.getState().run === run) set({ doing: null, said: { id, text, ok } })
+      if (useRun.getState().run === run) set((s) => ({ doing: null, said: { ...s.said, [id]: { text, ok } } }))
     }
     try {
       const { at_ns } = await source.act(run, { event: action.event, ...(to === undefined ? {} : { to }), ...(lasts === undefined ? {} : { for: lasts }) })
@@ -86,12 +91,12 @@ async function ask() {
 }
 
 useRun.subscribe((now, before) => {
-  if (now.run !== before.run || now.engine === 'starting') useFaults.setState({ offered: null, trouble: null, said: null, doing: null })
+  if (now.run !== before.run || now.engine === 'starting') useFaults.setState({ offered: null, trouble: null, said: {}, doing: null })
   if (now.engine === 'there' && before.engine !== 'there') void ask()
 })
 useStore.subscribe((now, before) => {
   if (now.chosen === before.chosen) return
   const { chosen } = now
   const picked = chosen && (chosen.kind === 'part' || chosen.kind === 'port' || chosen.kind === 'link') ? { kind: chosen.kind, path: chosen.path } : null
-  if (!same(picked, useFaults.getState().picked)) useFaults.setState({ picked, said: null })
+  if (!same(picked, useFaults.getState().picked)) useFaults.setState({ picked, said: {} })
 })

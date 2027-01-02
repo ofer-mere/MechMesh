@@ -15,6 +15,8 @@ export interface Scene {
   links?: Record<string, object>
   state?: object
   skipped?: number
+  /** The first state comes before the answer to start. */
+  early?: boolean
   report?: Partial<Report>
 }
 

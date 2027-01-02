@@ -1,5 +1,6 @@
 import type { Acted, Event, StartCall, State, Trust } from '../shared/control.gen'
 import { newest, type ActWish, type Entry, type LinkRecord, type RunSource, type RunUpdate, type RunWish, type Started } from '../shared/run'
+import { atMost } from './happened'
 import { Offer } from './offer'
 import { EngineClient, ENGINE_LIMITS, form, type engineCommand, type EngineLimits } from './engine-client'
 import { resultsOf } from './results'
@@ -239,10 +240,17 @@ export class Runs implements RunSource {
         news.texts_left_out += 1
       }
     } else {
-      news.happened.push(...event.happened.events)
-      news.happened_left_out += event.happened.skipped + news.happened.splice(0, Math.max(0, news.happened.length - WAITING.happened)).length
+      news.happened = news.happened.concat(event.happened.events)
+      news.happened_left_out += event.happened.skipped
+      if (news.happened.length > 10 * WAITING.happened) this.thin() // else a page that is slow would let them pile up
     }
     this.tell()
+  }
+
+  private thin() {
+    const { kept, left } = atMost(this.news.happened, WAITING.happened)
+    this.news.happened = kept
+    this.news.happened_left_out += left
   }
 
   /** Gives the news to the page, if there is any, if it asked, and if the last time was long enough ago. */
@@ -252,6 +260,7 @@ export class Runs implements RunSource {
     this.timer = setTimeout(() => {
       this.timer = null
       if (!this.isNews || this.asking === null) return
+      this.thin()
       const { asking, news } = this
       this.asking = null
       this.isNews = false

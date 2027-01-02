@@ -55,6 +55,7 @@ Choose a part, a port or a link on the map, or from the list **Change** under th
 - An action that this version of the app does not know is shown as text, without a button.
 - On the map, a thing that does not work has a sign in words and a broken line or border, not only a colour: **✕ does not work now**, **⏻ no power**, **⏏ pulled out at 2 s**, **✎ changed at 5 s**. A closed group says how many things inside do not work.
 - "Does not work now" and "no power" come from the state of the engine and hold now. "Changed at" and "pulled out at" are what was told at that moment. The engine does not tell the present value of a thing that was changed, so the app shows none.
+- A part that crashed keeps its sign until it is started again or switched off and on. **Switch on** alone starts nothing if the part still has power.
 - **What was changed** lists the changes of the scenario, of scripts and of your hand, the newest first. If some are missing in the list, it says how many.
 
 ### The top view
@@ -65,7 +66,7 @@ The app computes no place. All of them come from the engine, and bodies follow w
 
 ### The report
 
-When the run has ended, **Report** shows what came of it. At the top stands **What this run does not show**: computers that were replaced by a stand-in, tests that are invalid, what the parts and links do not model, links that the test of all links could not break, and events that lay after the end. The results follow: parts that are gone, tests (failed ones first), what was changed, the links at the end, notes, how realistic each part is, and how it was run.
+When the run has ended, **Report** shows what came of it. At the top stands **What this run does not show**: computers that were replaced by a stand-in, tests that are invalid, what the parts and links do not model, what the engine notes about this run (for example that no data travels on a link), links that the test of all links could not break, and events that lay after the end. The results follow: parts that are gone, tests (failed ones first), what was changed, the links at the end, how realistic each part is, and how it was run.
 
 What you did by hand is there as lines for the project file. **Copy these lines** and put them under `events:` of a scenario.
 
@@ -178,11 +179,11 @@ While 10,000 records a second arrived for 30 seconds, the longest time between t
 
 | Check | Result |
 |---|---|
-| Tests of these views in the window | 15 of 15 |
-| All tests of the app, with the stand-ins and with the real program | 472 unit tests and 133 tests in the window pass. The test of the archive is skipped, because it needs an unpacked archive |
-| 200 bodies, ten states a second, for 5 s | every state was drawn; time between two pictures: middle 17 ms, longest 33 ms; a click on Pause took less than 0.1 s |
-| A report with 10,000 tests | on the screen 0.2 s after the end; each thousand more took at most 0.5 s |
-| Controls: something broken on purpose in 22 ways | a test failed each time |
+| Tests of these views in the window | 20 of 20 |
+| All tests of the app, with the stand-ins and with the real program | 477 unit tests and 126 tests in the window pass. The test of the archive is skipped, because it needs an unpacked archive |
+| 200 bodies, ten states a second, for 5 s | every state was drawn; time between two pictures: middle 17 ms, longest 33 ms; a click on Pause took less than 0.1 s. While other tests ran beside it: longest 117 ms, and 0.2 s for the click |
+| A report with 10,000 tests | on the screen 0.2 s after the end; each thousand more took at most 0.6 s |
+| Controls: something broken on purpose in 30 ways | a test failed each time |
 
 **Drawing and changing.** Measured on 27 December 2026, on Windows 10 only.
 

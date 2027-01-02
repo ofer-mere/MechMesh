@@ -9,6 +9,7 @@ import { Offer } from '../../src/shell/offer'
 import { newRunFolder, projectChanged } from '../../src/shell/run-folders'
 import { Runs } from '../../src/shell/runs'
 import { tell, withChanges, type Changes } from '../../src/window/faults/changes'
+import { atMost, propertyOf } from '../../src/shell/happened'
 import { isKnown } from '../../src/window/faults/known'
 import { marksOf } from '../../src/window/faults/marks'
 import { fixtures } from '../fixtures'
@@ -118,6 +119,29 @@ describe('signs on the map', () => {
     ])
     expect(marks.every((m) => m.isDown)).toBe(true)
   })
+  const gps = (...news: [number, object, string?][]) => withChanges(new Map(), news.map(([time_ns, does, phase = 'do'], number) => ({ time_ns, by: 'hand', number, phase, does }) as Happening))
+  const crash = (time_ns: number) => ({ part: 'gps', time_ns, what: 'crashed' as const, text: '' })
+  const power = (on: boolean) => ({ power: { part: 'gps', on } })
+  const restart = { restart: { part: 'gps' } }
+  const words = (state: Parameters<typeof marksOf>[2], lives: Parameters<typeof marksOf>[3], changes: Changes) => marksOf(view, CLOSED, state, lives, changes).map((m) => m.words)
+  it('a part that is gone keeps its sign until it really begins anew', () => {
+    const dead = ['✕ crashed at 1 s']
+    expect(words({}, [crash(1e9)], gps([2e9, power(true)]))).toEqual(dead) // it has power, so nothing starts
+    expect(words({}, [crash(1e9)], gps([1e9, restart]))).toEqual(dead) // it began anew and crashed in the same instant
+    expect(words({}, [crash(1e9)], gps([2e8, power(false)], [5e8, power(true)], [2e9, power(true)]))).toEqual(dead)
+    expect(words({}, [crash(5e8), crash(1e9)], gps([7e8, restart], [2e9, power(true)]))).toEqual(dead)
+    expect(words({}, [crash(1e9)], gps([2e9, restart]))).toEqual([])
+    expect(words({}, [crash(1e9)], gps([2e9, power(false)], [3e9, power(true)]))).toEqual([])
+    expect(words({}, [crash(1e9)], gps([2e9, power(false)], [3e9, power(true), 'undo'], [4e9, power(true)]))).toEqual([])
+    expect(words({ parts: { gps: { powered: false } } }, [crash(1e9)], gps([2e9, power(false)]))).toEqual(['⏻ no power'])
+  })
+  it('what the state of the engine says about a part or a plug counts more than the news', () => {
+    const gone = { what: 'no-answer' as const, time_ns: 3e9 }
+    expect(words({ parts: { gps: { powered: true, gone } } }, [crash(1e9)], gps([4e9, restart]))).toEqual(['✕ gave no answer at 3 s'])
+    expect(words({ unplugged: ['gps.uart'] }, [], new Map())).toEqual(['⏏ pulled out'])
+    const pulled = gps([1e9, { port: { port: 'drive_left.can', change: { plug: { inside: false } } } }])
+    expect(words({ unplugged: ['gps.uart'] }, [], pulled)).toEqual(['⏏ pulled out'])
+  })
   it('a closed group counts what is down in it', () => {
     const team = fixtures.find((f) => f.name === 'team')?.view
     const inner = team?.parts.filter((p) => p.path.includes('/'))
@@ -126,6 +150,31 @@ describe('signs on the map', () => {
     const marks = marksOf(team, CLOSED, { parts }, [], new Map())
     expect(marks.length).toBeGreaterThan(0)
     expect(marks.every((m) => /^✕ \d+ inside do(es)? not work$/.test(m.words))).toBe(true)
+  })
+})
+
+describe('more changes than the page shows', () => {
+  const at = (number: number, does: unknown) => ({ time_ns: number, by: 'scenario', number, phase: 'do', does }) as Happening
+  const mode = (i: number) => at(i, { part: { part: 'gps', change: { setting: { key: 'mode', value: { text: String(i) } } } } })
+  const plug = at(0, { port: { port: 'drive_left.can', change: { plug: { inside: false } } } })
+  it('keeps the newest of every property, then the newest of all, in their order, and counts the rest', () => {
+    const { kept, left } = atMost([plug, ...Array.from({ length: 500 }, (_, i) => mode(i + 1))], 200)
+    expect([kept.length, left]).toEqual([200, 301])
+    expect(kept[0]).toBe(plug)
+    expect(kept.slice(1).map((h) => h.number)).toEqual(Array.from({ length: 199 }, (_, i) => i + 302))
+  })
+  it('never drops the last change of a property, also if there are more of them than the limit', () => {
+    const many = Array.from({ length: 300 }, (_, i) => at(i, { link: { link: `l${i}`, change: 'cut' } }))
+    expect(atMost(many, 200)).toEqual({ kept: many, left: 0 })
+  })
+  it('means the same property as the signs do', () => {
+    const all = samplesOf('recording/record-line', 'good').flatMap(({ value }) => (typeof value === 'object' && value !== null && 'event' in value ? [(value as { event: Happening }).event.does] : []))
+    const isPower = (d: Happening['does']) => tell(d).what === 'supply'
+    for (const a of all) for (const b of all) {
+      if (isPower(a) || isPower(b) || tell(a).on === null || tell(b).on === null) continue
+      const sign = (d: Happening['does']) => JSON.stringify([tell(d).on, tell(d).what])
+      expect(propertyOf(a) === propertyOf(b), `${JSON.stringify(a)} ${JSON.stringify(b)}`).toBe(sign(a) === sign(b))
+    }
   })
 })
 

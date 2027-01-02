@@ -8,10 +8,8 @@ import { marksOf, rulesOf } from './marks'
 export function FaultMarks({ view }: { view: SystemView }) {
   const opened = useStore((s) => s.opened)
   const { state, lives, changes } = useRun()
-  const links = state?.links
-  const parts = state?.parts
   // State comes ten times a second. Only if a sign is different, the page gets new rules.
-  const rules = useMemo(() => rulesOf(marksOf(view, opened, { ...(links ? { links } : {}), ...(parts ? { parts } : {}) }, lives, changes)), [view, opened, links, parts, lives, changes])
+  const rules = useMemo(() => rulesOf(marksOf(view, opened, state ?? {}, lives, changes)), [view, opened, state, lives, changes])
   useEffect(() => {
     if (rules === '') return
     const sheet = new CSSStyleSheet()

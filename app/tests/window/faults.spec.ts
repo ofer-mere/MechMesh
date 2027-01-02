@@ -1,5 +1,6 @@
 // Changes by a click in the real window, with a stand-in engine (tests/stand-in/faults.mjs).
 import { expect as plain, test, type Page } from '@playwright/test'
+import type { Actions } from '../../src/shared/control.gen'
 import { EMPTY, play, press, signOf, THINGS } from './scene'
 
 const expect = plain.configure({ timeout: 15_000 })
@@ -163,5 +164,47 @@ test('the new channels pass on nothing but what was offered, whatever the page s
   for (const a of answers.bad) expect(a).toMatch(/^\{"error":"/)
   expect(answers.good).toContain('at_ns') // the same way does lead to the engine
   expect(sent('report')).toEqual([])
+  await app.close()
+})
+
+test('a part that crashed keeps its sign if "Switch on" starts nothing', async () => {
+  const GPS = '.react-flow__node[data-id="part:gps"]'
+  const on: Actions['things'][number] = { on: { kind: 'part', path: 'gps' }, actions: [{ event: { power_on: 'gps' }, label: 'Switch on', can_last: false }, { event: { restart: 'gps' }, label: 'Restart', can_last: false }] }
+  const { app, page } = await play('dead', { scenarios: LONG, things: [on], lives: [{ part: 'gps', time_ns: 1e8, what: 'crashed', kind: 'ValueError', text: 'x' }] })
+  await press(page, 'Run')
+  await expect.poll(() => signOf(page, GPS, '::after')).toBe('✕ crashed at 0.1 s')
+  await pick(page, 'part:gps')
+  await action(page, 'Switch on').getByRole('button').click()
+  await expect(page.locator('[data-change]').first()).toContainText('switched on')
+  expect(await signOf(page, GPS, '::after')).toBe('✕ crashed at 0.1 s')
+  await action(page, 'Restart').getByRole('button').click()
+  await expect.poll(() => signOf(page, GPS, '::after')).toBe('')
+  await app.close()
+})
+
+test('a plug that is pulled among very many changes keeps its sign, and the rest is counted', async () => {
+  const note = { at_ns: 1e8, does: { note: { text: 'x' } } }
+  const plug = { at_ns: 1e8, does: { port: { port: 'drive_left.can', change: { plug: { inside: false } } } } }
+  const { app, page } = await play('burst', { scenarios: LONG, things: THINGS, events: [plug, ...Array.from({ length: 130_000 }, () => note)] })
+  await app.evaluate(() => {
+    const seen: string[] = []
+    ;(globalThis as unknown as { faults: string[] }).faults = seen
+    process.on('uncaughtException', (e) => { seen.push(String(e)) })
+  })
+  await press(page, 'Run')
+  await expect(page.getByTestId('changes-missing')).toHaveText('129,801 not shown here.')
+  await expect.poll(() => signOf(page, '[data-port="drive_left.can"]', '::after')).toContain('⏏ pulled out')
+  expect(await app.evaluate(() => (globalThis as unknown as { faults: string[] }).faults)).toEqual([])
+  await app.close()
+})
+
+test('a second click that comes too soon is told, and the first one still gets its answer', async () => {
+  const { app, page, sent } = await play('two-clicks', { scenarios: LONG, things: THINGS })
+  await press(page, 'Run')
+  await pick(page, 'part:drive_left')
+  await page.evaluate(() => { document.querySelectorAll<HTMLButtonElement>('.faults .action button').forEach((b, i) => { if (i < 2) b.click() }) })
+  await expect(action(page, 'Switch off').getByRole('status')).toContainText('Done.')
+  await expect(action(page, 'Switch on').getByRole('status')).toHaveText('Not done. The change before this one has no answer yet. Try it again.')
+  expect(sent('act')).toEqual([{ power_off: 'drive_left' }])
   await app.close()
 })

@@ -19,10 +19,31 @@ export interface FaultMark {
 const when = (ns: number) => `${Number((ns / 1e9).toFixed(3))} s`
 
 /**
- * What stands on the map. `up` and `powered` are told by the engine and hold now. Everything else is a fact with its moment: "changed at 5 s"
- * stays true also if later news was left out.
+ * What the signs need of the state. `gone` and `unplugged` are for an engine that says them: a part that has ended, and
+ * the ports whose plug is out. An engine that does not say them leaves them out.
  */
-export function marksOf(view: SystemView, opened: Opened, state: Partial<Pick<State, 'links' | 'parts'>>, lives: readonly LifeEvent[], changes: Changes): FaultMark[] {
+export interface Seen {
+  links?: State['links']
+  parts?: Record<string, { powered: boolean; gone?: Pick<LifeEvent, 'what' | 'time_ns'> }>
+  unplugged?: readonly string[]
+}
+
+/**
+ * Who is gone, from the news: its last end, if it did not begin anew after it. What is not known, because news was left
+ * out, leaves the sign: "crashed at 1 s" is true in any case. In one instant changes come first and ends after them.
+ */
+function goneByNews(lives: readonly LifeEvent[], changes: Changes): Map<string, LifeEvent> {
+  const gone = new Map<string, LifeEvent>()
+  for (const l of lives) gone.set(l.part, l)
+  for (const [part, { time_ns }] of gone) if ((changes.get(`part:${part} supply`)?.began_ns ?? -1) > time_ns) gone.delete(part)
+  return gone
+}
+
+/**
+ * What stands on the map. What the state tells holds now and counts more than the news. The rest is a fact with its
+ * moment: "changed at 5 s" stays true also if later news was left out.
+ */
+export function marksOf(view: SystemView, opened: Opened, state: Seen, lives: readonly LifeEvent[], changes: Changes): FaultMark[] {
   const marks: FaultMark[] = []
   const inside = new Map<string, { down: number; changed: number }>()
   /** In a closed group nothing of it is seen, so the group counts. */
@@ -53,23 +74,23 @@ export function marksOf(view: SystemView, opened: Opened, state: Partial<Pick<St
   }
 
   const changedParts = of('part')
-  const gone = new Map<string, LifeEvent>()
-  for (const l of lives) gone.set(l.part, l)
+  const byNews = goneByNews(lives, changes)
   for (const { path } of view.parts) {
-    const life = gone.get(path)
-    const again = changes.get(`part:${path} supply`)
-    const isGone = life !== undefined && !(again?.isBack === true && again.at_ns >= life.time_ns)
-    const hasNoPower = state.parts?.[path]?.powered === false
+    const now = state.parts?.[path]
+    const hasNoPower = now?.powered === false
+    const gone = now?.gone ?? byNews.get(path)
     const at = changedParts.get(path)
-    if (!hasNoPower && !isGone && at === undefined) continue
-    const words = hasNoPower ? '⏻ no power' : isGone ? `✕ ${life.what === 'crashed' || life.what === 'no-answer' ? LIFE[life.what] : 'ended'} at ${when(life.time_ns)}` : `✎ changed at ${when(at ?? 0)}`
-    put(path, { at: 'box', id: partId(path), words, isDown: hasNoPower || isGone })
+    if (!hasNoPower && !gone && at === undefined) continue
+    const words = hasNoPower ? '⏻ no power' : gone ? `✕ ${LIFE[gone.what]} at ${when(gone.time_ns)}` : `✎ changed at ${when(at ?? 0)}`
+    put(path, { at: 'box', id: partId(path), words, isDown: hasNoPower || gone !== undefined })
   }
 
   const changedPorts = of('port')
-  const plugs = [...changes.values()].filter((c) => c.what === 'plug' && !c.isBack)
-  for (const { on, at_ns } of plugs) put(partOfPort(on.path), { at: 'port', id: on.path, words: `⏏ pulled out at ${when(at_ns)}`, isDown: true })
-  for (const [path, at] of changedPorts) if (!plugs.some((p) => p.on.path === path)) put(partOfPort(path), { at: 'port', id: path, words: `✎ changed at ${when(at)}`, isDown: false })
+  const out = state.unplugged
+    ? state.unplugged.map((path) => ({ path, words: '⏏ pulled out' }))
+    : [...changes.values()].filter((c) => c.what === 'plug' && !c.isBack).map((c) => ({ path: c.on.path, words: `⏏ pulled out at ${when(c.at_ns)}` }))
+  for (const { path, words } of out) put(partOfPort(path), { at: 'port', id: path, words, isDown: true })
+  for (const [path, at] of changedPorts) if (!out.some((p) => p.path === path)) put(partOfPort(path), { at: 'port', id: path, words: `✎ changed at ${when(at)}`, isDown: false })
 
   for (const [path, { down, changed }] of inside) {
     const words = [...(down > 0 ? [`✕ ${down} inside ${down === 1 ? 'does' : 'do'} not work`] : []), ...(changed > 0 ? [`✎ ${changed} changed inside`] : [])].join(', ')

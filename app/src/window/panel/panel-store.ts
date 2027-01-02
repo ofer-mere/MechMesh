@@ -6,6 +6,7 @@ import type { MenuCommand } from '../../shared/source'
 import type { SystemView } from '../../shared/system-view.gen'
 import { useEditStore } from '../edit-store'
 import { partOfPort, useStore } from '../store'
+import { useShown } from '../top/shown'
 import { NAME, send } from './typed-store'
 import { exact } from './values'
 
@@ -81,6 +82,7 @@ export function onKey(e: KeyboardEvent) {
   const letter = (e.ctrlKey || e.metaKey) && !e.altKey ? e.key.toLowerCase() : ''
   if (letter === 'z' && !e.shiftKey) undoOrRedo('undo')
   else if (letter === 'z' || letter === 'y') undoOrRedo('redo')
+  else if (useShown.getState().shown !== 'map') return // the thing that they are about is not in sight
   else if (e.key === 'F2') {
     if (onControl(e.target)) return
     startRenaming()

@@ -14,6 +14,7 @@
 //   events     what the scenario itself does: [{ at_ns, does, phase? }]
 //   lives      parts that end: [{ part, time_ns, what, ... }]
 //   state      members that are added to each state
+//   early      true: the first state comes before the answer to start
 //   skipped    a number that the first message `happened` says it left out
 //   report     the report-1 that is given after the end; lines of events by hand are added to it. Without it: an error
 // Every line that it is sent goes to engine-calls.jsonl beside it.
@@ -111,7 +112,8 @@ function engine(folder) {
       speed = s.speed
       phase = s.paused ? 'paused' : 'running'
       before = Date.now()
-      setImmediate(() => send({ event: { state: state() } }))
+      if (scene.early) send({ event: { state: state() } })
+      else setImmediate(() => send({ event: { state: state() } }))
       if (names.length === 0) return { ok: {} }
       return { ok: { paths: each((i) => Array.from({ length: 1000 }, (_, k) => place(i, k * 18e6))), about_paths: scene.about } }
     },
