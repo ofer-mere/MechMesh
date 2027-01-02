@@ -55,6 +55,9 @@ mod linux {
         ("nothing_is_left_behind", nothing_is_left_behind),
         ("a_killed_engine_takes_all_with_it", a_killed_engine_takes_all_with_it),
         ("a_killed_keeper_takes_the_program_with_it", a_killed_keeper_takes_the_program_with_it),
+        ("a_killed_inner_keeper_is_told", a_killed_inner_keeper_is_told),
+        ("the_tie_to_the_parent_cannot_be_cut", the_tie_to_the_parent_cannot_be_cut),
+        ("a_socket_tells_its_type_and_nothing_else", a_socket_tells_its_type_and_nothing_else),
         ("the_core_limit_is_one_and_a_crash_is_only_a_signal", the_core_limit_is_one_and_a_crash_is_only_a_signal),
         ("a_hard_core_limit_of_zero_is_said_once", a_hard_core_limit_of_zero_is_said_once),
         ("descriptors_stand_at_their_numbers_and_nothing_else_is_open", descriptors_stand_at_their_numbers_and_nothing_else_is_open),
@@ -267,7 +270,9 @@ mod linux {
             Row::new(Allowed, &["prlimit64"]).when(0, one_of(&[0])).when(1, one_of(&[3])),
             Row::new(Allowed, &["clone"]).when(0, no_new_space),
             Row::new(Allowed, &["socketpair"]).when(0, one_of(&[1])).when(1, Is::Bits { mask: 0xF, are: 1 }),
-            Row::new(NotPermitted, &["tgkill", "fcntl", "ioctl", "prctl", "prlimit64", "clone", "socketpair", "setrlimit", "ptrace", "seccomp",
+            // SOL_SOCKET, SO_TYPE
+            Row::new(Allowed, &["getsockopt"]).when(1, one_of(&[1])).when(2, one_of(&[3])),
+            Row::new(NotPermitted, &["tgkill", "fcntl", "ioctl", "prctl", "prlimit64", "clone", "socketpair", "getsockopt", "setrlimit", "ptrace", "seccomp",
                 "tkill", "rt_sigqueueinfo", "rt_tgsigqueueinfo", "pidfd_open", "pidfd_send_signal", "pidfd_getfd", "socket", "connect", "bind", "listen", "accept", "accept4",
                 "unshare", "setns", "mount", "umount2", "pivot_root", "chroot", "process_vm_readv", "process_vm_writev"]),
             Row::new(DoesNotExist, &["clone3"]),
@@ -303,11 +308,12 @@ mod linux {
         Policy { files: None, calls: None, ..board(place) }
     }
 
-    /// Nobody stays, so nobody can be asked.
+    /// Nobody stays, so nobody can be asked, and nobody would end a copy. Only threads can be made: CLONE_THREAD.
     fn alone(place: &Place) -> Policy {
         let mut policy = board(place);
         let calls = policy.calls.as_mut().unwrap();
         calls.rows.iter_mut().filter(|r| r.answer == Answer::AskKeeper).for_each(|r| r.answer = Answer::NotPermitted);
+        calls.rows.iter_mut().filter(|r| r.answer == Answer::Allowed && r.calls == ["clone"]).for_each(|r| *r = r.clone().when(0, Is::Bits { mask: 0x1_0000, are: 0x1_0000 }));
         calls.unlisted = Answer::DoesNotExist;
         policy
     }
@@ -503,8 +509,8 @@ mod linux {
     /// In another process: start something that never ends, say so, and wait for the signal that ends this process.
     fn engine_to_be_killed(folder: &Path, form: &str) -> u8 {
         let place = Place { attack: env::var_os("MM_FENCE_ATTACK").unwrap().into(), own: folder.join("own"), user: folder.join("user"), said: folder.join("said") };
-        let (form, policy) = if form == "keeper" { (Form::WithKeeper, board(&place)) } else { (Form::Alone, alone(&place)) };
-        let mut fenced = place.begin(form, policy, &["family"]).unwrap();
+        let (form, policy, word) = if form == "keeper" { (Form::WithKeeper, board(&place), "family") } else { (Form::Alone, alone(&place), "wait") };
+        let mut fenced = place.begin(form, policy, &[word]).unwrap();
         println!("{}", fenced.process().id());
         std::io::stdout().flush().unwrap();
         thread::sleep(Duration::from_secs(300));
@@ -512,7 +518,7 @@ mod linux {
     }
 
     fn a_killed_engine_takes_all_with_it(place: &Place) {
-        for (form, seen) in [("keeper", 2), ("alone", 2)] {
+        for (form, seen) in [("keeper", 2), ("alone", 1)] {
             let folder = place.own.parent().unwrap();
             let mut command = Command::new(env::current_exe().unwrap());
             let mut engine = command.args(["engine", &folder.to_string_lossy(), form]).env("MM_FENCE_ATTACK", &place.attack).stdout(Stdio::piped()).spawn().unwrap();
@@ -520,19 +526,12 @@ mod linux {
             BufReader::new(engine.stdout.take().unwrap()).read_line(&mut line).unwrap();
             let started: u32 = line.trim().parse().unwrap();
             place.wait_for("READY");
-            assert_eq!(with_word(place, "family").len(), seen, "{form}");
+            let word = if form == "keeper" { "family" } else { "wait" };
+            assert_eq!(with_word(place, word).len(), seen, "{form}");
             engine.kill().unwrap();
             engine.wait().unwrap();
             wait("the end of the started process", || !lives(started));
-            if form == "keeper" {
-                wait("the end of all below the keeper", || with_word(place, "family").is_empty());
-            } else {
-                // Without a keeper only the program itself is tied. What it had started stays: that is why there is a keeper
-                let left = with_word(place, "family");
-                assert_eq!(left.len(), 1);
-                Command::new("kill").args(["-9", &left[0].to_string()]).status().unwrap();
-                wait("the end of the last one", || with_word(place, "family").is_empty());
-            }
+            wait("the end of all below it", || with_word(place, word).is_empty());
         }
     }
 
@@ -544,6 +543,32 @@ mod linux {
         fenced.process().kill().unwrap();
         wait("the end of the program", || !lives(program));
         assert!(!matches!(fenced.next(Duration::from_secs(5)), Ok(Some(_))), "a killed keeper cannot report");
+    }
+
+    /// The second one of its two processes. Then the first one ends what is left, and can still say so.
+    fn a_killed_inner_keeper_is_told(place: &Place) {
+        let mut fenced = place.begin(Form::WithKeeper, board(place), &["family"]).unwrap();
+        place.wait_for("READY");
+        let inner = inner_keeper(&mut fenced);
+        rustix::process::kill_process(rustix::process::Pid::from_raw(inner as i32).unwrap(), rustix::process::Signal::KILL).unwrap();
+        let (_, ended) = to_the_end(&mut fenced);
+        assert_eq!((ended.how, ended.ended_by_keeper, ended.left), (How::Signal(9), Some(WhyEnded::KeeperFailed), 0));
+        assert_eq!(with_word(place, "family").len(), 0);
+    }
+
+    fn inner_keeper(fenced: &mut Fenced) -> u32 {
+        let outer = fenced.process().id();
+        fs::read_to_string(format!("/proc/{outer}/task/{outer}/children")).unwrap().trim().parse().unwrap()
+    }
+
+    fn the_tie_to_the_parent_cannot_be_cut(place: &Place) {
+        assert_eq!(place.run(board(place), &["cut-the-tie"]).said, "CUT=EPERM\nAGAIN=ok\n");
+        assert_eq!(place.run(without_walls(place), &["cut-the-tie"]).said, "CUT=ok\nAGAIN=ok\n");
+    }
+
+    fn a_socket_tells_its_type_and_nothing_else(place: &Place) {
+        assert_eq!(place.run(board(place), &["type-of-socket"]).said, "TYPE=ok\nSTREAM=1\nWHO-IS-THERE=EPERM\nOTHER-LEVEL=EPERM\n");
+        assert!(place.run(without_walls(place), &["type-of-socket"]).said.contains("WHO-IS-THERE=ok"));
     }
 
     /// The attack `core-limit` is in the list above. That no program of the PC is called is seen only from outside.
@@ -620,11 +645,12 @@ mod linux {
         // The keeper holds nothing of the program: three standard ones, two connections, two handles, and what it reads at the moment
         let start = place.start_of(Policy { descriptors: vec![40, 1, 4, 3], ..board(place) }, &["wait"]);
         let mut fenced = Fenced::start(&ours, Form::WithKeeper, &start, &beside).unwrap();
-        let keeper = fenced.process().id();
-        let held: Vec<String> =
-            fs::read_dir(format!("/proc/{keeper}/fd")).unwrap().flatten().filter_map(|e| Some(fs::read_link(e.path()).ok()?.to_string_lossy().into_owned())).collect();
-        assert_eq!(held.iter().filter(|h| h.starts_with("socket:")).count(), 1, "only the connection to its starter: {held:?}");
-        assert!(!held.iter().any(|h| h.ends_with("said")), "{held:?}");
+        for (keeper, sockets) in [(fenced.process().id(), 2), (inner_keeper(&mut fenced), 1)] {
+            let all = fs::read_dir(format!("/proc/{keeper}/fd")).unwrap().flatten();
+            let held: Vec<String> = all.filter_map(|e| Some(fs::read_link(e.path()).ok()?.to_string_lossy().into_owned())).collect();
+            assert_eq!(held.iter().filter(|h| h.starts_with("socket:")).count(), sockets, "only the connections to its starter and to the other one: {held:?}");
+            assert!(!held.iter().any(|h| h.ends_with("said")), "{held:?}");
+        }
         drop(fenced);
 
         // A datagram socket would reach every other one of the PC
@@ -676,6 +702,15 @@ mod linux {
             refused(form, Policy { descriptors: vec![-1], ..good.clone() }, Wall::Policy, "-1");
         }
         refused(Form::Alone, board(place), Wall::Policy, "keeper");
+        // Nobody would end the copies
+        for call in ["fork", "vfork", "clone", "clone3"] {
+            let mut policy = alone(place);
+            policy.calls.as_mut().unwrap().rows.insert(0, Row::new(Answer::Allowed, &[call]));
+            refused(Form::Alone, policy, Wall::Policy, call);
+        }
+        let mut policy = alone(place);
+        policy.calls.as_mut().unwrap().unlisted = Answer::Allowed;
+        refused(Form::Alone, policy, Wall::Policy, "fork");
         let why = Fenced::start(Path::new("/no/program"), Form::Alone, &place.start_of(alone(place), &[]), &[]).unwrap_err();
         assert_eq!(why.wall, Wall::Connection);
     }

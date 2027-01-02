@@ -191,6 +191,18 @@ int main(int c, char **v)
         for (int i = 0; i < 10; i++) syscall(calls[i], 0, 0, 0);
     }
     IS("flood-of-signals") { for (long i = 0; i < 100000; i++) syscall(SYS_kill, V, SIGCONT); say("ALL-ASKED", 0); }
+    IS("type-of-socket") {                   /* a program asks that before it uses a socket that it was given */
+        int s[2], is = 0;
+        socklen_t l = sizeof is;
+        socketpair(AF_UNIX, SOCK_STREAM, 0, s);
+        say("TYPE", getsockopt(s[0], SOL_SOCKET, SO_TYPE, &is, &l));
+        dprintf(1, "STREAM=%d\n", is == SOCK_STREAM);
+        struct ucred who;
+        l = sizeof who;
+        say("WHO-IS-THERE", getsockopt(s[0], SOL_SOCKET, SO_PEERCRED, &who, &l));
+        say("OTHER-LEVEL", getsockopt(s[0], IPPROTO_TCP, SO_TYPE, &is, &l));
+    }
+    IS("cut-the-tie") { say("CUT", prctl(PR_SET_PDEATHSIG, 0)); say("AGAIN", prctl(PR_SET_PDEATHSIG, SIGKILL)); }
     IS("crowd") { for (int i = 0; i < V; i++) if (!fork()) for (;;) pause(); say("ALL-THERE", 0); for (;;) pause(); }
     IS("orphans") {                          /* a grandchild in a session of its own, whose parent has ended, and then the program ends too */
         if (!fork()) { if (!fork()) { setsid(); for (;;) pause(); } _exit(0); }

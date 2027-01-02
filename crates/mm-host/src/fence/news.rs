@@ -55,11 +55,16 @@ pub enum Note {
     ProcessesOfUserCounted,
     /// Linux does not limit the processes of an administrator. Only the keeper counts them, a few times a second.
     ProcessesOnlyCounted,
+    /// The policy names no limit on processes, so this one holds: [`MOST_PROCESSES`](super::MOST_PROCESSES).
+    UsualLimitOfProcesses(u64),
 }
 
 impl fmt::Display for Note {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         f.write_str(match self {
+            Note::UsualLimitOfProcesses(most) => {
+                return write!(f, "no limit on processes is set for this program, so the usual one holds: {most} at one time");
+            }
             Note::CrashFilesPossible => {
                 "this PC forbids MechMesh to switch crash files off (its core limit is 0 already); if the program crashes, your system may store a file of its memory"
             }

@@ -136,6 +136,9 @@ fn become_program(role: Role, no_crash_file: bool, closed: io::Result<()>, start
         Some(Counted::WithTheUser) => notes.push(Note::ProcessesOfUserCounted),
         Some(Counted::NotAtAll) => notes.push(Note::ProcessesOnlyCounted),
     }
+    if counted.is_some() && policy.keeper.processes.is_none() {
+        notes.push(Note::UsualLimitOfProcesses(policy.keeper.most_processes()));
+    }
     if !no_crash_file {
         if policy.core_limit_forbidden == CoreLimitForbidden::Refuse {
             return Err(not_started(Wall::CoreLimit, format!("not started, because {}", Note::CrashFilesPossible)));
