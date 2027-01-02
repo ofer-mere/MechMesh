@@ -61,6 +61,14 @@ class Rule(unittest.TestCase):
         board[2] = run(controllers=["arm: inactive", "joint_states: active", "wheels: active"])
         self.assertEqual(compare.judge(ten(), board)[0], 1)
 
+    def test_one_lost_command_agrees_only_where_packets_are_lost(self):
+        board = ten()
+        board[4] = run(first_move=0.064, wheel=10.335 - 0.15, odom_x=1.0335 - 0.015)
+        self.assertEqual(compare.judge(ten(), board)[0], 2)
+        self.assertEqual(compare.judge(ten(), board, steps=compare.STEP_WITH_LOSS)[0], 0)
+        board[4] = run(first_move=0.120)
+        self.assertEqual(compare.judge(ten(), board, steps=compare.STEP_WITH_LOSS)[0], 2)
+
     def test_nine_lines_are_refused(self):
         with tempfile.TemporaryDirectory() as folder:
             paths = []
