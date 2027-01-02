@@ -15,6 +15,7 @@
 
 mod breaking;
 mod judge;
+mod number;
 mod schedule;
 
 pub use breaking::{Breaking, Generated, NotBroken, Quiet, Stretch, StretchKind, generate};

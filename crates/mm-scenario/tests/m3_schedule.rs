@@ -484,107 +484,86 @@ mod product {
     }
 
     #[test]
-    #[ignore = "waits for W8a"]
     fn back_again() {
         super::back_again(&real);
     }
     #[test]
-    #[ignore = "waits for W8a"]
     fn back_to_what_a_person_set() {
         super::back_to_what_a_person_set(&real);
     }
     #[test]
-    #[ignore = "waits for W8a"]
     fn an_undo_before_a_new_event() {
         super::an_undo_before_a_new_event(&real);
     }
     #[test]
-    #[ignore = "waits for W8a"]
     fn opposite_events() {
         super::opposite_events(&real);
     }
     #[test]
-    #[ignore = "waits for W8a"]
     fn power_that_is_there() {
         super::power_that_is_there(&real);
     }
     #[test]
-    #[ignore = "waits for W8a"]
     fn a_hundred_steps() {
         super::a_hundred_steps(&real);
     }
     #[test]
-    #[ignore = "waits for W8a"]
     fn steps_in_short_times() {
         super::steps_in_short_times(&real);
     }
     #[test]
-    #[ignore = "waits for W8a"]
     fn steps_of_whole_numbers() {
         super::steps_of_whole_numbers(&real);
     }
     #[test]
-    #[ignore = "waits for W8a"]
     fn a_slope_that_ends() {
         super::a_slope_that_ends(&real);
     }
     #[test]
-    #[ignore = "waits for W8a"]
     fn one_sender() {
         super::one_sender(&real);
     }
     #[test]
-    #[ignore = "waits for W8a"]
     fn a_part_changes_its_own_port() {
         super::a_part_changes_its_own_port(&real);
     }
     #[test]
-    #[ignore = "waits for W8a"]
     fn the_order_of_one_instant() {
         super::the_order_of_one_instant(&real);
     }
     #[test]
-    #[ignore = "waits for W8a"]
     fn numbers() {
         super::numbers(&real);
     }
     #[test]
-    #[ignore = "waits for W8a"]
     fn the_ends_of_the_run() {
         super::the_ends_of_the_run(&real);
     }
     #[test]
-    #[ignore = "waits for W8a"]
     fn a_list_that_makes_no_sense() {
         super::a_list_that_makes_no_sense(&real);
     }
     #[test]
-    #[ignore = "waits for W8a"]
     fn refused_in_the_time_of_another() {
         super::refused_in_the_time_of_another(&real);
     }
     #[test]
-    #[ignore = "waits for W8a"]
     fn refused_because_of_what_comes() {
         super::refused_because_of_what_comes(&real);
     }
     #[test]
-    #[ignore = "waits for W8a"]
     fn two_clicks_at_one_moment() {
         super::two_clicks_at_one_moment(&real);
     }
     #[test]
-    #[ignore = "waits for W8a"]
     fn the_earliest_moment_by_hand() {
         super::the_earliest_moment_by_hand(&real);
     }
     #[test]
-    #[ignore = "waits for W8a"]
     fn the_reaction_time_of_a_script() {
         super::the_reaction_time_of_a_script(&real);
     }
     #[test]
-    #[ignore = "waits for W8a"]
     fn a_click_with_an_end() {
         super::a_click_with_an_end(&real);
     }
