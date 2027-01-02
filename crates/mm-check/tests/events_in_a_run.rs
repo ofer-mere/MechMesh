@@ -81,6 +81,37 @@ fn a_value_is_read_with_its_unit() {
     );
 }
 
+/// `for` undoes a change after a time. The project schema allows it with `set`, `cut`, `power_off` and `unplug` alone, and what is asked in a run
+/// is judged the same way.
+#[test]
+fn for_belongs_to_what_can_be_undone() {
+    let events: [&[(&str, &str)]; 14] = [
+        &[("restore", "cord")],
+        &[("restore", "cord"), ("for", "1s")],
+        &[("power_on", "solo")],
+        &[("power_on", "solo"), ("for", "1s")],
+        &[("plug_in", "here.e0")],
+        &[("plug_in", "here.e0"), ("for", "1s")],
+        &[("stop", "here.run.app"), ("for", "1s")],
+        &[("start", "here.run.app"), ("for", "1s")],
+        &[("restart", "solo"), ("for", "1s")],
+        &[("note", "now"), ("for", "1s")],
+        &[("set", "cord.delay"), ("to", "5ms"), ("for", "1s")],
+        &[("cut", "cord"), ("for", "1s")],
+        &[("power_off", "solo"), ("for", "1s")],
+        &[("unplug", "here.e0"), ("for", "1s")],
+    ];
+    let answers = ask("undone", &events);
+    // Without `for` each of the three is done
+    for number in [0, 2, 4, 10, 11, 12, 13] {
+        assert!(answers[number].is_ok(), "{:?}: {:?}", events[number], answers[number]);
+    }
+    for number in [1, 3, 5, 6, 7, 8, 9] {
+        let refused = format!("'for' has no meaning with '{}'", events[number][0].0);
+        assert_eq!(answers[number].as_ref().err(), Some(&vec![refused]), "{:?}", events[number]);
+    }
+}
+
 /// Each is refused with a sentence that names what is wrong.
 #[test]
 fn what_is_refused() {

@@ -74,7 +74,8 @@ impl Events<'_> {
         if verb == "set" && !event.contains_key("to") {
             return Err(vec!["'set' needs 'to': the new value".to_string()]);
         }
-        if event.contains_key("for") && ["restart", "note"].contains(&verb) {
+        // As the project schema says it: only these can be undone
+        if event.contains_key("for") && !["set", "cut", "power_off", "unplug"].contains(&verb) {
             return Err(vec![format!("'for' has no meaning with '{verb}'")]);
         }
         let event = Value::Map(event.iter().map(|(key, value)| (key.clone(), Value::from(value.as_str()))).collect());
