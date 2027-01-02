@@ -11,18 +11,17 @@ license: Apache-2.0
 # When it exists, write for example: { launch: python3 behaviours/gnss_receiver.py }
 # "builtin: true" means that the engine itself contains it. Only this library may say so.
 behaviours:
-  battery: { planned: true }
-  can-bus: { planned: true }
-  contact: { planned: true }
+  can-bus: { builtin: true }
+  contact: { builtin: true }
   distance-and-airtime: { planned: true }
   ethercat-servo: { planned: true }
   ethercat-wire: { planned: true }
-  ethernet-switch: { planned: true }
-  ethernet-wire: { planned: true }
+  ethernet-switch: { builtin: true }
+  ethernet-wire: { builtin: true }
   framed-telemetry-radio: { planned: true }
   gnss-receiver: { planned: true }
   gripper: { planned: true }
-  i2c-bus: { planned: true }
+  i2c-bus: { builtin: true }
   imu-registers: { planned: true }
   ip-cloud: { planned: true }
   ip-gateway: { planned: true }
@@ -36,17 +35,20 @@ behaviours:
   motor-drive: { planned: true }
   nat-router: { planned: true }
   noise-source: { planned: true }
-  path-from-file: { planned: true }
+  path-from-file: { builtin: true }
   port-replay: { planned: true }
   propeller-drive: { planned: true }
   register-device: { planned: true }
+  registers: { builtin: true }
   rs485-bus: { planned: true }
   serial-ip-bridge: { planned: true }
   serial-stream: { builtin: true }
   serial-wire: { builtin: true }
   short-burst-modem: { planned: true }
-  signal-wire: { planned: true }
+  signal-wire: { builtin: true }
+  speed-drive: { builtin: true }
   spi-bus: { planned: true }
+  stand-in: { builtin: true }
   test-pattern-camera: { planned: true }
   transparent-serial-radio: { planned: true }
   usb-wire: { planned: true }

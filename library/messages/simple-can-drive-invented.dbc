@@ -1,0 +1,20 @@
+VERSION ""
+
+NS_ :
+
+BS_:
+
+BU_: Controller Drive
+
+BO_ 513 Command: 3 Controller
+ SG_ Enable : 0|1@1+ (1,0) [0|1] "" Drive
+ SG_ Speed : 8|16@1- (0.1,0) [-3276.8|3276.7] "deg/s" Drive
+
+BO_ 385 State: 7 Drive
+ SG_ Position : 0|32@1- (0.01,0) [0|0] "deg" Controller
+ SG_ Speed : 32|16@1- (0.1,0) [-3276.8|3276.7] "deg/s" Controller
+ SG_ Enabled : 48|1@1+ (1,0) [0|1] "" Controller
+ SG_ Stopped : 49|1@1+ (1,0) [0|1] "" Controller
+ SG_ Late : 50|1@1+ (1,0) [0|1] "" Controller
+
+CM_ "ALL MESSAGES ARE INVENTED for the simple CAN drive of the core library. The identifiers are those of node 1. For node n: 512 + n and 384 + n.";

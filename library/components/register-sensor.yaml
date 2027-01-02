@@ -1,0 +1,40 @@
+# A sensor that is only a map of registers on I2C, for testing a bus and the code that reads it.
+# It measures nothing: "reading" is what the project sets, and "samples" counts on by itself.
+# EVERY NUMBER HERE IS INVENTED. It is no product.
+format: 1
+kind: component
+id: register-sensor
+name: Register sensor
+summary: A made-up I2C sensor with an identity, a counter of samples and one value that you set
+placeholder_values: true
+
+ports:
+  i2c: { type: i2c, level: 3.3V, role: target, address: 0x40, addresses: [0x40, 0x41], max_clock: 400kHz }
+
+settings:
+  sample_rate: { type: frequency, default: 100Hz, min: 0.1Hz, max: 1000Hz, fixed_in_run: true, help: How fast the counter of samples goes on }
+  reading: { type: temperature, default: 25degC, min: -273.15degC, max: 300degC, help: What the register "reading" says. You set it }
+
+registers:
+  over: [i2c]
+  style: chip
+  byte_order: high-byte-first
+  reads: next
+  writes: next
+  map:
+    identity: { address: 0x00, access: read, reset: 0x4D, help: Always the same. Code reads it first to see whether the sensor is there }
+    samples: { address: 0x01, size: 2, access: read, reset: 0, from: code, help: "Goes up by 1 with every sample, and after 65535 begins again at 0" }
+    reading: { address: 0x03, size: 2, signed: true, access: read, scale: 0.01, from: settings.reading }
+    scratch: { address: 0x10, access: read-write, reset: 0, help: Keeps what is written. It changes nothing }
+
+faults:
+  stuck: { help: The counter of samples stands still }
+
+default_way: model
+ways:
+  model:
+    kind: model
+    behaviour: registers
+    modelled: { timing: placeholder, content: placeholder, conversation: behaviour, faults: traffic }
+    checked: not-checked
+    not_modelled: ["the world: it measures nothing", "the time that a measurement takes"]

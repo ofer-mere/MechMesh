@@ -11,13 +11,17 @@ joins: [can]
 who_sends: lowest-identifier
 smallest_delay: 1us
 ports_notice_cut: false
+sends_again: true                    # a frame that nobody took stays in its port and is sent again
 settings:
-  length: { type: length, default: 1m, min: 0m, max: 1000m }
+  length: { type: length, default: 1m, min: 0m, max: 1000m, fixed_in_run: true }
 faults:
   disturbed: { type: ratio, help: Share of frames that are damaged and sent again }
 outputs:
   load: { type: ratio, help: Share of time the bus is busy }
   resent: { type: whole }
+  same_identifier: { type: whole, help: How often two nodes wanted to send the same identifier at once. On a real bus they spoil each other }
+# Slower on purpose, and still every frame must arrive. 5% is below the share at which a real node would leave the bus.
+break_test: { slow: { set: disturbed, to: 5% }, shows: delivered }
 default_way: model
 ways:
   model:
@@ -26,6 +30,11 @@ ways:
     modelled: { timing: behaviour, sharing: behaviour, faults: traffic }
     checked: not-checked
     not_modelled:
-      - error states of a node
-      - a node that is alone on the bus
+      - a cut isolates every node
+      - open, never shorted
+      - the repeats of a node that is alone
+      - error counters and bus off, also above 11 % disturbed
+      - two nodes that send the same identifier spoil each other
+      - a node with another bit rate destroys the traffic of the others
+      - "length: it is not simulated, and changes no delay"
       - a node that comes back in the first bit of a frame and still hears it

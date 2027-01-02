@@ -1,0 +1,29 @@
+# Three copies of one robot, and each follows a path of its own.
+format: 1
+kind: project
+name: team
+libraries: { lib: core, mine: ./ }
+world: { start: "2026-06-01T10:00:00Z", seed: 9 }
+
+components:
+  robot:
+    type: mine/two-wheels
+    count: 3
+    settings: { route: ./paths/first.csv }
+    copies:
+      robot2: { settings: { route: ./paths/second.csv } }
+      robot3: { settings: { route: ./paths/third.csv } }
+
+scenarios:
+  one_restarts:
+    duration: 6s
+    events:
+      - { at: 3s, restart: robot2/left }
+      - { at: 4s, cut: robot3/can }
+    tests:
+      first_east: { check: robot1/bodies.frame.east, equals: 6m, must: at_end }
+      second_north: { check: robot2/bodies.frame.north, equals: 6m, must: at_end }
+      third_stays: { check: robot3/bodies.frame.east, equals: -3m }
+      first_turns: { check: robot1/left.velocity, equals: 60deg/s, must: at_end }
+      third_is_late: { check: robot3/left.late, equals: true, must: at_end }
+      first_is_not: { check: robot1/left.late, equals: false, must: at_end }

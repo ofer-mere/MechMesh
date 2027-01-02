@@ -8,9 +8,25 @@ ports:
   p: { type: 1000base-t, count: 8, send_queue: 128KiB }
   power: { type: power-dc, role: sink, voltage: [5V, 60V], current: 500mA }
 one_network: [p]
+# Both defaults are no fact about switches in general, and real chips differ.
+# 300 s is the default that IEEE 802.1D-1998 recommends, as RFC 4188 reports it (the IEEE text itself was not opened).
+# The chip KSZ8863 forgets after about 200 s and has room for 1024 addresses (its data sheet, DS00002335B).
+settings:
+  forget_after: { type: time, default: 300s, min: 1ms, help: An address that was not heard for this long is forgotten. Real chips differ }
+  table_size: { type: whole, default: 1024, min: 1, max: 1000000, help: So many addresses fit into the table. With a full table nothing new is learned. Real chips differ }
 outputs:
   dropped: { type: whole, help: Frames lost at all ports together because a waiting line was full }
 default_way: model
 ways:
-  model: { kind: model, behaviour: ethernet-switch, modelled: behaviour, checked: not-checked }
+  model:
+    kind: model
+    behaviour: ethernet-switch
+    modelled: { timing: placeholder, sharing: behaviour, faults: traffic }
+    checked: not-checked
+    not_modelled:
+      - it does not notice that a cable was pulled
+      - its own computing time
+      - "loops: it has no spanning tree"
+      - VLANs
+      - "groups that are learned: a multicast goes to every port"
 

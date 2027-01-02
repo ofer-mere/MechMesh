@@ -8,7 +8,8 @@ ports:
   contact: { type: dry-contact, role: output }
 settings:
   pressed: { type: switch, default: false }
+  closes_to: { type: choice, choices: [high, low], default: high, help: "The level on the wire while the button is not pressed: which side the contact is wired to" }
 default_way: model
 ways:
-  model: { kind: model, behaviour: contact, modelled: behaviour, checked: not-checked }
+  model: { kind: model, behaviour: contact, modelled: behaviour, checked: not-checked, not_modelled: [bounce] }
 

@@ -1,0 +1,66 @@
+# Three joints of an arm that run today: a controller, three drives on one CAN bus, and a stop button.
+#
+# No program of yours runs here: the controller sends a written list ("stand_in"), traffic only.
+# The arm itself stands still: MechMesh simulates no motion. The drives say what follows from their commands.
+#
+#   mechmesh run examples/arm-v1
+format: 1
+kind: project
+name: arm-v1
+
+libraries:
+  lib: core                          # the library that comes with MechMesh
+
+world:
+  start: "2026-06-01T08:00:00Z"
+  seed: 3
+
+bodies:
+  table: { motion: fixed }
+
+components:
+  controller:
+    type: lib/linux-computer
+    label: Arm controller (traffic only, not your code)
+    body: table
+    way: stand_in
+    ports: { can0: { bitrate: 1000000, terminator: true } }
+    stand_in:
+      # Byte 0: switch on. Bytes 1 and 2: the speed in 0.1 deg/s, low byte first
+      turn_base: { port: can0, every: 5ms, can: { id: 513, data: "01 2C 01" } }         # 30 deg/s
+      turn_shoulder: { port: can0, every: 5ms, can: { id: 514, data: "01 6A FF" } }     # -15 deg/s
+      turn_elbow: { port: can0, every: 5ms, can: { id: 515, data: "01 C2 01" } }        # 45 deg/s
+
+  # An arm wants a softer ramp and more news than a wheel
+  joint:
+    type: lib/simple-can-drive
+    body: table
+    count: 3
+    ports: { can: { bitrate: 1000000 } }
+    copies: { joint3: { ports: { can: { terminator: true } } } }
+    settings: { node_id: $(index), acceleration: 300deg/s2, state_rate: 200Hz }
+
+  stop_button: { type: lib/emergency-stop, body: table }
+
+links:
+  can: { bus: lib/can-bus, ports_in_order: true, ports: [controller.can0, joint.can] }
+  # Closed, the button gives the wire a high level. Pressed, cut or unplugged, the drives see low and stop
+  stop_wire: { bus: lib/signal-net, ports: [stop_button.contact, joint.stop] }
+
+scenarios:
+  stop:
+    description: The button stops all three joints, and each of them had turned before
+    duration: 8s
+    events:
+      - { at: 4s, set: stop_button.pressed, to: true }
+    tests:
+      base_turned: { check: joint1.position, above: 90deg, must: eventually, during: [0s, 4s] }
+      shoulder_turned: { check: joint2.position, below: -45deg, must: eventually, during: [0s, 4s] }
+      elbow_turned: { check: joint3.position, above: 90deg, must: eventually, during: [0s, 4s] }
+      # The slowest one needs 45 / 300 = 150 ms
+      base_stops: { check: joint1.velocity, equals: 0deg/s, during: [4200ms, 8s], needs: [base_turned] }
+      shoulder_stops: { check: joint2.velocity, equals: 0deg/s, during: [4200ms, 8s], needs: [shoulder_turned] }
+      elbow_stops: { check: joint3.velocity, equals: 0deg/s, during: [4200ms, 8s], needs: [elbow_turned] }
+      # Without this one a dead controller could stop the joints too
+      commands_go_on: { check: joint3.late, equals: false, during: [1s, 8s] }
+      bus_has_room: { check: can.load, below: 80%, during: [1s, 8s] }

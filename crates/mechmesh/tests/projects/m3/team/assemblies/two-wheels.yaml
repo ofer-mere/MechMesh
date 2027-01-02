@@ -1,0 +1,25 @@
+format: 1
+kind: assembly
+id: two-wheels
+name: Two wheels and a computer
+summary: A robot of this test
+placeholder_values: true
+settings:
+  route: { type: file, help: The path that this robot follows }
+bodies:
+  frame: { motion: { by: path } }
+components:
+  path: { type: lib/scripted-motion, run: { files: { path: $(route) } } }
+  computer:
+    type: lib/linux-computer
+    way: stand_in
+    ports: { can0: { bitrate: 500000, terminator: true } }
+    stand_in:
+      left: { port: can0, every: 20ms, can: { id: 513, data: "01 58 02" } }      # 60 deg/s
+      right: { port: can0, every: 20ms, can: { id: 514, data: "01 58 02" } }
+  left: { type: lib/simple-can-drive, settings: { node_id: 1 } }
+  right: { type: lib/simple-can-drive, settings: { node_id: 2 }, ports: { can: { terminator: true } } }
+  button: { type: lib/emergency-stop }
+links:
+  can: { bus: lib/can-bus, ports_in_order: true, ports: [computer.can0, left.can, right.can] }
+  stop: { bus: lib/signal-net, ports: [button.contact, left.stop, right.stop] }

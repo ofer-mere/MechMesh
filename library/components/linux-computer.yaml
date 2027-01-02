@@ -23,4 +23,12 @@ ports:
   power: { type: power-dc, role: sink, voltage: [4.75V, 5.25V], current: 3A }
 
 ways:
+  # Sends the list that stands at "stand_in" of the component. It runs no program, computes nothing and decides nothing.
+  # For each port it counts what it "sent" and "received", and its "errors".
+  stand_in:
+    kind: model
+    behaviour: stand-in
+    modelled: traffic
+    checked: not-checked
+    not_modelled: ["traffic only, not your code"]
   real: { kind: real, host_ports: { eth0: network-interface } }

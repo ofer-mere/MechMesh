@@ -13,7 +13,8 @@ conditions:
   corrupt: { help: Share of bytes that arrive changed }
   loss: { help: Share of bytes that never arrive }
 settings:
-  length: { type: length, default: 0.3m, min: 0m, max: 1000m }
+  length: { type: length, default: 0.3m, min: 0m, max: 1000m, fixed_in_run: true }
+break_test: { slow: { set: delay, to: 10ms }, shows: delivered }
 default_way: model
 ways:
   model: { kind: model, behaviour: serial-wire, modelled: behaviour, checked: not-checked, not_modelled: ["length: it is not simulated, and changes neither delay nor loss"] }

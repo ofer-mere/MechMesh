@@ -1,0 +1,42 @@
+# The box under a drone: a computer, a sensor and a camera computer on Ethernet, on a written path in three dimensions.
+# Nothing here knows that it flies. It shows that MechMesh is not made for robots on wheels.
+format: 1
+kind: project
+name: drone-box
+libraries: { lib: core }
+world: { start: "2026-06-01T10:00:00Z", seed: 5 }
+
+bodies:
+  drone: { motion: { by: path } }
+  box: { attached_to: drone, motion: fixed, at: [0.1m, 0m, -0.05m], facing: { pitch: 30deg } }
+
+components:
+  path: { type: lib/scripted-motion, run: { files: { path: ./paths/climb-and-turn.csv } } }
+  computer:
+    type: lib/linux-computer
+    body: box
+    way: stand_in
+    ports: { i2c1: { clock: 100kHz } }
+    stand_in:
+      ask: { port: i2c1, every: 10ms, i2c: { address: 0x40, write: "00", read: 5 } }
+      orders: { port: eth0, every: 50ms, ethernet: { to: camera.eth0, type: 0x88B5, size: 100 } }
+  camera:
+    type: lib/linux-computer
+    body: box
+    way: stand_in
+    stand_in: { picture: { port: eth0, every: 2ms, ethernet: { to: computer.eth0, type: 0x88B5, size: 1400 } } }
+  sensor: { type: lib/register-sensor, body: box, settings: { sample_rate: 200Hz } }
+
+links:
+  eth: { cable: lib/ethernet-cable, ports: [computer.eth0, camera.eth0] }
+  i2c: { bus: lib/i2c-bus, ports: [computer.i2c1, sensor.i2c] }
+
+scenarios:
+  climb:
+    duration: 6s
+    events: [{ at: 3s, set: sensor.stuck, to: true }]
+    tests:
+      it_climbed: { check: bodies.drone.height, above: 19m, must: at_end }
+      pictures: { check: eth.delivered, change: true, above: 1000, must: at_end, during: [1s, 6s] }
+      # A sensor that is stuck still answers
+      answers: { check: i2c.delivered, change: true, above: 100, must: at_end, during: [3s, 6s], needs: [it_climbed] }
