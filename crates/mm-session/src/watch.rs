@@ -11,9 +11,9 @@
 //! [`Arrived::sent_at`](mm_engine::Arrived::sent_at): for bytes the first bit of the piece on the wire, for a frame the moment at which the port got it.
 //! Every receiver counts for itself, and everything from 0 to now.
 
-use crate::lines::LinkState;
-use mm_contract::{AskedRecord, Counters, Looked, PortName, Sink, System, TestRecord, TestSpec, Value, Whole};
-use mm_engine::{Engine, Progress};
+use crate::lines::{Gone, LifeWord, LinkState, PartState};
+use mm_contract::{AskedRecord, Counters, Does, LinkSpec, Looked, PortChange, PortName, Sink, System, TestRecord, TestSpec, Value, Whole};
+use mm_engine::{Engine, Life, Progress};
 use mm_scenario::{Breaking, Generated, Judge, Quiet, TestOutcome, Values};
 use mm_types::{Decimal, Time};
 use mm_world::Bodies;
@@ -57,6 +57,9 @@ pub(crate) struct Watch {
     delays: Vec<Delay>,
     outputs: BTreeMap<String, BTreeMap<String, Value>>,
     asked: Vec<AskedRecord>,
+    /// The parts that are gone, and the ports whose plug is out. What a window shows follows from these, never from news that it can miss.
+    gone: BTreeMap<String, Gone>,
+    unplugged: BTreeSet<PortName>,
     /// The last instant that was finished.
     until: Option<Time>,
 }
@@ -121,30 +124,20 @@ impl Watch {
             Pass::Quiet => Looker::Quiet(Quiet::new(system)),
             Pass::Breaking(generated) => Looker::Breaking(Breaking::new(generated.clone())),
         };
-        Watch::with(system, looker, Some(bodies))
+        let of_the_run = bodies.corners().into_iter().chain([system.end]).collect();
+        Watch::with(&system.links, looker, Some(bodies), of_the_run)
     }
 
     /// Nobody looks. What every report needs is collected all the same.
     pub fn nobody() -> Watch {
-        Watch {
-            looker: Looker::Nobody,
-            bodies: None,
-            links: BTreeMap::new(),
-            ports: BTreeMap::new(),
-            delays: vec![],
-            outputs: BTreeMap::new(),
-            asked: vec![],
-            until: None,
-            of_the_run: BTreeSet::new(),
-        }
+        Watch::with(&[], Looker::Nobody, None, BTreeSet::new())
     }
 
-    fn with(system: &System, looker: Looker, bodies: Option<Bodies>) -> Watch {
-        let links = system.links.iter().enumerate().map(|(at, link)| (link.name.clone(), at)).collect();
-        let ports = system.links.iter().flat_map(|link| link.ends.iter().map(|end| (end.clone(), link.name.clone()))).collect();
-        let of_the_run = bodies.iter().flat_map(Bodies::corners).chain([system.end]).collect();
-        let delays = vec![Delay::default(); system.links.len()];
-        Watch { looker, of_the_run, bodies, links, ports, delays, outputs: BTreeMap::new(), asked: vec![], until: None }
+    fn with(all: &[LinkSpec], looker: Looker, bodies: Option<Bodies>, of_the_run: BTreeSet<Time>) -> Watch {
+        let links = all.iter().enumerate().map(|(at, link)| (link.name.clone(), at)).collect();
+        let ports = all.iter().flat_map(|link| link.ends.iter().map(|end| (end.clone(), link.name.clone()))).collect();
+        let (delays, outputs, gone) = (vec![Delay::default(); all.len()], BTreeMap::new(), BTreeMap::new());
+        Watch { looker, of_the_run, bodies, links, ports, delays, outputs, asked: vec![], gone, unplugged: BTreeSet::new(), until: None }
     }
 
     /// Moments at which there must be an instant, so that somebody can look. Those of [`EVERY_NS`] would be too many: see [`Watch::next_fixed`].
@@ -172,6 +165,17 @@ impl Watch {
             }
         }
         self.asked.extend(progress.asked.iter().cloned());
+        // In an instant the events come first: who begins again in it can be gone again at its end
+        for event in &progress.events {
+            match &event.does {
+                Does::Restart { part } | Does::Power { part, on: false } => drop(self.gone.remove(part)),
+                Does::Port { port, change: PortChange::Plug { inside: true } } => drop(self.unplugged.remove(port)),
+                Does::Port { port, change: PortChange::Plug { inside: false } } => drop(self.unplugged.insert(port.clone())),
+                _ => {}
+            }
+        }
+        let gone = |life: &Life| (life.record.name.clone(), Gone { what: LifeWord::of(&life.record.what), time: life.record.time });
+        self.gone.extend(progress.lives.iter().map(gone));
         if let Looker::Judge(_) = self.looker {
             for (part, outputs) in &progress.outputs {
                 // Nearly always the part and the output are known already
@@ -214,6 +218,17 @@ impl Watch {
             (name, LinkState { counters, up, outputs })
         };
         engine.counters().into_iter().map(state).collect()
+    }
+
+    /// Every part of which there is something to say.
+    pub fn part_states<S: Sink>(&self, engine: &Engine<S>) -> BTreeMap<String, PartState> {
+        let off = engine.powered().into_iter().filter(|(_, on)| !on).map(|(part, _)| (part, PartState::Off));
+        self.gone.iter().map(|(part, gone)| (part.clone(), PartState::Gone(*gone))).chain(off).collect()
+    }
+
+    /// The ports whose plug is out.
+    pub fn unplugged(&self) -> &BTreeSet<PortName> {
+        &self.unplugged
     }
 
     fn measured(&self, link: &str, key: &str, counters: &Counters) -> Option<Value> {

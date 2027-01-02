@@ -254,11 +254,19 @@ export interface State {
     [k: string]: LinkState
   }
   /**
-   * Full name of a part to its state. A part that does not stand here has power. Missing: all have power.
+   * Full name of a part to its state. A part that does not stand here has power and is not gone. Missing: this holds for all.
    */
   parts?: {
     [k: string]: PartState
   }
+  /**
+   * The ports whose plug is out now, in the order of their names. Missing: none. The up of a link says nothing about a plug.
+   *
+   * @minItems 1
+   *
+   * Items: The full name of a port: robot3/gps.uart
+   */
+  unplugged?: [string, ...string[]]
   /**
    * Name of a body to its place at time_ns. Missing: the project has no bodies, or the run has not started.
    */
@@ -346,6 +354,20 @@ export interface PartState {
    * false: it was switched off, and is silent.
    */
   powered: boolean
+  gone?: Gone
+}
+/**
+ * The part is gone: it crashed, refused or gave no answer. It stays so until it is started again or loses its power. Missing: it runs, or it has no power, or nothing of it runs at all. The text of its error is in life and in the report.
+ */
+export interface Gone {
+  /**
+   * no-answer: nothing came within the limit in real time. message-too-long: what the engine had to tell the part is longer than a message may be. Neither is a crash of the part.
+   */
+  what: 'crashed' | 'refused' | 'no-answer' | 'message-too-long'
+  /**
+   * The moment of its life record.
+   */
+  time_ns: number
 }
 export interface Watched {
   /**

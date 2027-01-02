@@ -8,12 +8,12 @@
 
 use crate::forms::ReportFile;
 use mm_check::actions::Actions;
-use mm_contract::{Counters, CrashKind, EndReason, EventRecord, LifeKind, RxRecord, TxRecord, Value, Verdict, WrittenEvent};
+use mm_contract::{Counters, CrashKind, EndReason, EventRecord, LifeKind, PortName, RxRecord, TxRecord, Value, Verdict, WrittenEvent};
 use mm_types::{Count, LONGEST_RUN, Time};
 use serde::de::Error as _;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::Value as Json;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::str::FromStr;
 
@@ -531,11 +531,51 @@ impl From<LinkState> for WrittenLinkState {
     }
 }
 
+/// How a part is now.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(try_from = "WrittenPart", into = "WrittenPart")]
+pub enum PartState {
+    /// It has power, and it is not gone.
+    On,
+    /// It was switched off, and is silent.
+    Off,
+    /// It crashed, refused or gave no answer. It has power, and stays gone until it is started again or loses its power.
+    Gone(Gone),
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct PartState {
-    /// False: it was switched off, and is silent. A part that has crashed has power.
-    pub powered: bool,
+pub struct Gone {
+    pub what: LifeWord,
+    /// The moment of its `life` record.
+    #[serde(rename = "time_ns")]
+    pub time: Time,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct WrittenPart {
+    powered: bool,
+    #[serde(default, deserialize_with = "given", skip_serializing_if = "Option::is_none")]
+    gone: Option<Gone>,
+}
+
+impl TryFrom<WrittenPart> for PartState {
+    type Error = &'static str;
+    fn try_from(w: WrittenPart) -> Result<PartState, &'static str> {
+        match (w.powered, w.gone) {
+            (true, None) => Ok(PartState::On),
+            (false, None) => Ok(PartState::Off),
+            (true, Some(gone)) => Ok(PartState::Gone(gone)),
+            (false, Some(_)) => Err("`gone` is given only for a part that has power"),
+        }
+    }
+}
+impl From<PartState> for WrittenPart {
+    fn from(part: PartState) -> WrittenPart {
+        let gone = if let PartState::Gone(gone) = part { Some(gone) } else { None };
+        WrittenPart { powered: part != PartState::Off, gone }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -553,8 +593,10 @@ pub struct State {
     /// The measured speed. 0 while nothing moves.
     pub real_speed: f64,
     pub links: BTreeMap<String, LinkState>,
-    /// A part that is not here has power.
+    /// A part that is not here has power and is not gone.
     pub parts: BTreeMap<String, PartState>,
+    /// The ports whose plug is out.
+    pub unplugged: BTreeSet<PortName>,
     /// Where each body is at `time`. Empty without bodies and before the start.
     pub bodies: BTreeMap<String, Place>,
     pub outputs: Outputs,
@@ -634,6 +676,8 @@ struct WrittenState {
     links: BTreeMap<String, LinkState>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     parts: BTreeMap<String, PartState>,
+    #[serde(default, deserialize_with = "given", skip_serializing_if = "Option::is_none")]
+    unplugged: Option<Vec<PortName>>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     bodies: BTreeMap<String, Place>,
     outputs: Outputs,
@@ -668,6 +712,11 @@ impl TryFrom<WrittenState> for State {
         if w.end_ns.is_some_and(|end| end > LONGEST_RUN) {
             return Err("a run can last at most 104 days");
         }
+        let out = w.unplugged.as_ref().map_or(0, Vec::len);
+        let unplugged: BTreeSet<PortName> = w.unplugged.iter().flatten().cloned().collect();
+        if unplugged.len() != out || w.unplugged.is_some() && out == 0 {
+            return Err("`unplugged` names each port once, and is left out when there is none");
+        }
         let outcome = match (w.verdict, w.reason, w.text) {
             (None, None, None) => None,
             (Some(VerdictWord::Passed), None, None) => Some(Outcome::Passed),
@@ -691,6 +740,7 @@ impl TryFrom<WrittenState> for State {
             real_speed: w.real_speed,
             links: w.links,
             parts: w.parts,
+            unplugged,
             bodies: w.bodies,
             outputs: w.outputs,
         })
@@ -719,6 +769,7 @@ impl From<State> for WrittenState {
             real_speed: s.real_speed,
             links: s.links,
             parts: s.parts,
+            unplugged: Some(s.unplugged.into_iter().collect::<Vec<_>>()).filter(|out| !out.is_empty()),
             bodies: s.bodies,
             outputs: s.outputs,
             verdict,
@@ -740,7 +791,7 @@ pub struct EventLine {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Event {
-    State(State),
+    State(Box<State>),
     Traffic(Traffic),
     Life(LifeEvent),
     Text(TextEvent),
@@ -778,13 +829,25 @@ struct WrittenLife {
     text: String,
 }
 
-#[derive(Serialize, Deserialize)]
+/// How a part went, in one word.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
-enum LifeWord {
+pub enum LifeWord {
     Crashed,
     Refused,
     NoAnswer,
     MessageTooLong,
+}
+
+impl LifeWord {
+    pub fn of(what: &LifeKind) -> LifeWord {
+        match what {
+            LifeKind::Crashed(_) => LifeWord::Crashed,
+            LifeKind::Refused => LifeWord::Refused,
+            LifeKind::NoAnswer => LifeWord::NoAnswer,
+            LifeKind::MessageTooLong => LifeWord::MessageTooLong,
+        }
+    }
 }
 
 impl TryFrom<WrittenLife> for LifeEvent {
@@ -802,12 +865,7 @@ impl TryFrom<WrittenLife> for LifeEvent {
 }
 impl From<LifeEvent> for WrittenLife {
     fn from(l: LifeEvent) -> WrittenLife {
-        let (what, kind) = match l.what {
-            LifeKind::Crashed(kind) => (LifeWord::Crashed, Some(kind)),
-            LifeKind::Refused => (LifeWord::Refused, None),
-            LifeKind::NoAnswer => (LifeWord::NoAnswer, None),
-            LifeKind::MessageTooLong => (LifeWord::MessageTooLong, None),
-        };
+        let (what, kind) = (LifeWord::of(&l.what), if let LifeKind::Crashed(kind) = l.what { Some(kind) } else { None });
         WrittenLife { part: l.part, time_ns: l.time, what, kind, text: l.text }
     }
 }
@@ -892,6 +950,19 @@ mod tests {
             assert_eq!(*name, format!("{folder}/{file}.json"));
             let why = serde_json::from_str::<T>(text).expect_err(name).to_string();
             assert!(why.contains(word), "{name}: {why}");
+        }
+    }
+
+    /// What the schema says and no sample shows.
+    #[test]
+    fn plugs_that_are_out() {
+        let read = |out: &str| {
+            let text = format!(r#"{{"project":{{}},"phase":"paused","time_ns":5,"speed":1,"real_speed":0,"links":{{}},"outputs":{{}},"unplugged":{out}}}"#);
+            serde_json::from_str::<State>(&text).map(|state| state.unplugged.len()).map_err(|why| why.to_string())
+        };
+        assert_eq!(read(r#"["b.x","a.x"]"#), Ok(2));
+        for wrong in ["[]", r#"["a.x","a.x"]"#] {
+            assert!(read(wrong).is_err_and(|why| why.contains("`unplugged`")), "{wrong}");
         }
     }
 

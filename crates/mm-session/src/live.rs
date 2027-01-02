@@ -297,7 +297,7 @@ impl Waiting {
             if due <= now || self.closing {
                 self.state_given = Some(now);
                 if let Some(state) = self.state.take() {
-                    return Ok(Out::Event(Event::State(state)));
+                    return Ok(Out::Event(Event::State(Box::new(state))));
                 }
             }
             next = Some(next.map_or(due, |n| n.min(due)));

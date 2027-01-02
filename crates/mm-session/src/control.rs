@@ -23,7 +23,7 @@ use mm_contract::Counters;
 use mm_engine::RunError;
 use mm_host::{Store, Trust, UserSaidYes};
 use mm_types::{Count, Time};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
@@ -262,6 +262,7 @@ impl Control {
             real_speed: 0.0,
             links: BTreeMap::new(),
             parts: BTreeMap::new(),
+            unplugged: BTreeSet::new(),
             bodies: BTreeMap::new(),
             outputs: BTreeMap::new(),
         }
@@ -317,6 +318,7 @@ fn one_run(id: Count, paused: bool, run: (Files, Begun), live: &Live, asks: &Rec
         real_speed: 0.0,
         links,
         parts: BTreeMap::new(),
+        unplugged: BTreeSet::new(),
         bodies: BTreeMap::new(),
         outputs: BTreeMap::new(),
     };

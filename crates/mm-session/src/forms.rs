@@ -298,6 +298,6 @@ mod tests {
         assert_eq!(check::<Tests>("tests/tests"), (1, 2));
         assert_eq!(check::<CallLine>("control/call"), (4, 2));
         assert_eq!(check::<Answer>("control/answer"), (6, 3));
-        assert_eq!(check::<EventLine>("control/event"), (3, 3));
+        assert_eq!(check::<EventLine>("control/event"), (5, 9));
     }
 }
