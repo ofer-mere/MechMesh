@@ -13,4 +13,4 @@ links:
   tool_bus:
     bus: lib/rs485-bus
     ports: [computer.rs485, gripper.bus]
-    from: { gripper.bus: { corrupt: 5% } }
+    from: { gripper.bus: { loss: 5% } }

@@ -5,8 +5,7 @@
 //! a small reader of its own. If that reader is wrong about a strange file, the change is refused. That is the
 //! safe side, because every other protection (the data after the change) still holds.
 //!
-//! The rules are the table in part 2.2 of the design of milestone 2. Each row is one function, and what fits
-//! no row is refused.
+//! Each kind of change that may be made to a text is one function, and what fits none of them is refused.
 
 use crate::edit::{Change, Splice};
 use crate::strict::Step;

@@ -1,0 +1,17 @@
+format: 1
+kind: link
+id: thin-cord
+name: thin-cord
+summary: Made up for a test
+placeholder_values: true
+shape: cable
+joins: [ethernet]
+conditions:
+  rate_limit: { help: Frames wait in the port }
+  delay: { help: Every frame arrives later }
+  loss: { help: The frame is dropped }
+smallest_delay: 1us
+ports_notice_cut: false
+default_way: model
+ways:
+  model: { kind: model, behaviour: cord, modelled: behaviour, checked: not-checked }

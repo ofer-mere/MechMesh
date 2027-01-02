@@ -1,6 +1,6 @@
 //! Changing a few places of a text, and nothing else.
 //!
-//! This is the interface of the text layer (design of milestone 2, part 2). It is the seam between
+//! This is the interface of the text layer. It is the seam between
 //! the layer of meaning (`mm-check`), which decides what must change in the data, and the text, of
 //! which it knows nothing. The cases in `tests/data/edit` say what it must do.
 //!
@@ -769,7 +769,7 @@ mod tests {
 
     // ------------------------------------------------------------ controls
 
-    /// Row 1 of the design with a value in quotes, whose end the parser puts behind the comment.
+    /// The kind `put-value` with a value in quotes, whose end the parser puts behind the comment.
     const ROW_1: &str = "k:\n  rate: \"5Hz\"   # was 1\n";
 
     #[test]

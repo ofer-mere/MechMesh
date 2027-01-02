@@ -454,8 +454,12 @@ mod tests {
                 // As the rounds of a tournament.
                 let round = if j == size - 1 { (2 * i) % (size - 1) } else { (i + j) % (size - 1) };
                 let all = question.types.iter().flat_map(|(type_, d)| new_links(type_, d, &a.reference, &b.reference));
+                // Two links between parts that pass frames on would close a circle, so each of them is written alone.
+                let passes = |end: &End| model.parts.get(split_port(&end.inside).0).is_some_and(|part| !part.def.strings("one_network").is_empty());
+                let alone = passes(a) && passes(b);
                 for (n, link) in all.enumerate() {
-                    add((0, round, n), &question.name, None, link, &[a, b], &question.uses);
+                    let place = if alone { (2 + i, j, n) } else { (0, round, n) };
+                    add(place, &question.name, None, link, &[a, b], &question.uses);
                 }
                 // The answer itself follows from the same reports.
                 let (verdict, types, text) = question.new_link(a, b);

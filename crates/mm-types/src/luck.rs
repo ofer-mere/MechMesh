@@ -211,7 +211,7 @@ mod tests {
 
     #[test]
     fn a_draw_below_a_limit() {
-        // The start offset of design section 3, with a largest offset of 10 ms
+        // A start offset, with a largest offset of 10 ms
         assert_eq!(Draw(4470327418856133984).below(10_000_000), 2_423_369);
         assert_eq!([Draw(u64::MAX).below(10), Draw(0).below(10), Draw(5).below(0)], [9, 0, 0]);
     }

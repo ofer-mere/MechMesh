@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 /// It reaches the part in [`Start::payload`](crate::Start::payload). A behaviour that needs a payload refuses to start without it, and one that
 /// has no use for the payload it gets refuses too.
 ///
-/// **These types accept more than makes sense:** a period of 0, falling moments, a register of 0 bytes or of more than 8, an entry for a port of
+/// **These types accept more than makes sense:** a period of 0, falling moments, a register of 0 bytes or of more than 8, an address above 0xFF, an entry for a port of
 /// another kind. The checker finds all of these. A behaviour that gets one all the same refuses to start, with a sentence
 /// ([`Refuse`](crate::Refuse)): it never loops and never panics.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -84,24 +84,29 @@ pub struct Registers {
     /// The part's own names of the ports over which it is read.
     pub over: Vec<String>,
     pub byte_order: ByteOrder,
-    /// How many addresses the device goes on after each byte that is read, and after each that is written.
+    /// How the device goes on after the last byte of an address that is read, and (`writes`) of one that is written.
     pub reads: Step,
     pub writes: Step,
-    /// How many bytes one address is long, highest first: 1 to 4.
+    /// How many bytes stand behind one address: 1 to 4. Their order is `byte_order`. The address itself is one byte in a request; a longer one
+    /// is not built yet, so every address of the map is at most 0xFF.
     pub bytes_per_address: u8,
-    /// What the device does with an address that no register has.
+    /// What the device does where it cannot do what is asked: no register at the address, a read of one that can only be written, a write to one
+    /// that can only be read.
     pub unmapped: Unmapped,
     #[serde(deserialize_with = "strict::map")]
     pub map: BTreeMap<String, Register>,
 }
 
 impl Registers {
-    /// One byte for an address, addresses count up, and an unknown address is refused: the defaults of the format.
+    /// One byte behind each address, addresses count up, and an unknown address is refused: the defaults of the format.
     pub fn new(over: Vec<String>, byte_order: ByteOrder, map: BTreeMap<String, Register>) -> Registers {
         Registers { over, byte_order, reads: Step::Next, writes: Step::Next, bytes_per_address: 1, unmapped: Unmapped::Refuse, map }
     }
 }
 
+/// The order of the whole number over all addresses of its register. 0x01020304 in two addresses of two bytes reads 04 03 02 01 with the low byte
+/// first, and 01 02 03 04 with the high byte first. A device that orders the bytes inside an address in one way and its addresses in the other
+/// cannot be described yet.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 #[non_exhaustive]
@@ -124,9 +129,9 @@ pub enum Step {
 #[serde(rename_all = "kebab-case")]
 #[non_exhaustive]
 pub enum Unmapped {
-    /// Reads as zero, and a write is ignored.
+    /// Such a byte reads as zero, a write to it is ignored, and the device goes on.
     Zero,
-    /// The byte is refused.
+    /// The whole request ends as [`Status::RefusedByte`](crate::Status::RefusedByte) without data. What was written before the refused byte stays.
     Refuse,
 }
 
@@ -135,7 +140,7 @@ pub enum Unmapped {
 #[non_exhaustive]
 pub struct Register {
     pub address: u32,
-    /// In bytes.
+    /// How many addresses it covers. It holds `size` times `bytes_per_address` bytes, 1 to 8.
     pub size: u8,
     pub signed: bool,
     pub access: Access,

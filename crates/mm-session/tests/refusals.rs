@@ -168,7 +168,7 @@ fn what_cannot_be_run_yet() {
         // Time
         ("time.mode: the project asks for real time", vec![("project.yaml", "", "time: { mode: real }")]),
         // Links
-        ("condition \"corrupt\"", vec![("project.yaml", cable, text!("{cable}, corrupt: 1%"))]),
+        // Not here: the condition `corrupt`. The checker refuses it first (`c10-corrupt` and `c10-corrupt-by-an-event` in the tests of mm-check).
         ("cable: it has conditions for one direction (from)", vec![("project.yaml", cable, text!("{cable}, from: {{ gps.uart: {{ loss: 1% }} }}"))]),
         // Two speeds are an error for the checker, and a user can accept it
         (
@@ -264,7 +264,7 @@ fn decimal(text: &str) -> Value {
     Value::Decimal(ExactDecimal::parse(text).unwrap())
 }
 
-/// Design 2.4: times in whole nanoseconds, shares from 0 to 1, everything else in its base unit, and nothing is rounded.
+/// Times in whole nanoseconds, shares from 0 to 1, everything else in its base unit, and nothing is rounded.
 #[test]
 fn values_have_the_form_of_the_contract() {
     let settings = "settings: { t: { type: time, default: 1.5ms }, r: { type: ratio, default: 5% }, small: { type: ratio, default: 1ppm }, v: { type: voltage, default: 3300mV }, f: { type: frequency, default: 1.5kHz }, w: { type: whole, default: -3 }, num: { type: number, default: 0.1 }, b: { type: switch, default: true }, c: { type: choice, choices: [left, right], default: right }, o: { type: length, optional: true } }";
@@ -293,7 +293,7 @@ fn values_have_the_form_of_the_contract() {
     assert_eq!(sends["line"], ExactDecimal::parse("2").unwrap());
 }
 
-/// The part's own value, then the one of the project, then the luck. The number for `gps` is the one of the design, 4470327418856133984.
+/// The part's own value, then the one of the project, then the luck. The number for `gps` is 4470327418856133984, as in the test in `mm-types/src/luck.rs`.
 #[test]
 fn start_offsets() {
     let offset = |changes: &[Change]| part(&ready(changes), "gps").start_offset.ns();

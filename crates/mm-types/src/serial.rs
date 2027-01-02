@@ -130,7 +130,7 @@ mod tests {
 
     #[test]
     fn when_the_next_piece_can_arrive() {
-        // Design 2.3: the first byte at 9600, then pieces of 10 bytes at 115200, both over a delay of 1 us
+        // The first byte at 9600, then pieces of 10 bytes at 115200, both over a delay of 1 us
         assert_eq!(run(1000, 20, 9600).next_by(1, 1).unwrap().ns(), 2_084_333);
         let r = run(1000, 20, 115_200);
         assert_eq!([r.byte(10), r.byte(20), r.byte(25)].map(|t| t.unwrap().ns()), [869_055, 1_737_111, 2_171_138]);

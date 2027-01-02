@@ -3,6 +3,7 @@
 //! The order of the checks is the order of the findings, so it must stay as it is.
 
 use crate::checker::Checker;
+use crate::events::never_right;
 use crate::evidence::paths_of;
 use crate::library::Library;
 use crate::place::At;
@@ -177,6 +178,36 @@ impl Checker {
     }
 
     /// The rules that only a link type has.
+    /// Can a test break a link of this type in the way that the definition says?
+    fn break_test(&self, d: &Value, test: &Value) -> Result<(), String> {
+        let shows = test.text("shows");
+        let output = d.map("outputs").get(shows).or_else(|| self.vocab.map("link_outputs").get(shows));
+        match output.map(|output| output.text("type")) {
+            None => return Err(format!("shows: this type has no output '{shows}'")),
+            Some("whole") => {}
+            Some(type_) => return Err(format!("shows: '{shows}' is {}, but a number that only rises is needed", with_article(type_))),
+        }
+        let Some(slow) = test.get("slow") else { return Ok(()) };
+        let (name, spec) = match (slow.str("set"), slow.str("each_port")) {
+            (Some(name), _) => {
+                let fault = d.map("faults").get(name);
+                (
+                    name,
+                    fault
+                        .or_else(|| self.vocab.map("conditions").get(name).filter(|_| d.map("conditions").contains_key(name)))
+                        .ok_or_else(|| format!("slow.set: this type has no condition and no fault '{name}'"))?,
+                )
+            }
+            (None, name) => {
+                let name = name.unwrap_or("");
+                (name, self.vocab.map("port_settings").get(name).ok_or_else(|| format!("slow.each_port: no port has a value '{name}'"))?)
+            }
+        };
+        let to = slow.get("to").ok_or("slow: 'to' is missing")?;
+        self.check_value(to, spec.text("type"), Some(spec)).map_err(|e| format!("slow.to: {name}: {e}"))?;
+        never_right(self, name, to).map_or(Ok(()), |why| Err(format!("slow.to: {name}: {why}")))
+    }
+
     fn check_link_type(&self, d: &Value, report: &mut Report) {
         let at = d.text("id");
         let groups = ["conditions", "settings", "faults", "outputs"].map(|group| (group, keys(d.map(group))));
@@ -214,6 +245,11 @@ impl Checker {
         }
         if joined.contains(&"satcom") && !joined.contains(&"service-feed") {
             report.error("ground-side", at, "a satellite service needs a side for the ground, that joins service-feed. Otherwise the data ends nowhere");
+        }
+        if let Some(test) = d.get("break_test") {
+            if let Err(why) = self.break_test(d, test) {
+                report.error("break-test", at, format!("break_test.{why}"));
+            }
         }
         match d.get("smallest_delay").map(|v| self.units.nanoseconds(v)) {
             Some(Ok(delay)) if delay <= 0 => {

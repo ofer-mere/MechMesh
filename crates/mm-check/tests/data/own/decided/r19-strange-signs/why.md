@@ -1,1 +1,1 @@
-Review note 19 of M2-W6: signs that turn the direction of the text, have no width, or break a line are written out in a finding, as control characters are. A finding cannot show another text than the file holds.
+Found by a review: signs that turn the direction of the text, have no width, or break a line are written out in a finding, as control characters are. A finding cannot show another text than the file holds.

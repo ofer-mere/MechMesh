@@ -6,14 +6,15 @@ A test (`the_list_of_changes_is_complete` in `reference_findings.rs`) takes thes
 
 The files are written again with `cargo test -p mm-check --test reference_findings -- --ignored`.
 
-**Entries: 118.** They come from these decisions of December 2026:
+**Entries: 124.** They come from these decisions of December 2026:
 
 - **A link whose code does not exist yet counts** in the notice `cannot-run-yet`, as a part does (27 December). Since milestone 1 the library lists `serial-wire` as built in, so the serial cable is not counted there any more; where a line is the prototype's again because of that, it has no entry. The other decisions about rules of that day changed nothing in these files.
 - **MechMesh simulates no motion** (26 December). So `wheeled-physics`, `multibody-physics` and `multirotor-physics` left the library with their code names (`differential-drive`, `rigid-body-thrust`, and the adapters `mujoco` and `gazebo`). In the examples a body now stands still or follows a written path. A broken example whose rule is about an outside simulator uses a stand-in from `examples/broken/stand-in`.
 - **Two broken examples say what they show** (27 December). `28-bus-without-order` had two mistakes and has one now. `35-mass-changes-in-run` was never about a mass and is called `35-step-rate-changes-in-run` now.
 - **Three more files have a name that fits their content** (27 December): `21-one-body-physics` is `21-one-path-two-bodies`, `117-assembly-with-its-own-physics` is `117-assembly-with-its-own-simulator`, and `119-switching-off-the-physics` is `119-switching-off-the-simulator`.
-- **One thing that is missing gives one finding for one part** (27 December, decision 27). A part that needs `world.origin` for two reasons has one finding that names both.
+- **One thing that is missing gives one finding for one part** (27 December). A part that needs `world.origin` for two reasons has one finding that names both.
 - **The word physics left the sentences that are also true for a written path** (27 December). They say "the part that moves it" or "moves a body" now.
+- **Milestone 3** (27 December). What is not built is an error with the rule `cannot-run-yet`. The event `corrupt` of `examples/arm` was one, so that event sets `loss` now; its expected lines are the same. An assembly can bring the part that moves it, unless that part can move many bodies. In example 55 the autopilot is switched off. The examples 46, 138, 152 and 155 were changed so that they still have one mistake only; their expected lines are the same.
 
 ### examples/outside-library
 
@@ -300,11 +301,29 @@ The files are written again with `cargo test -p mm-check --test reference_findin
   - new: `1 errors, 0 warnings, 1 not checked, 1 about invented values, 1 to know`
   - why: the line above this one changes the sum
 
+### examples/broken/52-cannot-be-accepted.yaml
+
+- old: `error[not-acceptable] examples/broken/52-cannot-be-accepted.yaml accepted (unknown-type, switch): only these can be accepted: answer-delay, bandwidth, body-mass, built-in-physics, channel-overlap, clock-too-fast, ip-address-twice, ip-networks-differ, max-chunk, must-differ, must-match, no-route, not-set, port-not-reachable, port-types-differ, power-current, power-voltage, queue, radio-range, signal-level, silent, termination, tight-chain, unknown-speed, world-value`
+  - new: `error[not-acceptable] examples/broken/52-cannot-be-accepted.yaml accepted (unknown-type, switch): only these can be accepted: answer-delay, bandwidth, body-mass, built-in-physics, channel-overlap, clock-too-fast, ip-address-twice, ip-networks-differ, max-chunk, must-differ, must-match, no-route, not-set, open-input, port-not-reachable, port-types-differ, power-current, power-voltage, queue, radio-range, signal-level, silent, stop-input, termination, tight-chain, unknown-speed, world-value`
+  - why: the new warnings about open inputs are about whether things fit, so a user can accept them with a reason
+
 ### examples/broken/55-shared-pins.yaml
 
+- old: `warning[built-in-physics] examples/broken/55-shared-pins.yaml fc: moves its body with physics inside its own program. A fault in a motor, battery or bus on the canvas will not change the motion`
+  - new: nothing, it stood before `notice[cannot-run-yet] examples/broken/55-shared-pins.yaml: can be checked, but not run: the code of 2 links does not exist yet (signal-wire)`
+  - why: the autopilot is switched off in the example now, because a wire for `rc-signal` or `analog` to a part that runs is not built and would be two more mistakes
+- old: `not-checked[world-value] examples/broken/55-shared-pins.yaml fc: measures the magnetic field, but neither world.origin nor world.magnetic_field is given`
+  - new: nothing, it stood before `notice[cannot-run-yet] examples/broken/55-shared-pins.yaml: can be checked, but not run: the code of 2 links does not exist yet (signal-wire)`
+  - why: the autopilot is switched off in the example now, because a wire for `rc-signal` or `analog` to a part that runs is not built and would be two more mistakes
+- old: `not-checked[world-value] examples/broken/55-shared-pins.yaml fc: measures pressure of the air, but world.pressure is not given`
+  - new: nothing, it stood before `notice[cannot-run-yet] examples/broken/55-shared-pins.yaml: can be checked, but not run: the code of 2 links does not exist yet (signal-wire)`
+  - why: the autopilot is switched off in the example now, because a wire for `rc-signal` or `analog` to a part that runs is not built and would be two more mistakes
 - old: `notice[cannot-run-yet] examples/broken/55-shared-pins.yaml: can be checked, but not run: the code of 1 parts does not exist yet (ardupilot-sitl)`
-  - new: `notice[cannot-run-yet] examples/broken/55-shared-pins.yaml: can be checked, but not run: the code of 1 parts and 2 links does not exist yet (ardupilot-sitl, signal-wire)`
-  - why: a link whose code does not exist yet counts too
+  - new: `notice[cannot-run-yet] examples/broken/55-shared-pins.yaml: can be checked, but not run: the code of 2 links does not exist yet (signal-wire)`
+  - why: the autopilot is switched off in the example now, because a wire for `rc-signal` or `analog` to a part that runs is not built and would be two more mistakes; a link whose code does not exist yet counts too
+- old: `1 errors, 2 warnings, 2 not checked, 1 about invented values, 1 to know`
+  - new: `1 errors, 1 warnings, 0 not checked, 1 about invented values, 1 to know`
+  - why: the lines above this one change the sum
 
 ### examples/broken/60-parity-not-written.yaml
 
@@ -405,11 +424,14 @@ The files are written again with `cargo test -p mm-check --test reference_findin
 ### examples/broken/117-assembly-with-its-own-simulator.yaml
 
 - old: `error[assembly-motion] examples/broken/117-assembly-with-its-own-physics.yaml base: an assembly cannot bring its own physics: two robots could then never push each other. Write motion: free. The project names the physics`
-  - new: `error[assembly-motion] examples/broken/117-assembly-with-its-own-simulator.yaml robot/base: an assembly cannot bring the part that moves it: two robots could then never push each other. Write motion: free. The project names the part that moves it`
-  - why: the assembly is in a library beside the example now, and a project uses it; the file has a new name; the word physics left the sentence, because it is also true for a written path
+  - new: nothing, it stood before `placeholder[generic-parts] examples/broken/117-assembly-with-its-own-simulator.yaml: 1 parts are generic. All their values are invented: robot/simulator`
+  - why: it stands in its new form after the next line
 - old: `placeholder[generic-parts] examples/broken/117-assembly-with-its-own-physics.yaml: 1 parts are generic. All their values are invented: physics`
   - new: `placeholder[generic-parts] examples/broken/117-assembly-with-its-own-simulator.yaml: 1 parts are generic. All their values are invented: robot/simulator`
   - why: a stand-in for an outside simulator is in the place of the physics part; the file has a new name
+- old: nothing
+  - new: `error[assembly-motion] examples/broken/117-assembly-with-its-own-simulator.yaml robot/base: is moved by robot/simulator, which can move many bodies, and an assembly cannot bring such a part: two robots could then never push each other. Write motion: free. The project names the part that moves it`
+  - why: the part has `moves: many-bodies`, and only such a part cannot be inside an assembly now (milestone 3), so the finding stands at the body and names the part; the assembly is in a library beside the example, and a project uses it; the file has a new name
 - old: nothing
   - new: `notice[cannot-run-yet] examples/broken/117-assembly-with-its-own-simulator.yaml: can be checked, but not run: the code of 1 parts does not exist yet (some-simulator)`
   - why: a project says whether it can run; a lone definition did not

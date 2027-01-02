@@ -82,6 +82,8 @@ pub struct Part {
     pub joint: Option<String>,
     /// The named place on that body where it sits.
     pub frame: Option<String>,
+    /// What it sends, if its way plays a list.
+    pub stand_in: Value,
     /// The library of its definition. Nothing for a part of type `unknown`.
     pub library: Option<Arc<Library>>,
 }
@@ -201,6 +203,8 @@ pub struct Model<'a> {
     pub(crate) placeholders: Vec<String>,
     /// Who moves the free bodies of an assembly, by its prefix. Nothing if the file does not say it.
     pub(crate) moved_by: IndexMap<String, Option<Motion>>,
+    /// Those of them where another assembly names the mover, and not the project.
+    pub(crate) moved_from_inside: HashSet<String>,
     /// The assemblies that are being written out now, from the outside in.
     open: Vec<(PathBuf, String)>,
     /// The definitions with a version chosen, by the definition and the name of the version.
@@ -261,6 +265,7 @@ impl<'a> Model<'a> {
             flows: Map::new(),
             placeholders: Vec::new(),
             moved_by: IndexMap::new(),
+            moved_from_inside: HashSet::new(),
             open: Vec::new(),
             versions: HashMap::new(),
             size: 0,
@@ -621,11 +626,6 @@ impl<'a> Model<'a> {
             if motion == Motion::Free && !scope.is_assembly {
                 self.error(report, "motion-source", Thing::Body(&path), "'free' is only for an assembly. Here write fixed, or by: the part that moves it");
             }
-            if matches!(motion, Motion::By(_)) && scope.is_assembly {
-                let message =
-                    "an assembly cannot bring the part that moves it: two robots could then never push each other. Write motion: free. The project names the part that moves it";
-                self.error(report, "assembly-motion", Thing::Body(&path), message);
-            }
             let facts = self.substitute(body, Known { values, settings: definition.map("settings") }, Thing::Body(&path), report);
             self.bodies.insert(path, Body { facts, motion, prefix: scope.prefix.to_string() });
         }
@@ -718,6 +718,7 @@ impl<'a> Model<'a> {
             body: shown("body").map(|body| format!("{}{body}", scope.prefix)),
             joint: shown("joint"),
             frame: shown("frame"),
+            stand_in: c.get("stand_in").cloned().unwrap_or_else(Value::new_map),
             library: home,
         };
         self.follow(&mut part);
@@ -736,20 +737,25 @@ impl<'a> Model<'a> {
             self.stop(report, Thing::Part(path), format!("more than {MAX_ASSEMBLIES} assemblies inside each other"));
             return;
         }
-        if matches!(motion, Some(Motion::By(_))) && scope.is_assembly {
-            self.error(report, "assembly-motion", Thing::Part(path), "an assembly cannot name the part that moves it. Write motion: free");
+        let motions = || d.map("bodies").values().chain(d.map("components").values()).filter_map(|thing| thing.get("motion").and_then(Motion::read));
+        if motion.is_some() && motions().any(|m| matches!(m, Motion::By(_))) && !motions().any(|m| m == Motion::Free) {
+            let message = format!("{} brings the part that moves it, so 'motion' here would give one body two movers. Leave it out", d.text("id"));
+            self.error(report, "motion-source", Thing::Part(path), message);
+        }
+        let inside = format!("{path}/");
+        if matches!(motion, Some(Motion::By(_))) && scope.is_assembly || motion == Some(Motion::Free) && self.moved_from_inside.contains(scope.prefix) {
+            self.moved_from_inside.insert(inside.clone());
         }
         let mover = match motion {
             Some(Motion::Free) => self.moved_by.get(scope.prefix).cloned().unwrap_or(Some(Motion::Free)),
             Some(Motion::By(name)) => Some(Motion::By(format!("{}{name}", scope.prefix))),
             fixed_or_nothing => fixed_or_nothing,
         };
-        let inside = format!("{path}/");
         self.moved_by.insert(inside.clone(), mover);
         if let Some(drawing) = &mut self.drawing {
             drawing.assembly_settings(path, settings);
         }
-        for key in ["body", "at", "facing", "way", "run", "ports", "powered", "version", "start_offset"] {
+        for key in ["body", "at", "facing", "way", "run", "ports", "powered", "version", "start_offset", "stand_in"] {
             if c.has(key) {
                 self.error(report, "wrong-kind", Thing::Part(path), format!("'{key}' has no meaning on an assembly. Use its settings, or 'set'"));
             }
@@ -798,7 +804,7 @@ links: { bus: { bus: lib/can, ports: [m.can] } }",
                 "error[name-clash] p world: this name is used twice, or is reserved",
                 "error[name-clash] p m1: a name with a count must not end in a digit",
                 "error[name-clash] p a: this name is used twice, or is reserved",
-                // `world.p1` and `world.p2` are on one switch, and nothing else is wrong with that.
+                "error[link-circle] p a: joins world with itself. Both ends pass on what arrives, so a frame to everybody would go round for ever. Take one link of the circle away",
             ]
         );
     }

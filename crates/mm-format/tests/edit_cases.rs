@@ -1,4 +1,4 @@
-//! The cases of the text editor, written before the editor (milestone 2, package W1a).
+//! The cases of the text editor, written before the editor (milestone 2).
 //!
 //! Each folder of `tests/data/edit` holds one case; `README.md` there describes the form.
 //! The tests read every case, check the data of each pair with code of their own,
@@ -52,7 +52,7 @@ fn project_order() -> Vec<String> {
     schema["properties"].as_object().unwrap().keys().cloned().collect()
 }
 
-/// The order of the layout file, as design 2.1 lists it.
+/// The order of the layout file.
 const LAYOUT_ORDER: [&str; 6] = ["format", "kind", "components", "links", "notes", "view"];
 
 /// Apply `form.txt` to a stored text, which has `\n` line ends.
@@ -308,7 +308,7 @@ fn apply(data: &Value, order: &[String], changes: &[Change]) -> Result<Value, St
     Ok(data)
 }
 
-// ---------------------------------------------------------------- the splices, design 2.2
+// ---------------------------------------------------------------- the splices
 
 /// The rules of the check. A test switches one off or on to show that it does something.
 #[derive(Clone, Copy)]
@@ -439,7 +439,7 @@ fn allowed(text: &str, splice: &Splice, changes: &[Change], rules: Rules) -> Res
             return Ok(());
         }
     }
-    // The only entry behind a dash: `- {}` is left (decision 14).
+    // The only entry behind a dash: `- {}` is left.
     let behind_dash = head.ends_with("- ") && (tail.is_empty() || tail.starts_with(['\n', '\r']));
     if behind_dash && one_line && comments_in(old) == 0 && (new.is_empty() || new == "{}") {
         return Ok(());
@@ -665,7 +665,7 @@ fn every_stated_order_is_the_order_of_the_schema() {
     }
 }
 
-/// The rows of the table in design 2.2.
+/// The kinds of change that a text can have.
 const TABLE: [&str; 10] =
     ["put-value", "new-entry", "first-entry", "rename", "remove-block", "remove-last-of-block", "remove-inline", "remove-only", "remove-own-line", "remove-dash"];
 

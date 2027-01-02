@@ -1,5 +1,4 @@
-//! Events that come while a run goes on: by hand, and from a script. Design of milestone 3, parts 6.2 point 4, 6.3 and 8.2, rows 15 and 16 of 15.1.
-//! Written before the session can do either.
+//! Events that come while a run goes on: by hand, and from a script. Written before the session can do either.
 //!
 //! **The rule of both rows:** the same events written into the project file give an equal recording, byte by byte. Only two things may differ: the
 //! `run` record, which holds the fingerprint of the project and its events, and the field `by` of an event.
@@ -177,24 +176,35 @@ def play(run):
 scenario.run(play)
 ";
 
+/// `body` in the function that a script has.
+fn play(body: &str) -> String {
+    format!("import mechmesh.scenario as scenario\n\n\ndef play(run):\n{body}\n\n\nscenario.run(play)\n")
+}
+
 /// A project with this script, and `top` at the end of its file. The user says yes to it as the app asks for it.
 #[cfg(target_os = "linux")]
 fn with_script(place: &Place, name: &str, code: &str, top: &str) -> PathBuf {
     let project = project(place, name, "", &format!("    script: play.py\n{top}"));
     place.write(&format!("{name}/play.py"), code);
+    trusted(place, project, "play.py")
+}
+
+/// The user says yes to this project, after being told of `starts`.
+#[cfg(target_os = "linux")]
+fn trusted(place: &Place, project: PathBuf, starts: &str) -> PathBuf {
     let never = place.run(&project).arg("--out").arg(place.0.join("never")).output().unwrap();
-    assert_eq!(never.status.code(), Some(2), "a script is code of the project: {}", words(&never));
+    assert_eq!(never.status.code(), Some(2), "it is code of the project: {}", words(&never));
     let mut client = Client::new(place, &project);
     let trust = client.ok(json!({ "hello": { "version": 0 } }))["trust"].clone();
-    assert!(trust["starts"].to_string().contains("play.py"), "the user is not told what would start: {trust}");
+    assert!(trust["starts"].to_string().contains(starts), "the user is not told what would start: {trust}");
     client.ok(json!({ "trust": { "ask": trust["ask"] } }));
     client.close();
     project
 }
 
-/// Row 16. Line 4 begins at 2.000343711 s, inside the cut, and is lost. Lines 0 to 3, 5 and 6 arrive, so the sixth one is line 6: it begins at
+/// The script. Line 4 begins at 2.000343711 s, inside the cut, and is lost. Lines 0 to 3, 5 and 6 arrive, so the sixth one is line 6: it begins at
 /// 3.000343711 s and is complete 7.5 ms + 1 us later, at 3.007844711 s. The script is told of that instant, and what it asks for takes effect the reaction time of the project later: 1 ms, or what
-/// `time.script_reaction` says (decision 44, `System::script_reaction`). The cut has a moment of its own and was asked for before the first
+/// `time.script_reaction` says (`System::script_reaction`). The cut has a moment of its own and was asked for before the first
 /// instant, so it does not wait.
 fn the_same_list(reaction: u64) -> String {
     format!("      - {{ at: 2s, cut: cable, for: 500ms }}\n      - {{ at: {}ns, set: cable.delay, to: 10ms }}\n", 3_007_844_711 + reaction)
@@ -242,7 +252,6 @@ fn a_script_with_the_clock_of_the_pc_is_seen() {
 #[ignore = "waits for W8b"]
 fn a_script_that_fails() {
     let place = Place::new("m3-broken");
-    let play = |body: &str| format!("import mechmesh.scenario as scenario\n\n\ndef play(run):\n{body}\n\n\nscenario.run(play)\n");
     let clash = "run.at(\"1s\").set(\"cable.loss\", \"50%\", lasting=\"2s\")";
     let second = "run.at(\"2s\").set(\"cable.loss\", \"0%\")";
     for (name, body, code) in [
@@ -254,6 +263,70 @@ fn a_script_that_fails() {
         let script = with_script(&place, name, &play(&body), "");
         let out = place.recorded(&script, &format!("{name}-out"), &[], code);
         assert_eq!(report(&out)["verdict"], if code == 0 { "passed" } else { "failed" }, "{name}");
+    }
+}
+
+/// `lasting=` stands at every call that can be undone, and it is the `for` of the file. Ruled on 27 December 2026: `.set`,
+/// `.cut`, `.unplug` and `.power_off` all take it.
+const LASTING: [(&str, &str); 4] = [
+    ("run.at(\"1s\").set(\"cable.delay\", \"2ms\", lasting=\"500ms\")", "{ at: 1s, set: cable.delay, to: 2ms, for: 500ms }"),
+    ("run.at(\"3s\").cut(\"cable\", lasting=\"500ms\")", "{ at: 3s, cut: cable, for: 500ms }"),
+    ("run.at(\"5s\").unplug(\"reader.uart\", lasting=\"500ms\")", "{ at: 5s, unplug: reader.uart, for: 500ms }"),
+    ("run.at(\"7s\").power_off(\"sensor\", lasting=\"500ms\")", "{ at: 7s, power_off: sensor, for: 500ms }"),
+];
+
+fn lasting_in_a_list() -> String {
+    LASTING.iter().map(|(_, line)| format!("      - {line}\n")).collect()
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+#[ignore = "waits for W8b"]
+fn lasting_is_the_same_everywhere() {
+    let place = Place::new("m3-lasting");
+    let run = |body: String, name: &str| text(&place.recorded(&with_script(&place, name, &play(&body), ""), &format!("{name}-out"), &[], 0));
+    let calls: String = LASTING.iter().map(|(call, _)| format!("    {call}\n")).collect();
+    let script = run(calls.clone(), "script");
+    let list = text(&place.recorded(&project(&place, "list", &lasting_in_a_list(), ""), "list-out", &[], 0));
+    same(&script, &list).unwrap_or_else(|e| panic!("{e}"));
+    // The controls: each of the four ends counts
+    for (n, (call, _)) in LASTING.iter().enumerate() {
+        let (without, _) = call.split_once(", lasting=").unwrap();
+        let other = run(calls.replace(call, &format!("{without})")), &format!("without-{n}"));
+        assert!(same(&other, &list).is_err(), "nobody sees that this ends: {call}");
+    }
+}
+
+/// A part in Python with a setting that has no unit. It puts out what the setting becomes.
+#[cfg(target_os = "linux")]
+fn with_a_count(place: &Place, name: &str, scenario: &str) -> PathBuf {
+    let code = "    part.output('a', 1.0)\n    part.on_change(lambda what, name, value: part.output('a', float(value)))";
+    let project = place.untrusted_part(name, code, &format!("scenarios: {{ s: {{ duration: 2s, {scenario} }} }}"));
+    let definition = project.join("parts/components/p.yaml");
+    let words = fs::read_to_string(&definition).unwrap().replace("outputs:", "settings: { count: { type: whole, default: 1 }, pause: { type: time, default: 1s } }\noutputs:");
+    fs::write(definition, words).unwrap();
+    project
+}
+
+/// A bare number is for a value without a unit. For another one the script gets a sentence that names the thing, as for a text without a unit; if it does
+/// not catch that, the run fails.
+#[cfg(target_os = "linux")]
+#[test]
+#[ignore = "waits for W8b"]
+fn a_bare_number() {
+    let place = Place::new("m3-bare");
+    for (n, (key, to, code)) in [("count", "3", 0), ("pause", "\"3s\"", 0), ("pause", "3", 1), ("pause", "\"3\"", 1)].into_iter().enumerate() {
+        let project = with_a_count(&place, &format!("{n}"), "script: play.py");
+        place.write(&format!("{n}/play.py"), &play(&format!("    run.at(\"1s\").set(\"p.{key}\", {to})")));
+        let project = trusted(&place, project, "play.py");
+        let out = place.0.join(format!("{n}-out"));
+        let said = place.run(&project).arg("--out").arg(&out).output().unwrap();
+        assert_eq!(said.status.code(), Some(code), "{key} = {to}: {}", words(&said));
+        assert_eq!(asked_by(&out, "script").len(), usize::from(code == 0), "{key} = {to}");
+        if code == 1 {
+            let told = words(&said) + &report(&out).to_string();
+            assert!(told.contains(&format!("p.{key}")) && told.contains("unit"), "{key} = {to}: {told}");
+        }
     }
 }
 
@@ -273,9 +346,12 @@ fn the_projects_are_right_files() {
     let check = |project: &Path| place.command("check").arg(project.join("project.yaml")).arg("--core").arg(repository().join("library")).output().unwrap();
     fs::create_dir_all(place.0.join("script")).unwrap();
     place.write("script/play.py", PLAY);
-    for project in
-        [project(&place, "pasted", &format!("{IN_THE_FILE}{pasted}"), ""), project(&place, "list", &the_same_list(MS), ""), project(&place, "script", "", "    script: play.py\n")]
-    {
+    for project in [
+        project(&place, "lasting", &lasting_in_a_list(), ""),
+        project(&place, "pasted", &format!("{IN_THE_FILE}{pasted}"), ""),
+        project(&place, "list", &the_same_list(MS), ""),
+        project(&place, "script", "", "    script: play.py\n"),
+    ] {
         let said = check(&project);
         assert_eq!(said.status.code(), Some(0), "{}", words(&said));
     }

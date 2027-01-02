@@ -1,6 +1,6 @@
 //! The engine with the real serial cable, record by record against a second reading of the rules.
 //!
-//! The model in this file was written by somebody who did not write the engine or the cable, from section 3 of the design and the exact
+//! The model in this file was written by somebody who did not write the engine or the cable, from the design and the exact
 //! rules 1.5, 5 and 13.4. It gets only what the parts sent, and says every record, every arrival and every counter. Two faults that
 //! are put in on purpose show that the comparison finds something.
 
@@ -568,7 +568,7 @@ fn the_model_finds_a_fault() {
     assert!(orders.iter().any(|order| found(THREE, THREE_CABLES, *order, Fault::NoSorting).is_err()));
 }
 
-/// Design section 9, project `tie`: `s2` over `wire_2` to `a`, `s1` over `wire_1` to `b`. At every arrival `a` before `b`.
+/// The project `tie`: `s2` over `wire_2` to `a`, `s1` over `wire_1` to `b`. At every arrival `a` before `b`.
 #[test]
 fn the_project_tie() {
     let c = Cfg { baud: 115_200, half_stop: 2, limits: [1_000_000, 1_000_000], delay: 0, loss: "0", seed: 1 };

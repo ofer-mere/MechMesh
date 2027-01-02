@@ -132,12 +132,18 @@ fn no_stop_without_power(make: Make) {
 }
 
 /// "Entries of a part that lost its power are dropped": what it had said for a later moment is never sent. Without the loss it is, at 30.
+/// `Summary::dropped` says how many there were, whoever caused it: here the item and the value.
 fn what_was_held_goes_with_the_power(make: Make) {
     let net = || pair(100, at(vec![(10, vec![Act::Put("n", 1), Act::SendAt(30, "out", Offer::bytes(*b"x")), Act::PutAt(35, "n", 2)])])).ahead(50);
-    let after = |events| net().events(events).run(make).only(&["part", "tx"]).join(", ");
-    assert_eq!(after(vec![]), "10 part a n=1, 30 tx w #0 a.out x, 35 part a n=2");
-    assert_eq!(after(vec![(20, off("a"))]), "10 part a n=1");
-    assert_eq!(after(vec![(20, restart("a"))]), "10 part a n=1");
+    let after = |events| {
+        let said = net().events(events).run(make);
+        (said.only(&["part", "tx"]).join(", "), said.end.unwrap().dropped.get())
+    };
+    assert_eq!(after(vec![]), ("10 part a n=1, 30 tx w #0 a.out x, 35 part a n=2".into(), 0));
+    assert_eq!(after(vec![(20, off("a"))]), ("10 part a n=1".into(), 2));
+    assert_eq!(after(vec![(20, restart("a"))]), ("10 part a n=1".into(), 2));
+    // Only what was still held: the item had left at 30
+    assert_eq!(after(vec![(32, off("a"))]), ("10 part a n=1, 30 tx w #0 a.out x".into(), 1));
 }
 
 /// `Restart`: one new `start` and no other turn in that instant, also for a part that has crashed and for one without power. What arrives in it is
@@ -186,6 +192,40 @@ fn what_a_new_life_is_told(make: Make) {
     let alive = ["5 a [gain=2]", "6 a [limit=7]", "7 a [gain=3]", "8 a [out-out]", "9 a [out-in]", "10 a [limit=1]", "11 a [fault-wobble=5]", "12 a [out-rate=9]"];
     assert_eq!(told[1..9], alive);
     assert_eq!(told[9..12], ["20 a start life=1 [fault-wobble=5 out-rate=9 gain=4]", "30 a [out-out]", "35 a start life=2 [fault-wobble=5 out-rate=9 gain=4 out-out]"]);
+}
+
+/// What the end of `for` set back is as at the beginning, and a new life is told nothing of it: a fault (`wobble`, back at 15), a setting that the
+/// project does not write (`extra`, back at 10) and a value of a port (`rate`, back at 40, so the life of 20 is told it and that of 45 is not).
+/// `odd` is not in [`Present`]: an event set it, so it always counts as changed.
+fn a_new_life_after_the_end_of_for(make: Make) {
+    let events = vec![(5, fault("a", "wobble", 5)), (6, port_value("a.out", "rate", 9)), (7, fault("a", "odd", 1)), (8, setting("a", "extra", 7))];
+    let net = pair(60, quiet()).events([events, vec![(20, restart("a")), (45, restart("a"))]].concat()).lasting(&[(5, 10), (6, 34), (8, 2)]);
+    let said = net.run(make);
+    let lives = ["20 a start life=1 [out-rate=9 fault-odd=1]", "40 a [out-rate=1]", "45 a start life=2 [fault-odd=1]", "stop a Finished"];
+    assert_eq!(said.told("a")[5..], [&["10 a [extra=1]", "15 a [fault-wobble=0]"][..], &lives[..]].concat());
+    assert_eq!(said.only(&["event"])[4..7], ["10 event #3 a extra=1 again", "15 event #0 a fault-wobble=0 again", "20 event #4 a restart"]);
+}
+
+/// A link that refuses in `change` what its `can_change` accepted. It is a fault in MechMesh and ends the run at once: no part is blamed, the byte
+/// that was on its way stays on its way, and nobody can act any more. Also then the engine says so by itself and does not ask the source.
+fn a_link_that_refuses_too_late(make: Make) {
+    let net = pair(100, at(vec![(0, vec![send("out", "x")])])).events(vec![(20, set("w", "late", 1))]);
+    let (said, error) = net.finish(
+        make,
+        |going| {
+            let error = going.until_it_fails();
+            assert_eq!(going.runs.next_time(), None);
+            assert!(going.act(None, By::Hand, note("late")).is_err_and(|why| why.contains("the run is over then")));
+            format!("{error:?}")
+        },
+        Finish::Stopped,
+        &[],
+    );
+    let refused = LinkError::ChangeRefused(ChangeError::new("this wire has no late"));
+    assert_eq!(error, format!("{:?}", RunError::Link { link: "w".into(), error: refused }));
+    assert_eq!(said.end(), "20 end Failed(LinkFailed) w=0/0/1");
+    assert_eq!((said.only(&["asked"]), said.only(&["life"])), (vec!["20 asked #0 w late=1"], vec![]));
+    assert_eq!((said.told("b").last().unwrap().as_str(), said.added.len()), ("stop b Failed", 0));
 }
 
 /// `PartSpec::powered` false: its links are told before the events of 0, without a record. It gets no `start` at 0, and its first one, later, is
@@ -271,7 +311,8 @@ fn acting_during_the_run(make: Make) {
 }
 
 /// What cannot be is refused with a sentence, "and then nothing has happened and the run goes on". The link is asked first, so the source hears
-/// nothing of it. After the end the sentence is "the run is over then".
+/// nothing of it. After the end the sentence is "the run is over then": the engine says it by itself, because nobody else knows that a run has ended,
+/// and the source hears nothing of that either.
 fn refused_acts(make: Make) {
     let net = pair(60, rhythm(10, Some("out")));
     let plain = net.run(make);
@@ -286,7 +327,7 @@ fn refused_acts(make: Make) {
         assert_eq!(going.records(), records);
     });
     assert_eq!((plain.lines, plain.heard), (said.lines, said.heard));
-    assert!(said.added.iter().all(|after| *after == Some(60)), "the source was asked for something that cannot be: {:?}", said.added);
+    assert!(said.added.is_empty(), "the source was asked for something that cannot be: {:?}", said.added);
     let (said, _) = net_without_source().run_with(make, |going| {
         going.to(20);
         assert!(going.act(None, By::Hand, note("x")).is_err_and(|why| !why.is_empty()));
@@ -364,7 +405,9 @@ checks![
     a_restart,
     power_twice,
     what_a_new_life_is_told,
+    a_new_life_after_the_end_of_for,
     without_power_at_the_beginning,
+    a_link_that_refuses_too_late,
     a_part_sends_a_wrong_item,
     a_request_without_a_link,
     looking_changes_nothing,
@@ -418,6 +461,13 @@ enum Wrong {
     AsksNoLink,
     ChecksNoName,
     ActsAfterTheEnd,
+    AsksTheSourceAfterTheEnd,
+    KnowsOnlySettingsAndPlugs,
+    UnknownIsUnchanged,
+    CountsNoLostEntries,
+    CountsWhatHadLeft,
+    IgnoresALateRefusal,
+    BlamesThePart,
     ForgetsSilentLinks,
     CrashedHasNoPower,
     TellsLostArrivals,
@@ -449,6 +499,11 @@ struct Small {
     given: Given,
     players: Vec<Player>,
     events: Option<Box<dyn EventSource>>,
+    present: Present,
+    /// A link that refused too late.
+    failed: Option<RunError>,
+    /// How many held entries the power took with it. This small engine does not count those of a crash.
+    dropped: u64,
     looks: BTreeSet<Time>,
     last: Option<Time>,
     over: bool,
@@ -470,7 +525,20 @@ fn small(wrong: Wrong, given: Given) -> Box<dyn Runs> {
     let player = |p: &PartSpec| Player { powered: p.powered, lives: 0, runs: false, new: p.powered, wake: None, sent: vec![], puts: vec![], changed: vec![], now: vec![] };
     let players = given.system.parts.iter().map(player).collect();
     given.tape.clone().put(&Record::Run(RunRecord::new(given.system.clone()))).unwrap();
-    Box::new(Small { wrong, given, players, events: None, looks: BTreeSet::new(), last: None, over: false, crashed: false, no_link: BTreeMap::new() })
+    Box::new(Small {
+        wrong,
+        given,
+        players,
+        events: None,
+        present: Present::default(),
+        failed: None,
+        dropped: 0,
+        looks: BTreeSet::new(),
+        last: None,
+        over: false,
+        crashed: false,
+        no_link: BTreeMap::new(),
+    })
 }
 
 impl Small {
@@ -495,7 +563,14 @@ impl Small {
             changes.sort_by_key(|(link, change)| (*link, if let LinkChange::Power { port, .. } = change { port.to_string() } else { String::new() }));
         }
         for (link, change) in changes {
-            self.given.links[link].change(now, &change).unwrap();
+            if let (Err(why), false) = (self.given.links[link].change(now, &change), self.is(Wrong::IgnoresALateRefusal)) {
+                let error = match self.wrong {
+                    Wrong::BlamesThePart => LinkError::AtFault { port: self.given.system.links[link].ends[0].clone(), why: why.to_string() },
+                    _ => LinkError::ChangeRefused(why),
+                };
+                self.failed = Some(RunError::Link { link: self.name(link), error });
+                return;
+            }
             let mut out = vec![];
             self.given.links[link].drops(now, &mut out);
             drops.extend(out.into_iter().map(|d| (link, d)));
@@ -511,9 +586,19 @@ impl Small {
     }
     /// A change that a part is told, now or at its next start.
     fn tell(&mut self, part: usize, change: Change) {
+        let spec = &self.given.system.parts[part];
+        let name = spec.name.clone();
+        let of = |on: Target, value: &Value| match self.present.values.iter().find(|(target, _)| *target == on) {
+            Some((_, beginning)) => beginning == value,
+            None => self.is(Wrong::UnknownIsUnchanged),
+        };
         let begins = match &change {
-            Change::Part(PartChange::Setting { key, value }) => self.given.system.parts[part].settings.get(key) == Some(value),
             Change::Port { change: PortChange::Plug { inside }, .. } => *inside,
+            Change::Part(PartChange::Setting { key, value }) if self.is(Wrong::KnowsOnlySettingsAndPlugs) => spec.settings.get(key) == Some(value),
+            _ if self.is(Wrong::KnowsOnlySettingsAndPlugs) => false,
+            Change::Part(PartChange::Setting { key, value }) => of(Target::Setting { part: name, key: key.clone() }, value),
+            Change::Part(PartChange::Fault { key, value }) => of(Target::Fault { part: name, key: key.clone() }, value),
+            Change::Port { port, change: PortChange::Value { key, value } } => of(Target::Port { port: PortName::new(&name, port).unwrap(), key: key.clone() }, value),
             _ => false,
         };
         let wrong = self.wrong;
@@ -545,6 +630,7 @@ impl Small {
             player.wake = None;
         }
         if !held {
+            self.dropped += (player.sent.len() + player.puts.len()) as u64;
             (player.sent, player.puts) = (vec![], vec![]);
         }
     }
@@ -798,8 +884,8 @@ impl Small {
 }
 
 impl Runs for Small {
-    fn set_events(&mut self, events: Box<dyn EventSource>) {
-        self.events = Some(events);
+    fn set_events(&mut self, events: Box<dyn EventSource>, present: &Present) {
+        (self.events, self.present) = (Some(events), present.clone());
     }
     fn look_at(&mut self, moments: &[Time]) {
         if !self.is(Wrong::IgnoresLooks) {
@@ -807,7 +893,7 @@ impl Runs for Small {
         }
     }
     fn act(&mut self, asked: Asked) -> Result<Time, ChangeError> {
-        if self.over && !self.is(Wrong::ActsAfterTheEnd) {
+        if self.over && !self.is(Wrong::ActsAfterTheEnd) && !self.is(Wrong::AsksTheSourceAfterTheEnd) {
             return Err(ChangeError::new("the run is over then"));
         }
         let does = asked.verb.does();
@@ -873,6 +959,10 @@ impl Runs for Small {
         if self.is(Wrong::ChangedIsNotDue) {
             touched.clear();
         }
+        if let Some(error) = self.failed.clone() {
+            (self.last, self.over) = (Some(now), true);
+            return Err(Box::new(StepError::new(error, progress)));
+        }
         touched.extend((0..self.given.links.len()).filter(|l| self.given.links[*l].next() == Some(now)));
         let heard = self.step_2(now, &touched, &mut progress);
         if late {
@@ -888,7 +978,13 @@ impl Runs for Small {
     }
     fn finish_with(mut self: Box<Self>, how: Finish, mut tests: Vec<TestRecord>) -> Result<Summary, RunError> {
         let stopped = how == Finish::Stopped && !self.over;
-        let reason = if stopped { StopReason::Stopped } else { StopReason::Finished };
+        let reason = if self.failed.is_some() {
+            StopReason::Failed
+        } else if stopped {
+            StopReason::Stopped
+        } else {
+            StopReason::Finished
+        };
         let gets = |p: &Player| p.runs || !p.powered && self.is(Wrong::StopWithoutPower);
         let stops: Vec<_> = (0..).zip(&self.players).filter(|(_, p)| gets(p)).map(|(i, _)| ToPart::Stop(Stop::new(PartId(i), reason))).collect();
         self.given.host.exchange(stops);
@@ -899,6 +995,7 @@ impl Runs for Small {
             _ => None,
         };
         let verdict = match of_tests {
+            _ if self.failed.is_some() => Verdict::Failed(EndReason::LinkFailed),
             Some(why) if self.is(Wrong::TestsBeatACrash) => Verdict::Failed(why),
             _ if self.crashed => Verdict::Failed(EndReason::Crashed),
             _ if stopped && self.is(Wrong::StoppedWins) => Verdict::Stopped,
@@ -914,7 +1011,12 @@ impl Runs for Small {
         let mut end = EndRecord::new(self.last.unwrap_or_default(), verdict, links.clone());
         end.no_link.clone_from(&self.no_link);
         self.put(Record::End(end));
-        Ok(Summary::new(verdict, self.last.unwrap_or_default(), links, self.no_link, Count::ZERO, Count::ZERO, Count::ZERO))
+        let dropped = match self.wrong {
+            Wrong::CountsNoLostEntries => Count::ZERO,
+            Wrong::CountsWhatHadLeft if self.dropped > 0 => count(2),
+            _ => count(self.dropped),
+        };
+        Ok(Summary::new(verdict, self.last.unwrap_or_default(), links, self.no_link, Count::ZERO, Count::ZERO, dropped))
     }
 }
 
@@ -963,6 +1065,13 @@ fn every_check_can_be_passed_and_finds_its_wrong_engine() {
         AsksNoLink: refused_acts;
         ChecksNoName: refused_acts;
         ActsAfterTheEnd: refused_acts;
+        AsksTheSourceAfterTheEnd: refused_acts, a_link_that_refuses_too_late;
+        KnowsOnlySettingsAndPlugs: a_new_life_after_the_end_of_for;
+        UnknownIsUnchanged: a_new_life_after_the_end_of_for;
+        CountsNoLostEntries: what_was_held_goes_with_the_power;
+        CountsWhatHadLeft: what_was_held_goes_with_the_power;
+        IgnoresALateRefusal: a_link_that_refuses_too_late;
+        BlamesThePart: a_link_that_refuses_too_late;
         ForgetsSilentLinks: outputs_and_power;
         CrashedHasNoPower: outputs_and_power;
         TellsLostArrivals: what_a_client_is_told;

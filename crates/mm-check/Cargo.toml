@@ -18,7 +18,3 @@ rust_decimal.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
-
-[lints.cargo]
-# `mm-world` waits for the package that reads path files here. Take this away with it
-unused_dependencies = "allow"

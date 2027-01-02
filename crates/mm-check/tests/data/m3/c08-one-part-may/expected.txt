@@ -1,2 +1,2 @@
-# C8, the other side: the example of design 7 itself. One part sends one identifier from two entries, one after the other.
+# C8, the other side: not a mistake. One part sends one identifier from two entries, one after the other.
 none

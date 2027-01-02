@@ -1,0 +1,16 @@
+format: 1
+kind: link
+id: line
+name: Line
+summary: Made up for a test
+placeholder_values: true
+shape: cable
+joins: [uart]
+faults: { loss: { type: ratio, help: Lost bytes } }
+outputs: { lost: { type: whole, help: Bytes that were lost } }
+break_test: { shows: lost, slow: { set: loss, to: 5% } }
+smallest_delay: 1us
+ports_notice_cut: false
+default_way: model
+ways:
+  model: { kind: model, behaviour: line, modelled: behaviour, checked: not-checked }

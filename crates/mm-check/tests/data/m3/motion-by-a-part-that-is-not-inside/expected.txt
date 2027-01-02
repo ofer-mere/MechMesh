@@ -1,2 +1,2 @@
-# Design 11, F5: the mover is a part of the same assembly.
+# The mover must be a part of the same assembly.
 error+ | * | * | "legs"

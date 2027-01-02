@@ -1,6 +1,6 @@
-//! The motor drive, behaviour `speed-drive`: design of milestone 3, parts 3.1 and 10.5.
+//! The motor drive, behaviour `speed-drive`.
 //!
-//! Every number here was worked out by hand from those rules; the working stands beside it. Unless a test says something else, the drive has
+//! Every number here was worked out by hand from the rules that stand at the tests; the working stands beside it. Unless a test says something else, the drive has
 //! the start offset 0, an acceleration of 3600 deg/s², which is 3.6 deg/s for each point of its grid of 1 ms, and a command timeout of 200 ms.
 //!
 //! **The names** (nobody else has fixed them): ports `can` and `stop`; settings `node_id`, `command_timeout`, `acceleration`, `replace`; the
@@ -137,7 +137,7 @@ fn what_arrived_up_to_now(make: Make) {
     log.is("velocity", 2 * MS, dec("-3.6"));
 }
 
-/// 10.5: the last command that gets through arrives before 5.0004 s and is taken at 5.001 s. 200 ms later, at 5.201 s, it is no longer *less than*
+/// The last command that gets through arrives before 5.0004 s and is taken at 5.001 s. 200 ms later, at 5.201 s, it is no longer *less than*
 /// 200 ms ago. Nothing arrives then, so the drive has to ask for that moment itself, and for 5.3 s, where the speed is 0. The position is
 /// 18.18 + 0.36 · 5100 = 1854.18 at 5.200 s and 17.82 more, 1872, at 5.300 s.
 ///
@@ -167,7 +167,7 @@ fn timeout(make: Make) {
     log.is("enabled", 500 * MS, false);
 }
 
-/// 10.5: the bus is repaired at 5.907 s. The command that waited arrives at 5.907145 s and counts at 5.908 s: 1 ms after the repair. If it was lost,
+/// The bus is repaired at 5.907 s. The command that waited arrives at 5.907145 s and counts at 5.908 s: 1 ms after the repair. If it was lost,
 /// the next one arrives at 5.910145 s and counts at 5.911 s. The ramp needs 100 points again: 360 deg/s at 6.007 s, after 1872 + 18.18 = 1890.18 deg.
 fn recovery(make: Make) {
     let before = feed(&[&[closed()], &commands(0, 5 * S, true, 3600), &[command(5 * S + 395 * US, true, 3600)]]);
@@ -181,7 +181,7 @@ fn recovery(make: Make) {
     assert_eq!(log.changes("enabled")[2..], switches(&[(5201 * MS, false), (5911 * MS, true)]));
 }
 
-/// 10.5: pressed at 8 s, the level arrives at 8.000001 s and is seen at 8.001 s, and the speed is 0 at the 100th point, 8.100 s. The way is the sum of
+/// Pressed at 8 s, the level arrives at 8.000001 s and is seen at 8.001 s, and the speed is 0 at the 100th point, 8.100 s. The way is the sum of
 /// (360 - 3.6 i) · 0.001 for i = 1 to 100 = 36 - 18.18 = 17.82 deg: from 18.18 + 0.36 · 7900 = 2862.18 at 8 s to 2880 deg.
 ///
 /// Released at 9 s, the stop is held, although the commands go on. A command with enable = 0 ends it (10.01 s), and the next one with enable = 1
@@ -204,14 +204,109 @@ fn stop(make: Make) {
     assert_eq!(state(&log, 8100 * MS), (288_000, 0, STOPPED));
 }
 
-/// The stop is held only if the drive was enabled. Pressed while nobody drives, and released: the first command starts it. So the 1 us at time 0 in
-/// which the pull gives the stop level holds nothing.
+/// A stop is held only if the drive would be enabled without it. Pressed while nobody drives, and released: the first command starts it. So the 1 us at
+/// time 0 in which the pull gives the stop level holds nothing.
 fn a_stop_that_met_nothing_is_not_held(make: Make) {
     let pressed = [closed(), level(100 * MS, "stop", Level::Low), level(200 * MS, "stop", Level::High)];
     let log = play(make(), &drive(), &feed(&[&pressed, &commands(300 * MS, S, true, 3600)]), S);
     assert_eq!(log.changes("enabled"), switches(&[(0, false), (301 * MS, true)]));
     log.is("stopped", 150 * MS, true);
     log.is("stopped", 250 * MS, false);
+}
+
+/// Ruled on 27 December 2026, first half: a machine must not start because somebody lets go of a button. Pressed at 100 ms, told to go at 111 ms, released
+/// at 200 ms: it never turned, and the stop is held all the same. A 0 taken at 501 ms ends it, and the next command, offered at 510 ms, starts the drive.
+///
+/// "Would be enabled" means also in time: the only command was taken at 1 ms and is late from 201 ms on, so a press at 300 ms holds nothing.
+fn a_stop_is_held_before_it_turns(make: Make) {
+    let pressed = [closed(), level(100 * MS, "stop", Level::Low), level(200 * MS, "stop", Level::High)];
+    let go = feed(&[&commands(110 * MS, 500 * MS, true, 3600), &[command(500 * MS + WAY, false, 0)], &commands(510 * MS, S, true, 3600)]);
+    let log = play(make(), &drive(), &feed(&[&pressed, &go]), S);
+    assert_eq!(log.changes("enabled"), switches(&[(0, false), (511 * MS, true)]));
+    assert_eq!(log.changes("stopped")[1..], switches(&[(MS, false), (100 * MS, true), (501 * MS, false)]));
+
+    let pressed = [closed(), command(WAY, true, 3600), level(300 * MS, "stop", Level::Low), level(400 * MS, "stop", Level::High)];
+    let log = play(make(), &drive(), &feed(&[&pressed, &commands(500 * MS, S, true, 3600)]), S);
+    assert_eq!(log.changes("enabled"), switches(&[(0, false), (MS, true), (201 * MS, false), (501 * MS, true)]));
+}
+
+/// Ruled on 27 December 2026, second half: a 0 ends the stop only if it is taken at a grid point at which the input does not have the stop level. Pressed at 100 ms, a 0
+/// at 151 ms, released at 200 ms, and commands to go from 160 or from 300 ms on: the stop is still held. The 0 taken at 401 ms ends it. A 0 that is
+/// taken at the very point at which the release is seen ends it too.
+fn a_zero_while_pressed_ends_nothing(make: Make) {
+    for from in [160 * MS, 300 * MS] {
+        let all = feed(&[
+            &[closed(), level(100 * MS, "stop", Level::Low), command(150 * MS + WAY, false, 0), level(200 * MS, "stop", Level::High)],
+            &commands(0, 100 * MS, true, 3600),
+            &commands(from, 400 * MS, true, 3600),
+            &[command(400 * MS + WAY, false, 0)],
+            &commands(410 * MS, 600 * MS, true, 3600),
+        ]);
+        let log = play(make(), &drive(), &all, 600 * MS);
+        assert_eq!(log.changes("enabled"), switches(&[(0, false), (MS, true), (100 * MS, false), (411 * MS, true)]), "from {from}");
+        assert_eq!(log.changes("stopped").last(), Some(&(401 * MS, false.into())));
+    }
+    let together =
+        [closed(), command(WAY, true, 3600), level(100 * MS, "stop", Level::Low), command(200 * MS, false, 0), level(200 * MS, "stop", Level::High), command(210 * MS, true, 3600)];
+    let log = play(make(), &drive(), &together, 300 * MS);
+    assert_eq!(log.changes("enabled"), switches(&[(0, false), (MS, true), (100 * MS, false), (210 * MS, true)]));
+}
+
+/// The level at the grid point counts. Pressed for 0.8 ms between two points, it is not seen. Pressed for 1 ms over the point 101 ms, it is
+/// seen there and held.
+fn a_press_between_two_points(make: Make) {
+    let run = |up: u64| {
+        let press = [closed(), level(100 * MS + 100 * US, "stop", Level::Low), level(up, "stop", Level::High)];
+        play(make(), &drive(), &feed(&[&press, &commands(0, 300 * MS, true, 3600)]), 300 * MS)
+    };
+    let log = run(100 * MS + 900 * US);
+    assert_eq!(log.changes("enabled"), switches(&[(0, false), (MS, true)]));
+    assert_eq!(log.changes("stopped"), switches(&[(0, true), (MS, false)]));
+    let log = run(101 * MS + 100 * US);
+    assert_eq!(log.changes("enabled"), switches(&[(0, false), (MS, true), (101 * MS, false)]));
+}
+
+/// A setting that changes counts from the next grid point on, or from this one if the event falls on it.
+///
+/// One command, taken at 1 ms. The timeout becomes 100 ms at 50 ms: late at 101 ms. At 150 ms: late at once. 1 ns later: at 151 ms. It becomes 300 ms at
+/// 100 ms: late at 301 ms.
+///
+/// The acceleration is halved at 50 ms: 49 points of 3.6 are 176.4, then 1.8 for each: 178.2 at 50 ms, and the 183.6 that are left need 102 points, so
+/// 360 at 151 ms. 1 ns later: 180 at 50 ms, 181.8 at 51 ms, and 360 after 100 points at 150 ms.
+fn settings_that_change(make: Make) {
+    for (at, timeout, late) in [(50 * MS, 100, 101), (150 * MS, 100, 150), (150 * MS + 1, 100, 151), (100 * MS, 300, 301)] {
+        let all = [closed(), command(WAY, true, 3600), setting(at, "command_timeout", whole(timeout * MS as i64))];
+        let log = play(make(), &drive(), &all, 500 * MS);
+        assert_eq!(log.changes("enabled"), switches(&[(0, false), (MS, true), (late * MS, false)]), "{timeout} ms at {at}");
+    }
+    for (at, then, next, full) in [(50 * MS, "178.2", "180", 151), (50 * MS + 1, "180", "181.8", 150)] {
+        let all = feed(&[&[closed(), setting(at, "acceleration", dec("1800"))], &commands(0, 200 * MS, true, 3600)]);
+        let log = play(make(), &states(drive(), "1000"), &all, 200 * MS);
+        log.is("velocity", 50 * MS, dec(then));
+        log.is("velocity", 51 * MS, dec(next));
+        assert_eq!(log.changes("velocity").last(), Some(&(full * MS, dec("360"))));
+    }
+    for (at, expected) in [(500 * MS, [true, false, false]), (S, [true, false, false]), (S + 1, [true, true, false])] {
+        let log = play(make(), &drive(), &[closed(), setting(at, "replace", false.into())], 2 * S);
+        let said: Vec<bool> = log.sent.iter().map(|(.., offer)| matches!(offer, Offer::Can(f) if f.replace)).collect();
+        assert_eq!(said, expected, "at {at}");
+    }
+}
+
+/// The step of the speed for one point is the acceleration times 1 ms in millionths of a degree per second, to the nearest, half away from
+/// zero, and at least 1. 0.0025 deg/s² is 2.5 millionths, so 3; 0.0015 is 1.5, so 2; 0.0014 is 1.4, so 1; 0.0001 is 0.1, so 1. An acceleration of 0
+/// or less is refused at the start.
+fn the_step_of_the_ramp(make: Make) {
+    for (acceleration, step) in [("0.0025", 3), ("0.0015", 2), ("0.0014", 1), ("0.0001", 1), ("3600.0005", 3_600_001)] {
+        let s = with(drive(), "acceleration", dec(acceleration));
+        let log = play(make(), &states(s, "1000"), &[closed(), command(500 * US, true, 32767)], 3 * MS);
+        for n in 1..=3 {
+            log.is("velocity", n * MS, decimal(i128::from(n) * step, 6));
+        }
+    }
+    for acceleration in ["0", "-1"] {
+        assert!(make().start(&with(drive(), "acceleration", dec(acceleration))).is_err(), "{acceleration}");
+    }
 }
 
 /// The input stops at the level that its port says, never at a level that the drive takes for granted. Without a word from outside it has the
@@ -242,8 +337,8 @@ fn a_level_that_the_link_reports(make: Make) {
     assert!(log.changes("velocity").contains(&(1100 * MS, dec("0"))));
 }
 
-/// An input without a pull on which nobody drives has no level. **A reading (progress file of M3-W3, "For the lead"):** `open` is not the level that
-/// stops, whichever that is, so it does not stop.
+/// An input without a pull on which nobody drives has no level. `open` is not the level that stops, whichever that is, so it does not
+/// stop (ruled on 27 December 2026); the checker warns.
 fn an_open_input_without_a_pull(make: Make) {
     for stops_at in [StopsAt::Low, StopsAt::High] {
         let mut s = drive();
@@ -253,7 +348,7 @@ fn an_open_input_without_a_pull(make: Make) {
     }
 }
 
-/// The five outputs have a value at the end of the first instant. **A reading:** `late` is true from the beginning, because no command came in time,
+/// The five outputs have a value at the end of the first instant. `late` is true from the beginning, because no command came in time,
 /// and `stopped` too, because the pull gives the stop level; both end by themselves.
 fn the_beginning(make: Make) {
     let log = play(make(), &drive(), &[closed(), command(3 * MS, true, 3600)], 10 * MS);
@@ -266,7 +361,7 @@ fn the_beginning(make: Make) {
     assert_eq!(state(&log, 0), (0, 0, STOPPED | LATE));
 }
 
-/// `State` goes out at each beat, the first at the beginning (decision 34). It holds the state of the last grid point: with 3 Hz the first beat is at
+/// `State` goes out at each beat, the first at the beginning. It holds the state of the last grid point: with 3 Hz the first beat is at
 /// 333,333,333 ns, and the message says what was true at 333 ms: 18.18 + 0.36 · 233 = 102.06 deg.
 fn state_between_two_points_of_the_grid(make: Make) {
     let log = play(make(), &states(drive(), "3"), &feed(&[&[closed()], &commands(0, S, true, 3600)]), S);
@@ -387,7 +482,12 @@ fn a_change_at_the_start(make: Make) {
     assert_eq!(log.sent, []);
 }
 
-const RULES: [Rule; 19] = [
+const RULES: [Rule; 24] = [
+    a_stop_is_held_before_it_turns,
+    a_zero_while_pressed_ends_nothing,
+    a_press_between_two_points,
+    settings_that_change,
+    the_step_of_the_ramp,
     ramp,
     ramp_to_its_target,
     what_arrived_up_to_now,
@@ -419,109 +519,108 @@ mod product {
     }
 
     #[test]
-    #[ignore = "waits for W6"]
     fn ramp() {
         super::ramp(&real);
     }
     #[test]
-    #[ignore = "waits for W6"]
     fn ramp_to_its_target() {
         super::ramp_to_its_target(&real);
     }
     #[test]
-    #[ignore = "waits for W6"]
     fn what_arrived_up_to_now() {
         super::what_arrived_up_to_now(&real);
     }
     #[test]
-    #[ignore = "waits for W6"]
     fn timeout() {
         super::timeout(&real);
     }
     #[test]
-    #[ignore = "waits for W6"]
     fn recovery() {
         super::recovery(&real);
     }
     #[test]
-    #[ignore = "waits for W6"]
     fn stop() {
         super::stop(&real);
     }
     #[test]
-    #[ignore = "waits for W6"]
     fn a_stop_that_met_nothing_is_not_held() {
         super::a_stop_that_met_nothing_is_not_held(&real);
     }
     #[test]
-    #[ignore = "waits for W6"]
     fn the_level_that_stops() {
         super::the_level_that_stops(&real);
     }
     #[test]
-    #[ignore = "waits for W6"]
     fn a_level_that_the_link_reports() {
         super::a_level_that_the_link_reports(&real);
     }
     #[test]
-    #[ignore = "waits for W6"]
     fn an_open_input_without_a_pull() {
         super::an_open_input_without_a_pull(&real);
     }
     #[test]
-    #[ignore = "waits for W6"]
     fn the_beginning() {
         super::the_beginning(&real);
     }
     #[test]
-    #[ignore = "waits for W6"]
     fn state_between_two_points_of_the_grid() {
         super::state_between_two_points_of_the_grid(&real);
     }
     #[test]
-    #[ignore = "waits for W6"]
     fn rounding_in_the_message() {
         super::rounding_in_the_message(&real);
     }
     #[test]
-    #[ignore = "waits for W6"]
     fn the_position_wraps_in_the_message_only() {
         super::the_position_wraps_in_the_message_only(&real);
     }
     #[test]
-    #[ignore = "waits for W6"]
     fn how_often_it_is_called_changes_nothing() {
         super::how_often_it_is_called_changes_nothing(&real);
     }
     #[test]
-    #[ignore = "waits for W6"]
     fn the_node_id() {
         super::the_node_id(&real);
     }
     #[test]
-    #[ignore = "waits for W6"]
     fn replace_is_a_setting() {
         super::replace_is_a_setting(&real);
     }
     #[test]
-    #[ignore = "waits for W6"]
     fn silent() {
         super::silent(&real);
     }
     #[test]
-    #[ignore = "waits for W6"]
     fn the_grid_begins_at_the_offset() {
         super::the_grid_begins_at_the_offset(&real);
     }
     #[test]
-    #[ignore = "waits for W6"]
     fn a_later_start() {
         super::a_later_start(&real);
     }
     #[test]
-    #[ignore = "waits for W6"]
     fn a_change_at_the_start() {
         super::a_change_at_the_start(&real);
+    }
+    #[test]
+    fn a_stop_is_held_before_it_turns() {
+        super::a_stop_is_held_before_it_turns(&real);
+    }
+    #[test]
+    fn a_zero_while_pressed_ends_nothing() {
+        super::a_zero_while_pressed_ends_nothing(&real);
+    }
+    #[test]
+    fn a_press_between_two_points() {
+        super::a_press_between_two_points(&real);
+    }
+    #[test]
+    fn settings_that_change() {
+        super::settings_that_change(&real);
+    }
+    #[test]
+    fn the_step_of_the_ramp() {
+        super::the_step_of_the_ramp(&real);
     }
 }
 
@@ -541,6 +640,12 @@ enum Wrong {
     HoldsTheTimeout,
     DoesNotHoldTheStop,
     HoldsEveryStop,
+    HoldsOnlyIfItWasEnabled,
+    ZeroEndsItWhilePressed,
+    SeesEveryPress,
+    SettingsOfTheStart,
+    RoundsTheStepDown,
+    StepCanBeZero,
     LowStopsAlways,
     ForgetsItsPull,
     IgnoresReports,
@@ -625,6 +730,14 @@ fn number(v: &Value) -> i64 {
     }
 }
 
+/// A decimal with at most nine digits after the point, times 10^9.
+fn billionths(v: &Value) -> i64 {
+    let Value::Decimal(d) = v else { panic!("{v:?}") };
+    let text = d.to_string();
+    let (whole, part) = text.split_once('.').unwrap_or((&text, ""));
+    format!("{whole}{part:0<9}").parse().unwrap()
+}
+
 /// `n` divided by 10^places, exactly.
 fn decimal(n: i128, places: usize) -> Value {
     let digits = format!("{:0>1$}", n.unsigned_abs(), places + 1);
@@ -644,10 +757,32 @@ impl Model {
     }
 
     fn change(&mut self, change: &Change) {
-        if let Change::Part(PartChange::Fault { key, value }) = change {
-            assert_eq!(key, "silent");
-            self.silent = *value == true.into() && self.wrong != Wrong::SilentIsForgotten;
+        match change {
+            Change::Part(PartChange::Fault { key, value }) => {
+                assert_eq!(key, "silent");
+                self.silent = *value == true.into() && self.wrong != Wrong::SilentIsForgotten;
+            }
+            Change::Part(PartChange::Setting { key, value }) if self.wrong != Wrong::SettingsOfTheStart => self.set(key, value).unwrap(),
+            _ => {}
         }
+    }
+
+    fn set(&mut self, key: &str, value: &Value) -> Result<(), String> {
+        match key {
+            "command_timeout" => self.timeout = number(value) as u64,
+            "replace" => self.replace = *value == true.into(),
+            "acceleration" => {
+                // In billionths; one millionth for each point is a thousandth of a degree per second squared
+                let billionths = billionths(value);
+                if billionths <= 0 && self.wrong != Wrong::StepCanBeZero {
+                    return Err("the acceleration must be above 0".into());
+                }
+                let half = if self.wrong == Wrong::RoundsTheStepDown { 0 } else { 500_000 };
+                self.step = ((billionths + half) / 1_000_000).max(i64::from(self.wrong != Wrong::StepCanBeZero));
+            }
+            other => panic!("{other}"),
+        }
+        Ok(())
     }
 
     fn take(&mut self, at: u64, item: &Item) {
@@ -658,11 +793,14 @@ impl Model {
                 }
                 let d = &f.data.data;
                 self.command = Some((d[0] & 1 == 1, i64::from(i16::from_le_bytes([d[1], d[2]])) * 100_000, at));
-                if d[0] & 1 == 0 {
+                if d[0] & 1 == 0 && self.wrong == Wrong::ZeroEndsItWhilePressed {
                     self.held = false;
                 }
             }
-            Item::Level(level) => self.level = *level,
+            Item::Level(level) => {
+                self.level = *level;
+                self.held |= self.wrong == Wrong::SeesEveryPress && *level == self.stops_at && self.enabled;
+            }
             Item::Report(What::Level(level)) if self.wrong != Wrong::IgnoresReports => self.level = *level,
             _ => {}
         }
@@ -688,7 +826,17 @@ impl Model {
         }
         let stop_level = if self.wrong == Wrong::LowStopsAlways { Level::Low } else { self.stops_at };
         let pressed = self.level == stop_level || (self.level == Level::Open && self.wrong == Wrong::OpenStops);
-        self.held |= pressed && (self.enabled || self.wrong == Wrong::HoldsEveryStop) && self.wrong != Wrong::DoesNotHoldTheStop;
+        // The last command counts: a 0 that was taken at this point
+        if !pressed && self.command.is_some_and(|(on, _, taken)| !on && taken == now) {
+            self.held = false;
+        }
+        let holds = match self.wrong {
+            Wrong::HoldsEveryStop => true,
+            Wrong::DoesNotHoldTheStop => false,
+            Wrong::HoldsOnlyIfItWasEnabled => self.enabled,
+            _ => self.command.is_some_and(|(on, ..)| on) && !self.late,
+        };
+        self.held |= pressed && holds;
         self.stopped = pressed || self.held;
         self.enabled = self.command.is_some_and(|(on, ..)| on) && !self.stopped && !self.late;
         if self.wrong == Wrong::AddsBeforeTheRamp {
@@ -748,7 +896,7 @@ impl Model {
             wakes.push(Some((taken + self.timeout + more).max(self.next_point)));
         }
         if self.speed != self.target() && self.wrong != Wrong::ForgetsToWakeForTheRamp {
-            let points = (self.target() - self.speed).unsigned_abs().div_ceil(self.step.unsigned_abs());
+            let points = (self.target() - self.speed).unsigned_abs().div_ceil(self.step.unsigned_abs().max(1));
             wakes.push(Some(self.next_point + (points - 1) * MS));
         }
         if let Some(wake) = wakes.into_iter().flatten().min() {
@@ -777,9 +925,9 @@ impl Model {
 impl Part for Model {
     fn start(&mut self, start: &Start) -> Result<Turn, Refuse> {
         self.node = number(&start.settings["node_id"]) as u32;
-        self.timeout = number(&start.settings["command_timeout"]) as u64;
-        self.step = number(&start.settings["acceleration"]) * 1000;
-        self.replace = start.settings["replace"] == true.into();
+        for key in ["command_timeout", "acceleration", "replace"] {
+            self.set(key, &start.settings[key]).map_err(|why| Refuse::new(ME, why))?;
+        }
         let Some(Line::Signal(line)) = &start.ports["stop"].line else { panic!() };
         self.stops_at = if line.stops_at == Some(StopsAt::High) { Level::High } else { Level::Low };
         self.level = match line.pull {
@@ -842,7 +990,7 @@ fn a_right_drive_passes() {
 /// Each wrong drive is caught, by the rule that is there for it.
 #[test]
 fn every_wrong_drive_is_caught() {
-    let cases: [(Wrong, Rule); 28] = [
+    let cases: [(Wrong, Rule); 35] = [
         (Wrong::AddsBeforeTheRamp, stop),
         (Wrong::PassesTheTarget, ramp_to_its_target),
         (Wrong::TakesAtTheArrival, what_arrived_up_to_now),
@@ -853,6 +1001,13 @@ fn every_wrong_drive_is_caught() {
         (Wrong::HoldsTheTimeout, recovery),
         (Wrong::DoesNotHoldTheStop, stop),
         (Wrong::HoldsEveryStop, a_stop_that_met_nothing_is_not_held),
+        (Wrong::HoldsEveryStop, a_stop_is_held_before_it_turns),
+        (Wrong::HoldsOnlyIfItWasEnabled, a_stop_is_held_before_it_turns),
+        (Wrong::ZeroEndsItWhilePressed, a_zero_while_pressed_ends_nothing),
+        (Wrong::SeesEveryPress, a_press_between_two_points),
+        (Wrong::SettingsOfTheStart, settings_that_change),
+        (Wrong::RoundsTheStepDown, the_step_of_the_ramp),
+        (Wrong::StepCanBeZero, the_step_of_the_ramp),
         (Wrong::LowStopsAlways, the_level_that_stops),
         (Wrong::ForgetsItsPull, the_level_that_stops),
         (Wrong::IgnoresReports, a_level_that_the_link_reports),

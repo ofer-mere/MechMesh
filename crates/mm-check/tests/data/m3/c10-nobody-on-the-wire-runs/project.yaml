@@ -1,0 +1,19 @@
+format: 1
+kind: project
+name: p
+libraries: { lib: core }
+world: { start: "2026-06-01T10:00:00Z", seed: 1 }
+components:
+  a1: { type: lib/pwm-pair, way: none }
+  b1: { type: lib/pwm-pair, way: none }
+  a2: { type: lib/analog-pair, way: none }
+  b2: { type: lib/analog-pair, way: none }
+  a3: { type: lib/rc-signal-pair, way: none }
+  b3: { type: lib/rc-signal-pair, way: none }
+  a4: { type: lib/encoder-pair, way: none }
+  b4: { type: lib/encoder-pair, way: none }
+links:
+  w1: { cable: lib/strand, ports: [a1.out, b1.in] }
+  w2: { cable: lib/strand, ports: [a2.out, b2.in] }
+  w3: { cable: lib/strand, ports: [a3.out, b3.in] }
+  w4: { cable: lib/strand, ports: [a4.out, b4.in] }

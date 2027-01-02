@@ -15,19 +15,13 @@
    "type_name": "Holybro Pixhawk 6X on Pixhawk Baseboard v1",
    "summary": "Autopilot module on its first standard baseboard",
    "inside": null,
-   "body": "box",
+   "body": null,
    "copy_of": null,
    "way": {
-    "name": "sitl_own_physics",
-    "kind": "stepped"
+    "name": "none",
+    "kind": "left-out"
    },
-   "realism": {
-    "lowest": "behaviour",
-    "highest": "behaviour",
-    "aspects": [],
-    "checked": "not-checked",
-    "not_modelled": []
-   },
+   "realism": null,
    "invented": false,
    "settings": [
     {
@@ -923,15 +917,7 @@
    "lost_ends": []
   }
  ],
- "bodies": [
-  {
-   "path": "box",
-   "inside": null,
-   "motion": "moved",
-   "moved_by": "fc",
-   "attached_to": null
-  }
- ],
+ "bodies": [],
  "variants": [],
  "scenarios": [],
  "layout": {

@@ -64,7 +64,8 @@
         "pace": { "type": "number", "exclusiveMinimum": 0, "description": "Mode paced: 1 is real time, 2 is twice as fast" },
         "max_lag": { "$ref": "common.schema.json#/$defs/quantity", "description": "Mode real: further behind than this makes the run invalid" },
         "start_offset": { "$ref": "common.schema.json#/$defs/quantity", "description": "For every part without its own start_offset. 0ms: all start together" },
-        "freeze_limit": { "$ref": "common.schema.json#/$defs/quantity", "description": "Stop the run when a part gives no answer for this long, in real time" }
+        "freeze_limit": { "$ref": "common.schema.json#/$defs/quantity", "description": "Stop the run when a part gives no answer for this long, in real time" },
+        "script_reaction": { "$ref": "common.schema.json#/$defs/quantity", "default": "1ms", "description": "What a script asks for takes effect this long after the moment of which it was told. At least 1ns" }
       }
     },
     "bodies": { "$ref": "common.schema.json#/$defs/bodies" },
@@ -115,8 +116,8 @@
         "at": { "$ref": "common.schema.json#/$defs/quantity" },
         "set": { "$ref": "common.schema.json#/$defs/path" },
         "to": { "$ref": "common.schema.json#/$defs/value" },
-        "over": { "$ref": "common.schema.json#/$defs/quantity", "description": "Change gradually during this time, in 100 equal steps" },
-        "for": { "$ref": "common.schema.json#/$defs/quantity", "description": "Undo after this time" },
+        "over": { "$ref": "common.schema.json#/$defs/quantity", "description": "Change gradually during this time, in 100 equal steps. Step k comes at 'at' + k/100 of this time, and at 'at' itself nothing changes yet. The last step is exactly 'to'. Only for numbers" },
+        "for": { "$ref": "common.schema.json#/$defs/quantity", "description": "Undo after this time: back to the value just before the event, in one jump. Longer than 'over'" },
         "cut": { "$ref": "common.schema.json#/$defs/path" },
         "restore": { "$ref": "common.schema.json#/$defs/path" },
         "power_off": { "$ref": "common.schema.json#/$defs/path" },
@@ -138,6 +139,7 @@
     },
     "tests": { "type": "object", "propertyNames": { "$ref": "common.schema.json#/$defs/name" }, "additionalProperties": { "$ref": "#/$defs/test" } },
     "test": {
+      "description": "A test passes, fails or is invalid. Invalid: it could not be judged, because no look had a value or a test that it needs did not pass, or the run cannot be trusted. Invalid is not passed",
       "type": "object", "additionalProperties": false,
       "properties": {
         "check": { "$ref": "common.schema.json#/$defs/path" },
@@ -147,10 +149,12 @@
         "between": { "type": "array", "items": { "$ref": "common.schema.json#/$defs/scalar" }, "minItems": 2, "maxItems": 2 },
         "during": { "type": "array", "items": { "$ref": "common.schema.json#/$defs/quantity" }, "minItems": 2, "maxItems": 2 },
         "must": { "enum": ["always", "eventually", "at_end"], "default": "always" },
+        "change": { "const": true, "description": "Compare how much the value has changed since the start of 'during', not the value itself. Only for numbers, and it needs 'during'" },
+        "needs": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "common.schema.json#/$defs/name" }, "description": "Other tests. If one of them did not pass, this test is invalid. A test of a scenario can need one of the same scenario or of the project, a test of the project only one of the project" },
         "script": { "$ref": "common.schema.json#/$defs/text", "description": "Python file for a test that needs logic" }
       },
       "oneOf": [
-        { "required": ["script"], "maxProperties": 1 },
+        { "required": ["script"], "propertyNames": { "enum": ["script", "needs"] } },
         {
           "required": ["check"],
           "oneOf": [ { "required": ["equals"] }, { "required": ["not"] }, { "required": ["above"] }, { "required": ["below"] }, { "required": ["at_least"] }, { "required": ["at_most"] }, { "required": ["between"] } ]

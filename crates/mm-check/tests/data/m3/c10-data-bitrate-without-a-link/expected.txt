@@ -1,0 +1,2 @@
+# C10: only at a port that a link joins. This one goes nowhere.
+none

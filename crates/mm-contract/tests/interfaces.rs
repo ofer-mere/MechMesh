@@ -187,6 +187,13 @@ fn an_error_carries_nothing_else() {
     }
 }
 
+/// The user must see that the project is not at fault, and what the link said.
+#[test]
+fn a_change_that_is_refused_too_late_is_our_fault() {
+    let said = LinkError::ChangeRefused(ChangeError::new("a loss is from 0 to 1")).to_string();
+    assert_eq!(said, "this is a fault in MechMesh, not in the project: the link refuses a change that it had accepted before: a loss is from 0 to 1");
+}
+
 /// The judge has no table of units, so the size comes with the word. A size of 0 would be a division by 0.
 #[test]
 fn a_unit_brings_its_size() {

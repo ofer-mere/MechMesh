@@ -1,2 +1,2 @@
-# Design 5: three copies of a robot that brings its path. That was refused until now.
+# Three copies of a robot that brings its path. That was refused until now.
 none

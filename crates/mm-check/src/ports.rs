@@ -5,6 +5,7 @@ use crate::place::At;
 use crate::protocols::Protocols;
 use crate::report::Report;
 use crate::same::Same;
+use crate::stand_in::{read_mac, wrong_mac};
 use crate::values::map_weight;
 use crate::wording::{joined, names, show_or_none};
 use mm_types::{Decimal, Map, Value, with_article};
@@ -217,6 +218,9 @@ impl Checker {
         // The same words as the refusal of a run.
         if key == "stop_bits" && checked.as_decimal().is_some_and(|bits| !(bits * Decimal::TWO).fract().is_zero()) {
             return Err(format!("a serial port has 1, 1.5 or 2 stop bits, not {shown}"));
+        }
+        if key == "mac" && checked.as_str().and_then(read_mac).is_none() {
+            return Err(wrong_mac(&shown));
         }
         if key == "address" && port.has("addresses") && !lists.addresses(port).contains(&Same::of(&checked)) {
             return Err(format!("{shown} is not one of the addresses of this port"));

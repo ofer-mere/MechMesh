@@ -48,6 +48,9 @@ impl Served {
     fn call(&mut self, message: &ToPart) -> FromPart {
         let id = message.part();
         if let ToPart::Start(start) = message {
+            // A new life begins from nothing. The old part goes first, and what goes wrong there is not the fault of the new one
+            let old = self.part.take();
+            let _ = catch_unwind(AssertUnwindSafe(|| drop(old)));
             let mut part = match (self.make)(&self.behaviour) {
                 Ok(part) => part,
                 Err(why) => return FromPart::Refuse(Refuse::new(id, why)),

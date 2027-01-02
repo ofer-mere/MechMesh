@@ -1,0 +1,2 @@
+# C14: nothing could ever leave, and the run would stand still without a word. The sentence says what to do: to stop a link, cut it.
+error | * | ~project.yaml l | "cut"

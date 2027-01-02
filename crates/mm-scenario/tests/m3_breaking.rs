@@ -1,11 +1,11 @@
-//! The scenario that breaks every link: design of milestone 3, part 8.5.
+//! The scenario that breaks every link (`mechmesh test --break-links`).
 //!
 //! The links here have invented kinds and invented data under `break_test`: the code must know nothing else about them. The rules go through the whole
 //! chain (first pass, scenario, second pass), because nobody outside can make a `Generated`. Each runs on the product (not built yet), on a small right
 //! one of this file, and on wrong ones, of which each must be caught.
 //!
-//! **Readings (progress file of M3-W3, "For the lead"):** a link whose cut and repair is seen is compared from its value *before* the cut and before the
-//! repair, not from 50 ms after it, or no such link could ever pass. Every change that ends is one event with `for`.
+//! Ruled on 27 December 2026: a link whose cut and repair is seen is compared from its value at the end of the
+//! instant in which the window begins, not from 50 ms after it, or no such link could ever pass. Every change that ends is one event with `for`.
 
 use mm_contract::*;
 use mm_scenario::{Breaking, Quiet, StretchKind, TestOutcome, Values, generate};
@@ -203,6 +203,17 @@ fn the_windows(make: Make) {
     assert!(!made.not_broken[0].1.is_empty(), "it says why");
 }
 
+/// A link that never rises tells nothing about its rhythm: 1 s each, 3 s for the last. With a rise the gaps from 0 to the first and from the
+/// last to the end count too, so one rise gives at least 15 s: at 4 s the gaps are 4 and 6 s, at 5 s twice 5 s, at 10 s it is one of 10 s.
+fn windows_of_a_slow_rhythm(make: Make) {
+    for (at, long) in [(vec![], [1, 1, 3]), (vec![4], [18, 18, 20]), (vec![5], [15, 15, 17]), (vec![10], [30, 30, 32]), (vec![1, 8], [21, 21, 23])] {
+        let world = rising(&[("anchor", "passed", at.iter().map(|s| s * S).collect())]);
+        let made = first_pass(make, &system(vec![link("anchor", working(None))]), &world).made();
+        assert_eq!(made.stretches.iter().map(|(_, _, from, to)| (to - from) / S).collect::<Vec<_>>(), long, "it rises at {at:?} s");
+        assert_eq!(made.end, t((2 + long.iter().sum::<u64>()) * S));
+    }
+}
+
 /// Reads `3s`, `1500ms`, `1.5s` as ns.
 fn long(text: &str) -> u64 {
     let digits = text.trim_end_matches(char::is_alphabetic).trim();
@@ -310,13 +321,31 @@ fn the_first_moments(make: Make) {
     assert_eq!(anchor(make, halves(&[]), passed), Failed, "60 ms after the cut");
 }
 
+/// What rises in the very instant of a cut or a repair has its cause before it, so it belongs to the window that ends there.
+fn a_rise_in_the_instant_of_the_cut(make: Make) {
+    let only = |at: u64| [halves(&[CUT, 5000..8000]), vec![at]].concat();
+    assert_eq!(anchor(make, halves(&[]), only(8000)), Passed, "the only one of the window before the cut");
+    assert_eq!(anchor(make, halves(&[]), [halves(&[CUT]), vec![11000]].concat()), Failed, "in the instant of the repair: it came through the cut link");
+}
+
+/// Something is offered and nothing ever arrives: it does not work even whole, so it has failed, also if the first pass saw nothing or one rise only.
+fn nothing_ever_arrives(make: Make) {
+    for before in [vec![], vec![5 * S]] {
+        let sent = |to| ("anchor", "sent", every(100 * MS, 100 * MS, to));
+        let second = first_pass(make, &system(vec![link("anchor", working(None))]), &rising(&[sent(10 * S), ("anchor", "passed", before.clone())]));
+        let end = second.made().end.ns();
+        let outcomes = second_pass(second, &rising(&[sent(end)]));
+        assert_eq!(outcomes.iter().map(|o| o.record.result).collect::<Vec<_>>(), [Failed], "the first pass saw {before:?}");
+    }
+}
+
 /// **A link on which nothing was offered is never called broken**, also not if it was only in one window; and it did not pass either.
 fn nothing_was_offered(make: Make) {
     assert_eq!(anchor(make, vec![], vec![]), Invalid);
     for silent in [2000..5000, 5000..8000, CUT, 11000..16000] {
         assert_eq!(anchor(make, halves(std::slice::from_ref(&silent)), halves(&[CUT, silent.clone()])), Invalid, "nothing was sent from {silent:?}");
     }
-    // Nothing in the first pass either: no matter how long the windows are then
+    // Nothing in the first pass either
     let second = first_pass(make, &system(vec![link("anchor", working(None))]), &rising(&[]));
     assert_eq!(second_pass(second, &rising(&[])).iter().map(|o| o.record.result).collect::<Vec<_>>(), [Invalid]);
 }
@@ -337,6 +366,10 @@ fn a_wire_whose_cut_is_seen(make: Make) {
     assert_eq!(result(&[cut]), Failed);
     assert_eq!(result(&[repaired]), Failed);
     assert_eq!(result(&[2500 * MS]), Invalid, "a change before the cut shows nothing");
+    // In the instants themselves: the first belongs to the window before the cut, the second to that of the cut
+    assert_eq!(result(&[3200 * MS]), Invalid);
+    assert_eq!(result(&[3200 * MS, repaired]), Failed, "the cut was not seen");
+    assert_eq!(result(&[3200 * MS, 4400 * MS]), Failed, "the repair was not seen");
 }
 
 /// One result for each link that was broken, by name; the one that cannot be broken has none.
@@ -350,8 +383,20 @@ fn a_result_for_each_link(make: Make) {
     assert_eq!(results, [("anchor", Failed), ("boat", Failed), ("chain", Invalid), ("dock", Failed), ("ferry", Failed)]);
 }
 
-const RULES: [Rule; 9] =
-    [the_windows, the_events, always_the_same, the_moments_to_look, a_link_that_works, the_first_moments, nothing_was_offered, a_wire_whose_cut_is_seen, a_result_for_each_link];
+const RULES: [Rule; 12] = [
+    the_windows,
+    windows_of_a_slow_rhythm,
+    a_rise_in_the_instant_of_the_cut,
+    nothing_ever_arrives,
+    the_events,
+    always_the_same,
+    the_moments_to_look,
+    a_link_that_works,
+    the_first_moments,
+    nothing_was_offered,
+    a_wire_whose_cut_is_seen,
+    a_result_for_each_link,
+];
 
 mod product {
     use super::*;
@@ -401,6 +446,21 @@ mod product {
     #[ignore = "waits for W8a"]
     fn the_windows() {
         super::the_windows(&real);
+    }
+    #[test]
+    #[ignore = "waits for W8a"]
+    fn windows_of_a_slow_rhythm() {
+        super::windows_of_a_slow_rhythm(&real);
+    }
+    #[test]
+    #[ignore = "waits for W8a"]
+    fn a_rise_in_the_instant_of_the_cut() {
+        super::a_rise_in_the_instant_of_the_cut(&real);
+    }
+    #[test]
+    #[ignore = "waits for W8a"]
+    fn nothing_ever_arrives() {
+        super::nothing_ever_arrives(&real);
     }
     #[test]
     #[ignore = "waits for W8a"]
@@ -463,6 +523,11 @@ enum Wrong {
     TakesARiseInTheCut,
     WiresFrom50MsOn,
     OneRiseIsEnough,
+    SilenceIsALongGap,
+    OneRiseIsNoRhythm,
+    OnlyBetweenTwoRises,
+    BelongsToTheWindowAfter,
+    QuietPassDecides,
 }
 
 struct ModelFirst {
@@ -475,6 +540,8 @@ struct ModelFirst {
 struct ModelSecond {
     wrong: Wrong,
     made: Made,
+    /// The links that rose less than twice in the first pass.
+    slow: Vec<String>,
     /// For each stretch: the last (shows, sent) before it, the first from 50 ms on, the last in it.
     seen: Vec<[Option<(i64, i64)>; 3]>,
 }
@@ -491,8 +558,10 @@ impl First for ModelFirst {
         for (link, seen) in self.links.iter().zip(&mut self.seen) {
             let Some(b) = &link.break_test else { continue };
             let n = count(now, &link.name, &b.shows);
-            if n > seen.0 || t.ns() == Quiet::LENGTH_NS {
-                *seen = (n, t.ns(), seen.2.max(t.ns() - seen.1), seen.3 + 1);
+            let ends = t.ns() == Quiet::LENGTH_NS;
+            if n > seen.0 || ends {
+                let counts = self.wrong != Wrong::OnlyBetweenTwoRises || (seen.3 > 0 && n > seen.0);
+                *seen = (n, t.ns(), seen.2.max(if counts { t.ns() - seen.1 } else { 0 }), seen.3 + u64::from(n > seen.0));
             }
         }
     }
@@ -509,6 +578,8 @@ impl First for ModelFirst {
                 continue;
             };
             let gap = if wrong == Wrong::TheMeanGap { Quiet::LENGTH_NS / seen.3.max(1) } else { seen.2 };
+            let none = if wrong == Wrong::OneRiseIsNoRhythm { seen.3 < 2 } else { seen.3 == 0 };
+            let gap = if none && wrong != Wrong::SilenceIsALongGap { 0 } else { gap };
             let window = if wrong == Wrong::WindowsOfOneSecond { S } else { (3 * gap).max(S) };
             let event = |at: u64, verb: Verb, words: &[(&str, &str)]| {
                 let mut written: BTreeMap<String, String> = words.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect();
@@ -551,7 +622,8 @@ impl First for ModelFirst {
         }
         made.end = t(at);
         let seen = made.stretches.iter().map(|_| [None; 3]).collect();
-        Box::new(ModelSecond { wrong, made, seen })
+        let slow = self.links.iter().zip(&self.seen).filter(|(_, seen)| seen.3 < 2).map(|(link, _)| link.name.clone()).collect();
+        Box::new(ModelSecond { wrong, made, slow, seen })
     }
 }
 
@@ -577,10 +649,11 @@ impl Second for ModelSecond {
         let delay = self.delay();
         for (((link, _, from, to), (shows, _)), seen) in self.made.stretches.iter().zip(&self.made.shows).zip(&mut self.seen) {
             let values = (count(now, link, shows), count(now, link, "sent"));
-            if t.ns() <= *from {
+            let late = u64::from(self.wrong == Wrong::BelongsToTheWindowAfter);
+            if t.ns() + late <= *from {
                 seen[0] = Some(values);
             }
-            if t.ns() >= from + delay && t.ns() <= *to {
+            if t.ns() >= from + delay && t.ns() + late <= *to {
                 seen[1].get_or_insert(values);
                 seen[2] = Some(values);
             }
@@ -611,6 +684,7 @@ impl Second for ModelSecond {
                 };
             }
             match self.wrong {
+                Wrong::QuietPassDecides if self.slow.contains(name) => return Invalid,
                 Wrong::CallsSilenceBroken => {}
                 Wrong::CallsSilencePassed if silent => return Passed,
                 _ if silent => return Invalid,
@@ -636,7 +710,7 @@ fn a_right_one_passes() {
 
 #[test]
 fn every_wrong_one_is_caught() {
-    let cases: [(Wrong, Rule); 14] = [
+    let cases: [(Wrong, Rule); 20] = [
         (Wrong::WindowsOfOneSecond, the_windows),
         (Wrong::TheMeanGap, the_windows),
         (Wrong::NoLongerRepair, the_windows),
@@ -651,6 +725,12 @@ fn every_wrong_one_is_caught() {
         (Wrong::TakesARiseInTheCut, a_link_that_works),
         (Wrong::WiresFrom50MsOn, a_wire_whose_cut_is_seen),
         (Wrong::OneRiseIsEnough, a_wire_whose_cut_is_seen),
+        (Wrong::SilenceIsALongGap, windows_of_a_slow_rhythm),
+        (Wrong::OneRiseIsNoRhythm, windows_of_a_slow_rhythm),
+        (Wrong::OnlyBetweenTwoRises, windows_of_a_slow_rhythm),
+        (Wrong::BelongsToTheWindowAfter, a_rise_in_the_instant_of_the_cut),
+        (Wrong::BelongsToTheWindowAfter, a_wire_whose_cut_is_seen),
+        (Wrong::QuietPassDecides, nothing_ever_arrives),
     ];
     for (wrong, rule) in cases {
         let caught = std::panic::catch_unwind(|| rule(&model(wrong))).is_err();

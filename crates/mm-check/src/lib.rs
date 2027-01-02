@@ -8,8 +8,10 @@ pub mod addresses;
 mod air;
 mod bodies;
 pub mod checker;
+mod circles;
 pub mod definition;
 pub mod edit;
+pub mod events;
 pub mod evidence;
 pub mod files;
 mod fit;
@@ -39,6 +41,8 @@ pub mod report;
 pub mod rules;
 mod same;
 mod scenarios;
+mod signals;
+mod stand_in;
 pub mod system;
 #[cfg(test)]
 mod testing;
@@ -48,6 +52,7 @@ pub mod view;
 mod wiring;
 pub mod wording;
 pub mod work;
+mod written_path;
 mod written_units;
 
 pub use checker::{Checker, Places, resolve};

@@ -656,6 +656,20 @@
           "most": null,
           "choices": [],
           "needed": false
+        },
+        {
+          "key": [
+            "time",
+            "script_reaction"
+          ],
+          "help": "What a script asks for takes effect this long after the moment of which it was told. At least 1ns",
+          "kind": "quantity",
+          "unit": "s",
+          "default": "1ms",
+          "least": null,
+          "most": null,
+          "choices": [],
+          "needed": false
         }
       ],
       "body": [
@@ -996,6 +1010,22 @@
         },
         {
           "key": [
+            "stops_at"
+          ],
+          "help": "This input stops something, and at this level",
+          "kind": "choice",
+          "unit": null,
+          "default": null,
+          "least": null,
+          "most": null,
+          "choices": [
+            "low",
+            "high"
+          ],
+          "needed": false
+        },
+        {
+          "key": [
             "select"
           ],
           "help": null,
@@ -1266,7 +1296,7 @@
           "key": [
             "send_queue"
           ],
-          "help": "Number and unit without a space, for example 100ms",
+          "help": "How much can wait here, the piece on the wire included. A CAN frame counts as 16 bytes",
           "kind": "quantity",
           "unit": "B",
           "default": null,

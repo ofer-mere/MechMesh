@@ -96,7 +96,7 @@ pub struct Start {
     pub payload: Option<Payload>,
     /// What the engine has to tell the part before it does anything, in this order: at the first start the events of time 0, because a part
     /// gets no `advance` at 0; at a later one everything that is **different now** from the beginning of the run, each thing once, in the order
-    /// in which it was last changed. A plug that was pulled and is inside again is not in it, and neither is a value that `for` has set back.
+    /// in which it was last changed. The beginning is what [`Present`](crate::Present) says; a plug begins inside. A plug that was pulled and is inside again is not in it, and neither is a value that `for` has set back.
     /// Left out if empty.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub changes: Vec<Change>,

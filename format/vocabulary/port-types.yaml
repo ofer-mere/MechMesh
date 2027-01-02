@@ -50,6 +50,7 @@ port_settings:
   level: { type: voltage, fixed_in_run: true }   # signal voltage. Compared with level_rules
   accepts_level: { type: voltages, fixed_in_run: true }   # an input: lowest and highest signal voltage it may get
   pull: { type: choice, choices: [up, down], fixed_in_run: true }   # what an open wire reads as
+  stops_at: { type: choice, choices: [low, high], fixed_in_run: true }   # an input that stops something, and at which level
   select: { type: whole, min: 0, rule: differ }   # SPI target: which select line of the controller
   clock: { type: frequency, min: 0Hz }           # what an I2C or SPI controller uses
   max_clock: { type: frequency, min: 0Hz }       # the highest clock this part can follow
@@ -67,7 +68,7 @@ port_settings:
   stop_bits: { type: number, min: 1, max: 2, rule: match, if_missing: 1 }
   flow_control: { type: choice, choices: [none, rts-cts, xon-xoff], rule: match, if_missing: none }
   # Waiting lines, timers and wires at the end belong to the port, not to the link.
-  send_queue: { type: data-size, min: 0B }
+  send_queue: { type: data-size, min: 0B }      # the piece on the wire counts too. A CAN frame counts as 16 bytes, whatever it holds
   receive_buffer: { type: data-size, min: 0B }
   timeout: { type: time, min: 0s }              # this side gives up after that time
   answer_delay: { type: time, min: 0s }         # this side needs that time before it answers. It starts when the part knows that
@@ -118,7 +119,7 @@ types:
   1000base-sx: { class: frames, rate: 1Gbit/s, medium: ethernet-fiber, settings: [address, mac, gateway, protocol, device, send_queue, receive_buffer, sends] }
   i2c: { class: transaction, medium: i2c, needs: [level], pins: 2, roles: [controller, target], settings: [level, address, clock, max_clock, device, timeout, answer_delay] }
   spi: { class: transaction, medium: spi, needs: [level], pins: 4, roles: [controller, target], settings: [level, select, clock, max_clock, device, timeout, answer_delay] }
-  gpio: { class: signal, medium: signal, needs: [level], pins: 1, roles: [output, input, both], settings: [level, accepts_level, pull, device] }
+  gpio: { class: signal, medium: signal, needs: [level], pins: 1, roles: [output, input, both], settings: [level, accepts_level, pull, stops_at, device] }
   pwm: { class: signal, medium: signal, needs: [level], pins: 1, roles: [output, input], settings: [level, accepts_level] }
   # The level of an analog port is the highest voltage it gives or can measure.
   analog: { class: signal, medium: analog, needs: [level], pins: 1, roles: [output, input], settings: [level, accepts_level] }
@@ -210,6 +211,8 @@ link_outputs:
 
 # Faults with a common name and unit. A link type lists the ones it has and says
 # what they mean there. Only "cut" exists on every link, without being listed.
+# A bus that sends a damaged frame again has no "loss" but a fault of its own, such as "disturbed" of a CAN bus. The seed
+# draws it once for each attempt, so a frame that is sent again can be damaged again.
 conditions:
   delay: { type: time, min: 0s }
   jitter: { type: time, min: 0s }
@@ -260,6 +263,8 @@ body_faults:
 
 # What a test can ask about a body. Not x, y, z: a bare y is a boolean in
 # some YAML parsers.
+# Between two points of a written path everything goes straight in numbers, angles too: from 350 to 370 degrees turns by
+# 20, and from 350 to 10 turns back by 340.
 body_outputs:
   east: { type: length }
   north: { type: length }

@@ -3,8 +3,8 @@
  "file": "examples/broken/55-shared-pins.yaml",
  "counts": {
   "error": 1,
-  "warning": 2,
-  "not-checked": 2,
+  "warning": 1,
+  "not-checked": 0,
   "placeholder": 1,
   "notice": 1,
   "accepted": 0
@@ -50,48 +50,9 @@
    }
   },
   {
-   "level": "warning",
-   "rule": "built-in-physics",
-   "text": "moves its body with physics inside its own program. A fault in a motor, battery or bus on the canvas will not change the motion",
-   "file": "examples/broken/55-shared-pins.yaml",
-   "line": null,
-   "variant": null,
-   "place": "fc",
-   "on": {
-    "kind": "part",
-    "path": "fc"
-   }
-  },
-  {
-   "level": "not-checked",
-   "rule": "world-value",
-   "text": "measures the magnetic field, but neither world.origin nor world.magnetic_field is given",
-   "file": "examples/broken/55-shared-pins.yaml",
-   "line": null,
-   "variant": null,
-   "place": "fc",
-   "on": {
-    "kind": "part",
-    "path": "fc"
-   }
-  },
-  {
-   "level": "not-checked",
-   "rule": "world-value",
-   "text": "measures pressure of the air, but world.pressure is not given",
-   "file": "examples/broken/55-shared-pins.yaml",
-   "line": null,
-   "variant": null,
-   "place": "fc",
-   "on": {
-    "kind": "part",
-    "path": "fc"
-   }
-  },
-  {
    "level": "notice",
    "rule": "cannot-run-yet",
-   "text": "can be checked, but not run: the code of 1 parts and 2 links does not exist yet (ardupilot-sitl, signal-wire)",
+   "text": "can be checked, but not run: the code of 2 links does not exist yet (signal-wire)",
    "file": "examples/broken/55-shared-pins.yaml",
    "line": null,
    "variant": null,
