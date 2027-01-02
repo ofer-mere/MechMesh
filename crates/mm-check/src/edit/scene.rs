@@ -18,6 +18,9 @@ use std::path::{Path, PathBuf};
 
 /// The first layout file, up to the places.
 const NEW_LAYOUT: &str = "# Where the boxes sit in the app. Nothing else depends on this file.\nformat: 1\nkind: layout\n";
+/// The end of the note about a drawing that was given up. It is true only for who keeps the answer of the change: the
+/// app does, and so does `--json`. The command line in words keeps nothing and says so in its own words.
+pub const UNDO_BRINGS_IT_BACK: &str = " Undo brings it back.";
 const LAYOUT_ORDER: [&str; 6] = ["format", "kind", "components", "links", "notes", "view"];
 
 /// The top-level keys of a project in the order of the schema.
@@ -298,7 +301,7 @@ impl<'c> Scene<'c> {
     /// Put an empty drawing in the place of a layout file that cannot be read. Returns the note about it.
     pub(super) fn give_up_layout(&mut self) -> Result<Option<String>, Stop> {
         let Err(why) = &self.layout else { return Ok(None) };
-        let note = format!("The old {} could not be read: {why}. Undo brings it back.", self.layout_name());
+        let note = format!("The old {} could not be read: {why}.{UNDO_BRINGS_IT_BACK}", self.layout_name());
         let mut open = self.old_layout(why)?;
         open.splices.push(Splice { at: 0, old: open.text.take().unwrap_or_default(), new: NEW_LAYOUT.to_string() });
         open.take(Some(NEW_LAYOUT.to_string())).map_err(Stop::Failed)?;
