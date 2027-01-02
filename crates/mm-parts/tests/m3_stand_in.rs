@@ -383,7 +383,6 @@ mod product {
         super::asked_in_the_instant_of_an_end(&real);
     }
     #[test]
-    #[ignore = "waits for W6"]
     fn the_plug_moves_in_the_instant_of_an_end() {
         super::the_plug_moves_in_the_instant_of_an_end(&real);
     }

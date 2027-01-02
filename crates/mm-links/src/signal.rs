@@ -473,6 +473,17 @@ mod tests {
         assert_eq!(said, ["1000 b.in high", "6000 b.in says low", "10100 b.in lost"]);
     }
 
+    /// A part that starts again knows nothing, so the wire tells it what it sees, also if that is what it saw last. A plug pulled in the same instant
+    /// takes that word away neither before nor behind.
+    #[test]
+    fn the_power_comes_and_the_plug_goes_in_one_instant() {
+        let (on, out) = (|| power("b.in", true), || plug("b.in", false));
+        for both in [[on(), out()], [out(), on()]] {
+            let list = [(5000, power("b.in", false))].into_iter().chain(both.map(|what| (9000, what))).collect();
+            assert_eq!(heard(list), ["10000 b.in says low"]);
+        }
+    }
+
     /// A level that was on its way when the plug of the reader was pulled is lost, also if the plug is back. The wire tells it when it
     /// would have arrived, and before that only what the reader can see.
     #[test]
