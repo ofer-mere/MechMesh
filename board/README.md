@@ -23,10 +23,12 @@ kernel is under GPL-2.0; its complete source is the official release that `build
 | File | Fingerprint |
 |---|---|
 | `linux` (6.18.71) | `97997d65dfd905f521898ea5c5079f0858cd11cbc5b4678d030339cbdaf40825` |
-| `noise.so` | `5a0aca39331331ddf4e0866d405f1384b51a1ad58f1f266b2b888704caec452f` |
+| `noise.so` | `9bc17dff7e2b01d525fc207a24b2625d78b4b159446b9ff52af27abec4e39a89` |
 | the complete settings | `223639529f41c8afdb0878a970de080aa2c8ee286e0d677477b465474363cbdf` |
 
-Three builds in three new containers gave these, byte for byte; the third ran `build.sh` from this repository from start to end.
+The kernel and the settings came out the same, byte for byte, in every build so far, each in a new container. For the
+first one the library was compiled by hand with the same command. `noise.so` is new since 2 January 2027: two builds of
+`build.sh` from start to end gave it, on a cloud machine [measured].
 Another build folder gave another kernel [measured].
 
 **The settings are frozen since 27 December 2026.** On this kernel, with the library as it was then (`5a0aca39...c452f`),
