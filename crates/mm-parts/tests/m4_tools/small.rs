@@ -51,6 +51,16 @@ pub trait Block {
     fn tcp_state(&self, id: usize) -> State;
     /// Nothing more to send. What was written before still goes out.
     fn close(&mut self, id: usize);
+    /// Whether a packet for this address leaves at once. If not, the block asks for the station, once a second until it answers.
+    fn reaches(&mut self, to: Ip) -> bool;
+    /// How many bytes of this side the other one has not confirmed, sent or not.
+    fn unconfirmed(&self, id: usize) -> usize;
+    /// When the other side last said something.
+    fn heard(&self, id: usize) -> u64;
+    /// Asks a silent partner whether it is still there: a segment that it must answer, because its number is an old one.
+    fn ask(&mut self, id: usize);
+    /// Ends a connection at once, with a reset. What was not sent is thrown away.
+    fn end(&mut self, id: usize);
     /// At the end of each turn: what leaves now, and when it wants to be woken.
     fn turn(&mut self, now: u64) -> (Vec<Vec<u8>>, Option<u64>);
     fn dropped(&self) -> Drops;
@@ -112,6 +122,13 @@ pub enum Wrong {
     CountsOnlyTheFourth,
     GivesUpTcp,
     AsksForTheClosed,
+    ReachesEverybody,
+    AsksOnlyOnce,
+    CountsOnlyUnsent,
+    HearsOnlyData,
+    AsksWithANewNumber,
+    EndsLikeAClose,
+    EndsInSilence,
 }
 
 const MOST: usize = 1460;
@@ -429,7 +446,9 @@ impl Small {
         let first = self.first_number(id);
         let now = self.now;
         let tcp = &mut self.tcp[id];
-        tcp.heard = now;
+        if wrong != Wrong::HearsOnlyData || !data.is_empty() {
+            tcp.heard = now;
+        }
         if syn && matches!(tcp.state, Phase::Listens | Phase::Asked) {
             tcp.takes = if wrong == Wrong::LargeForAll { MOST } else { takes.min(MOST) };
         }
@@ -547,42 +566,9 @@ impl Small {
             }
         }
     }
-    /// Asks a silent partner whether it is still there: a segment that it must answer, because its number is an old one.
-    pub fn ask(&mut self, id: usize) {
-        let tcp = &self.tcp[id];
-        let packet = segment((self.me.0, tcp.local), tcp.peer.unwrap(), ACK, tcp.una.wrapping_sub(1), tcp.expects, tcp.told as u16, &[]);
-        self.send(packet);
-    }
-    /// Ends a connection at once, with a reset.
-    pub fn end(&mut self, id: usize) {
-        let tcp = &mut self.tcp[id];
-        let waits = matches!(tcp.state, Phase::Listens | Phase::Asked | Phase::Over);
-        tcp.state = Phase::Over;
-        let packet = tcp.peer.map(|peer| segment((self.me.0, tcp.local), peer, RST | ACK, tcp.most, tcp.expects, 0, &[]));
-        if let Some(packet) = packet.filter(|_| !waits) {
-            self.send(packet);
-        }
-    }
-    /// How many bytes of this side the other one has not confirmed, sent or not.
-    pub fn unconfirmed(&self, id: usize) -> usize {
-        self.tcp[id].data.len()
-    }
-    /// When the other side last said something.
-    pub fn heard(&self, id: usize) -> u64 {
-        self.tcp[id].heard
-    }
     /// The other side has closed, whether or not everything was read.
     pub fn they_closed(&self, id: usize) -> bool {
         self.tcp[id].they_closed
-    }
-    /// Whether a packet for this address leaves at once. If not, it asks for the station until an answer comes.
-    pub fn reaches(&mut self, to: Ip) -> bool {
-        let hop = self.hop(to);
-        let known = self.known.get(&hop).is_some_and(|(_, until)| *until > self.now);
-        if !known {
-            self.waits.entry(hop).or_default().held = true;
-        }
-        known
     }
     fn first_number(&self, id: usize) -> u32 {
         if self.wrong == Wrong::FirstNumberIsFixed {
@@ -789,6 +775,46 @@ impl Block for Small {
             tcp.data.truncate(tcp.next.wrapping_sub(tcp.una) as usize);
         }
         tcp.closing = true;
+    }
+    fn ask(&mut self, id: usize) {
+        let tcp = &self.tcp[id];
+        let packet = segment(
+            (self.me.0, tcp.local),
+            tcp.peer.unwrap(),
+            ACK,
+            if self.wrong == Wrong::AsksWithANewNumber { tcp.most } else { tcp.una.wrapping_sub(1) },
+            tcp.expects,
+            tcp.told as u16,
+            &[],
+        );
+        self.send(packet);
+    }
+    fn end(&mut self, id: usize) {
+        if self.wrong == Wrong::EndsLikeAClose {
+            return self.close(id);
+        }
+        let tcp = &mut self.tcp[id];
+        let waits = matches!(tcp.state, Phase::Listens | Phase::Asked | Phase::Over);
+        tcp.state = Phase::Over;
+        let packet = tcp.peer.map(|peer| segment((self.me.0, tcp.local), peer, RST | ACK, tcp.most, tcp.expects, 0, &[]));
+        if let Some(packet) = packet.filter(|_| !waits && self.wrong != Wrong::EndsInSilence) {
+            self.send(packet);
+        }
+    }
+    fn unconfirmed(&self, id: usize) -> usize {
+        let tcp = &self.tcp[id];
+        tcp.data.len() - if self.wrong == Wrong::CountsOnlyUnsent { tcp.next.wrapping_sub(tcp.una) as usize } else { 0 }
+    }
+    fn heard(&self, id: usize) -> u64 {
+        self.tcp[id].heard
+    }
+    fn reaches(&mut self, to: Ip) -> bool {
+        let hop = self.hop(to);
+        let known = self.known.get(&hop).is_some_and(|(_, until)| *until > self.now);
+        if !known {
+            self.waits.entry(hop).or_default().held = self.wrong != Wrong::AsksOnlyOnce;
+        }
+        known || self.wrong == Wrong::ReachesEverybody
     }
     fn turn(&mut self, now: u64) -> (Vec<Vec<u8>>, Option<u64>) {
         self.now = now;

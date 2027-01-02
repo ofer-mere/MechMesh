@@ -12,6 +12,9 @@
 //! - **Four faults of that library** must not show: two sides that both send never lock; "no room" that confirms nothing does not end the sending; an absent
 //!   partner does not hide a present one; data that was not read stays after both sides closed.
 //!
+//! - **For a part that answers for what it keeps,** as the serial bridge: whether a station is there, what is not confirmed, when the other side last said
+//!   something, a question whether it is still there, and an end at once.
+//!
 //! The expected bytes are written from RFC 768, 791, 792, 826, 1122 and 9293.
 //!
 //! **Not judged, because the rules do not say it:** how long a packet waits that comes while the block already asks for that station; how often a closed port
@@ -647,6 +650,69 @@ fn a_connection_goes_on_asking(make: MakeBlock) {
     assert!(rig.questions().len() <= 30, "{} questions for a connection that is over", rig.questions().len());
 }
 
+/// Who keeps what it wants to send asks first whether the station is there. If not, the block asks for it once a second until it answers, and nothing is lost or
+/// counted. From then on a packet leaves at once, without a question.
+fn is_the_station_there(make: MakeBlock) {
+    let mut rig = Rig::cold(make, 1);
+    let port = rig.block.udp(US_UDP.1).unwrap();
+    assert!(!rig.program(S, |block| block.reaches(PEER.0) && block.reaches(ABSENT)), "nobody has answered yet");
+    assert!(!rig.program(S + MS, |block| block.reaches(ABSENT)));
+    rig.until(10 * S - 1);
+    let asked = |rig: &Rig, whom: Ip| rig.questions().iter().filter(|(_, ip)| *ip == whom).map(|(at, _)| *at).collect::<Vec<_>>();
+    assert_eq!(asked(&rig, PEER.0), [S]);
+    let late = asked(&rig, ABSENT);
+    assert!(late.len() == 9 && late.windows(2).all(|two| two[1] - two[0] == S), "{late:?}");
+    rig.give(10 * S, arp(false, (ABSENT, [2, 0, 0, 0, 7, 99]), ME));
+    rig.sent.clear();
+    assert!(rig.program(20 * S, |block| block.reaches(ABSENT) && block.reaches(PEER.0)));
+    rig.program(20 * S, |block| block.udp_send(port, (ABSENT, 5000), b"x"));
+    rig.until(30 * S);
+    assert_eq!((rig.packets().len(), rig.questions(), rig.block.dropped()), (1, vec![], Drops::default()));
+}
+
+/// What was written and not confirmed, whether or not it was sent: 3,000 bytes, and the window of the peer is 2,000. And when the peer last said something, a
+/// confirmation without data too.
+fn what_is_not_confirmed(make: MakeBlock) {
+    let mut rig = Rig::new(make);
+    let (id, ours) = rig.opened(S, 500, 2_000);
+    assert_eq!((rig.block.unconfirmed(id), rig.block.heard(id)), (0, S + 2 * MS));
+    assert_eq!(rig.program(2 * S, |block| block.tcp_write(id, &bytes(3_000, 1))), 3_000);
+    assert_eq!((rig.block.unconfirmed(id), rig.block.heard(id)), (3_000, S + 2 * MS));
+    let confirms = |bytes: u32| segment(THEM, US_TCP, ACK, 501, ours.wrapping_add(1 + bytes), 2_000, &[]);
+    rig.packet(2 * S + MS, &confirms(1_460));
+    assert_eq!((rig.block.unconfirmed(id), rig.block.heard(id)), (1_540, 2 * S + MS));
+    rig.packet(2 * S + 2 * MS, &confirms(3_000));
+    assert_eq!((rig.block.unconfirmed(id), rig.block.heard(id)), (0, 2 * S + 2 * MS));
+}
+
+/// Nothing was said for a while. The question is one segment with the number before the next one: the peer has that byte already, so it must answer (RFC 9293,
+/// 3.8.4). One byte in it is allowed. The answer counts as a word of the peer and changes nothing else.
+fn are_you_still_there(make: MakeBlock) {
+    let mut rig = Rig::new(make);
+    let (id, ours) = rig.opened(S, 500, 2_000);
+    rig.program(30 * S, |block| block.ask(id));
+    rig.until(30 * S + MS);
+    let said = rig.segments();
+    let [(_, question)] = &said[..] else { panic!("one segment: {said:?}") };
+    assert_eq!((question.to, question.flags & !8, question.seq, question.ack, question.data.len() <= 1), (THEM, ACK, ours, 501, true));
+    assert_eq!(rig.block.heard(id), S + 2 * MS);
+    rig.packet(30 * S + 2 * MS, &segment(THEM, US_TCP, ACK, 501, ours.wrapping_add(1), 2_000, &[]));
+    assert_eq!((rig.block.heard(id), rig.block.tcp_state(id), rig.segments()), (30 * S + 2 * MS, State::Open, vec![]));
+}
+
+/// An end at once: one reset with the next number, so that the peer believes it. What was not confirmed is never sent again.
+fn an_end_at_once(make: MakeBlock) {
+    let mut rig = Rig::new(make);
+    let (id, ours) = rig.opened(S, 500, 2_000);
+    rig.program(2 * S, |block| block.tcp_write(id, b"never confirmed"));
+    rig.segments();
+    rig.program(2 * S + MS, |block| block.end(id));
+    assert_eq!(rig.block.tcp_state(id), State::Over);
+    rig.until(200 * S);
+    let said: Vec<_> = rig.segments().into_iter().map(|(at, said)| (at, said.flags & RST, said.seq, said.data)).collect();
+    assert_eq!(said, [(2 * S + MS, RST, ours.wrapping_add(16), vec![])]);
+}
+
 /// A partner that is absent costs about one frame and one turn a second, no more. When it is there at last, the connection opens within 2 s.
 fn a_silent_partner(make: MakeBlock) {
     let mut rig = Rig::cold(make, 1);
@@ -836,6 +902,10 @@ m4_checks![
     an_absent_one_hides_nobody,
     an_absent_station_costs_three_questions,
     a_connection_goes_on_asking,
+    is_the_station_there,
+    what_is_not_confirmed,
+    are_you_still_there,
+    an_end_at_once,
     a_silent_partner,
     an_opening_from_nowhere,
     many_broken_frames,
@@ -902,6 +972,13 @@ fn every_check_can_be_passed_and_finds_its_wrong_block() {
         CountsOnlyTheFourth: an_absent_station_costs_three_questions;
         GivesUpTcp: a_connection_goes_on_asking;
         AsksForTheClosed: a_connection_goes_on_asking;
+        ReachesEverybody: is_the_station_there;
+        AsksOnlyOnce: is_the_station_there;
+        CountsOnlyUnsent: what_is_not_confirmed;
+        HearsOnlyData: what_is_not_confirmed, are_you_still_there;
+        AsksWithANewNumber: are_you_still_there;
+        EndsLikeAClose: an_end_at_once;
+        EndsInSilence: an_end_at_once;
         WakesInThePast: it_waits_twice_as_long_each_time, a_silent_partner;
     ];
     let names: Vec<_> = CHECKS.iter().map(|(name, _)| *name).collect();
