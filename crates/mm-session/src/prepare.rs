@@ -42,7 +42,7 @@ pub struct Prepared {
     pub(crate) bodies: Bodies,
     pub(crate) links: Vec<Box<dyn Link>>,
     pub(crate) launches: BTreeMap<PartId, Launch>,
-    /// What each part that runs can put out, as its definition lists it.
+    /// What each part that runs can put out. Anything else breaks the contract.
     pub(crate) outputs: Outputs,
     pub(crate) limits: Limits,
     /// The speed that the project asks for.
@@ -155,7 +155,8 @@ impl Read {
         for test in made.tests.iter().filter(|test| !matches!(test.how, How::Look { .. })) {
             work.no.add(&format!("the test {}", test.name), "it is a script");
         }
-        let (launches, outputs) = work.parts(&mut made.system, lists);
+        let launches = work.parts(&mut made.system, lists);
+        let outputs = (0..).map(PartId).zip(&made.system.parts).filter_map(|(id, part)| Some((id, made.outputs.get(&part.name)?.clone()))).collect();
         let links = work.links(&made.system, lists);
         work.events(&made.system, &links, &made.present);
         let bodies = Bodies::new(&made.system.bodies).map_err(|why| work.no.say(why.0)).ok();
@@ -229,16 +230,15 @@ impl Work<'_> {
         limits
     }
 
-    /// The code of every part that runs: what starts it, with its fingerprint, and what it can put out.
-    fn parts(&mut self, system: &mut System, lists: &Lists) -> (BTreeMap<PartId, Launch>, Outputs) {
+    /// The code of every part that runs: what starts it, with its fingerprint.
+    fn parts(&mut self, system: &mut System, lists: &Lists) -> BTreeMap<PartId, Launch> {
         let flat: BTreeMap<&str, &Placed<_>> = self.flat.parts.iter().map(|part| (part.name.as_str(), part)).collect();
-        let (mut launches, mut outputs) = (BTreeMap::new(), Outputs::new());
+        let mut launches = BTreeMap::new();
         // By the file that is started: many parts can share one behaviour
         let mut fingerprints: BTreeMap<PathBuf, Result<String, String>> = BTreeMap::new();
         for (part, id) in system.parts.iter_mut().zip((0..).map(PartId)) {
             let Some(BehaviourRef { code, name: behaviour, .. }) = &mut part.behaviour else { continue };
             let Some(placed) = flat.get(part.name.as_str()) else { continue };
-            outputs.insert(id, placed.is.def.map("outputs").keys().cloned().collect());
             match code {
                 Code::BuiltIn => {
                     if let Err(why) = (lists.part)(behaviour) {
@@ -262,7 +262,7 @@ impl Work<'_> {
                 }
             }
         }
-        (launches, outputs)
+        launches
     }
 
     /// The links themselves. Only when everything else can be run: a link that was refused already would be refused a second time.
