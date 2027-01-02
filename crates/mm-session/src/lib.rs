@@ -1,7 +1,7 @@
 //! MechMesh: one run from the project to the verdict.
 //!
 //! [`prepare`] reads and checks a project and refuses what this version cannot run. [`run`] then runs it once, from its start to its
-//! end. [`serve`] does the same for a client that watches and steers the run. All know links and parts only through the two functions in [`Lists`], so a new kind of link or part changes
+//! end, and judges its tests. [`test`] runs and judges all scenarios of a project. [`serve`] runs one for a client that watches and steers it. All know links and parts only through the two functions in [`Lists`], so a new kind of link or part changes
 //! nothing here.
 //!
 //! This crate knows nothing about screens or how a part computes. It never asks the user anything and never prints: a project that
@@ -19,7 +19,9 @@ mod pace;
 mod prepare;
 mod report;
 mod run;
+mod suite;
 mod trusted;
+mod watch;
 
 pub use control::{Served, serve};
 pub use lines::{BadSpeed, Speed};
@@ -28,6 +30,7 @@ pub use mm_engine::Order;
 pub use prepare::{Prepared, prepare};
 pub use report::Report;
 pub use run::{Drive, drive, run};
+pub use suite::{Suite, TestWishes, Tested, test};
 
 use mm_contract::{Link, LinkSpec, PortName, PortSpec};
 

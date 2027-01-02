@@ -1,15 +1,16 @@
 //! One run from its start to its end.
 
 use crate::conduct::{Begin, conduct};
-use crate::lines::Speed;
+use crate::forms::RealismOf;
+use crate::lines::{Files, Speed};
 use crate::live::{Live, Seen};
+use crate::watch::{Pass, Seen as SeenRun, Watch};
 use crate::{CannotStart, How, Lists, Prepared, Processes, Report, trusted};
-use mm_contract::{Code, Host, Link, PartId, Sink, SinkError, System};
+use mm_contract::{Asked, Code, Host, Link, PartId, Sink, SinkError, System, TestSpec};
 use mm_engine::{CannotRun, Engine, Life, Order, RunError, Summary, strict_window};
 use mm_host::{ChildHost, InProcess, Limits, Permit, Program, Router};
 use mm_record::Folder;
-use serde_json::Value as Json;
-use std::collections::BTreeMap;
+use mm_scenario::{Generated, Schedule};
 use std::path::PathBuf;
 use std::sync::{Arc, mpsc};
 use std::time::Instant;
@@ -35,18 +36,20 @@ pub struct Drive<S> {
     /// The engine's summary with its verdict. None: the recording has no last line, and the run never counts as passed.
     pub summary: Option<Summary>,
     pub sink: S,
+    /// What was seen beside the recording: the tests, the events, and each link at the end.
+    pub(crate) seen: SeenRun,
 }
 
-/// Works through all instants, as fast as possible.
+/// Works through all instants, as fast as possible. Nobody judges.
 pub fn drive<S: Sink>(engine: Engine<S>) -> Drive<S> {
-    alone(engine, Speed::Max)
+    alone(engine, Speed::Max, Watch::nobody())
 }
 
 /// Works through all instants without a client.
-fn alone<S: Sink>(engine: Engine<S>, speed: Speed) -> Drive<S> {
+pub(crate) fn alone<S: Sink>(engine: Engine<S>, speed: Speed, watch: Watch) -> Drive<S> {
     // As long as `nobody` is there the run goes on, and it never says anything
     let (nobody, asks) = mpsc::channel();
-    let (driven, _) = conduct(engine, Begin { end: mm_types::Time::ZERO, speed, paused: false }, &asks, None);
+    let (driven, _) = conduct(engine, Begin { end: mm_types::Time::ZERO, speed, paused: false }, watch, &asks, None);
     drop(nobody);
     driven
 }
@@ -55,6 +58,7 @@ fn alone<S: Sink>(engine: Engine<S>, speed: Speed) -> Drive<S> {
 pub(crate) struct Begun {
     pub engine: Engine<Box<dyn Sink>>,
     pub speed: Speed,
+    pub watch: Watch,
     pub about: About,
     /// The folder for temporary files that parts in processes of their own run in. It goes with the engine.
     pub temporary: Option<PathBuf>,
@@ -63,14 +67,18 @@ pub(crate) struct Begun {
 /// Everything that the report says beside what happened.
 pub(crate) struct About {
     pub system: System,
-    file: String,
-    findings: mm_check::Report,
-    notes: Vec<String>,
-    realism: Json,
+    pub tests: Vec<TestSpec>,
+    pub files: Files,
+    pub findings: mm_check::Report,
+    pub notes: Vec<String>,
+    pub realism: RealismOf,
+    pub stand_ins: Vec<String>,
+    /// The events of the file that come after the end.
+    pub too_late: Vec<Asked>,
+    pub generated: Option<Generated>,
     limits: Limits,
-    how: How,
-    hosting: Hosting,
-    python: Option<(PathBuf, Result<String, String>)>,
+    pub how: How,
+    pub python: Option<(PathBuf, Result<String, String>)>,
     /// Where the recording goes. None: nowhere.
     folder: Option<Folder>,
     began: Instant,
@@ -83,8 +91,8 @@ pub(crate) fn begin(prepared: Prepared, how: &How, lists: &Lists, live: Option<A
     // Before each run, and before anything is made on the disk
     let permits = trusted::permits(&prepared.starts)?;
     let python = trusted::python(&permits);
-    let (host, hosting, temporary) = host(&prepared, how, lists, &permits).map_err(pc)?;
-    let Prepared { system, file, findings, mut notes, links, limits, realism, pace, .. } = prepared;
+    let (host, temporary) = host(&prepared, how, lists, &permits).map_err(pc)?;
+    let Prepared { system, tests, files, findings, mut notes, present, bodies, links, limits, realism, stand_ins, pass, pace, .. } = prepared;
     let speed = how.speed.or(pace).unwrap_or(Speed::Max);
     if let Some(pace) = pace.filter(|pace| *pace != speed) {
         notes.push(format!("the project asks for the speed {pace} (time.pace), and this run was started with the speed {speed}"));
@@ -101,10 +109,18 @@ pub(crate) fn begin(prepared: Prepared, how: &How, lists: &Lists, live: Option<A
     if let Some(live) = live {
         sink = Box::new(Seen { to: sink, live });
     }
+    // It was made once already, when the project was got ready
+    let schedule = Schedule::new(system.events.clone(), present.clone(), system.end, system.script_reaction).map_err(|e| CannotStart::Pc(e.to_string()))?;
+    let too_late = schedule.too_late();
+    let watch = Watch::new(&system, &pass, &tests, bodies);
+    let generated = if let Pass::Breaking(generated) = pass { Some(generated) } else { None };
     let began = Instant::now();
-    let engine = engine(&system, links, host, sink, how.order).map_err(|e| CannotStart::Pc(e.to_string()))?;
+    let mut engine = engine(&system, links, host, sink, how.order).map_err(|e| CannotStart::Pc(e.to_string()))?;
+    engine.set_events(Box::new(schedule), &present);
+    engine.look_at(&watch.moments());
     let how = How { speed: Some(speed), ..how.clone() };
-    Ok(Begun { engine, speed, about: About { system, file, findings, notes, realism, limits, how, hosting, python, folder, began }, temporary })
+    let about = About { system, tests, files, findings, notes, realism, stand_ins, too_late, generated, limits, how, python, folder, began };
+    Ok(Begun { engine, speed, watch, about, temporary })
 }
 
 impl About {
@@ -114,8 +130,8 @@ impl About {
         if let Some(RunError::NoAnswer { .. }) = driven.error {
             self.notes.push(format!("a part has {:?} of the PC's time for each answer. The project can change that with time.freeze_limit", self.limits.turn));
         }
-        let About { system, file, findings, notes, realism, how, hosting, python, folder, .. } = self;
-        let mut report = Report::new(&system, &file, &findings, &notes, realism, driven, &how, &hosting, python, took);
+        let folder = self.folder.take();
+        let mut report = Report::new(self, driven, took);
         if let Some(folder) = &folder {
             report.store(folder);
         }
@@ -125,8 +141,8 @@ impl About {
 
 /// Runs a project once. The answer is the report. With [`How::out`] it also lies beside the recording in that folder.
 pub fn run(prepared: Prepared, how: &How, lists: &Lists) -> Result<Report, CannotStart> {
-    let Begun { engine, speed, about, .. } = begin(prepared, how, lists, None)?;
-    Ok(about.report(&alone(engine, speed)))
+    let Begun { engine, speed, watch, about, .. } = begin(prepared, how, lists, None)?;
+    Ok(about.report(&alone(engine, speed, watch)))
 }
 
 /// The engine as every run of milestone 1 has it: nobody runs ahead.
@@ -134,39 +150,27 @@ fn engine<S: Sink>(system: &System, links: Vec<Box<dyn Link>>, host: Box<dyn Hos
     Engine::new(system, links, host, sink, strict_window(system), order)
 }
 
-/// Where each part with a behaviour runs, in words for the report.
-type Hosting = BTreeMap<String, &'static str>;
-
-/// A host for all parts, where each part runs, and the folder of those in processes of their own, if there are any.
-type Hosted = (Box<dyn Host>, Hosting, Option<PathBuf>);
+/// A host for all parts, and the folder of those in processes of their own, if there are any.
+type Hosted = (Box<dyn Host>, Option<PathBuf>);
 
 /// Every part with a behaviour gets its host.
 fn host(prepared: &Prepared, how: &How, lists: &Lists, permits: &[Permit]) -> Result<Hosted, String> {
-    let (mut here, mut children, mut hosting) = (vec![], vec![], BTreeMap::new());
+    let (mut here, mut children) = (vec![], vec![]);
     for (part, id) in prepared.system.parts.iter().zip((0..).map(PartId)) {
         let Some(behaviour) = &part.behaviour else { continue };
-        let place = match (&behaviour.code, how.processes) {
-            (Code::BuiltIn, Processes::One) => {
-                here.push((id, behaviour.name.clone()));
-                "in the engine's process"
-            }
-            (Code::BuiltIn, Processes::Each) => {
-                children.push((id, Program::built_in(behaviour.name.clone())));
-                "in a process of its own"
-            }
+        match (&behaviour.code, how.processes) {
+            (Code::BuiltIn, Processes::One) => here.push((id, behaviour.name.clone())),
+            (Code::BuiltIn, Processes::Each) => children.push((id, Program::built_in(behaviour.name.clone()))),
             (Code::Files { .. }, _) => {
                 let launch = prepared.launches.get(&id).ok_or_else(|| format!("this is a fault in MechMesh, not in the project: {} has no launch line", part.name))?;
                 children.push((id, trusted::program(launch, permits)?));
-                "in a process of its own, written in Python"
             }
-        };
-        hosting.insert(part.name.clone(), place);
+        }
     }
-    let (router, temporary) = router(here, children, lists, prepared)?;
-    Ok((router, hosting, temporary))
+    router(here, children, lists, prepared)
 }
 
-fn router(here: Vec<(PartId, String)>, children: Vec<(PartId, Program)>, lists: &Lists, prepared: &Prepared) -> Result<(Box<dyn Host>, Option<PathBuf>), String> {
+fn router(here: Vec<(PartId, String)>, children: Vec<(PartId, Program)>, lists: &Lists, prepared: &Prepared) -> Result<Hosted, String> {
     let mut router = Router::new();
     let mut folder = None;
     let ids = |of: &[(PartId, String)]| of.iter().map(|(id, _)| *id).collect::<Vec<_>>();

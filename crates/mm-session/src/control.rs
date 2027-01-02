@@ -15,10 +15,11 @@ use crate::lines::{
 };
 use crate::live::Live;
 use crate::look::{Look, files, look};
+use crate::report::sentence;
 use crate::run::{Begun, begin};
 use crate::{CannotStart, Drive, How, Lists, Report, Wishes, prepare};
 use mm_check::{Checker, Places};
-use mm_contract::{Counters, EndReason, LifeKind, Verdict};
+use mm_contract::Counters;
 use mm_engine::RunError;
 use mm_host::{Store, Trust, UserSaidYes};
 use mm_types::{Count, Time};
@@ -303,7 +304,7 @@ fn fault_of_ours() -> Fault {
 
 /// The thread of one run: it works through the instants and answers until the next run.
 fn one_run(id: Count, paused: bool, run: (Files, Begun), live: &Live, asks: &Receiver<(Count, Ask)>, begun: &Sender<Result<(), Fault>>, ended: &AtomicBool) {
-    let (project, Begun { engine, speed, about, .. }) = run;
+    let (project, Begun { engine, speed, watch, about, .. }) = run;
     let (end, links) = (about.system.end, about.system.links.iter().map(|l| (l.name.clone(), Counters::default().into())).collect());
     live.answer(Answer::Ok(id, Reply::Nothing {}));
     let _ = begun.send(Ok(()));
@@ -322,7 +323,7 @@ fn one_run(id: Count, paused: bool, run: (Files, Begun), live: &Live, asks: &Rec
     // The last sentence of a panic goes to the error output by itself
     let done = catch_unwind(AssertUnwindSafe(|| {
         let client = Client { live, project };
-        let (driven, rest) = conduct(engine, Begin { end, speed, paused }, asks, Some(client));
+        let (driven, rest) = conduct(engine, Begin { end, speed, paused }, watch, asks, Some(client));
         let report = about.report(&driven);
         (outcome(&driven, &report), rest)
     }));
@@ -374,10 +375,7 @@ fn outcome<S>(driven: &Drive<S>, report: &Report) -> Outcome {
         return Outcome::Failed(Some(Reason::CannotRecord), Some(error.map_or_else(|| why.clone(), |error| format!("{error}. And {why}"))));
     }
     match (report.verdict, &driven.error) {
-        (Some(verdict @ Verdict::Failed(EndReason::Crashed)), None) => {
-            let part = driven.lives.iter().rev().find(|life| matches!(life.record.what, LifeKind::Crashed(_))).map_or("", |life| &life.record.name);
-            Outcome::of(verdict, Some(format!("The part {part} crashed, and nothing in the project expects that.")))
-        }
+        (Some(verdict), None) => Outcome::of(verdict, sentence(driven)),
         (Some(verdict), _) => Outcome::of(verdict, error),
         (None, Some(RunError::Sink(_))) => Outcome::Failed(Some(Reason::CannotRecord), error),
         (None, _) => Outcome::Failed(Some(Reason::InternalFault), error),

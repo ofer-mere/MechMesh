@@ -10,6 +10,7 @@ use crate::Drive;
 use crate::lines::{Answer, Code, Fault, Files, LifeEvent, Limit, Outcome, Outputs, Phase, Reply, Speed, State, Step, True, Watched, cut};
 use crate::live::{Live, shorter};
 use crate::pace::{Between, Pace};
+use crate::watch::Watch;
 use mm_contract::{Sink, Value};
 use mm_engine::{Engine, Finish, Finished, Life, NotFinished, Progress, RunError};
 use mm_types::{Count, Time};
@@ -79,6 +80,7 @@ struct Run<'c, S: Sink> {
     mode: Mode,
     pace: Pace,
     last: Time,
+    watch: Watch,
     outputs: Outputs,
     lives: Vec<Life>,
     /// Something happened since the last state that the client got.
@@ -89,7 +91,7 @@ struct Run<'c, S: Sink> {
 }
 
 /// Works through all instants, until the end, an error, or a client that stops it. A client that is gone (`asks` has no sender left) stops it too.
-pub(crate) fn conduct<'c, S: Sink>(engine: Engine<S>, begin: Begin, asks: &Asks, client: Option<Client<'c>>) -> (Drive<S>, Rest<'c>) {
+pub(crate) fn conduct<'c, S: Sink>(engine: Engine<S>, begin: Begin, watch: Watch, asks: &Asks, client: Option<Client<'c>>) -> (Drive<S>, Rest<'c>) {
     let now = Instant::now();
     let mut run = Run {
         engine,
@@ -98,6 +100,7 @@ pub(crate) fn conduct<'c, S: Sink>(engine: Engine<S>, begin: Begin, asks: &Asks,
         mode: Mode::Paused,
         pace: Pace::new(begin.speed),
         last: Time::ZERO,
+        watch,
         outputs: BTreeMap::new(),
         lives: vec![],
         changed: false,
@@ -159,7 +162,11 @@ impl<'c, S: Sink> Run<'c, S> {
 
     fn instant(&mut self) -> Result<(), RunError> {
         match self.engine.step() {
-            Ok(progress) => self.note(progress),
+            Ok(progress) => {
+                let t = progress.time;
+                self.note(progress);
+                self.watch.look(t, &self.engine);
+            }
             Err(stopped) => {
                 self.note(stopped.progress);
                 return Err(stopped.error);
@@ -172,6 +179,7 @@ impl<'c, S: Sink> Run<'c, S> {
     /// Everything that a client sees of an instant, but the records: those it gets as they are written.
     fn note(&mut self, progress: Progress) {
         self.last = progress.time;
+        self.watch.note(&progress);
         self.changed = self.client.is_some();
         if let Some(client) = &self.client {
             for (part, outputs) in progress.outputs {
@@ -312,11 +320,12 @@ impl<'c, S: Sink> Run<'c, S> {
         };
         self.mode = Mode::Paused;
         let state = self.state();
-        let Run { engine, client, lives, .. } = self;
-        let driven = match engine.finish(how) {
-            Ok(Finished { summary, sink, .. }) => Drive { lives, error, summary: Some(summary), sink },
+        let Run { engine, client, watch, lives, .. } = self;
+        let seen = watch.finish(&engine);
+        let driven = match engine.finish_with(how, seen.records()) {
+            Ok(Finished { summary, sink, .. }) => Drive { lives, error, summary: Some(summary), sink, seen },
             // The error of the instant says more than the one of the end, which follows from it
-            Err(NotFinished { error: last, sink, .. }) => Drive { lives, error: error.or(Some(last)), summary: None, sink },
+            Err(NotFinished { error: last, sink, .. }) => Drive { lives, error: error.or(Some(last)), summary: None, sink, seen },
         };
         (driven, Rest { client, state, open: open.into_iter().chain(by.filter(|by| Some(*by) != open)).collect() })
     }

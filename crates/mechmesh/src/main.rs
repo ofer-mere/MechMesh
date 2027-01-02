@@ -8,6 +8,7 @@ mod library;
 mod new;
 mod part_host;
 mod run;
+mod test;
 mod trust;
 
 use clap::{Args, Parser, Subcommand};
@@ -44,6 +45,10 @@ enum Command {
     ///
     /// Exit code 0: the run passed. 1: it failed, or it did not finish. 2: it could not start.
     Run(run::Args),
+    /// Run every scenario of a project, and judge its tests.
+    ///
+    /// Exit code 0: there was at least one test, and all passed. 1: a test failed or showed nothing, or a run failed. 2: nothing was judged, also because there is no test.
+    Test(test::Args),
     /// Compare two recordings of runs.
     ///
     /// Exit code 0: they are equal. 1: they differ. 2: they cannot be compared, also because a run did not finish.
@@ -136,6 +141,7 @@ fn main() -> ExitCode {
             Err(why) => fail(&why),
         },
         Command::Run(args) => run::run(args),
+        Command::Test(args) => test::test(&args),
         Command::Compare(args) => compare::compare(&args),
         Command::Engine(args) => engine::engine(args),
         Command::Trust(args) => trust::trust(&args),

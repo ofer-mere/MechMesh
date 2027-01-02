@@ -5,7 +5,7 @@ use mm_check::{Checker, Places, resolve};
 use mm_contract::Verdict;
 use mm_host::{Starts, TRUSTING_MEANS};
 use mm_session::{CannotStart, How, Lists, Order, Processes, Report, Speed, Wishes, prepare};
-use mm_types::{Time, Units, Value};
+use mm_types::{Time, Value};
 use std::io::{self, ErrorKind, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -38,9 +38,18 @@ pub struct Args {
 }
 
 #[derive(Clone, Copy, clap::ValueEnum)]
-enum InProcesses {
+pub(crate) enum InProcesses {
     One,
     Each,
+}
+
+impl From<InProcesses> for Processes {
+    fn from(word: InProcesses) -> Processes {
+        match word {
+            InProcesses::One => Processes::One,
+            InProcesses::Each => Processes::Each,
+        }
+    }
 }
 
 fn order(text: &str) -> Result<Order, String> {
@@ -58,33 +67,43 @@ pub(crate) fn beside_the_program(name: &str) -> Option<PathBuf> {
     Some(program.parent()?.join(name)).filter(|folder| folder.is_dir())
 }
 
-fn length(text: &str, units: &Units) -> Result<Time, String> {
-    let ns = units.nanoseconds(&Value::from(text)).map_err(|why| format!("--for: {why}"))?;
+fn length(text: &str, checker: &Checker) -> Result<Time, String> {
+    let ns = checker.units.nanoseconds(&Value::from(text)).map_err(|why| format!("--for: {why}"))?;
     let ns = u64::try_from(ns).map_err(|_| format!("--for: {text} is below 0"))?;
     // Longer than any run: the session refuses it in words
     Ok(Time::new(ns).unwrap_or(Time::MAX))
 }
 
-pub fn run(args: Args) -> ExitCode {
+/// The checker with the core library, and the length that `--for` gives.
+pub(crate) fn begin(core: Option<&Path>, for_: Option<&str>) -> Result<(Checker, Option<Time>), String> {
     let root = std::env::current_dir().unwrap_or_default();
-    let Some(core) = args.core.clone().or_else(|| beside_the_program("library")) else {
-        return fail("the core library was not found beside this program. Name its folder with --core");
-    };
-    let mut checker = Checker::new(Places { root, core, sources: None });
-    let end = match args.length.map(|text| length(&text, &checker.units)).transpose() {
-        Ok(end) => end,
+    let core = core.map(Path::to_path_buf).or_else(|| beside_the_program("library"));
+    let core = core.ok_or("the core library was not found beside this program. Name its folder with --core")?;
+    let checker = Checker::new(Places { root, core, sources: None });
+    let length = for_.map(|text| length(text, &checker)).transpose()?;
+    Ok((checker, length))
+}
+
+/// Says why nothing has started.
+pub(crate) fn cannot_start(why: &CannotStart, project: &Path, core: Option<&Path>) -> ExitCode {
+    match why {
+        CannotStart::Findings(findings) => {
+            let _ = print(findings);
+            fail("the project has errors, so it cannot run")
+        }
+        CannotStart::NotYet(why) => why.iter().fold(ExitCode::from(2), |_, sentence| fail(&plain(sentence))),
+        CannotStart::NotTrusted(starts) => fail(&plain(&ask(starts, project, core))),
+        CannotStart::NoProject(_) | CannotStart::Pc(_) => fail(&plain(&why.to_string())),
+    }
+}
+
+pub(crate) fn run(args: Args) -> ExitCode {
+    let (mut checker, end) = match begin(args.core.as_deref(), args.length.as_deref()) {
+        Ok(begun) => begun,
         Err(why) => return fail(&why),
     };
     let (wishes, lists) = (Wishes { scenario: args.scenario, end }, Lists::default());
-    let how = How {
-        processes: match args.processes {
-            InProcesses::One => Processes::One,
-            InProcesses::Each => Processes::Each,
-        },
-        order: args.order,
-        speed: args.speed,
-        out: args.out,
-    };
+    let how = How { processes: args.processes.into(), order: args.order, speed: args.speed, out: args.out };
     let done = prepare(&resolve(&args.project), &mut checker, &wishes, &lists).and_then(|prepared| {
         let warnings = prepared.findings.items().iter().any(|f| f.level == mm_check::Level::Warning);
         if warnings {
@@ -100,13 +119,7 @@ pub fn run(args: Args) -> ExitCode {
             }
             if report.verdict == Some(Verdict::Passed) { ExitCode::SUCCESS } else { ExitCode::from(1) }
         }
-        Err(CannotStart::Findings(findings)) => {
-            let _ = print(&findings);
-            fail("the project has errors, so it cannot run")
-        }
-        Err(CannotStart::NotYet(why)) => why.iter().fold(ExitCode::from(2), |_, sentence| fail(&plain(sentence))),
-        Err(CannotStart::NotTrusted(starts)) => fail(&plain(&ask(&starts, &args.project, args.core.as_deref()))),
-        Err(e @ (CannotStart::NoProject(_) | CannotStart::Pc(_))) => fail(&plain(&e.to_string())),
+        Err(why) => cannot_start(&why, &args.project, args.core.as_deref()),
     }
 }
 
@@ -129,12 +142,15 @@ fn tell(report: &Report, out: Option<&Path>) -> io::Result<()> {
     if let Some(error) = &report.error {
         writeln!(to, "the run ended early: {}", plain(error))?;
     }
-    for note in &report.notes {
+    for note in &report.file.notes {
         writeln!(to, "note: {}", plain(note))?;
     }
-    let count = |at: &serde_json::Value| at.as_u64().unwrap_or(0);
-    for (link, n) in report.json["links"].as_object().into_iter().flatten() {
-        writeln!(to, "{link}: {} sent, {} delivered, {} lost, {} on the way at the end", count(&n["sent"]), count(&n["delivered"]), count(&n["lost"]), count(&n["in_flight"]))?;
+    for (link, state) in &report.file.links {
+        let n = state.counters;
+        writeln!(to, "{link}: {} sent, {} delivered, {} lost, {} on the way at the end", n.sent, n.delivered, n.lost, n.in_flight)?;
+    }
+    for test in &report.file.tests {
+        writeln!(to, "{}", plain(&test.text))?;
     }
     match (out, &report.not_stored) {
         (Some(_), Some(why)) => writeln!(to, "the run is not stored: {}", plain(why))?,
@@ -146,9 +162,10 @@ fn tell(report: &Report, out: Option<&Path>) -> io::Result<()> {
 }
 
 /// The verdict, with its reason in brackets.
-fn word(report: &Report) -> String {
-    let word = report.json["verdict"].as_str().unwrap_or("");
-    report.json["reason"].as_str().map_or_else(|| word.to_string(), |reason| format!("{word} ({reason})"))
+pub(crate) fn word(report: &Report) -> String {
+    let word = |word: serde_json::Result<serde_json::Value>| word.ok().and_then(|word| word.as_str().map(str::to_string)).unwrap_or_default();
+    let verdict = report.file.verdict.map_or_else(|| "did not finish".to_string(), |verdict| word(serde_json::to_value(verdict)));
+    report.file.reason.map_or_else(|| verdict.clone(), |reason| format!("{verdict} ({})", word(serde_json::to_value(reason))))
 }
 
 /// Text of a project or of a part, with its control characters written out. It cannot send commands to the terminal.
