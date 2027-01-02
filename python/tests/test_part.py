@@ -1,5 +1,6 @@
 """What a part can do, without an engine."""
 
+import copy
 import ast
 import unittest
 from decimal import Decimal
@@ -254,7 +255,7 @@ TIMES = {"starts_ns": 3, "ends_ns": 7}
 
 class Buses(unittest.TestCase):
     def setUp(self):
-        self.part = part(ports={name: dict(port) for name, port in BUS.items()})
+        self.part = part(ports=copy.deepcopy(BUS))  # a test may change a port
         self.seen = []
 
     def turn(self, *arrivals, changes=(), now=7):
@@ -393,6 +394,45 @@ class Buses(unittest.TestCase):
         self.assertEqual(self.wake, "only_on_arrival", "the link ends this one")
         self.turn(("i2c", {"report": {"response": {"id": 3, "status": "no_address"}}}), now=127500)
         self.assertEqual(self.seen[3:], [("in", 127500, "no_address", b"")])
+
+    def test_the_plug_is_back_before_the_request_has_ended(self):
+        """At 400 kHz 11 periods are 27,500 ns. The port is busy until then, so the link refuses the next one. A refused one makes no port busy."""
+        plug = lambda inside: [{"port": {"port": "i2c", "change": {"plug": {"inside": inside}}}}]  # noqa: E731
+        self.turn(now=0, changes=plug(False))
+        self.ends("i2c", "out")
+        self.turn(now=0)
+        self.turn(now=1000, changes=plug(True))
+        self.ends("i2c", "early")
+        self.turn(now=27499)
+        # The plug once more: this part adds no end to the one that the link refuses
+        self.turn(now=27499, changes=plug(False))
+        self.turn(now=27499, changes=plug(True))
+        self.run_to(27500)
+        self.ends("i2c", "in time")
+        self.turn(now=27500)
+        self.turn(("i2c", {"report": {"response": {"id": 1, "status": "queue_full"}}}), now=28499)
+        self.assertEqual(self.wake, "only_on_arrival", "the link ends the last one")
+        self.turn(("i2c", {"report": {"response": {"id": 2, "status": "no_address"}}}), now=55000)
+        self.assertEqual(self.seen, [("out", 27500, "no_address", b""), ("early", 28499, "queue_full", b""), ("in time", 55000, "no_address", b"")])
+        self.assertEqual((self.part._waiting, self.part._set), ({}, set()), "nothing is kept")
+
+    def test_asked_in_the_moment_in_which_the_older_request_ends(self):
+        """The link has freed the port by then, also if what calls the function stands before that end. So a plug that is pulled later ends the new one."""
+        plug = {"port": {"port": "i2c", "change": {"plug": {"inside": False}}}}
+        value = {"part": {"setting": {"key": "k", "value": {"whole": 1}}}}
+        frame = ("can", {"can": {"id": 1, "extended": False, "remote": False, "data": {"data": ""}, **TIMES}})
+        ok, nobody = {"response": {"id": 0, "status": "ok", "data": {"data": "05"}, **TIMES}}, {"report": {"response": {"id": 0, "status": "no_address"}}}
+        for end, status, data in [(ok, "ok", b"\5"), (nobody, "no_address", b"")]:
+            for arrivals, changes in [([frame, ("i2c", end)], []), ([("i2c", end)], [value])]:
+                self.setUp()
+                self.part.on_can("can", lambda _: self.ends("i2c", "new"))
+                self.part.on_change(lambda what, *_: what == "setting" and self.ends("i2c", "new"))
+                self.ends("i2c", "old")
+                self.turn(now=0)
+                self.turn(*arrivals, changes=changes, now=100_000)
+                self.turn(changes=[plug], now=150_000)
+                self.run_to(10**6)
+                self.assertEqual(self.seen, [("old", 100_000, status, data), ("new", 177_500, "no_address", b"")])
 
     def ask(self, number, read=2):
         return "i2c_in", {"request": {"id": number, "address": 118, "write": {"data": "00"}, "read": read, **TIMES}}

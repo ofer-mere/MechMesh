@@ -148,42 +148,34 @@ mod product {
     }
 
     #[test]
-    #[ignore = "waits for W6"]
     fn learning() {
         super::learning(&real);
     }
     #[test]
-    #[ignore = "waits for W6"]
     fn groups() {
         super::groups(&real);
     }
     #[test]
-    #[ignore = "waits for W6"]
     fn a_station_moves() {
         super::a_station_moves(&real);
     }
     #[test]
-    #[ignore = "waits for W6"]
     fn several_in_one_instant() {
         super::several_in_one_instant(&real);
     }
     #[test]
-    #[ignore = "waits for W6"]
     fn forgetting() {
         super::forgetting(&real);
     }
     #[test]
-    #[ignore = "waits for W6"]
     fn a_full_table() {
         super::a_full_table(&real);
     }
     #[test]
-    #[ignore = "waits for W6"]
     fn dropped() {
         super::dropped(&real);
     }
     #[test]
-    #[ignore = "waits for W6"]
     fn a_free_socket_gets_nothing() {
         super::a_free_socket_gets_nothing(&real);
     }

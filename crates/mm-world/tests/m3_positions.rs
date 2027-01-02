@@ -376,94 +376,76 @@ mod product {
     }
 
     #[test]
-    #[ignore = "waits for W6"]
     fn rounded_down() {
         super::rounded_down(&real);
     }
     #[test]
-    #[ignore = "waits for W6"]
     fn large_numbers() {
         super::large_numbers(&real);
     }
     #[test]
-    #[ignore = "waits for W6"]
     fn before_and_after() {
         super::before_and_after(&real);
     }
     #[test]
-    #[ignore = "waits for W6"]
     fn angles_go_straight_in_numbers() {
         super::angles_go_straight_in_numbers(&real);
     }
     #[test]
-    #[ignore = "waits for W6"]
     fn a_million_questions() {
         super::a_million_questions(&real);
     }
     #[test]
-    #[ignore = "waits for W6"]
     fn the_examples_of_the_design() {
         super::the_examples_of_the_design(&real);
     }
     #[test]
-    #[ignore = "waits for W6"]
     fn all_three_angles() {
         super::all_three_angles(&real);
     }
     #[test]
-    #[ignore = "waits for W6"]
     fn to_the_nearest_nanometre() {
         super::to_the_nearest_nanometre(&real);
     }
     #[test]
-    #[ignore = "waits for W6"]
     fn straight_down_and_up() {
         super::straight_down_and_up(&real);
     }
     #[test]
-    #[ignore = "waits for W6"]
     fn carried_by_one_that_is_carried() {
         super::carried_by_one_that_is_carried(&real);
     }
     #[test]
-    #[ignore = "waits for W6"]
     fn values() {
         super::values(&real);
     }
     #[test]
-    #[ignore = "waits for W6"]
     fn corners() {
         super::corners(&real);
     }
     #[test]
-    #[ignore = "waits for W6"]
     fn bad_bodies() {
         super::bad_bodies(&real);
     }
     #[test]
-    #[ignore = "waits for W6"]
     fn a_path_file() {
         super::a_path_file(read);
     }
     #[test]
-    #[ignore = "waits for W6"]
     fn a_bad_path_file() {
         super::a_bad_path_file(read);
     }
     #[test]
-    #[ignore = "waits for W6"]
     fn a_path_file_as_it_is_written() {
         super::a_path_file_as_it_is_written(read);
     }
     /// Whoever writes a header line is told what is wrong.
     #[test]
-    #[ignore = "waits for W6"]
     fn the_sentence_about_a_header_line() {
         let bad = read_path("t,east,north,up,yaw,pitch,roll\n0,0,0,0,0,0,0\n").unwrap_err();
         assert!(bad.why.contains("the file has no header line; begin with the first point"), "{bad}");
     }
     #[test]
-    #[ignore = "waits for W6"]
     fn the_longest_path() {
         super::the_longest_path(read);
     }
