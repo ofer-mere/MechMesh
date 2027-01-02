@@ -8,7 +8,7 @@
 //! ```text
 //! t tx n from data > who@planned, .. too far who, ..      t drop n from why          t fault port     (the offer or the question was `AtFault`)
 //! t rx n from>to data @sent_at                            t asks port question: yes | no | sending
-//! t rx n from>to lost why + why @sent_at                  t shows name=value         t no place port
+//! t rx n from>to lost why + why @sent_at                  t shows name=value         t no place port         t says port up | down
 //! ```
 #![allow(dead_code)]
 
@@ -282,7 +282,11 @@ fn drive(mut link: Box<dyn Link>, list: &[(u64, Do)], end: u64, order: Order) ->
                     said.lines.push(format!("{now} rx {} {}>{} {words} @{}", d.n, d.from, d.to, d.sent_at.ns()));
                     said.rx.push((now, d));
                 }
-                assert_eq!(link.reports(t(now)), 0, "this kind of link says nothing by itself");
+                let mut out = vec![];
+                link.report(t(now), &mut out);
+                assert!(out.is_empty() || link.facts().ports_notice_cut, "this kind of link says nothing by itself");
+                out.sort_by_key(|(to, _)| to.to_string());
+                said.lines.extend(out.iter().map(|(to, up)| format!("{now} says {to} {}", if *up { "up" } else { "down" })));
                 drops(&mut *link, now, &mut said);
             }
             // Step 3: every question is answered before the first offer of this instant

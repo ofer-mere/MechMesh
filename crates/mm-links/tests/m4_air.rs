@@ -364,7 +364,8 @@ fn a_sender_stops(make: Make) {
             assert_eq!(said.at("c.r")[1], if heard { format!("{} 02", at + 1000 + AIR) } else { format!("{} lost collision", at + 1000 + AIR) });
         }
     }
-    let said = three(make).run(&[sends(S, "a.r", 1), cut(S + 5 * MS), restore(S + 6 * MS)], 2 * S);
+    let said = three(make).run(&[sends(S, "a.r", 1), cut(S + 5 * MS), look(S + 5 * MS, &["up"]), restore(S + 6 * MS), look(S + 6 * MS, &["up"])], 2 * S);
+    assert_eq!(said.only(&["shows"]), ["1005000000 shows up=false", "1006000000 shows up=true"]);
     assert_eq!(said.at("c.r"), [format!("{B} lost not_listening + sender_stopped")]);
 }
 
@@ -1107,7 +1108,9 @@ impl Link for Air {
                     stops.push(i);
                 }
                 let states = &mut self.radios[i].states;
-                states.pop_if(|last| last.from == now && now > 0);
+                if now > 0 && states.last().is_some_and(|last| last.from == now) {
+                    states.pop();
+                }
                 states.push(state);
             }
             _ => {}
@@ -1139,9 +1142,7 @@ impl Link for Air {
         };
         if good || self.wrong == Wrong::TakesAnyChange { Ok(()) } else { Err(ChangeError::new("this channel cannot do that")) }
     }
-    fn reports(&mut self, _: Time) -> usize {
-        0
-    }
+    fn report(&mut self, _: Time, _: &mut Vec<(PortName, bool)>) {}
     fn drops(&mut self, _: Time, out: &mut Vec<Dropped>) {
         out.append(&mut self.drops);
     }
@@ -1162,6 +1163,7 @@ impl Link for Air {
         }
         let share: ExactDecimal = (Decimal::from(busy) / Decimal::from(end - begin)).into();
         out.insert("airtime".into(), Value::Decimal(share));
+        out.insert("up".into(), Value::Switch(!self.cut));
     }
     fn ask(&self, at: Time, name: &PortName, question: AirQuestion) -> Result<AnswerIs, LinkError> {
         let (i, now) = (self.is(name).unwrap(), at.ns());

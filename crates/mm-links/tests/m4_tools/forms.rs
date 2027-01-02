@@ -68,6 +68,8 @@ pub struct LinkSpec {
     pub behaviour: String,
     pub conditions: BTreeMap<String, Value>,
     pub ends: Vec<PortName>,
+    /// From the definition of the link type. Only a service can have false
+    pub keeps_order: bool,
     pub from: BTreeMap<String, BTreeMap<String, Value>>,
     pub name: String,
     pub sends_again: bool,
@@ -180,8 +182,8 @@ pub trait Link {
     fn counters(&self) -> Counters;
     fn change(&mut self, t: Time, change: &LinkChange) -> Result<(), ChangeError>;
     fn can_change(&self, change: &LinkChange) -> Result<(), ChangeError>;
-    /// Whether the link says something by itself at `t`, such as "this plug is dead". Radios and services never do.
-    fn reports(&mut self, t: Time) -> usize;
+    /// What the link says by itself at `t`: the plug of this port is alive or dead. Radios and services never do.
+    fn report(&mut self, t: Time, out: &mut Vec<(PortName, bool)>);
     fn drops(&mut self, t: Time, out: &mut Vec<Dropped>);
     fn outputs(&self, t: Time, out: &mut BTreeMap<String, Value>);
     /// Called after the arrivals of an instant and before its first offer.
@@ -224,6 +226,7 @@ pub fn link_spec(name: &str, behaviour: &str, smallest_delay_ns: u64, ends: Vec<
         behaviour: behaviour.into(),
         conditions: BTreeMap::new(),
         ends,
+        keeps_order: true,
         from: BTreeMap::new(),
         name: name.into(),
         sends_again: false,
