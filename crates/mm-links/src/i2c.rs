@@ -98,12 +98,13 @@ struct Exchange {
 }
 
 enum State {
-    /// On its way to this device. `ends` is without holding. `silent`: whatever happens now, no answer will come.
+    /// On its way to this device. `ends` is without holding. `silent`: whatever happens now, no answer will come, and this is the first moment at
+    /// which the asker can be told about the change that took it away.
     Asking {
         device: usize,
         understood: Time,
         ends: Time,
-        silent: bool,
+        silent: Option<Time>,
     },
     /// The device has the request. In this turn it answers or not.
     Heard {
@@ -143,7 +144,7 @@ impl Exchange {
     fn silence(&mut self, t: Time, smallest: u64) {
         let ends = match &mut self.state {
             State::Asking { silent, .. } => {
-                *silent = true;
+                silent.get_or_insert(later(t, smallest));
                 return;
             }
             State::Heard { ends, .. } => *ends,
@@ -339,7 +340,7 @@ impl Link for Bus {
         let state = match device {
             _ if self.cut || self.stuck => fails(Status::BusStuck),
             None => fails(Status::NoAddress),
-            Some(device) => State::Asking { device, understood, ends, silent: false },
+            Some(device) => State::Asking { device, understood, ends, silent: None },
         };
         let item = Item::Request(Request::new(ask.request.clone(), t, understood));
         let legs = device.map(|d| Leg::new(self.ends[d].name.clone(), understood)).into_iter().collect();
@@ -359,12 +360,12 @@ impl Link for Bus {
         match runs.state {
             State::Asking { device, ends, silent, .. } => {
                 let there = &self.ends[device];
-                runs.state = if !silent && there.contact.hears(t) {
+                runs.state = if silent.is_none() && there.contact.hears(t) {
                     let item = Item::Request(Request::new(runs.ask.request.clone(), runs.starts, t));
                     out.push(Delivery::new(n, self.ends[from].name.clone(), there.name.clone(), runs.ask.offered, vec![item], vec![]));
                     State::Heard { device, ends }
                 } else {
-                    State::Fails { ends, status: Status::DeviceSilent }
+                    State::Fails { ends: ends.max(silent.unwrap_or(ends)), status: Status::DeviceSilent }
                 };
                 self.runs = Some(runs);
             }
