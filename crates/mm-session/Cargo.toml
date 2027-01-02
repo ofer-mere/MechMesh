@@ -27,10 +27,6 @@ sha2.workspace = true
 # See `mm-links`.
 test-links = ["mm-links/test-links"]
 
-[lints.cargo]
-# `mm-world` and `mm-scenario` wait for the packages that use them here. Take this away with the last of them
-unused_dependencies = "allow"
-
 # This test starts its own program again as a child, so it has a main of its own.
 [[test]]
 name = "floats"

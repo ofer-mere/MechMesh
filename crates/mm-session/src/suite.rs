@@ -18,8 +18,10 @@ use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
 
 const FILE_NAME: &str = "tests.json";
-/// The name of the scenario that MechMesh makes itself.
+/// The name of the scenario that MechMesh makes itself. No scenario of a project can have it: their names have no `-`.
 const BREAK_LINKS: &str = "break-links";
+/// The same as a project can have it.
+const AS_WRITTEN: &str = "break_links";
 
 /// What the user asks of `mechmesh test`, beside the project.
 #[derive(Clone, Debug, Default)]
@@ -64,7 +66,6 @@ pub struct Suite {
 pub fn test(project: &Path, checker: &mut Checker, wishes: &TestWishes, how: &How, lists: &Lists, out: Option<&Path>, tell: &mut dyn FnMut(&Tested)) -> Result<Suite, CannotStart> {
     let mut read = Read::new(project, checker)?;
     let (names, judges) = chosen(&read, wishes)?;
-    let own_name = own_name(&read);
     let mut ready: Vec<(String, Ready)> = vec![];
     for name in names {
         let wishes = Wishes { scenario: Some(name.clone()).filter(|name| !name.is_empty()), end: wishes.length };
@@ -93,7 +94,7 @@ pub fn test(project: &Path, checker: &mut Checker, wishes: &TestWishes, how: &Ho
     trusted::permits(&one.starts)?;
 
     let suite = Suite { tests: Tests { form: TestsForm::One, scenarios: vec![] }, folder: folder(out).map_err(CannotStart::Pc)?, judged: 0, passed: true, not_stored: None };
-    let mut all = All { suite, how, lists, taken: BTreeSet::new(), tell };
+    let mut all = All { suite, how, lists, tell };
     for (name, prepared) in ready {
         all.run(&name, prepared, None);
     }
@@ -102,8 +103,8 @@ pub fn test(project: &Path, checker: &mut Checker, wishes: &TestWishes, how: &Ho
         let broken = match quiet.and_then(|quiet| look_first(quiet, how, lists)) {
             Ok((seen, note)) => {
                 let generated = generate(seen);
-                written = Some(as_written(&own_name, &generated));
-                let bare = Bare { name: Some(own_name.clone()), events: generated.events.clone(), end: generated.end, pass: Pass::Breaking(generated) };
+                written = Some(as_written(&generated));
+                let bare = Bare { name: Some(BREAK_LINKS.into()), events: generated.events.clone(), end: generated.end, pass: Pass::Breaking(generated) };
                 read.bare(checker, bare, lists).map(|mut prepared| {
                     prepared.notes.extend(note);
                     prepared
@@ -111,7 +112,7 @@ pub fn test(project: &Path, checker: &mut Checker, wishes: &TestWishes, how: &Ho
             }
             Err(why) => Err(why),
         };
-        all.run(&own_name, broken, written);
+        all.run(BREAK_LINKS, broken, written);
     }
     Ok(all.finish())
 }
@@ -148,13 +149,6 @@ fn chosen(read: &Read, wishes: &TestWishes) -> Result<(Vec<String>, bool), Canno
     Ok((mine.map(|(name, _)| name.clone()).collect(), judges))
 }
 
-/// A name for the scenario of MechMesh that the project does not use.
-fn own_name(read: &Read) -> String {
-    let is_taken = |name: &String| read.project().is_some_and(|project| project.map("scenarios").contains_key(name));
-    let others = (2u32..).map(|n| format!("{BREAK_LINKS}-{n}"));
-    std::iter::once(BREAK_LINKS.to_string()).chain(others).find(|name| !is_taken(name)).unwrap_or_default()
-}
-
 /// The first pass. The second part of the answer is a note for the report, if this pass did not come to its end as it should.
 fn look_first(prepared: Prepared, how: &How, lists: &Lists) -> Result<(Quiet, Option<String>), Vec<String>> {
     let begun = begin(prepared, &How { out: None, ..how.clone() }, lists, None).map_err(|why| vec![why.to_string()])?;
@@ -166,8 +160,8 @@ fn look_first(prepared: Prepared, how: &How, lists: &Lists) -> Result<(Quiet, Op
 }
 
 /// The generated scenario as the project file would hold it.
-fn as_written(name: &str, generated: &Generated) -> String {
-    let mut text = format!("scenarios:\n  {name}:\n    duration: {}ns\n    events:\n", generated.end.ns());
+fn as_written(generated: &Generated) -> String {
+    let mut text = format!("scenarios:\n  {AS_WRITTEN}:\n    duration: {}ns\n    events:\n", generated.end.ns());
     for asked in &generated.events {
         text += &format!("      {}\n", crate::report::line(asked.at.unwrap_or(Time::ZERO), &asked.verb, &asked.written));
     }
@@ -178,14 +172,13 @@ struct All<'a> {
     suite: Suite,
     how: &'a How,
     lists: &'a Lists,
-    /// The names of folders, in small letters: some PCs do not tell `A` from `a`.
-    taken: BTreeSet<String>,
     tell: &'a mut dyn FnMut(&Tested),
 }
 
 impl All<'_> {
     fn run(&mut self, name: &str, prepared: Ready, written: Option<String>) {
-        let folder = self.folder(name);
+        // The checker allows only small letters, digits and `_` in a name, so each is a good name for a folder, and no two are the same
+        let folder = if name.is_empty() { "run".to_string() } else { name.to_string() };
         let how = How { out: Some(self.suite.folder.join(&folder)), ..self.how.clone() };
         let done = prepared.and_then(|prepared| {
             crate::run(prepared, &how, self.lists).map_err(|why| match why {
@@ -207,16 +200,6 @@ impl All<'_> {
         }
         self.suite.tests.scenarios.push(result);
         (self.tell)(&Tested { name, report: done.as_ref().map_err(Vec::as_slice), written });
-    }
-
-    /// The name of a folder for a scenario. A name can hold signs that no folder may have.
-    fn folder(&mut self, name: &str) -> String {
-        let name: String = name.chars().take(60).map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '-' }).collect();
-        let name = if name.is_empty() { "run".to_string() } else { name };
-        let all = std::iter::once(name.clone()).chain((2u32..).map(|n| format!("{name}-{n}")));
-        let free = all.into_iter().find(|name| !self.taken.contains(&name.to_lowercase())).unwrap_or(name);
-        self.taken.insert(free.to_lowercase());
-        free
     }
 
     fn finish(mut self) -> Suite {

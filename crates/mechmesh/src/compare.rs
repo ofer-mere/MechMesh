@@ -1,7 +1,8 @@
 //! `mechmesh compare`: are two recordings of runs equal, and if not, where is the first difference?
 
 use crate::fail;
-use mm_contract::Record;
+use crate::run::plain;
+use mm_contract::{Phase, Record};
 use mm_record::{Comparison, Outcome, RecordDifference, compare_paths};
 use std::io::{self, ErrorKind, Write};
 use std::path::PathBuf;
@@ -71,15 +72,53 @@ fn written(record: &Record) -> String {
     serde_json::to_string(record).unwrap_or_else(|e| e.to_string())
 }
 
-/// Time, kind of record, and the link or the part. Taken from the written form, so a new kind of record needs nothing here.
+/// Time, kind of record, and what it is about. Taken from the written form, so a new kind of record needs nothing here.
 fn place(record: &Record) -> String {
     let json = serde_json::to_value(record).unwrap_or_default();
     let Some((kind, facts)) = json.as_object().and_then(|o| o.iter().next()) else { return String::new() };
     let mut text = facts["time_ns"].as_u64().map_or_else(String::new, |ns| format!("at {}.{:09} s, ", ns / 1_000_000_000, ns % 1_000_000_000));
+    match record {
+        Record::Test(test) => return format!("the test {}", plain(&test.name)),
+        // An event has no name. The words of the project file say which one it is
+        Record::Asked(asked) => {
+            let words: Vec<String> = asked.written.iter().map(|(key, value)| format!("{key}: {value}")).collect();
+            return text + &format!("the event {}", plain(&words.join(", ")));
+        }
+        Record::Event(event) => {
+            let does = serde_json::to_string(&event.does).unwrap_or_default();
+            let of = if event.phase == Phase::Undo { "the end of event" } else { "event" };
+            return text + &format!("{of} {} by {}, {does}", event.number.get(), facts["by"].as_str().unwrap_or_default());
+        }
+        _ => {}
+    }
     for name in ["link", "part", "name", "from", "to"] {
         if let Some(value) = facts[name].as_str() {
             text += &format!("{} {value}, ", if name == "name" { "part" } else { name });
         }
     }
     text + &format!("record {kind}")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// As the lines of a recording have them.
+    #[test]
+    fn a_difference_names_its_place() {
+        for (line, name) in [
+            (r#"{"test":{"name":"arrives","result":"passed","looks":3}}"#, "the test arrives"),
+            (
+                r#"{"asked":{"time_ns":2000000000,"by":"scenario","number":0,"verb":{"cut":{"link":"can"}},"written":{"cut":"can","for":"1s"},"for_ns":1000000000}}"#,
+                "at 2.000000000 s, the event cut: can, for: 1s",
+            ),
+            (
+                r#"{"event":{"time_ns":3000000000,"by":"scenario","number":4,"phase":"undo","does":{"link":{"link":"can","change":"restore"}}}}"#,
+                r#"at 3.000000000 s, the end of event 4 by scenario, {"link":{"link":"can","change":"restore"}}"#,
+            ),
+            (r#"{"report":{"time_ns":5,"link":"can","to":"computer.can0","what":{"queue_full":{"count":2}}}}"#, "at 0.000000005 s, link can, to computer.can0, record report"),
+        ] {
+            assert_eq!(place(&serde_json::from_str(line).unwrap()), name);
+        }
+    }
 }
