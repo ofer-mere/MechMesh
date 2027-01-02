@@ -340,6 +340,23 @@ fn a_request_is_broken_shortly_before_its_end(make: Make) {
     }
 }
 
+/// The same with a clock whose period is shorter than the smallest delay: a period more is not enough, it must be the whole 1,000. The request above has 155
+/// periods: 31,000 at 5 MHz with 200 each, and 45,588 at 3.4 MHz (45,588.2) with 294. The one that writes two bytes and reads none has 29: 5,800 at 5 MHz.
+fn a_fast_bus_is_broken_shortly_before_the_end(make: Make) {
+    for (clock, write, read, end) in [(5_000_000, &[7][..], 14, 31_000), (3_400_000, &[7], 14, 45_588), (5_000_000, &[7, 8], 0, 5_800)] {
+        for (before, later) in [(1_001, 0), (1_000, 0), (999, 1), (201, 799), (200, 800), (1, 999), (0, 1_000)] {
+            let at = end - before;
+            for change in [plug(at, "low.i2c", false), power(at, "low.i2c", false), cut(at), set(at, "stuck", Value::Switch(true))] {
+                let mut plan = bus(make);
+                plan.ends[0] = controller("a.i2c", clock);
+                let said = plan.run_with(&[offer(0, "a.i2c", asks(1, 0x40, write, read)), change.clone()], &willing, S);
+                let told = format!("{} says answers 1 device_silent", end + later);
+                assert_eq!((said.heard("a.i2c"), said.end()), (vec![told], (0, 1, 0)), "{change:?} at {clock}");
+            }
+        }
+    }
+}
+
 /// What changes in the instant in which a request would end, 387,500, comes before the end: an asker that goes away then hears no answer, and a device that goes
 /// away, a cut or `stuck` still makes the request end as `DeviceSilent`. The asker is told one smallest delay later, at 388,500: "a report about something that
 /// was changed at `t` comes at `t` + the smallest delay or later". One nanosecond after the end the answer has arrived, and it stays.
@@ -544,6 +561,7 @@ checks![
     a_cut_in_the_middle_of_a_request,
     the_asker_goes_away,
     a_request_is_broken_shortly_before_its_end,
+    a_fast_bus_is_broken_shortly_before_the_end,
     the_instant_in_which_a_request_ends,
     the_instant_in_which_a_question_is_understood,
     the_bus_is_free_when_the_asker_is_gone,
@@ -604,6 +622,7 @@ enum Wrong {
     ChangesLast,
     TellsInTheInstant,
     TellsAtTheEnd,
+    TellsOnePeriodLater,
 }
 
 struct End {
@@ -865,6 +884,7 @@ impl Link for Bus {
         // What is said about a change comes one smallest delay after it, or later
         let told = match runs.changed {
             Some(at) if self.wrong == Wrong::TellsAtTheEnd && at < t.ns() => t.ns(),
+            Some(at) if self.wrong == Wrong::TellsOnePeriodLater => t.ns().max(at + self.periods(runs.ask.from, 1).min(1000)),
             Some(at) if self.wrong != Wrong::TellsInTheInstant => t.ns().max(at + 1000),
             _ => t.ns(),
         };
@@ -1022,6 +1042,7 @@ fn every_check_can_be_passed_and_finds_its_wrong_bus() {
         ForgetsWhoAsksAtTheEnd: asked_in_the_instant_of_an_end;
         TellsInTheInstant: the_instant_in_which_a_request_ends, a_request_is_broken_shortly_before_its_end;
         TellsAtTheEnd: a_request_is_broken_shortly_before_its_end;
+        TellsOnePeriodLater: a_fast_bus_is_broken_shortly_before_the_end;
         ChangesLast: the_instant_in_which_a_request_ends, the_instant_in_which_a_question_is_understood;
     ];
     try_checks(CHECKS, &|s, e, _| wrong_bus(Wrong::Nothing, s, e), wrong);
