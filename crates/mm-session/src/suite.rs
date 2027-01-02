@@ -241,8 +241,8 @@ fn folder(out: Option<&Path>) -> Result<PathBuf, String> {
 
 /// Only the user can look into it: everybody on a PC shares the folder for temporary files.
 fn new_folder(path: &Path) -> std::io::Result<()> {
-    let mut builder = fs::DirBuilder::new();
     #[cfg(unix)]
-    std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
-    builder.create(path)
+    return std::os::unix::fs::DirBuilderExt::mode(&mut fs::DirBuilder::new(), 0o700).create(path);
+    #[cfg(not(unix))]
+    fs::create_dir(path)
 }
