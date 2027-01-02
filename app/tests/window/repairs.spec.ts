@@ -2,7 +2,7 @@
 import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
-import { between, drawingGround, hold, middle, REAL, settled, shut, slowly, start } from './open'
+import { drawingGround, hold, middle, REAL, settled, shut, slowly, start } from './open'
 
 test.skip(REAL === undefined, 'MECHMESH_REAL_BIN names no real mechmesh program')
 
@@ -195,41 +195,26 @@ test('S4: a drawing that cannot be read: the window says which file and why, and
   await question.getByRole('button', { name: 'Keep the file' }).click()
   await expect(question).toHaveCount(0)
   expect(readFileSync(g.layout, 'utf8')).toBe(WRONG)
-  // The program of 27 December 2026 refuses to forget what it cannot read. Its sentence is shown, and nothing is lost.
-  // When it can do it, this ends in the same state as the next test, and these lines go.
   await offer(page).click()
   await question.getByRole('button', { name: 'Throw it away' }).click()
-  await expect(page.locator('.messages .refused', { hasText: 'project.layout.yaml cannot be read' })).toHaveCount(1)
-  expect(readFileSync(g.layout, 'utf8')).toBe(WRONG)
+  await expect(trouble).toHaveCount(0)
+  await expect(page.locator('.findings')).not.toContainText('project.layout.yaml')
+  await quiet(page)
+  // An empty drawing that can be read: no place of any thing is left in it.
+  const empty = readFileSync(g.layout, 'utf8')
+  expect(empty).toContain('kind: layout')
+  expect(empty).not.toContain('components')
+  expect(g.text()).toBe(ROBOT)
+  await page.getByRole('button', { name: 'Undo', exact: true }).click()
+  await expect.poll(() => readFileSync(g.layout, 'utf8')).toBe(WRONG)
+  await expect(trouble).toContainText("project.layout.yaml, line 5: components.gps.at.0: 'a' is not of type 'number'")
   expect(g.text()).toBe(ROBOT)
 })
 
-test('S4: with a program that can forget such a drawing, the boxes can be moved again', async () => {
-  const g = robot('s4-forgets')
+test('S4: after such a drawing is thrown away, the boxes can be moved again', async () => {
+  const g = robot('s4-moves')
   writeFileSync(g.layout, WRONG)
-  // Stands for that program: it puts a drawing there that can be read, and then lets the real one forget it.
-  const bin = between(
-    resolve(g.folder, '..'),
-    `import { spawnSync } from 'node:child_process'
-import { createHash } from 'node:crypto'
-import { readFileSync, writeFileSync } from 'node:fs'
-let input = process.argv.includes('--request') ? readFileSync(0, 'utf8') : ''
-if (input.includes('"forget":true')) {
-  const good = 'format: 1\\nkind: layout\\ncomponents:\\n  gps: { at: [1, 2] }\\n'
-  writeFileSync(${JSON.stringify(g.layout)}, good)
-  const request = JSON.parse(input)
-  request.made_for['project.layout.yaml'] = 'sha256:' + createHash('sha256').update(good).digest('hex')
-  input = JSON.stringify(request)
-}
-const env = { ...process.env }
-delete env.ELECTRON_RUN_AS_NODE
-const r = spawnSync(${JSON.stringify(REAL ?? '')}, process.argv.slice(2), { input, env, maxBuffer: 1 << 28 })
-process.stdout.write(r.stdout)
-process.stderr.write(r.stderr)
-process.exitCode = r.status
-`,
-  )
-  const { page } = await start(g.folder, { ...g.env, MECHMESH_BIN: bin })
+  const { page } = await start(g.folder, g.env)
   await settled(page)
   await offer(page).click()
   await page.locator('dialog.question').getByRole('button', { name: 'Throw it away' }).click()
