@@ -1947,7 +1947,8 @@
     "checked": "not-checked",
     "not_modelled": [
      "error states of a node",
-     "a node that is alone on the bus"
+     "a node that is alone on the bus",
+     "a node that comes back in the first bit of a frame and still hears it"
     ]
    },
    "invented": true,

@@ -216,7 +216,7 @@
       "type": "object", "additionalProperties": false, "required": ["rate", "mac"],
       "properties": {
         "rate": { "$ref": "#/$defs/BitRate" },
-        "queue_bytes": { "$ref": "#/$defs/Count", "description": "So many bytes can wait at this port. Missing: the usual value of the cable counts." },
+        "queue_bytes": { "$ref": "#/$defs/Count", "description": "So many bytes of frames can wait at this port, the one on the wire included. Missing: no limit." },
         "mac": { "type": "string", "description": "The hardware address: 02:00:00:00:00:01" },
         "address": { "type": "string", "description": "The IP address, if the project gives one." },
         "prefix": { "type": "integer", "minimum": 0, "maximum": 32 },

@@ -13,4 +13,9 @@ faults:
   stuck: { help: Nobody can use the bus }
 default_way: model
 ways:
-  model: { kind: model, behaviour: i2c-bus, modelled: behaviour, checked: not-checked }
+  model:
+    kind: model
+    behaviour: i2c-bus
+    modelled: behaviour
+    checked: not-checked
+    not_modelled: [a device that goes on holding the data line after its asker is gone]
