@@ -408,14 +408,17 @@ fn what_is_between_the_antennas_survives_a_cut(make: Make) {
 }
 
 /// A port without plug or power and a link that is cut radiate nothing. The packet is given up at once, and nobody hears or is disturbed by it.
+/// It counts as one sent and one lost, however many would have heard it, as on every other link. The second lost one below is the packet of `b` at `a`.
 fn a_dead_antenna_sends_nothing(make: Make) {
     for (stop, why) in [(plug(1, "a.r", false), "cut"), (power(1, "a.r", false), "no_power")] {
         let said = three(make).run(&[stop, sends(S, "a.r", 1), sends(S, "b.r", 2), asks(S + MS, "c.r", AirQuestion::Energy)], 2 * S);
         assert_eq!((said.only(&["drop"]), said.at("c.r")), (vec![format!("1000000000 drop 0 a.r {why}").as_str()], vec![format!("{B} 02")]));
         assert!(said.tx.iter().all(|(_, s)| s.from == port("b.r")));
+        assert_eq!(said.end(), [1, 2, 0, 0]);
     }
     let said = three(make).run(&[cut(1), sends(S, "a.r", 1), asks(S + MS, "c.r", AirQuestion::Energy)], 2 * S);
     assert_eq!((said.only(&["drop", "rx", "tx"]), said.only(&["asks"])), (vec!["1000000000 drop 0 a.r cut"], vec!["1001000000 asks c.r energy: no"]));
+    assert_eq!(said.end(), [0, 1, 0, 0]);
 }
 
 /// All reasons stand in the order of the judgement, and none hides another.
@@ -694,6 +697,8 @@ enum Wrong {
     /// The smallest delay on top of the travel
     DelaysAdd,
     StopAtTheEndIsLate,
+    DropsAreNotCounted,
+    DropsCountForEach,
     PacketsOvertake,
     RetunesItsPacket,
     /// `delay` in place of the smallest delay, when it is larger
@@ -1028,8 +1033,13 @@ impl Link for Air {
             }
             let why = if self.now(i).power { Why::Cut } else { Why::NoPower };
             self.drops.push(Dropped { n, from: from.clone(), why });
-            self.counters.lost += 1;
-            self.counters.sent += 1;
+            let many = match self.wrong {
+                Wrong::DropsAreNotCounted => 0,
+                Wrong::DropsCountForEach => self.radios.len() as u64 - 1,
+                _ => 1,
+            };
+            self.counters.lost += many;
+            self.counters.sent += many;
             return Ok(());
         }
         self.radios[i].items += 1;
@@ -1278,6 +1288,8 @@ fn every_check_can_be_passed_and_finds_its_wrong_link() {
         EdgeIsOutside: the_edge_of_the_range, who_hears_whom;
         PicturesAnotherEdge: who_hears_whom;
         PicturesNoDistance: who_hears_whom;
+        DropsAreNotCounted: a_dead_antenna_sends_nothing;
+        DropsCountForEach: a_dead_antenna_sends_nothing;
         StopAtTheEndIsLate: a_sender_stops;
         PacketsOvertake: a_later_packet_waits_behind;
         RetunesItsPacket: a_sender_retunes;
