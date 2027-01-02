@@ -74,6 +74,7 @@ impl Checker {
             run.refuse("world.seed", e.to_string());
             Seed::from(0u64)
         });
+        run.tell_world();
         let mut system = System::new(project.text("name"), seed, end);
         (system.parts, system.links) = run.parts_and_links(&system.seed.clone());
         system.bodies = run.bodies(&checked.folder);

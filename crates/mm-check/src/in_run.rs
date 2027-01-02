@@ -10,6 +10,7 @@ use crate::model::{Link, Model, Part};
 use crate::stand_in::mac_of;
 use crate::system::{Flat, Placed, declared};
 use crate::view::as_text;
+use crate::wording::names;
 use mm_contract::{
     Access, BehaviourRef, BreakTest, ByteOrder, CanLine, Code, EthernetLine, I2cLine, LARGEST_START_OFFSET_NS, Line, LinkSpec, MessageSpec, Parity, PartSpec, Payload, PinRole,
     PortName, PortSpec, Pull, Register, Registers, Rises, SerialLine, SignalLine, Slow, StandInDoes, Step, StopsAt, Unmapped, Value, ValueFrom,
@@ -77,8 +78,30 @@ impl<'w> InRun<'w> {
         links.sort_by(|a, b| a.name.cmp(&b.name));
         let connected: BTreeSet<(&str, &str)> = links.iter().flat_map(|link| &link.is.ends).map(|end| (end.part.as_str(), end.port.as_str())).collect();
         let parts: Vec<PartSpec> = parts.into_iter().zip(behaviours).map(|(part, behaviour)| self.part(part, behaviour, &connected, seed)).collect();
+        self.tell_no_limit(&parts);
         let links = links.into_iter().map(|link| self.link(link)).collect();
         (parts, links)
+    }
+
+    /// A missing length of a waiting line is no number that MechMesh makes up (decided on 2 January 2027). But the user should know it.
+    fn tell_no_limit(&mut self, parts: &[PartSpec]) {
+        let is_open = |port: &PortSpec| port.connected && matches!(&port.line, Some(Line::Ethernet(line)) if line.queue_bytes.is_none());
+        let runs = parts.iter().filter(|part| part.behaviour.is_some());
+        let open: Vec<String> = runs.flat_map(|part| part.ports.iter().filter(|(_, port)| is_open(port)).map(|(port, _)| format!("{}.{port}", part.name))).collect();
+        if !open.is_empty() {
+            self.notes
+                .push(format!("nobody says how many bytes can wait to be sent at {} (send_queue), so there is no limit, and nothing is lost there for want of room", names(open)));
+        }
+    }
+
+    /// What the project says about its world and no part of this version can ask for.
+    pub(crate) fn tell_world(&mut self) {
+        // Every project must give the first two, and the third is for the checker
+        let unused = |key: &&String| !["start", "seed", "radio_region"].contains(&key.as_str()) && !key.starts_with("x-");
+        let unused: Vec<&String> = self.flat.project.map("world").keys().filter(unused).collect();
+        if !unused.is_empty() {
+            self.notes.push(format!("no part can ask the world for its {} yet, so what the project says about that changes nothing in a run", names(unused)));
+        }
     }
 
     // ---- parts

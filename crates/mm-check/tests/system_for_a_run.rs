@@ -181,6 +181,40 @@ fn a_queue_that_nobody_gives_has_no_limit() {
 
 // ---- the facts of ports -----------------------------------------------------------------------------------------------------------------
 
+/// No number is made up for a missing one, and the user hears it once for all ports of parts that run.
+#[test]
+fn a_queue_without_a_limit_is_told() {
+    let told = |components: &str| {
+        let p = with(&format!("components: {{ {components} }}\nlinks: {{ l: {{ cable: lib/cord, ports: [a.e, b.e] }} }}"));
+        p.notes.into_iter().filter(|note| note.contains("send_queue")).collect::<Vec<_>>()
+    };
+    let notes = told("a: { type: lib/host, way: own }, b: { type: lib/host, way: own }");
+    assert!(notes.len() == 1 && notes[0].contains("at a.e, b.e (send_queue), so there is no limit"), "{notes:?}");
+    // One that says it, one that is silent and sends nothing, and one on no link
+    let notes = told("a: { type: lib/host, way: own }, b: { type: lib/host, way: none }, c: { type: lib/host, way: own }");
+    assert!(notes.len() == 1 && notes[0].contains("at a.e (send_queue)"), "{notes:?}");
+    assert_eq!(told("a: { type: lib/host, way: own, ports: { e: { send_queue: 3kB } } }, b: { type: lib/host, way: none }"), [""; 0]);
+}
+
+/// Nothing that a project says is left out without a word.
+#[test]
+fn what_no_part_can_ask_the_world_is_told() {
+    let of = |world: &str| {
+        let top = folder("components: { m: { type: lib/node } }", &[]);
+        let file = top.join("p/project.yaml");
+        fs::write(&file, fs::read_to_string(&file).unwrap().replace("seed: 1", &format!("seed: 1{world}"))).unwrap();
+        let mut checker = Checker::new(Places { root: top.join("p"), core: top.join("core"), sources: None });
+        let checked = checker.system(&top.join("p")).unwrap();
+        assert!(checked.system.is_some(), "{world}: {:?}", checked.report.errors().map(ToString::to_string).collect::<Vec<_>>());
+        let notes = checker.prepared(&checked, None, Some(s(1))).unwrap().notes;
+        fs::remove_dir_all(top).unwrap();
+        notes.into_iter().filter(|note| note.contains("world")).collect::<Vec<_>>()
+    };
+    assert_eq!(of(", radio_region: EU"), [""; 0]);
+    let notes = of(", temperature: 20degC, wind: [1m/s, 0m/s, 0m/s]");
+    assert!(notes.len() == 1 && notes[0].contains("its temperature, wind yet"), "{notes:?}");
+}
+
 #[test]
 fn a_socket_has_a_speed_an_address_and_a_name_of_its_own() {
     let p = with(
