@@ -2,7 +2,8 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    # A branch named gate/... holds a joined commit that is to become main: it is tested here first.
+    branches: [main, "gate/**"]
   pull_request:
 
 permissions:
@@ -21,9 +22,12 @@ jobs:
           EVENT: ${{ github.event_name }}
           BASE: ${{ github.base_ref }}
           BEFORE: ${{ github.event.before }}
+          REF: ${{ github.ref }}
         run: |
           if [ "$EVENT" = pull_request ]; then
             range="origin/$BASE..HEAD^2"
+          elif [ "$REF" != refs/heads/main ]; then
+            range="origin/main..HEAD"
           elif git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
             range="$BEFORE..HEAD"
           else
