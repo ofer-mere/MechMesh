@@ -1,0 +1,31 @@
+# The same wire as signal-wire, with more than two ends: a stop button that several drives listen to.
+format: 1
+kind: link
+id: signal-net
+name: Signal wire with several readers
+summary: One wire on which one pin sets the level and any number of others read it
+placeholder_values: true
+shape: bus
+joins: [signal]
+who_sends: one-driver
+smallest_delay: 1us
+ports_notice_cut: false
+conditions:
+  delay: { help: A change arrives later }
+outputs:
+  changes: { type: whole, help: "How often what a reader sees became another level, over all readers" }
+# Nothing counts on a wire that only changes now and then. So the test cuts it, and the readers must see that.
+break_test: { shows: changes, rises: at-cut-and-repair }
+default_way: model
+ways:
+  model:
+    kind: model
+    behaviour: signal-wire
+    modelled: { timing: behaviour, faults: traffic }
+    checked: not-checked
+    not_modelled:
+      - "a cut at one place: here a cut leaves every reader alone, and none of them still sees the level"
+      - bounce
+      - voltage
+      - "rising time: a change arrives after the delay, at once and complete"
+      - "a cut and a repair in the very same instant: they may make a slow wire faster"

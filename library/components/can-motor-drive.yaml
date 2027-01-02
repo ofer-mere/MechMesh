@@ -1,3 +1,6 @@
+# A drive that turns the torque of a joint. That needs an outside simulator, so it cannot run yet.
+# For a drive that runs today, without a load: simple-can-drive.
+# Its protocol is invented, like its message file. It is no CANopen and no other real protocol.
 format: 1
 kind: component
 id: can-motor-drive
@@ -5,7 +8,7 @@ name: CAN motor drive
 summary: Motor controller on a CAN bus with an encoder
 placeholder_values: true
 ports:
-  can: { type: can, bitrate: 500000, terminator: false, protocols: [canopen] }
+  can: { type: can, bitrate: 500000, terminator: false, protocols: [x-generic-motor-drive] }
   power: { type: power-dc, role: sink, voltage: [12V, 56V], current: 10A }
 settings:
   node_id: { type: whole, min: 1, max: 127, must_differ_on: [can] }
@@ -13,7 +16,7 @@ settings:
   gear_ratio: { type: number, default: 1.0, fixed_in_run: true }
   command_timeout: { type: time, default: 200ms, help: Stops the motor when no command arrives for this long }
 messages:
-  drive: { over: [can], protocol: canopen, file: messages/motor-drive-invented.dbc, form: dbc, accepts: [Command], sends: { State: 100Hz } }
+  drive: { over: [can], protocol: x-generic-motor-drive, file: messages/motor-drive-invented.dbc, form: dbc, accepts: [Command], sends: { State: 100Hz } }
 reads: [joint_position, joint_velocity]
 writes: [joint_torque]
 faults:

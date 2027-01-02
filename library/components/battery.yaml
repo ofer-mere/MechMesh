@@ -1,3 +1,5 @@
+# It has no behaviour: the checker uses its voltages and currents, and in a run it is silent.
+# Power is only checked. No current flows, and nothing goes off when this part is switched off.
 format: 1
 kind: component
 id: battery
@@ -10,10 +12,4 @@ ports:
 settings:
   capacity: { type: charge, default: 5Ah, min: 0Ah }
   charge: { type: ratio, default: 100%, min: 0%, max: 100% }
-outputs:
-  voltage: { type: voltage }
-  remaining: { type: ratio }
-default_way: model
-ways:
-  model: { kind: model, behaviour: battery, modelled: placeholder, checked: not-checked, not_modelled: ["emptying: power is only checked, no current flows"] }
 

@@ -16,7 +16,17 @@ conditions:
   loss: { help: The frame is dropped. Nobody sends it again }
   rate_limit: { help: Frames leave more slowly and wait in the sending port }
 settings:
-  length: { type: length, default: 1m, min: 0m, max: 100m }
+  length: { type: length, default: 1m, min: 0m, max: 100m, fixed_in_run: true }
+break_test: { slow: { set: delay, to: 10ms }, shows: delivered }
 default_way: model
 ways:
-  model: { kind: model, behaviour: ethernet-wire, modelled: behaviour, checked: not-checked, not_modelled: [agreeing on a speed] }
+  model:
+    kind: model
+    behaviour: ethernet-wire
+    modelled: { timing: behaviour, faults: traffic }
+    checked: not-checked
+    not_modelled:
+      - "agreeing on a speed: the time without a link after the plug goes in"
+      - damaged frames
+      - pause frames
+      - "length: it is not simulated, and changes neither delay nor loss"

@@ -1,0 +1,49 @@
+# A motor drive without a load: it takes a wanted speed over CAN and says its own speed and position.
+# It moves nothing. Its speed and position are what the drive itself computes from the commands.
+#
+# EVERY NUMBER HERE IS INVENTED, also its protocol (messages/simple-can-drive-invented.dbc): no product speaks like this.
+# So are the queue of 14 frames (14 x 16 bytes) and the ramp of 3600 deg/s2.
+format: 1
+kind: component
+id: simple-can-drive
+name: Simple CAN motor drive
+summary: Turns at the speed that a CAN message asks for, and stops when its stop input goes low. It moves no body
+placeholder_values: true
+
+ports:
+  can: { type: can, bitrate: 500000, terminator: false, protocols: [x-simple-can-drive], send_queue: 224B }
+  # Nothing on the wire, a cut wire and a pressed button all look the same here: low, and that stops the drive.
+  stop: { type: gpio, level: 3.3V, role: input, pull: down, stops_at: low }
+  power: { type: power-dc, role: sink, voltage: [12V, 56V], current: 10A }
+
+settings:
+  node_id: { type: whole, min: 1, max: 127, must_differ_on: [can], fixed_in_run: true, help: "It hears the identifier 512 + node_id and sends 384 + node_id" }
+  state_rate: { type: frequency, default: 100Hz, min: 0.1Hz, max: 1000Hz, fixed_in_run: true, help: How often it says its speed and position }
+  command_timeout: { type: time, default: 200ms, min: 1ms, help: It slows down to 0 when no command arrives for this long. The next command starts it again }
+  acceleration: { type: angular-acceleration, default: 3600deg/s2, min: 0.001deg/s2, help: The ramp of the wanted speed. It says nothing about how fast a machine stops }
+  replace: { type: switch, default: true, help: A state that still waits for the bus is thrown away for a newer one }
+
+messages:
+  drive: { over: [can], protocol: x-simple-can-drive, file: messages/simple-can-drive-invented.dbc, form: dbc, accepts: [Command], sends: { State: settings.state_rate } }
+
+faults:
+  silent: { help: It sends nothing and still obeys }
+
+outputs:
+  position: { type: angle }
+  velocity: { type: angular-speed }
+  enabled: { type: switch, help: It follows the wanted speed }
+  stopped: { type: switch, help: "Its stop input stops it, or a stop is held until a command switches it off" }
+  late: { type: switch, help: No command came in time }
+
+default_way: model
+ways:
+  model:
+    kind: model
+    behaviour: speed-drive
+    modelled: { timing: behaviour, content: placeholder, conversation: behaviour, faults: traffic }
+    checked: not-checked
+    not_modelled:
+      - load, inertia and following error are not modelled
+      - a body never moves because a drive turned
+      - a press shorter than 1 ms can be missed

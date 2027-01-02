@@ -1,5 +1,5 @@
 # "simulated: false" means that no data travels here, so it needs no way to run and
-# no smallest delay. If it is cut in a run, the loads behind it lose power.
+# no smallest delay. A cut switches nothing off: say in the scenario which parts lose their power.
 format: 1
 kind: link
 id: power-wiring

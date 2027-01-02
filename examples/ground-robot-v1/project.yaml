@@ -1,0 +1,97 @@
+# A small ground robot that runs today, with every kind of wire that MechMesh can simulate so far.
+#
+# No program of yours runs here: both computers send a written list ("stand_in"), traffic only.
+# The robot follows a written path. The drives do not move it: MechMesh simulates no motion.
+#
+#   mechmesh run examples/ground-robot-v1
+format: 1
+kind: project
+name: ground-robot-v1
+
+libraries:
+  lib: core                          # the library that comes with MechMesh
+
+world:
+  start: "2026-06-01T10:00:00Z"
+  seed: 7
+
+bodies:
+  robot: { motion: { by: path }, size: [0.7m, 0.5m, 0.4m] }
+  desk: { motion: fixed, at: [12m, 0m, 0m] }
+
+components:
+  path: { type: lib/scripted-motion, run: { files: { path: ./paths/robot.csv } } }
+
+  computer:
+    type: lib/linux-computer
+    label: Robot computer (traffic only, not your code)
+    body: robot
+    way: stand_in
+    ports:
+      eth0: { address: 192.168.1.10/24 }
+      uart0: { baud: 9600 }
+      can0: { bitrate: 500000, terminator: true }
+      i2c1: { clock: 400kHz }
+    stand_in:
+      # Byte 0: switch on. Bytes 1 and 2: the speed in 0.1 deg/s, low byte first. 84 03 is 900, so 90 deg/s
+      turn_left: { port: can0, every: 10ms, can: { id: 513, data: "01 84 03" } }
+      turn_right: { port: can0, every: 10ms, can: { id: 514, data: "01 84 03" } }
+      # Five registers from address 0 on: who are you, how many samples, and the reading
+      ask_sensor: { port: i2c1, every: 20ms, i2c: { address: 0x40, write: "00", read: 5 } }
+      picture: { port: eth0, every: 5ms, ethernet: { to: laptop.eth0, type: 0x88B5, size: 1000 } }
+
+  laptop:
+    type: lib/linux-computer
+    label: Laptop of the operator (traffic only, not your code)
+    body: desk
+    way: stand_in
+    ports: { eth0: { address: 192.168.1.20/24 } }
+    stand_in:
+      alive: { port: eth0, every: 100ms, ethernet: { to: computer.eth0, type: 0x88B5, size: 46 } }
+
+  switch: { type: lib/ethernet-switch, body: robot }
+  line_sensor:
+    type: lib/line-sensor
+    label: In the place of a GPS receiver, which comes later
+    body: robot
+    settings: { rate: 5Hz, line: "position unknown" }
+  register_sensor: { type: lib/register-sensor, body: robot }
+  drive_left: { type: lib/simple-can-drive, body: robot, settings: { node_id: 1 } }
+  drive_right: { type: lib/simple-can-drive, body: robot, settings: { node_id: 2 }, ports: { can: { terminator: true } } }
+  stop_button: { type: lib/emergency-stop, body: robot }
+  battery: { type: lib/battery, body: robot }
+
+links:
+  can: { bus: lib/can-bus, ports_in_order: true, ports: [computer.can0, drive_left.can, drive_right.can] }
+  # Closed, the button gives the wire a high level. Pressed, cut or unplugged, the drives see low and stop
+  stop_wire: { bus: lib/signal-net, ports: [stop_button.contact, drive_left.stop, drive_right.stop] }
+  sensor_bus: { bus: lib/i2c-bus, ports: [computer.i2c1, register_sensor.i2c] }
+  line_cable: { cable: lib/serial-cable, ports: [line_sensor.uart, computer.uart0] }
+  eth_computer: { cable: lib/ethernet-cable, ports: [computer.eth0, switch.p1] }
+  eth_laptop: { cable: lib/ethernet-cable, ports: [laptop.eth0, switch.p2] }
+  # Power is only checked. Nothing goes off when the battery does
+  battery_wires: { bus: lib/power-wiring, ports: [battery.main, drive_left.power, drive_right.power, switch.power] }
+  five_volt: { bus: lib/power-wiring, ports: [battery.regulated, computer.power] }
+
+accepted:
+  - { rule: silent, at: battery, reason: The checker uses it. Nothing needs its voltage in a run }
+
+scenarios:
+  stop:
+    description: The button stops both drives, and they stay stopped after it is let go
+    duration: 10s
+    events:
+      - { at: 5s, set: stop_button.pressed, to: true }
+      - { at: 7s, set: stop_button.pressed, to: false }
+    tests:
+      left_turned: { check: drive_left.position, above: 90deg, must: eventually, during: [0s, 5s] }
+      right_turned: { check: drive_right.position, above: 90deg, must: eventually, during: [0s, 5s] }
+      # 90 deg/s less 3600 deg/s2 takes 25 ms. 200 ms leave room
+      left_stops: { check: drive_left.velocity, equals: 0deg/s, during: [5200ms, 10s], needs: [left_turned] }
+      right_stops: { check: drive_right.velocity, equals: 0deg/s, during: [5200ms, 10s], needs: [right_turned] }
+      # Without this one a dead computer could stop the drives too
+      commands_go_on: { check: drive_left.late, equals: false, during: [1s, 10s] }
+      laptop_hears: { check: eth_laptop.delivered, change: true, above: 100, must: at_end, during: [1s, 10s] }
+      sensor_answers: { check: sensor_bus.delivered, change: true, above: 100, must: at_end, during: [1s, 10s] }
+      lines_arrive: { check: line_cable.delivered, change: true, above: 100, must: at_end, during: [1s, 10s] }
+      robot_drives: { check: bodies.robot.east, above: 3m, must: at_end }

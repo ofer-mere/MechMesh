@@ -550,6 +550,16 @@ fn a_link_hears_a_setting_that_must_match() {
     assert!(part("m").link_settings.is_empty());
 }
 
+/// A part may put out what its definition lists, and at each port what every port can report. The level belongs to pins alone.
+#[test]
+fn what_a_part_may_put_out() {
+    let p = with("components: { h: { type: lib/host }, mute: { type: lib/node, way: none } }");
+    assert_eq!(p.outputs.keys().collect::<Vec<_>>(), ["h"]);
+    let has = |name: &str| p.outputs["h"].contains(name);
+    assert!(["e.sent", "q.errors", "a.level", "s.received"].into_iter().all(has));
+    assert!(!["e.level", "sent", "z.sent", "a.pull"].into_iter().any(has));
+}
+
 // ---- the order of one moment
 
 /// `System::events` promises: by moment, then by full name, then by the word of the verb, then by the sender. One value for all

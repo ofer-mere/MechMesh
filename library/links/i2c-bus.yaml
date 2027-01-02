@@ -11,6 +11,7 @@ smallest_delay: 1us
 ports_notice_cut: false
 faults:
   stuck: { help: Nobody can use the bus }
+break_test: { slow: { each_port: answer_delay, to: 5ms }, shows: delivered }
 default_way: model
 ways:
   model:
@@ -18,4 +19,8 @@ ways:
     behaviour: i2c-bus
     modelled: behaviour
     checked: not-checked
-    not_modelled: [a device that goes on holding the data line after its asker is gone]
+    not_modelled:
+      - an exchange with a refused byte takes its whole time
+      - a device that goes on holding the data line after its asker is gone
+      - two controllers that begin at once and sort it out bit by bit
+      - noise on the wires
