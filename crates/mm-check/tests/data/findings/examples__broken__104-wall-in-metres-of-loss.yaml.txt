@@ -1,5 +1,4 @@
 error[bad-value] examples/broken/104-wall-in-metres-of-loss.yaml world.obstacles.wall.radio_loss: '3m' is a length, but a gain is needed
 placeholder[generic-parts] examples/broken/104-wall-in-metres-of-loss.yaml: 1 parts are generic. All their values are invented: switch
-notice[cannot-run-yet] examples/broken/104-wall-in-metres-of-loss.yaml: can be checked, but not run: the code of 1 parts does not exist yet (ethernet-switch)
-1 errors, 0 warnings, 0 not checked, 1 about invented values, 1 to know
+1 errors, 0 warnings, 0 not checked, 1 about invented values, 0 to know
 exit 1

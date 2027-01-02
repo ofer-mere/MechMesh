@@ -854,11 +854,26 @@
     "kind": "model"
    },
    "realism": {
-    "lowest": "behaviour",
+    "lowest": "traffic",
     "highest": "behaviour",
-    "aspects": [],
+    "aspects": [
+     {
+      "name": "timing",
+      "level": "behaviour"
+     },
+     {
+      "name": "faults",
+      "level": "traffic"
+     }
+    ],
     "checked": "not-checked",
-    "not_modelled": []
+    "not_modelled": [
+     "bounce",
+     "voltage",
+     "rising time: a change arrives after the delay, at once and complete",
+     "a cut and a repair in the very same instant: they may make a slow wire faster",
+     "pulses, analog voltages, signals of radio receivers and of encoders: only a level can travel in this version"
+    ]
    },
    "invented": true,
    "settings": [],
@@ -892,11 +907,26 @@
     "kind": "model"
    },
    "realism": {
-    "lowest": "behaviour",
+    "lowest": "traffic",
     "highest": "behaviour",
-    "aspects": [],
+    "aspects": [
+     {
+      "name": "timing",
+      "level": "behaviour"
+     },
+     {
+      "name": "faults",
+      "level": "traffic"
+     }
+    ],
     "checked": "not-checked",
-    "not_modelled": []
+    "not_modelled": [
+     "bounce",
+     "voltage",
+     "rising time: a change arrives after the delay, at once and complete",
+     "a cut and a repair in the very same instant: they may make a slow wire faster",
+     "pulses, analog voltages, signals of radio receivers and of encoders: only a level can travel in this version"
+    ]
    },
    "invented": true,
    "settings": [],

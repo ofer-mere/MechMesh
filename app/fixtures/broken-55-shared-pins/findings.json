@@ -6,7 +6,7 @@
   "warning": 1,
   "not-checked": 0,
   "placeholder": 1,
-  "notice": 1,
+  "notice": 0,
   "accepted": 0
  },
  "findings": [
@@ -47,19 +47,6 @@
    "on": {
     "kind": "part",
     "path": "servo"
-   }
-  },
-  {
-   "level": "notice",
-   "rule": "cannot-run-yet",
-   "text": "can be checked, but not run: the code of 2 links does not exist yet (signal-wire)",
-   "file": "examples/broken/55-shared-pins.yaml",
-   "line": null,
-   "variant": null,
-   "place": "",
-   "on": {
-    "kind": "project",
-    "path": ""
    }
   }
  ]

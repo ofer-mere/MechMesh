@@ -2,6 +2,6 @@ placeholder[generic-parts] examples/broken/20-idle-motion-source.yaml: 2 parts a
 error[motion-source] examples/broken/20-idle-motion-source.yaml fc: computes motion with way 'sitl_own_physics', but no body is moved by it. Name it in 'motion', or set its way to none
 not-checked[world-value] examples/broken/20-idle-motion-source.yaml fc: measures the magnetic field, but neither world.origin nor world.magnetic_field is given
 not-checked[world-value] examples/broken/20-idle-motion-source.yaml fc: measures pressure of the air, but world.pressure is not given
-notice[cannot-run-yet] examples/broken/20-idle-motion-source.yaml: can be checked, but not run: the code of 2 parts does not exist yet (ardupilot-sitl, path-from-file)
+notice[cannot-run-yet] examples/broken/20-idle-motion-source.yaml: can be checked, but not run: the code of 1 parts does not exist yet (ardupilot-sitl)
 1 errors, 0 warnings, 2 not checked, 1 about invented values, 1 to know
 exit 1

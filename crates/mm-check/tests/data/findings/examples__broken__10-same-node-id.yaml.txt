@@ -2,6 +2,6 @@ placeholder[generic-parts] examples/broken/10-same-node-id.yaml: 2 parts are gen
 notice[generic-links] examples/broken/10-same-node-id.yaml: 1 links have a type with invented default values: drives (can-bus)
 error[must-differ] examples/broken/10-same-node-id.yaml drives: drive_left and drive_right both use node_id 1
 not-checked[termination] examples/broken/10-same-node-id.yaml drives: two terminators, but without 'ports_in_order' nobody knows whether they are at the ends
-notice[cannot-run-yet] examples/broken/10-same-node-id.yaml: can be checked, but not run: the code of 2 parts and 1 links does not exist yet (can-bus, motor-drive)
+notice[cannot-run-yet] examples/broken/10-same-node-id.yaml: can be checked, but not run: the code of 2 parts does not exist yet (motor-drive)
 1 errors, 0 warnings, 1 not checked, 1 about invented values, 2 to know
 exit 1

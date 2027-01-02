@@ -65,7 +65,7 @@
   {
    "level": "notice",
    "rule": "cannot-run-yet",
-   "text": "can be checked, but not run: the code of 2 parts and 1 links does not exist yet (can-bus, motor-drive)",
+   "text": "can be checked, but not run: the code of 2 parts does not exist yet (motor-drive)",
    "file": "examples/broken/10-same-node-id.yaml",
    "line": null,
    "variant": null,
