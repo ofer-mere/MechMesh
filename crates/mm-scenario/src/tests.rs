@@ -1,7 +1,7 @@
 //! What the rule tests in `tests/` do not ask. The names are invented, as there.
 
-use crate::schedule::order;
 use crate::*;
+use mm_contract::order_of;
 use mm_contract::*;
 use mm_types::{Count, ExactDecimal, LONGEST_RUN, Seed, Time};
 use std::collections::BTreeMap;
@@ -136,7 +136,7 @@ fn what_a_person_did_goes_into_the_file() {
         for asked in &mut all {
             asked.by = By::Scenario;
         }
-        all.sort_by_key(|asked| (asked.at, order(&asked.verb)));
+        all.sort_by_key(|asked| (asked.at, order_of(&asked.verb)));
         let (mut records_of_file, mut events_of_file) = (vec![], vec![]);
         go(&mut schedule(all, end), end, &mut records_of_file, &mut events_of_file);
         records.iter_mut().for_each(|record| record.by = By::Scenario);
@@ -198,6 +198,19 @@ fn a_slope_between_very_long_numbers() {
     assert_eq!((values.len(), values[100]), (101, ExactDecimal::parse(high).unwrap()));
 }
 
+/// From a number of more than 28 digits to the same number: every step is that number.
+#[test]
+fn a_slope_that_goes_nowhere() {
+    for number in ["1.0000000000000000000000000001", "79228162514264337593543950335"] {
+        let slope = asked(Some(0), By::Scenario, set(fog(None), dec(number)), 0, S);
+        let mut out = vec![];
+        let mut source = Schedule::new(vec![slope], Present::new(vec![(fog(None), dec(number))]), t(2 * S), t(1)).unwrap();
+        go(&mut source, 2 * S, &mut vec![], &mut out);
+        let same = out.iter().filter(|event| matches!(&event.does, Does::Link { change: LinkChange::Set { value, .. }, .. } if *value == dec(number)));
+        assert_eq!(same.count(), 100, "{number}");
+    }
+}
+
 /// A change that would go back after the end, and a slope that is not at its goal then: the end cuts both off, and nobody is asked for a later
 /// instant.
 #[test]
@@ -220,7 +233,7 @@ fn sentences_of_refusals() {
     assert_eq!(say(asked(Some(65 * S), By::Hand, cut(), 0, 0), S), "the cut of beam is changed until 70 s by the event at 60 s");
     assert_eq!(say(asked(Some(55 * S), By::Hand, cut(), 6 * S, 0), S), "the cut of beam is changed until 70 s by the event at 60 s, and this one would last until 61 s");
     assert_eq!(say(asked(Some(5 * S), By::Script, set(fog(None), dec("0.1")), 0, 0), S), "beam.fog is changed by the event at 5 s");
-    assert_eq!(say(asked(Some(2 * S), By::Hand, cut(), 0, 0), 2 * S), "2 s is too early: the run is past that moment. The first one that is free is 2.000000001 s");
+    assert_eq!(say(asked(Some(2 * S), By::Hand, cut(), 0, 0), 2 * S), "2 s is too early: the run is past that moment. The first possible one is 2.000000001 s");
     assert_eq!(say(asked(Some(2 * S), By::Script, cut(), 0, 0), 2 * S), "2 s is too early: a script cannot change anything earlier than 2.000000005 s");
     assert_eq!(say(asked(None, By::Hand, cut(), 0, 7), 0), "'over' belongs to 'set', not to 'cut'");
     assert_eq!(say(asked(None, By::Hand, Verb::Restart { part: "lamp".into() }, 7, 0), 0), "'for' has no meaning with 'restart'");
@@ -368,10 +381,12 @@ impl Values for Counting<'_> {
     }
 }
 
-/// `count`: what the link shows, and what was sent, at a moment in ms. It is looked at only when `Breaking` asks for it.
+/// `count`: what the link shows, and what was sent, at a moment in ms. It is looked at when `Breaking` asks for it, and each 100 ms.
 fn broken(rises: Rises, until: u64, count: &dyn Fn(&str, u64) -> Option<i64>) -> TestOutcome {
     let mut breaking = Breaking::new(generated(vec![link("rope", rises)]));
-    for now in breaking.moments().into_iter().filter(|now| now.ns() <= until * S) {
+    let fixed = (1..=until * 10).map(|n| t(n * S / 10));
+    let moments: std::collections::BTreeSet<Time> = breaking.moments().into_iter().filter(|now| now.ns() <= until * S).chain(fixed).collect();
+    for now in moments {
         breaking.look(now, &Counting(&|value| count(value, now.ns() / 1_000_000)));
     }
     breaking.finish().remove(0)
@@ -394,14 +409,19 @@ fn sentences_about_links() {
     assert_eq!(say(works, 7, &|_, _| Some(4)), "rope invalid: nothing was sent on this link, so breaking it shows nothing");
     assert_eq!(say(works, 7, &|_, ms| Some(ms.min(3000) as i64)), "rope invalid: nothing was sent on this link while it was cut and repaired, so breaking it shows nothing");
     assert_eq!(say(works, 7, &|value, ms| sent(value, ms)), "rope invalid: the link has no value 'passed' to look at");
-    assert_eq!(say(works, 5, &but(3000, 4000)), "rope invalid: the run ended at 4.05 s, and this link is tested until 7 s");
+    assert_eq!(say(works, 5, &but(3000, 4000)), "rope invalid: the run ended at 5 s, and this link is tested until 7 s");
     assert_eq!(say(works, 0, &|_, _| None), "rope invalid: the run never began");
 
     let wire = Rises::AtCutAndRepair;
-    // Nobody looked before 2.05 s: that stretch says nothing anyway
-    assert_eq!(say(wire, 7, &|_, ms| Some(i64::from(ms > 3000) + i64::from(ms > 4000))), "rope passed: 'passed' rose after the cut and after the repair");
-    assert_eq!(say(wire, 7, &|_, ms| Some(i64::from(ms > 3000))), "rope failed: 'passed' rose after the cut, but not in the 3 s after the repair");
-    assert_eq!(say(wire, 7, &|_, ms| Some(i64::from(ms > 4000))), "rope failed: 'passed' rose after the repair, but not in the 1 s after the cut");
+    // Nobody says anything on the wire, so only the cut and the repair can show
+    let silent = |cut: bool, repair: bool| say(wire, 7, &|value, ms| Some(if value == "sent" { 1 } else { i64::from(cut && ms > 3000) + i64::from(repair && ms > 4000) }));
+    assert_eq!(silent(true, true), "rope passed: 'passed' rose after the cut and after the repair");
+    assert_eq!(silent(true, false), "rope failed: 'passed' rose after the cut, but not in the 3 s after the repair");
+    assert_eq!(silent(false, true), "rope failed: 'passed' rose after the repair, but not in the 1 s after the cut");
+    // In use, and what its readers see rises all the time
+    let used = |lets_through: bool| say(wire, 7, &|value, ms| Some(if value == "delivered" && !lets_through { ms.min(3000).max(ms.saturating_sub(1000)) } else { ms } as i64));
+    assert_eq!(used(false), "rope passed: 'delivered' rose while it was whole and repaired, and stood still while it was cut");
+    assert_eq!(used(true), "rope failed: 'delivered' rose while it was cut");
 }
 
 /// The list of the engine may have any order. And so many links that their stretches are longer than the longest run: the rest is named, and the scenario
