@@ -288,7 +288,7 @@ There is no choice "wait and see". A second written decision about boards is mad
 | Gate | Passed when | Today |
 |---|---|---|
 | Bus devices inside the fence | All 18 device tests of the experiment, 12 of 12 | Run without the fence [tried 6]; with it not done |
-| Speed, seven drives at 1 kHz | Not slower than 5 real seconds for 1 simulated second | About 35 to 1, estimated from a short run with a Python controller [tried 6] |
+| Speed, seven drives at 1 kHz, on three classic CAN buses of one board | Not slower than 5 real seconds for 1 simulated second | About 35 to 1, estimated from a short run with a Python controller [tried 6] |
 | 1 kHz timers hold | No gap longer than 2 ms while other programs start | With the unchanged kernel four timer programs together held 1 kHz, worst case 0.15 ms late [tried 19]. Not measured there while other programs start. (The gaps of up to 9 ms in that experiment came with a changed kernel) |
 | A full send queue; the control lines of a serial port | The sender feels the full queue, as on a real chip; a line can start a motor | Not in the board [tried 21, 22] |
 
