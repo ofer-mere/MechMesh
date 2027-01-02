@@ -46,6 +46,13 @@ test('a part without power, a pulled plug and a changed value have signs of thei
   await action(page, 'Switch on').getByRole('button').click()
   await expect.poll(() => signOf(page, DRIVE, '::after')).toBe('')
   expect(sent('act')).toEqual([{ power_off: 'drive_left' }, { unplug: 'drive_left.can' }, { set: 'gps.mode', to: 'jammed' }, { power_on: 'drive_left' }])
+  // The list is fixed for a run, so it is asked for once, and once more for the next run.
+  await page.waitForTimeout(1500)
+  expect(sent('actions').length).toBe(1)
+  await press(page, 'Stop')
+  await press(page, 'Run again')
+  await expect.poll(() => sent('actions').length).toBe(2)
+  await expect(page.locator('.faults .action').first()).toBeVisible()
   await app.close()
 })
 

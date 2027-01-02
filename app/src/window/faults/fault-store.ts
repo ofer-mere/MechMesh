@@ -67,11 +67,9 @@ export function groupsFor(offered: Actions, on: On): ThingActions[] {
 
 // ---- asking the engine
 
-/** An engine may offer other things after something has happened, so it is asked again, but not for each of a hundred steps. */
-const AGAIN = 1000
 let asking = false
-let later: ReturnType<typeof setTimeout> | null = null
 
+/** Once for each run: the list is made when a run is prepared, and stays the same until the next start. */
 async function ask() {
   const { run, engine } = useRun.getState()
   if (run === null || engine !== 'there' || asking) return
@@ -90,11 +88,6 @@ async function ask() {
 useRun.subscribe((now, before) => {
   if (now.run !== before.run || now.engine === 'starting') useFaults.setState({ offered: null, trouble: null, said: null, doing: null })
   if (now.engine === 'there' && before.engine !== 'there') void ask()
-  else if (now.engine === 'there' && now.happened !== before.happened && now.happened.length > 0)
-    later ??= setTimeout(() => {
-      later = null
-      void ask()
-    }, AGAIN)
 })
 useStore.subscribe((now, before) => {
   if (now.chosen === before.chosen) return
