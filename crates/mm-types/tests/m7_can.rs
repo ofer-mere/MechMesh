@@ -269,10 +269,12 @@ fn what_cannot_be_a_frame_is_refused(can: &dyn Can) -> Found {
     refused("nine bytes", can.bits(data(true, 1), &[0; 9]));
     refused("a remote frame with data", can.bits(remote(true, 1, 1), &[0]));
     refused("a remote frame that asks for 9", can.bits(remote(false, 1, 9), &[]));
+    // Two lengths in one frame: a data frame says how long it is with its data. Also when both are the same.
+    refused("a data frame that asks for 2", can.bits(Head { asks: 2, ..data(false, 1) }, &[0; 2]));
     // Different mistakes, different sentences.
     sentences.sort();
     sentences.dedup();
-    if found.is_empty() && sentences.len() < 4 {
+    if found.is_empty() && sentences.len() < 5 {
         found.push(format!("several mistakes have one sentence: {sentences:?}"));
     }
     let mut refused = |what: &str, answer: Result<u32, String>| {
@@ -285,6 +287,8 @@ fn what_cannot_be_a_frame_is_refused(can: &dyn Can) -> Found {
     refused("a long remote frame that asks for 9", can.bits(remote(true, 1, 9), &[]));
     refused("a remote frame that asks for 255", can.bits(remote(true, 1, 255), &[]));
     refused("a short remote frame with a long identifier", can.bits(remote(false, 0x800, 0), &[]));
+    refused("a long data frame that asks for 1", can.bits(Head { asks: 1, ..data(true, 1) }, &[]));
+    refused("the rank of a data frame that asks for 1", can.rank(Head { asks: 1, ..data(false, 1) }));
     refused("the largest number as an identifier", can.bits(data(true, u32::MAX), &[]));
     refused("the rank of a short identifier of 12 bits", can.rank(data(false, 0x800)));
     refused("the rank of a long identifier of 30 bits", can.rank(data(true, 0x2000_0000)));
@@ -379,12 +383,13 @@ enum Fault {
     NineBytes,
     RemoteWithData,
     AsksForNine,
+    DataThatAsks,
     RankOfAnything,
     OneSentence,
 }
 
 /// For each fault the rules that must find it.
-const CAUGHT_BY: [(Fault, &[Rule]); 24] = [
+const CAUGHT_BY: [(Fault, &[Rule]); 25] = [
     (Fault::LongHeadOneBitShort, &[CAN_UTILS, HAND]),
     (Fault::DataInRemote, &[HAND]),
     (Fault::RemoteLengthZero, &[HAND]),
@@ -407,6 +412,7 @@ const CAUGHT_BY: [(Fault, &[Rule]); 24] = [
     (Fault::NineBytes, &[REFUSED]),
     (Fault::RemoteWithData, &[REFUSED]),
     (Fault::AsksForNine, &[REFUSED]),
+    (Fault::DataThatAsks, &[REFUSED]),
     (Fault::RankOfAnything, &[REFUSED]),
     (Fault::OneSentence, &[REFUSED]),
 ];
@@ -456,6 +462,9 @@ impl Model {
         }
         if h.remote && h.asks > 8 && !self.is(Fault::AsksForNine) {
             return text("A remote frame asks for at most 8 bytes.");
+        }
+        if !h.remote && h.asks != 0 && !self.is(Fault::DataThatAsks) {
+            return text("Only a remote frame asks for a length.");
         }
         Ok(())
     }
