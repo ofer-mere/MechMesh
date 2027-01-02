@@ -112,7 +112,7 @@ export function TopView({ view }: { view: SystemView }) {
             return { ...next, x: c.x + dx / c.scale - dx / next.scale, y: c.y + dy / c.scale - dy / next.scale }
           })
         }}
-        onPointerDown={(e) => { if (e.button === 0 && !(e.target instanceof Element && e.target.closest('.body-mark'))) e.currentTarget.setPointerCapture(e.pointerId) }}
+        onPointerDown={(e) => { if (e.button === 0 && !(e.target instanceof Element && e.target.closest('.body-mark, button'))) e.currentTarget.setPointerCapture(e.pointerId) }}
         onPointerMove={(e) => { if (e.currentTarget.hasPointerCapture(e.pointerId)) move(-e.movementX, e.movementY) }}
       >
         {room && camera && step !== null && (

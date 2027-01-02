@@ -242,7 +242,7 @@ function Labels({ realism, view }: { realism: Report['realism']; view: SystemVie
 
 function Texts({ title, texts }: { title: string; texts: readonly string[] }) {
   if (texts.length === 0) return null
-  return <section aria-label={visible(title)}><h3>{visible(title)}</h3><Some of={texts}>{(t, i) => <li key={i} className="said">{visible(t)}</li>}</Some></section>
+  return <section aria-label={visible(title)}><h3>{visible(title)}</h3><Some of={texts}>{(t, i) => <li key={i} className="whole">{visible(t)}</li>}</Some></section>
 }
 
 function HowItRan({ report: { program, project, hosting, pc, real_time_ms } }: { report: Report }) {
@@ -272,7 +272,7 @@ function Whole({ report, view }: { report: Report; view: SystemView }) {
       {report.lives.length > 0 && (
         <section aria-label="Parts that are gone">
           <h3>{many(report.lives.length, 'part is', 'parts are')} gone</h3>
-          <Some of={report.lives}>{(l, i) => <li key={i} data-report-life={l.part}><Name view={view} kind="part" path={l.part} /> {LIFE[l.what]} at {moment(l.time_ns)}{l.kind !== undefined && ` (${visible(l.kind)})`}{l.text !== '' && <span className="said">{visible(l.text)}</span>}</li>}</Some>
+          <Some of={report.lives}>{(l, i) => <li key={i} data-report-life={l.part}><Name view={view} kind="part" path={l.part} /> {LIFE[l.what]} at {moment(l.time_ns)}{l.kind !== undefined && ` (${visible(l.kind)})`}{l.text !== '' && <span className="whole">{visible(l.text)}</span>}</li>}</Some>
         </section>
       )}
       <Tests tests={report.tests} />

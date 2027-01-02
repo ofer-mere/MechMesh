@@ -6,27 +6,17 @@ import { useRun } from '../run/run-store'
 import { moment } from '../run/words'
 import { useStore } from '../store'
 import { tell } from './changes'
+import { isKnown } from './known'
 import { groupsFor, idOf, same, useFaults, type On } from './fault-store'
 import './faults.css'
-
-/**
- * The words of an event that this page understands. The list of actions comes from the engine; this says only whether
- * the page knows what it would send. Anything else is shown as text.
- */
-const VERBS = new Set(['cut', 'restore', 'power_off', 'power_on', 'restart', 'unplug', 'plug_in', 'set'])
-const BESIDE = new Set(['as', 'from'])
-export function isKnown({ event }: Action): boolean {
-  const names = Object.keys(event)
-  return names.filter((n) => VERBS.has(n)).length === 1 && names.every((n) => VERBS.has(n) || BESIDE.has(n))
-}
 
 export const BY = { scenario: 'the scenario', script: 'a script', hand: 'you', generated: 'the test of all links' } as const
 const KIND = { part: 'Part', port: 'Port', link: 'Link' } as const
 
 /** What may be typed for a value, in the words of the engine. */
-function hintOf({ kind, least, most, usual }: NonNullable<Action['value']>): string {
-  const range = least !== undefined && most !== undefined ? `${least} to ${most}` : least !== undefined ? `at least ${least}` : most !== undefined ? `at most ${most}` : kind
-  return usual === undefined ? range : `${range}, ${usual} at the start`
+function hintOf({ kind, least, most, usual, choices }: NonNullable<Action['value']>): string {
+  const range = least !== undefined && most !== undefined ? `${least} to ${most}` : least !== undefined ? `at least ${least}` : most !== undefined ? `at most ${most}` : choices ? '' : kind
+  return [range, ...(usual === undefined ? [] : [`${usual} at the start`])].filter(Boolean).join(', ')
 }
 
 function Row({ action, disabled }: { action: Action; disabled: boolean }) {
@@ -61,7 +51,7 @@ function Row({ action, disabled }: { action: Action; disabled: boolean }) {
               {choices.map((c) => <option key={c} value={c}>{visible(c)}</option>)}
             </select>
           ) : (
-            <input aria-label={`${name}: value, ${visible(hintOf(value))}`} placeholder="value" autoComplete="off" spellCheck={false} value={to} onChange={(e) => { setTo(e.target.value) }} />
+            <input aria-label={`${name}: value${hintOf(value) === '' ? '' : `, ${visible(hintOf(value))}`}`} placeholder="value" autoComplete="off" spellCheck={false} value={to} onChange={(e) => { setTo(e.target.value) }} />
           ))}
         {action.can_last && (
           <label title="After this time it is undone, for example 2s or 500ms. Empty: it stays.">
@@ -70,7 +60,7 @@ function Row({ action, disabled }: { action: Action; disabled: boolean }) {
         )}
         <button type="submit" className="button">{name}</button>
       </fieldset>
-      {value && <small>{visible(hintOf(value))}</small>}
+      {value && hintOf(value) !== '' && <small>{visible(hintOf(value))}</small>}
       <Unseen text={to + lasts} />
       <p role="status" className={said?.ok === false ? 'refused' : ''}>{doing === id ? 'Asking…' : said?.id === id ? visible(said.text) : ''}</p>
     </form>

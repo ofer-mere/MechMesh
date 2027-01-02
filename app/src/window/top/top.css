@@ -4,7 +4,7 @@
 .run-bar .views .button:first-child { border-radius: 5px 0 0 5px; }
 .run-bar .views .button:last-child { border-radius: 0 5px 5px 0; }
 .run-bar .views .button[aria-pressed='true'] { background: var(--chosen); font-weight: 650; text-decoration: underline; }
-.run-bar > .about-paths { flex-basis: 100%; color: var(--ink); font-weight: 600; }
+.run-bar > .about-paths { flex: 1 1 300px; color: var(--ink); font-weight: 600; }
 
 /* The map behind keeps its size and its place, but nothing of it is drawn or reached with the keyboard. */
 main:has(> .view-page) .react-flow { content-visibility: hidden; }

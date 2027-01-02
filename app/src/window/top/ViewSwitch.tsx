@@ -24,6 +24,7 @@ export function ViewSwitch() {
   if (!hasRun) return null
   return (
     <>
+      {moves && <p className="about-paths" data-testid="about-paths">{visible(moves.about_paths)}</p>}
       <div className="views" role="group" aria-label="What is shown">
         {VIEWS.map((v) => (
           <button key={v.shown} type="button" className="button" aria-pressed={shown === v.shown} title={visible(v.title)} onClick={() => { show(v.shown) }}>
@@ -31,7 +32,6 @@ export function ViewSwitch() {
           </button>
         ))}
       </div>
-      {moves && <p className="about-paths" data-testid="about-paths">{visible(moves.about_paths)}</p>}
     </>
   )
 }

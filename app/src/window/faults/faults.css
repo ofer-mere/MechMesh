@@ -25,7 +25,7 @@
 }
 
 /* ---- the signs on the map. FaultMarks.tsx gives each its words; a down line has dots of its own, too */
-.react-flow__node::after { position: absolute; top: -11px; left: 8px; z-index: 2; max-width: calc(100% - 16px); padding: 0 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11.5px; font-weight: 650; line-height: 17px; color: var(--sign); background: var(--box); border: 1.5px solid var(--sign); border-radius: 4px; pointer-events: none; }
+.react-flow__node::after { position: absolute; top: -11px; left: 8px; z-index: 2; padding: 0 6px; white-space: nowrap; font-size: 11.5px; font-weight: 650; line-height: 17px; color: var(--sign); background: var(--box); border: 1.5px solid var(--sign); border-radius: 4px; pointer-events: none; }
 .wire-label::before { font-weight: 650; color: var(--sign); }
 [data-port]::after { flex: none; font-size: 11.5px; font-weight: 650; color: var(--sign); }
 .far .react-flow__node::after { font-size: 17px; line-height: 23px; top: -15px; }
