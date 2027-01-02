@@ -352,10 +352,10 @@ fn a_receiver_changes(make: Make) {
 
 /// The sender stops in the middle, at 1.005 s: by its plug, its power or a cut of the whole link. What has left travels on, so the signal is at `c` until
 /// 1.005001000 s, spoiled. The reception is judged when it would have ended. A packet of `b` that comes to `c` from that moment on arrives; 1 ns earlier it
-/// does not. Stopped 1 ns after its end, the packet has left, and arrives.
+/// does not. Stopped in the very instant in which its last bit leaves, the packet is broken off too. Stopped 1 ns later, it has left, and arrives.
 fn a_sender_stops(make: Make) {
     for stop in [(|at| plug(at, "a.r", false)) as fn(u64) -> (u64, Do), |at| power(at, "a.r", false)] {
-        for (at, heard) in [(S + 1, false), (S + 5 * MS, false), (S + AIR - 1, false), (S + AIR + 1, true), (B, true)] {
+        for (at, heard) in [(S + 1, false), (S + 5 * MS, false), (S + AIR - 1, false), (S + AIR, false), (S + AIR + 1, true), (B, true)] {
             let said = three(make).run(&[sends(S, "a.r", 1), stop(at)], 2 * S);
             assert_eq!(said.at("c.r"), [if heard { format!("{B} 01") } else { format!("{B} lost sender_stopped") }], "stopped at {at}");
         }
@@ -367,6 +367,35 @@ fn a_sender_stops(make: Make) {
     let said = three(make).run(&[sends(S, "a.r", 1), cut(S + 5 * MS), look(S + 5 * MS, &["up"]), restore(S + 6 * MS), look(S + 6 * MS, &["up"])], 2 * S);
     assert_eq!(said.only(&["shows"]), ["1005000000 shows up=false", "1006000000 shows up=true"]);
     assert_eq!(said.at("c.r"), [format!("{B} lost not_listening + sender_stopped")]);
+}
+
+/// What has left the antenna does not change: a radio that tunes to another network in the middle of its own packet sends it to the end with the values with
+/// which it began. Its next packet has the new ones.
+fn a_sender_retunes(make: Make) {
+    let tunes = |at: u64, to: i64| port_value(at, "a.r", "network_id", whole(to));
+    for (id, change) in [(25, tunes(S + 5 * MS, 26)), (25, tunes(S + 1, 26))] {
+        let said = three(make).run(&[tunes(0, id), sends(S, "a.r", 1), change, sends(S + 20 * MS, "a.r", 2)], 2 * S);
+        assert_eq!(said.at("c.r"), [format!("{B} 01"), format!("{} lost set_differently", B + 20 * MS)]);
+    }
+    let said = three(make).run(&[tunes(0, 26), sends(S, "a.r", 1), tunes(S + 5 * MS, 25)], 2 * S);
+    assert_eq!(said.at("c.r"), [format!("{B} lost set_differently")]);
+}
+
+/// The packets of one sender stay in order, and do not disturb each other, also when `delay` becomes smaller: the later one begins at a port when the earlier
+/// one has ended there. 100 ms of delay, the first packet is at `c` from 1.100001000 s to 1.110001000 s. The second is sent at 1.020 s. Without delay it
+/// would come at 1.020001000 s, with 85 ms at 1.105001000 s, in the middle of the first. Both times it ends at 1.120001000 s. Another sender waits for nobody.
+fn a_later_packet_waits_behind(make: Make) {
+    for delay in [0, 85] {
+        let mut plan = three(make);
+        plan.spec.conditions.insert("delay".into(), whole(100 * MS as i64));
+        let list = [sends(S, "a.r", 1), set(S + 15 * MS, "delay", whole(delay * MS as i64)), sends(S + 20 * MS, "a.r", 2)];
+        let said = plan.run(&list, 2 * S);
+        assert_eq!(said.at("c.r"), [format!("{} 01", B + 100 * MS), format!("{} 02", B + 110 * MS)]);
+    }
+    let mut plan = three(make);
+    plan.spec.conditions.insert("delay".into(), whole(100 * MS as i64));
+    let said = plan.run(&[sends(S, "a.r", 1), set(S + 15 * MS, "delay", whole(0)), sends(S + 20 * MS, "b.r", 2)], 2 * S);
+    assert_eq!(said.at("c.r"), [format!("{} 02", B + 20 * MS), format!("{} 01", B + 100 * MS)]);
 }
 
 /// "What has completely left an antenna travels on." 100 ms of delay; the whole link is cut while nothing is at any antenna, and repaired before the packet
@@ -544,6 +573,8 @@ fn who_hears_whom(make: Make) {
     assert!(!pair("a.r", "c.r").hears && !pair("c.r", "a.r").hears, "one nanometre beyond the edge");
     assert!(!pair("a.r", "d.r").hears && pair("a.r", "d.r").distance_mm == 300_000, "another network");
     assert!(!pair("a.r", "e.r").hears && !pair("e.r", "a.r").hears, "without power");
+    assert_eq!((pair("a.r", "b.r").why, pair("a.r", "c.r").why, pair("a.r", "d.r").why), (None, Some(Why::TooFar), Some(Why::SetDifferently)));
+    assert!(reach.pairs.iter().all(|p| p.hears == p.why.is_none()), "a reason for each pair that does not hear");
     // The same as what arrives
     let said = plan.run(&[power(0, "e.r", false), sends(S, "a.r", 7)], 2 * S);
     let arrived: Vec<_> = said.rx.iter().filter(|(_, d)| d.item.is_some()).map(|(_, d)| d.to.clone()).collect();
@@ -636,6 +667,8 @@ m4_checks![
     a_sender_does_not_hear,
     a_receiver_changes,
     a_sender_stops,
+    a_sender_retunes,
+    a_later_packet_waits_behind,
     what_is_between_the_antennas_survives_a_cut,
     a_dead_antenna_sends_nothing,
     every_reason_is_named,
@@ -660,10 +693,14 @@ enum Wrong {
     SmallSquares,
     /// The smallest delay on top of the travel
     DelaysAdd,
+    StopAtTheEndIsLate,
+    PacketsOvertake,
+    RetunesItsPacket,
     /// `delay` in place of the smallest delay, when it is larger
     DelayInstead,
     EdgeIsOutside,
     PicturesAnotherEdge,
+    PicturesNoDistance,
     TooFarPassesBy,
     TooFarIsSilent,
     PlaceOfTheEnd,
@@ -748,6 +785,8 @@ struct Air {
     cuts: Vec<(u64, bool)>,
     range: i128,
     delay: u64,
+    /// When the last packet of a sender has ended at a port: sender, receiver
+    behind: BTreeMap<(usize, usize), u64>,
     loss: Share,
     offered: u64,
     counters: Counters,
@@ -825,6 +864,7 @@ fn air(wrong: Wrong, spec: &LinkSpec, ends: &[(PortName, PortSpec)], seed: &Seed
         cuts: vec![(0, false)],
         range: 0,
         delay: 0,
+        behind: BTreeMap::new(),
         loss: Share::NONE,
         offered: 0,
         counters: Counters::default(),
@@ -1016,7 +1056,13 @@ impl Link for Air {
             let to = self.radios[r].name.to_string();
             let to = (self.wrong != Wrong::LossOfTheSender).then_some(to.as_str());
             let hit = self.seed.for_link("air", "loss", &from.to_string(), item, to).hits(self.loss);
-            legs.push((r, now + way, hit));
+            let mut begins = now + way;
+            if self.wrong != Wrong::PacketsOvertake {
+                let before = self.behind.entry((i, r)).or_default();
+                begins = begins.max(*before);
+                *before = begins + air;
+            }
+            legs.push((r, begins, hit));
         }
         if self.wrong == Wrong::TooFarIsSilent {
             too_far.clear();
@@ -1104,6 +1150,10 @@ impl Link for Air {
                     _ => unreachable!(),
                 }
                 state.from = now;
+                if self.wrong == Wrong::RetunesItsPacket {
+                    let line = state.line.clone();
+                    self.signals.iter_mut().filter(|s| s.from == i && s.at + s.air > now).for_each(|s| s.line = line.clone());
+                }
                 if !(state.plugged && state.power) {
                     stops.push(i);
                 }
@@ -1116,7 +1166,7 @@ impl Link for Air {
             _ => {}
         }
         for s in self.signals.iter_mut().filter(|s| stops.contains(&s.from) && s.stop.is_none()) {
-            if now < s.at + s.air {
+            if now < s.at + s.air || (now == s.at + s.air && self.wrong != Wrong::StopAtTheEndIsLate) {
                 s.stop = Some(now);
             } else if self.wrong == Wrong::StopAfterTheEndSpoils && s.legs.iter().any(|leg| leg.1 + s.air > now) {
                 s.stop = Some(s.at + s.air);
@@ -1195,8 +1245,13 @@ impl Link for Air {
             let square = self.square(self.place(i, at).ok()?, self.place(j, at).ok()?);
             let distance_mm = u64::try_from(root(square) / 1_000_000).unwrap();
             let inside = if self.wrong == Wrong::PicturesAnotherEdge { distance_mm <= range_mm } else { self.reached(square) };
-            let hears = inside && on(i) && on(j) && group(i) == group(j);
-            pairs.push(Pair { from: self.radios[i].name.clone(), to: self.radios[j].name.clone(), distance_mm, hears });
+            let why = match (on(i) && on(j), inside, group(i) == group(j)) {
+                (false, ..) => Some(Why::NotListening),
+                (_, false, _) => Some(if self.wrong == Wrong::PicturesNoDistance { Why::NotListening } else { Why::TooFar }),
+                (.., false) => Some(Why::SetDifferently),
+                _ => None,
+            };
+            pairs.push(Pair { from: self.radios[i].name.clone(), to: self.radios[j].name.clone(), distance_mm, hears: why.is_none(), why });
         }
         Some(Reach { ends, pairs })
     }
@@ -1222,6 +1277,10 @@ fn every_check_can_be_passed_and_finds_its_wrong_link() {
         DelayInstead: when_it_arrives;
         EdgeIsOutside: the_edge_of_the_range, who_hears_whom;
         PicturesAnotherEdge: who_hears_whom;
+        PicturesNoDistance: who_hears_whom;
+        StopAtTheEndIsLate: a_sender_stops;
+        PacketsOvertake: a_later_packet_waits_behind;
+        RetunesItsPacket: a_sender_retunes;
         TooFarPassesBy: too_far_and_set_differently;
         TooFarIsSilent: the_edge_of_the_range, the_largest_places;
         PlaceOfTheEnd: the_edge_of_the_range;

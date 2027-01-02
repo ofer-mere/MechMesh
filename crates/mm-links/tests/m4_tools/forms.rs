@@ -114,6 +114,8 @@ pub struct Pair {
     pub to: PortName,
     pub distance_mm: u64,
     pub hears: bool,
+    /// None when it hears
+    pub why: Option<Why>,
 }
 
 // ---- What a link says -----------------------------------------------------------------------------------------------------------------------
@@ -130,6 +132,7 @@ pub enum Why {
     SenderStopped,
     NoSuchEnd,
     SetDifferently,
+    TooFar,
 }
 #[derive(Clone, Debug)]
 pub struct Sent {

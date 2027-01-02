@@ -8,8 +8,7 @@
 //!
 //! The numbers: 1,000 bytes in UDP are 1,028 bytes of IP, 8,224 bits. At 10 Mbit/s they leave in 822,400 ns; with a delay of 25 ms they arrive 26,000,000 later.
 //!
-//! **Not judged, because the rules do not say it yet:** whether a packet that is lost by luck holds back those behind it; a receiver whose plug goes out and in
-//! while a packet is on its way; whether a packet still waits in the very instant in which it begins to leave.
+//! - For the receiver only its plug and its power at the arrival count. On its way the packet is with the service, and not on a wire to the port.
 
 mod m4_tools;
 
@@ -155,8 +154,9 @@ fn what_fits_into_the_queue(make: Make) {
         assert_eq!((arrivals(&said, "gw.feed"), said.end()), (expected, [good + 1, 12 - good, 0, 0]));
         assert_eq!(said.only(&["drop"]), (good..12).map(|n| format!("0 drop {n} t1.sat queue_full")).collect::<Vec<_>>());
     }
-    // The packet that leaves does not wait. At 822,399 the second one still waits, at 822,401 it leaves
-    for (at, fits) in [(822_399, false), (822_401, true)] {
+    // The packet that leaves does not wait. At 822,399 the second one still waits, at 822,400 it begins to leave and its
+    // place is free
+    for (at, fits) in [(822_399, false), (822_400, true), (822_401, true)] {
         let said = with(at_10_mbit(make), &[("queue", whole(1028))]).run(&[up(0, 0), up(0, 1), up(at, 2)], S);
         assert_eq!(arrivals(&said, "gw.feed").len(), if fits { 3 } else { 2 });
     }
@@ -225,6 +225,9 @@ fn jitter(make: Make) {
         more.extend([down(0, 9, "one"), down(5, 9, "one")]);
         assert_eq!(arrivals(&plan.run(&more, S), "gw.feed"), expected);
     }
+    // A packet that is lost by luck holds back those behind it all the same: luck for one never changes the time of another. At 50 % the third is lost
+    let plan = with(sky(make, 1), &[("jitter", whole(10 * MS as i64)), ("loss", exact("0.5"))]);
+    assert_eq!(arrivals(&plan.run(&four, S), "gw.feed"), [(first, 0), (first, 1), (third, 3)]);
     let plan = with(sky(make, 1), &[("jitter", whole(1))]);
     let said = arrivals(&plan.run(&(0..1000).map(|k| up(k * 10, 0)).collect::<Vec<_>>(), S), "gw.feed");
     let late: Vec<u64> = said.iter().enumerate().map(|(k, (at, _))| at - k as u64 * 10 - WAY).collect();
@@ -284,8 +287,14 @@ fn a_cut(make: Make) {
     }
 }
 
-/// An end without power or plug gets nothing and sends nothing. The other ends go on.
+/// An end without power or plug gets nothing and sends nothing. The other ends go on. Away and back while the packet is on its way: it arrives.
 fn an_end_is_gone(make: Make) {
+    for there in [power, plug] {
+        for back in [WAY - 1, WAY] {
+            let said = sky(make, 1).run(&[down(0, 1, "one"), there(5, "t1.sat", false), there(back, "t1.sat", true)], S);
+            assert_eq!(arrivals(&said, "t1.sat"), [(WAY, 1)]);
+        }
+    }
     for gone in [(|at| power(at, "t1.sat", false)) as fn(u64) -> (u64, Do), |at| plug(at, "t1.sat", false)] {
         let said = sky(make, 2).run(&[down(0, 1, "one"), down(0, 2, "two"), gone(WAY)], S);
         assert_eq!((arrivals(&said, "t1.sat"), arrivals(&said, "t2.sat"), said.end()), (vec![], vec![(WAY, 2)], [1, 1, 0, 0]));
@@ -320,6 +329,9 @@ enum Wrong {
     RoundsUp,
     QueueWithTheOneThatLeaves,
     FullAtTheLimit,
+    WaitsWhenItLeaves,
+    LostOnesHoldNobody,
+    ABreakLoses,
     DropsTheOldest,
     LinePerTerminal,
     FirstOfferedFirst,
@@ -473,6 +485,11 @@ impl Sky {
     fn is(&self, name: &PortName) -> Option<usize> {
         self.ends.iter().position(|e| e.name == *name)
     }
+    fn away(&mut self, i: usize, gone: bool) {
+        if self.wrong == Wrong::ABreakLoses && gone {
+            self.packets.iter_mut().filter(|p| p.to == i).for_each(|p| p.lost = true);
+        }
+    }
     fn give_up(&mut self, n: u64, from: usize, why: Why) {
         self.drops.push(Dropped { n, from: self.ends[from].name.clone(), why });
         self.counters.lost += 1;
@@ -492,7 +509,9 @@ impl Sky {
             _ => side,
         };
         let bytes = data.data.len() as u64;
-        let waits = |p: &&Packet| p.line == line && (p.begins > now || self.wrong == Wrong::QueueWithTheOneThatLeaves && p.ends > now);
+        let waits = |p: &&Packet| {
+            p.line == line && (p.begins > now || (self.wrong == Wrong::WaitsWhenItLeaves && p.begins == now) || self.wrong == Wrong::QueueWithTheOneThatLeaves && p.ends > now)
+        };
         let waiting: u64 = self.packets.iter().filter(waits).map(|p| p.data.data.len() as u64).sum();
         let free = self.lines[line].ends <= now;
         let limit = values.queue.unwrap_or(u64::MAX);
@@ -532,7 +551,9 @@ impl Sky {
         let whose = if self.wrong == Wrong::JitterOfTheLink { n } else { item };
         let jitter = self.seed.for_link("sky", "jitter", &sender, whose, None).below(sides);
         let arrives = self.arrival(ends, jitter, &values, last);
-        self.lines[line].last = arrives;
+        if !(lost && self.wrong == Wrong::LostOnesHoldNobody) {
+            self.lines[line].last = arrives;
+        }
         self.packets.push(Packet { n, from, to, at: now, data, line, begins, ends, jitter, arrives, lost, told: false });
     }
 }
@@ -670,11 +691,13 @@ impl Link for Sky {
             LinkChange::Plug { port, inside } => {
                 if let Some(i) = self.is(port) {
                     self.ends[i].plugged = *inside;
+                    self.away(i, !inside);
                 }
             }
             LinkChange::Power { port, on } => {
                 if let Some(i) = self.is(port) {
                     self.ends[i].power = *on;
+                    self.away(i, !on);
                 }
             }
             _ => {}
@@ -727,6 +750,9 @@ fn every_check_can_be_passed_and_finds_its_wrong_link() {
         RoundsUp: how_long_it_takes;
         QueueWithTheOneThatLeaves: what_fits_into_the_queue;
         FullAtTheLimit: what_fits_into_the_queue;
+        WaitsWhenItLeaves: what_fits_into_the_queue;
+        LostOnesHoldNobody: jitter;
+        ABreakLoses: an_end_is_gone;
         DropsTheOldest: what_fits_into_the_queue;
         LinePerTerminal: one_line_for_each_direction;
         FirstOfferedFirst: one_line_for_each_direction;

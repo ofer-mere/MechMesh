@@ -175,6 +175,7 @@ fn why(why: &Why) -> &'static str {
         Why::SenderStopped => "sender_stopped",
         Why::NoSuchEnd => "no_such_end",
         Why::SetDifferently => "set_differently",
+        Why::TooFar => "too_far",
     }
 }
 /// Numbers are compared by their size: 1, 1.0 and 1e0 are one value.
