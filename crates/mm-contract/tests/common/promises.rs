@@ -1,3 +1,6 @@
+// Copies of this file exist in the tests of other crates, because tests cannot share a file across crates here. They are equal and
+// must change together. This one, in mm-contract, is the first.
+//
 // Does a link keep the two times that it states for a port? See `Link::times`.
 //
 // `check` plays the engine for one link. It lets one port do one thing, waits until the link is quiet, and looks at what
