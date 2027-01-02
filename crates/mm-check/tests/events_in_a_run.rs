@@ -115,7 +115,6 @@ fn for_belongs_to_what_can_be_undone() {
 /// An event that is undone in the instant in which it happens does nothing. Ruled on 2 January 2027: refused, also when a script or a person asks for it, as
 /// `over` of nothing is. 1 ns is the shortest.
 #[test]
-#[ignore = "waits for the checker: `for` of nothing is refused"]
 fn for_of_nothing() {
     let long = |word, lasts| -> Vec<(&str, &str)> { vec![("set", "solo.limit"), ("to", "7deg/s"), (word, lasts)] };
     let cut = |lasts| -> Vec<(&str, &str)> { vec![("cut", "cord"), ("for", lasts)] };

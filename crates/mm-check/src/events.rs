@@ -217,6 +217,9 @@ impl Model<'_> {
         if common.over.is_some_and(|over| over == Time::ZERO) {
             return Err("'over' must be more than 0. Without 'over' the value changes at once".to_string());
         }
+        if common.lasts.is_some_and(|lasts| lasts == Time::ZERO) {
+            return Err("'for' must be more than 0. Without 'for' the change stays".to_string());
+        }
         let Some(verb) = verb_of(event) else { return Ok(()) };
         let mut written: WrittenEvent = event.as_map().into_iter().flatten().filter(|(key, _)| *key != "at").map(|(key, value)| (key.clone(), words(value))).collect();
         let mut add = |name: &str, does: Verb| {
