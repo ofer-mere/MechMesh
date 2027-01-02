@@ -9,6 +9,7 @@ use crate::links::NOT_BUILT_SIGNALS;
 use crate::model::{Link, Model, Part};
 use crate::stand_in::mac_of;
 use crate::system::{Flat, Placed, declared};
+use crate::view::as_text;
 use mm_contract::{
     Access, BehaviourRef, BreakTest, ByteOrder, CanLine, Code, EthernetLine, I2cLine, LARGEST_START_OFFSET_NS, Line, LinkSpec, MessageSpec, Parity, PartSpec, Payload, PinRole,
     PortName, PortSpec, Pull, Register, Registers, Rises, SerialLine, SignalLine, Slow, StandInDoes, Step, StopsAt, Unmapped, Value, ValueFrom,
@@ -139,7 +140,7 @@ impl<'w> InRun<'w> {
         let own = NOT_SIMULATED_IF_THE_PROJECT_SAYS_IT.into_iter().filter(|key| class != "power" && own.is_some_and(|own| own.has(key)));
         for key in always.chain(own).filter(|key| !counts(key)) {
             if let Some(value) = facts.get(key).filter(|value| value.as_str() != Some("none")) {
-                self.notes.push(format!("{}.{port}: {key} ({}) is not simulated yet", part.name, value.show()));
+                self.notes.push(format!("{}.{port}: {key} ({}) is not simulated yet", part.name, as_text(value)));
             }
         }
     }

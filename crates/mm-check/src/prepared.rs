@@ -12,7 +12,7 @@ use mm_contract::{
 };
 use mm_types::units::split_number;
 use mm_types::{Decimal, LONGEST_RUN, Map, Seed, Time, Value as Written};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// A project that fits together, with one scenario chosen: all that the session needs to run it and to judge the run. Plain data.
 ///
@@ -33,12 +33,15 @@ pub struct Prepared {
     /// What the user should know about this run, and what is no finding of the checker: what is silent, and what is not simulated. One plain
     /// sentence for each, for the report.
     pub notes: Vec<String>,
+    /// For each part with a behaviour, by its full name, what it may put out: the outputs of its definition, and for each of its ports what
+    /// every port can report (`can0.sent`), with the `level` of a pin. A part that puts out anything else breaks the contract.
+    pub outputs: BTreeMap<String, BTreeSet<String>>,
 }
 
 impl Prepared {
-    /// Without tests, without a script and without notes.
+    /// Without tests, without a script, without notes and without outputs.
     pub fn new(system: System, present: Present) -> Prepared {
-        Prepared { system, tests: vec![], script: None, present, notes: vec![] }
+        Prepared { system, tests: vec![], script: None, present, notes: vec![], outputs: BTreeMap::new() }
     }
 }
 
@@ -101,7 +104,8 @@ impl Checker {
         if let Some(message) = self.work.too_much("this project") {
             run.no.push(message);
         }
-        if run.no.is_empty() { Ok(Prepared { system, tests, script, present, notes: run.notes }) } else { Err(run.no) }
+        let outputs = run.outputs(&system.parts);
+        if run.no.is_empty() { Ok(Prepared { system, tests, script, present, notes: run.notes, outputs }) } else { Err(run.no) }
     }
 }
 
@@ -292,6 +296,20 @@ impl<'w> InRun<'w> {
             _ => size,
         };
         Unit::new(word, size.normalize().into())
+    }
+
+    /// The names of all outputs of each part that runs.
+    fn outputs(&self, parts: &[PartSpec]) -> BTreeMap<String, BTreeSet<String>> {
+        let of_a_port = self.checker.vocab.map("port_outputs");
+        let of = |spec: &PartSpec| {
+            let mut names: BTreeSet<String> = self.model.parts.get(&spec.name).into_iter().flat_map(|part| part.def.map("outputs").keys().cloned()).collect();
+            for (port, facts) in &spec.ports {
+                let level = matches!(facts.line, Some(Line::Signal(_))).then_some("level");
+                names.extend(of_a_port.keys().map(String::as_str).chain(level).map(|value| format!("{port}.{value}")));
+            }
+            names
+        };
+        parts.iter().filter(|spec| spec.behaviour.is_some()).map(|spec| (spec.name.clone(), of(spec))).collect()
     }
 
     // ---- the beginning

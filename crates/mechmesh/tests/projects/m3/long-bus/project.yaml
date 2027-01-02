@@ -1,4 +1,4 @@
-# One CAN bus with 32 nodes: a controller and 31 drives. At 1 Mbit/s it is about half full.
+# One CAN bus with 32 nodes: a controller and 31 drives. At 1 Mbit/s it is about a third full.
 format: 1
 kind: project
 name: long-bus
