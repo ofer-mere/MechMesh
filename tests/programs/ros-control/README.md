@@ -21,7 +21,7 @@ sudo ./run_plain.py --runs 10 --out plain-loss.jsonl --loss 1
 ./compare.py --loss plain-loss.jsonl board-loss.jsonl
 ```
 
-With loss the steps of `compare.py` are longer: if the first command is lost, the robot starts one command later, 50 ms. That happened in 1 of 40 runs on plain Linux.
+With loss the steps of `compare.py` are longer: if the first command is lost, the robot starts one command later, 50 ms. That happened in 2 of 60 runs on plain Linux.
 
 **State:** plain Linux was measured. No run on a board has been compared yet. The steps in `compare.py` were chosen from runs on plain Linux, before any run on a board.
 
