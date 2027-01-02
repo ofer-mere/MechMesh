@@ -30,6 +30,18 @@ jobs:
         run: python3 -m unittest discover -s tests -t .
         working-directory: python
 
+  board:
+    name: The library beside a board's kernel
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build it, with the warnings of board/kernel/build.sh
+        run: gcc -std=gnu11 -O2 -Wall -Wextra -Werror -shared -fPIC -o "$RUNNER_TEMP/noise.so" board/beside/noise.c -ldl
+      - name: Its rule tests
+        run: bash board/beside/tests/run.sh "$RUNNER_TEMP/noise.so"
+      - name: Are the tests able to fail?
+        run: bash board/beside/tests/run.sh --controls
+
   app:
     name: "App: lint, types, unit tests, window tests"
     runs-on: ubuntu-latest
