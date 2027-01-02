@@ -72,6 +72,34 @@ test('a click on the map tells about the thing', async () => {
   await app.close()
 })
 
+// A line is drawn only when the map knows the places of the ports. A choice makes the boxes anew, and the map forgot
+// these places until it had measured the boxes again: for a moment there were no lines, and a click on one hit the empty
+// map. Here the page learns 500 ms late that a box was measured, so the moment cannot be missed.
+test('the lines stay on the map when something is chosen, also while the boxes are measured late', async () => {
+  const { app, page } = await start(`${APP}fixtures/broken-14-ip-through-switch`)
+  await page.addInitScript(() => {
+    const Real = window.ResizeObserver
+    window.ResizeObserver = class extends Real {
+      constructor(tell: ResizeObserverCallback) {
+        super((entries, observer) => { setTimeout(() => { tell(entries, observer) }, 500) })
+      }
+    }
+  })
+  await page.reload()
+  await settled(page)
+  const lines = page.locator('.react-flow__edge')
+  await expect(lines).toHaveCount(2)
+  await page.locator('[data-port="lidar_rear.eth"]').click()
+  await expect(page.locator('.mine')).toContainText('both use 192.168.1.201')
+  expect(await lines.count()).toBe(2) // at once: waiting for them would hide that they were gone
+  const eth = await page.locator('[data-port="lidar_front.eth"]').boundingBox()
+  if (!eth) throw new Error('not on the page')
+  await page.mouse.click(eth.x + eth.width + 14, eth.y + eth.height / 2)
+  await expect(page.locator('.card h2')).toHaveText('front')
+  expect(await lines.count()).toBe(2)
+  await app.close()
+})
+
 test('pictures: dark, a chosen part, an opened assembly, the key', async () => {
   const { app, page } = await start(`${APP}fixtures/ground-robot`)
   await settled(page)

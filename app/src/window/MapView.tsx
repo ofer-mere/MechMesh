@@ -365,6 +365,8 @@ function toFlow(drawing: Drawing, marks: Marks, chosen: Thing | null, chosenBox:
     position: { x: box.x, y: box.y },
     width: box.w,
     height: box.h,
+    // Said here too: a new box without it loses the places of its ports until it is measured again, and its lines with them.
+    measured: { width: box.w, height: box.h },
     // An area follows the boxes on it, and what is inside an assembly is arranged by the app.
     draggable: editable && ((box.kind === 'part' && box.part.inside === null) || (box.kind === 'link' && box.link.inside === null)),
     zIndex: box.kind === 'part' || box.kind === 'link' ? 1000 : i - drawing.boxes.length,
