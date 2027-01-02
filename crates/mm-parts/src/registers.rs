@@ -8,6 +8,9 @@
 //! with `unmapped: refuse` the request ends as `RefusedByte` without data, what was written before stays, and the pointer stays there. With `zero` the
 //! byte reads as 0, a write does nothing, and the pointer goes on.
 //!
+//! **The order of the bytes** is that of the whole number, over all addresses of its register: with the low byte first, 0x01020304 in two addresses
+//! of two bytes reads 04 03 02 01.
+//!
 //! **Where a value comes from:** what was written or the reset value; a setting as it is now, divided by `scale`, to the nearest whole number, half away
 //! from zero, and never beyond what fits into the register, as in a sensor at the end of its range; or this block itself: the counter of samples.
 //!
@@ -203,15 +206,9 @@ impl RegisterDevice {
         Ok(self.byte_of(raw, cell.length, place))
     }
 
-    /// Which byte of its register is at the pointer.
-    ///
-    /// **One case has no rule yet:** low byte first in a register of several addresses with several bytes each. Is only the order inside an address
-    /// turned, or that of the whole number? A guess would give wrong data without a word, so whoever touches such a register ends the part.
-    fn place_in(&self, cell: &Cell) -> Result<u32, String> {
-        if self.low_byte_first && self.bytes_per_address > 1 && cell.length > self.bytes_per_address {
-            return Err(format!("the register {}: low byte first in a register of several addresses with several bytes each is not built yet", cell.name));
-        }
-        Ok((self.pointer - cell.address) * self.bytes_per_address + self.done_there)
+    /// Which byte of its register is at the pointer, counted over all its addresses.
+    fn place_in(&self, cell: &Cell) -> u32 {
+        (self.pointer - cell.address) * self.bytes_per_address + self.done_there
     }
 
     /// Goes on after one byte.
@@ -230,7 +227,7 @@ impl RegisterDevice {
             data.push(match self.readable.get(&self.pointer) {
                 Some(cell) => {
                     let cell = &self.cells[*cell];
-                    self.byte_at(cell, self.place_in(cell)?, now)?
+                    self.byte_at(cell, self.place_in(cell), now)?
                 }
                 None if self.zero_for_unmapped => 0,
                 None => return Ok(None),
@@ -249,7 +246,7 @@ impl RegisterDevice {
         for byte in data {
             match self.writable.get(&self.pointer).copied() {
                 Some(cell) => {
-                    let place = self.place_in(&self.cells[cell])?;
+                    let place = self.place_in(&self.cells[cell]);
                     // What comes from a setting or from the block itself takes the byte and does not change
                     if let Source::Memory(bytes) = &mut self.cells[cell].source {
                         bytes[place as usize] = *byte;
@@ -330,5 +327,39 @@ impl Part for RegisterDevice {
     fn advance(&mut self, advance: &Advance) -> Turn {
         let done = self.turn(advance);
         advanced(advance, done)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use mm_contract::PartId;
+    use mm_types::{Count, Seed};
+
+    /// Addresses 2 and 3 with two bytes each, or one address less with one byte each: the order is that of the whole number.
+    #[test]
+    fn low_byte_first_is_the_order_of_the_whole_number() {
+        let device = |order, bytes, size| {
+            let mut register = Register::new(2, size, Access::ReadWrite);
+            register.reset = Some(Count::from(0x0102_0304_u32));
+            let mut map = Registers::new(vec![], order, [("long".to_string(), register)].into());
+            map.bytes_per_address = bytes;
+            let mut device = RegisterDevice::default();
+            device.load(&map, &Start::new(PartId(1), "it", "registers", Seed::from(1), Time::MAX)).unwrap();
+            device
+        };
+        let asked = |device: &mut RegisterDevice, address, n| {
+            assert!(device.write(address, &[]).unwrap());
+            device.read(n, Time::ZERO).unwrap().unwrap()
+        };
+        for (bytes, size) in [(1, 4), (2, 2), (4, 1)] {
+            assert_eq!(asked(&mut device(ByteOrder::LowByteFirst, bytes, size), 2, 4), [4, 3, 2, 1]);
+            assert_eq!(asked(&mut device(ByteOrder::HighByteFirst, bytes, size), 2, 4), [1, 2, 3, 4]);
+        }
+        let mut low = device(ByteOrder::LowByteFirst, 2, 2);
+        assert_eq!(asked(&mut low, 3, 2), [2, 1]);
+        // Written from address 3 on: the two high bytes
+        assert!(low.write(3, &[0xAA, 0xBB]).unwrap());
+        assert_eq!(asked(&mut low, 2, 4), [4, 3, 0xAA, 0xBB]);
     }
 }
