@@ -1,0 +1,2 @@
+# C15: the same for a value, and with another unit.
+error | * | ~scenarios.s.events[1] | "for"

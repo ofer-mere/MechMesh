@@ -147,8 +147,64 @@ fn the_tests(p: &Prepared) {
     assert_eq!(p.system.end, t(60));
 }
 
+/// A project whose events all begin at 5 s, written in no order.
+const ONE_INSTANT: &str = "format: 1
+kind: project
+name: p
+libraries: { lib: core }
+world: { start: \"2026-06-01T10:00:00Z\", seed: 1 }
+components:
+  solo: { type: lib/axle, settings: { node: 1 } }
+  here: { type: lib/board }
+  there: { type: lib/board }
+links:
+  cord: { cable: lib/cord, ports: [here.e0, there.e0], delay: 1ms }
+scenarios:
+  s:
+    duration: 60s
+    events:
+      - { at: 5s, set: solo.limit, to: 7deg/s }
+      - { at: 5s, unplug: here.e0 }
+      - { at: 5s, note: cord }
+      - { at: 5s, set: cord.delay, to: 2ms }
+      - { at: 5s, note: here.a }
+      - { at: 5s, power_off: here }
+      - { at: 5s, cut: cord }
+";
+
+/// Inside one instant: by the full name of what is changed, then by the word of the verb. A note has its text for a name, and a cut has that of its link:
+/// both are `cord` here, and `cut` comes before `note`. `cord` comes before `cord.delay`, and `here` before `here.a` before `here.e0`. The source of the
+/// events numbers them in this order too.
+fn the_order_of_one_instant(events: &[Asked]) {
+    let seen: Vec<(Option<Time>, Verb)> = events.iter().map(|e| (e.at, e.verb.clone())).collect();
+    let expected = [
+        Verb::Cut { link: "cord".into() },
+        Verb::Note { text: "cord".into() },
+        Verb::Set { on: Target::Link { link: "cord".into(), key: "delay".into(), from: None }, to: Value::try_from(2_000_000i64).unwrap() },
+        Verb::PowerOff { part: "here".into() },
+        Verb::Note { text: "here.a".into() },
+        Verb::Unplug { port: "here.e0".to_string().try_into().unwrap() },
+        Verb::Set { on: limit(), to: dec("7") },
+    ];
+    assert_eq!(seen, expected.map(|verb| (Some(t(5)), verb)));
+}
+
 mod product {
     use super::*;
+
+    #[test]
+    #[ignore = "waits for W7b"]
+    fn the_order_of_one_instant() {
+        let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join("m3_one_instant");
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join("project.yaml"), ONE_INSTANT).unwrap();
+        let folder = resolve(&folder);
+        let core = resolve(&Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/m3/core"));
+        let mut checker = Checker::new(Places { root: folder.clone(), core, sources: None });
+        let checked = checker.system(&folder).unwrap();
+        assert!(checked.system.is_some(), "{:?}", checked.report.items().iter().map(|i| i.to_string()).filter(|l| l.starts_with("error")).collect::<Vec<_>>());
+        super::the_order_of_one_instant(&checker.prepared(&checked, Some("s"), None).unwrap().system.events);
+    }
 
     fn made() -> Prepared {
         let data = resolve(&Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/m3"));
@@ -324,4 +380,32 @@ fn every_wrong_one_is_caught() {
         wrong(&mut p);
         assert!(std::panic::catch_unwind(|| rule(&p)).is_err(), "not caught: {what}");
     }
+}
+
+/// The right order passes; that of the file, that of the names only and that of the verbs only do not.
+#[test]
+fn a_wrong_order_is_caught() {
+    let by_hand = |verb: Verb| Asked::new(Some(t(5)), By::Scenario, verb, [("note".to_string(), "x".to_string())].into());
+    let here = || "here.e0".to_string().try_into().unwrap();
+    let delay = Verb::Set { on: Target::Link { link: "cord".into(), key: "delay".into(), from: None }, to: Value::try_from(2_000_000i64).unwrap() };
+    // As the file has them, each with its name and its word
+    let file = [
+        ("solo.limit", "set", Verb::Set { on: limit(), to: dec("7") }),
+        ("here.e0", "unplug", Verb::Unplug { port: here() }),
+        ("cord", "note", Verb::Note { text: "cord".into() }),
+        ("cord.delay", "set", delay),
+        ("here.a", "note", Verb::Note { text: "here.a".into() }),
+        ("here", "power_off", Verb::PowerOff { part: "here".into() }),
+        ("cord", "cut", Verb::Cut { link: "cord".into() }),
+    ];
+    let judged = |key: fn(&(&'static str, &'static str, Verb)) -> (&'static str, &'static str)| {
+        let mut list = file.clone();
+        list.sort_by_key(key);
+        let events: Vec<Asked> = list.into_iter().map(|(.., verb)| by_hand(verb)).collect();
+        std::panic::catch_unwind(|| the_order_of_one_instant(&events)).is_ok()
+    };
+    assert!(judged(|(name, word, _)| (*name, *word)));
+    assert!(!judged(|_| ("", "")), "the order of the file");
+    assert!(!judged(|(name, ..)| (*name, "")), "the names only");
+    assert!(!judged(|(name, word, _)| (*word, *name)), "the words first");
 }
