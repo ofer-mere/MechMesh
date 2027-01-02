@@ -496,6 +496,34 @@ fn a_frame_of_a_dead_sender_reaches_nobody(make: Make) {
     }
 }
 
+/// The sender loses its power after its frame has arrived at 145,000 and before the bus is free. The attempt succeeded: the frame stays delivered, and the bus
+/// is free at the normal end, 152,000, not at 166,000. `b` has waited since 1.
+fn a_sender_dies_after_its_frame_has_arrived(make: Make) {
+    for off in [145_001, 146_000, 146_001, 151_999] {
+        let said = bus(make, &["a.can", "b.can", "c.can"]).run(&[offer(0, "a.can", a()), offer(1, "b.can", b()), power(off, "a.can", false)], S);
+        assert_eq!(said.only(&["tx"]), ["0 tx 0.0 a.can can 201:01100e", "152000 tx 1.0 b.can can 100:0102030405060708"], "off at {off}");
+        assert_eq!((said.heard("b.can"), said.end()), (vec!["145000 can 201:01100e".to_string()], (2, 0, 0)));
+    }
+}
+
+/// The attempt failed, and the sender loses its power after the moment at which the frame would have arrived, 145,000, and not later than the end of the
+/// attempt, 166,000. The moment for an `rx` is over, so the frame is dropped at the loss. The bus is free at 166,000 all the same.
+fn a_sender_dies_late_in_a_failed_attempt(make: Make) {
+    let plan = bus(make, &["a.can", "b.can", "c.can"]);
+    let damaged = vec![set(0, "disturbed", share("1")), set(100_000, "disturbed", share("0"))];
+    let nobody = ["b.can", "c.can"].into_iter().flat_map(|name| [plug(50_000, name, false), plug(60_000, name, true)]).collect();
+    for ways in [damaged, nobody] {
+        for off in [145_001, 150_000, 165_999, 166_000] {
+            let list = [&[offer(0, "a.can", a()), offer(1, "b.can", b()), power(off, "a.can", false)], &ways[..]].concat();
+            let said = plan.run(&list, S);
+            let drop = format!("{off} drop 0 a.can no_power");
+            let expected = ["0 tx 0.0 a.can can 201:01100e", &drop, "166000 tx 1.0 b.can can 100:0102030405060708"];
+            assert_eq!(said.only(&["tx", "drop"]), expected);
+            assert_eq!((said.only(&["rx"]), said.end()), (vec!["403000 rx 1 b.can>c.can can 100:0102030405060708 @1"], (1, 1, 0)));
+        }
+    }
+}
+
 /// What changes in the instant in which the frame would arrive, 145,000, comes before the arrival: the frame is not delivered. One nanosecond later it is,
 /// and it stays delivered. Everything is back at 1 ms. `a` sends again then, but not after a loss of its own power.
 fn the_instant_in_which_a_frame_arrives(make: Make) {
@@ -687,6 +715,8 @@ checks![
     when_a_frame_is_sent_again,
     a_dead_sender_has_the_bus_as_long_as_any_failure,
     a_frame_of_a_dead_sender_reaches_nobody,
+    a_sender_dies_after_its_frame_has_arrived,
+    a_sender_dies_late_in_a_failed_attempt,
     the_instant_in_which_a_frame_arrives,
     a_frame_is_offered_in_the_instant_in_which_a_failure_ends,
     resent_counts_every_attempt_that_begins_again,
@@ -729,6 +759,8 @@ enum Wrong {
     DeadSenderIsGoneAtOnce,
     DeadSenderIsBackInTime,
     DamagedAndDeadIsLate,
+    DeadAfterTheArrivalFails,
+    DamagedAndDeadHasAnRx,
     LoadEndsAtTheLoss,
     ResentIsDisturbed,
     ResentAtTheFailure,
@@ -1108,7 +1140,7 @@ impl Link for Bus {
                     return Ok(());
                 }
                 if let Some(mut wire) = self.wire.take_if(|w| w.frame.from == i) {
-                    wire.broken = true;
+                    wire.broken = wire.planned >= now || self.wrong == Wrong::DamagedAndDeadHasAnRx;
                     if wire.planned >= now && self.wrong != Wrong::DamagedAndDeadIsLate {
                         wire.arrives = wire.planned;
                     }
@@ -1116,7 +1148,14 @@ impl Link for Bus {
                     if self.wrong == Wrong::DeadSenderIsGoneAtOnce {
                         self.free = now;
                     }
-                    self.wire = Some(wire);
+                    if wire.broken {
+                        self.wire = Some(wire);
+                    } else {
+                        self.give_up(&wire.frame, Why::NoPower);
+                    }
+                }
+                if self.wrong == Wrong::DeadAfterTheArrivalFails && now < self.free {
+                    self.free = self.busy.last().unwrap().0 + 166_000;
                 }
                 let gone: Vec<Frame> = take_if(&mut self.waiting, |f| f.from == i);
                 gone.iter().for_each(|f| self.give_up(f, Why::NoPower));
@@ -1205,6 +1244,8 @@ fn every_check_can_be_passed_and_finds_its_wrong_bus() {
         DeadSenderIsGoneAtOnce: a_dead_sender_has_the_bus_as_long_as_any_failure;
         DeadSenderIsBackInTime: a_frame_of_a_dead_sender_reaches_nobody;
         DamagedAndDeadIsLate: a_frame_of_a_dead_sender_reaches_nobody;
+        DeadAfterTheArrivalFails: a_sender_dies_after_its_frame_has_arrived;
+        DamagedAndDeadHasAnRx: a_sender_dies_late_in_a_failed_attempt;
         LoadEndsAtTheLoss: load_after_a_failed_attempt;
         ResentIsDisturbed: resent_counts_every_attempt_that_begins_again;
         ResentAtTheFailure: resent_counts_every_attempt_that_begins_again, resent_does_not_count_what_never_begins_again;
