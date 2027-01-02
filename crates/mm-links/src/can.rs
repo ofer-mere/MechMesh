@@ -6,11 +6,13 @@
 //! - **Who is next,** when the bus gets free: the lowest identifier. The bus itself cannot decide between two ports with the same one, so
 //!   MechMesh takes the frame that was offered first and then the name of the port, and counts it in `same_identifier`.
 //! - **Nothing is lost on the way.** A port sends a frame again until somebody has taken it: after a disturbed attempt (fault `disturbed`, one draw for
-//!   each attempt, S + 20 bits), when no listener is left (the same time, because the sender misses the acknowledge), or after a cut. A frame that never arrives was dropped in its port.
+//!   each attempt, S + 20 bits), or when no listener is left, also by a cut or by the plug of the sender. That takes the same time, because then the
+//!   sender misses the acknowledge. A frame that never arrives was dropped in its port.
 //! - **Listeners** are the ports with the same bit rate whose plug is inside and that have power. A frame begins only if there is one. One that
 //!   goes away in the middle has a lost arrival if another one has taken the frame, also if it is back before the end: nobody can take a frame
-//!   without its beginning. Who listens is fixed when the frame begins: a port that comes back after that gets nothing, also before the first bit
-//!   can have reached it.
+//!   without its beginning. Who listens is fixed when the frame begins: a port that comes after that gets nothing, also before the first bit can
+//!   have reached it. A listener that loses its power and has it again before the first bit reaches it still takes the frame; its plug must be
+//!   inside from the begin on.
 //! - **The queue of a port** holds its waiting frames and the one on the bus until that one has arrived. With `replace` a frame throws away
 //!   what waits in the same port with the same identifier, but never the one on the bus.
 //! - **Cut:** all ports are alone; frames wait. **A port unplugged:** its frames wait too, and what it offers then is dropped. **Without
@@ -234,18 +236,22 @@ impl Bus {
         self.drops.push(Dropped::new(n, self.nodes[from].name.clone(), why));
     }
 
-    /// This attempt failed: the frame waits in its port again.
+    /// Nobody has acknowledged this attempt, so the sender signals an error: the bus is busy as after a damaged one. The frame waits in its port again.
+    fn nobody_took(&mut self, wire: OnWire) {
+        self.free = wire.times.free_damaged;
+        self.load.last.1 = self.free;
+        self.again(wire.frame);
+    }
+
     fn again(&mut self, mut frame: Frame) {
         frame.attempt = frame.attempt.saturating_add(1);
         self.waiting.push(frame);
     }
 
-    /// The frame on the bus breaks off now, and the bus is free.
-    fn break_off(&mut self, t: Time) {
+    /// The sender is alone in the middle of its frame.
+    fn break_off(&mut self) {
         if let Some(wire) = self.wire.take_if(|w| !w.broken) {
-            self.free = t;
-            self.load.last.1 = t;
-            self.again(wire.frame);
+            self.nobody_took(wire);
         }
     }
 
@@ -363,21 +369,21 @@ impl Link for Bus {
     }
 
     fn deliver(&mut self, t: Time, out: &mut Vec<Delivery>) {
-        let Some(OnWire { frame, times, damaged, broken, to, pulled }) = self.wire.take_if(|w| w.next() == t) else { return };
-        if damaged && !broken {
+        let Some(wire) = self.wire.take_if(|w| w.next() == t) else { return };
+        if wire.damaged && !wire.broken {
             self.resent += 1;
-            return self.again(frame);
+            return self.again(wire.frame);
         }
         let late = |moment: Time| moment.after(self.smallest).unwrap_or(Time::MAX);
-        let takes = |i: &usize| !broken && !pulled.contains(i) && self.nodes[*i].contact.hears(times.starts);
-        if !broken && !to.iter().any(takes) {
-            // Nobody has taken it, so the sender signals an error
-            self.free = times.free_damaged.max(t);
-            self.load.last.1 = self.free;
-            return self.again(frame);
+        let first_bit = late(wire.times.starts);
+        let takes = |i: &usize| !wire.broken && !wire.pulled.contains(i) && self.nodes[*i].contact.hears(first_bit);
+        let taken: Vec<bool> = wire.to.iter().map(takes).collect();
+        if !wire.broken && !taken.contains(&true) {
+            return self.nobody_took(wire);
         }
-        for i in to {
-            let (items, lost) = if takes(&i) { (vec![Item::Can(Can::new(frame.frame.clone(), late(times.starts), late(times.ends)))], vec![]) } else { (vec![], vec![0]) };
+        let OnWire { frame, times, broken, to, .. } = wire;
+        for (i, taken) in to.into_iter().zip(taken) {
+            let (items, lost) = if taken { (vec![Item::Can(Can::new(frame.frame.clone(), first_bit, late(times.ends)))], vec![]) } else { (vec![], vec![0]) };
             out.push(Delivery::new(frame.n, self.nodes[frame.from].name.clone(), self.nodes[i].name.clone(), frame.offered, items, lost));
         }
         *(if broken { &mut self.lost } else { &mut self.delivered }) += 1;
@@ -404,14 +410,14 @@ impl Link for Bus {
         match change {
             LinkChange::Cut => {
                 if !std::mem::replace(&mut self.cut, true) {
-                    self.break_off(t);
+                    self.break_off();
                 }
             }
             LinkChange::Restore => self.cut = false,
             LinkChange::Plug { port, inside } => {
                 if let Some(out) = self.node(port).filter(|i| self.nodes[*i].contact.plug(*inside) && !inside) {
                     match &mut self.wire {
-                        Some(wire) if wire.frame.from == out => self.break_off(t),
+                        Some(wire) if wire.frame.from == out => self.break_off(),
                         Some(wire) => wire.pulled.push(out),
                         None => {}
                     }
@@ -550,14 +556,16 @@ mod tests {
             assert_eq!(beside.iter().map(|l| l.split_once(' ').unwrap().1).collect::<Vec<_>>(), ["b.can lost", "c.can 123"]);
         }
         // Who listens is fixed at the begin, here at 50,000: power one nanosecond before is in time. Later, also before the first bit is there, is not,
-        // and who was away at the begin has no lost arrival either
+        // and who was away at the begin has no lost arrival either. A listener can start again before the first bit is there; its plug may not go out
         let list = |away: fn(&str, bool) -> Do, off, on| vec![(off, away("b.can", false)), (on, away("b.can", true)), (50_000, frame("a.can", 0x123))];
         let late = |away: fn(&str, bool) -> Do, off, on| vec![(off, away("b.can", false)), (50_000, frame("a.can", 0x123)), (on, away("b.can", true))];
         for away in [power as fn(&str, bool) -> Do, plug] {
             assert_eq!(run(list(away, 100, 49_999)), ["139000 b.can 123", "139000 c.can 123"]);
             assert_eq!(run(late(away, 100, 50_500)), ["139000 c.can 123"]);
-            let inside = vec![(50_000, frame("a.can", 0x123)), (50_100, away("b.can", false)), (50_500, away("b.can", true))];
-            assert_eq!(run(inside), ["139000 b.can lost", "139000 c.can 123"]);
+        }
+        for (away, back, b) in [(power as fn(&str, bool) -> Do, 50_999, "123"), (power, 51_000, "lost"), (plug, 50_500, "lost")] {
+            let inside = vec![(50_000, frame("a.can", 0x123)), (50_100, away("b.can", false)), (back, away("b.can", true))];
+            assert_eq!(run(inside), [format!("139000 b.can {b}"), "139000 c.can 123".into()]);
         }
     }
 }
