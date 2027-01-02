@@ -522,9 +522,18 @@ impl Small {
     pub fn heard(&self, id: usize) -> u64 {
         self.tcp[id].heard
     }
-    /// How many bytes this side can still take to send.
-    pub fn room(&self, id: usize) -> usize {
-        2 * ROOM - self.tcp[id].data.len()
+    /// The other side has closed, whether or not everything was read.
+    pub fn they_closed(&self, id: usize) -> bool {
+        self.tcp[id].they_closed
+    }
+    /// Whether a packet for this address leaves at once. If not, it asks for the station until an answer comes.
+    pub fn reaches(&mut self, to: Ip) -> bool {
+        let hop = self.gateway.filter(|_| !self.near(to)).unwrap_or(to);
+        let known = self.known.get(&hop).is_some_and(|(_, until)| *until > self.now);
+        if !known {
+            self.waits.entry(hop).or_default();
+        }
+        known
     }
     fn first_number(&self, id: usize) -> u32 {
         if self.wrong == Wrong::FirstNumberIsFixed {
@@ -605,9 +614,6 @@ impl Small {
             if wrong == Wrong::NeverAgain {
                 tcp.timer = None;
             }
-            if tcp.end_heard && tcp.they_closed && tcp.over_at.is_none() {
-                tcp.over_at = Some(now);
-            }
         }
         for packet in out {
             self.send(packet);
@@ -673,7 +679,12 @@ impl Block for Small {
                     }
                 }
             }
-            [8, 0] => self.packet(whole),
+            [8, 0] => {
+                self.packet(whole);
+                for tcp in self.tcp.iter_mut().filter(|tcp| tcp.end_heard && tcp.they_closed) {
+                    tcp.over_at.get_or_insert(now);
+                }
+            }
             _ => {}
         }
     }
