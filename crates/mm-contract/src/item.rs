@@ -316,7 +316,8 @@ impl OfferedResponse {
 ///
 /// **An end that is already set stays,** whoever set it, and comes at its time also if the plug is pulled meanwhile: the `NoAddress` or
 /// `QueueFull` of the part's side, and the `QueueFull` of the link for a second request. The plug adds no second end and takes none away.
-/// The side of the part knows which request of its port the link refuses: the one that it sends while another one has not ended.
+/// The side of the part knows which request of its port the link refuses: the one that it sends while another one has not ended, also if that one
+/// is ended by the side of the part and the plug is back. A request that was refused itself does not count.
 ///
 /// So for the author of a part a request always ends exactly once, and never in the instant in which it was asked. Only a part that loses its
 /// power hears nothing.
@@ -356,7 +357,7 @@ pub enum Status {
     RefusedByte,
     /// From the link: the wires are blocked or cut.
     BusStuck,
-    /// From the link: this port has a request that waits or runs, so this one was never sent.
+    /// From the link, or from the side of the part: this port has a request that has not ended, so this one was never sent.
     QueueFull,
 }
 

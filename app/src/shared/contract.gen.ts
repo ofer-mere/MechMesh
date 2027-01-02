@@ -402,7 +402,7 @@ export interface CanLine {
 export interface EthernetLine {
   rate: BitRate
   /**
-   * So many bytes can wait at this port. Missing: the usual value of the cable counts.
+   * So many bytes of frames can wait at this port, the one on the wire included. Missing: no limit.
    */
   queue_bytes?: Count
   /**

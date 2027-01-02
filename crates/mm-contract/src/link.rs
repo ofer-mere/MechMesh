@@ -102,7 +102,13 @@ pub trait Link: Send {
     ///
     /// **After `Plug { inside: true }` and `Power { on: true }`** the link tells that port its present state one smallest delay later, with
     /// [`report`](Link::report): [`What::Up`] if [`LinkFacts::ports_notice_cut`], and [`What::Level`] with what a reader sees, also if it is
-    /// what it was before. Else a part that was started again would keep a wrong picture for ever.
+    /// what it was before. Else a part that was started again would keep a wrong picture for ever. What a reader sees is what has arrived at its
+    /// end of the wire. A level that is still on its way comes at its own moment: as a [`Delivery`], or, if the plug was out and that one is lost,
+    /// as a report.
+    ///
+    /// **What happens at the end of a driver takes the whole way along the wire,** with its `delay`: what it drives after a repair or after its plug is
+    /// back, and the pull after its plug or its power is gone. Nothing overtakes, so levels that had left before arrive before that. A cut works on
+    /// every reader after the smallest delay.
     ///
     /// **After `Plug { inside: false }`** that port is told as after a cut, one smallest delay later: `Up(false)` where plugs notice; on a
     /// wire a reader gets the level of its pull, if it saw another level before. A port without power is told nothing.
@@ -112,7 +118,9 @@ pub trait Link: Send {
     ///
     /// **`Plug { inside: false }` at a port that asks:** its request that waits or is on the bus counts as lost, and the link says nothing
     /// about it, now or later. The side of the part ends it: see [`Response`](crate::Response). Only the `QueueFull` of a request that was
-    /// refused before still comes, at its time.
+    /// refused before still comes, at its time. **The port stays busy until the side of the part has ended that request,** also if the plug is back
+    /// before, and the same after a request that was asked with the plug out: the link refuses another one until then, with
+    /// [`Why::QueueFull`]. A request that was refused makes no port busy, and a loss of power frees it.
     ///
     /// **What a port whose plug is out offers,** of whatever kind, counts as sent and lost, and is recorded with the reason [`Why::Cut`] as a
     /// [`Dropped`]; bytes on a serial cable as a `tx` and an `rx` in which all are lost. It is no [`NoLinkRecord`](crate::NoLinkRecord): that is
@@ -129,8 +137,18 @@ pub trait Link: Send {
     /// MechMesh models no electrical faults. Only the record differs: on a serial cable bytes that waited get a `tx` and an `rx` too.
     ///
     /// `Power { on: true }` at `t`: **until the end of the instant `t` the port still counts as one without power.** What arrives there at `t` is
-    /// lost and counted as lost: a [`Delivery`] without items. From `t` + 1 ns on it takes what arrives. A sending of the part at `t`, in the
-    /// answer to its `start`, is taken as from every port with power.
+    /// lost and counted as lost: a [`Delivery`] without items. A sending of the part at `t`, in the answer to its `start`, is taken as from every
+    /// port with power.
+    ///
+    /// **Who gets an item:** a port that had power without a break from before the moment at which the item's first bit reached it until the item
+    /// arrived. Who missed the beginning cannot have the rest: a receiver knows a frame is good only by a check sum over all of it. So a port that is
+    /// started again inside a frame has lost it, and one that is started again while the frame is still far away takes it. Only on a CAN bus the
+    /// listeners are fixed when the frame begins. On a serial cable this counts for the first bit of each byte, never for that of the piece; but a byte
+    /// arrives when its piece arrives, so a power loss before that loses it too. A level on a wire has no length, so only its arrival counts. If the link
+    /// sends again by itself and nobody else got the frame, the attempt has failed. Else it is a [`Delivery`] without items.
+    ///
+    /// **What is on its way to a port when its plug is pulled is lost there,** also if the plug is back before it would have arrived. Its plug must be
+    /// inside without a break from the sending on.
     ///
     /// The same state twice (a second `Cut`, a plug that is inside already) is allowed, changes nothing, and nobody is told anything.
     ///
