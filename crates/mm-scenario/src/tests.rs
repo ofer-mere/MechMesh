@@ -89,7 +89,7 @@ fn any_event(luck: &mut Luck, by: By) -> Asked {
 /// so close that many events fall on one nanosecond. Along the way: what is asked for is accepted exactly if `overlap` finds nothing in the list
 /// of all events.
 #[test]
-fn what_a_person_did_can_be_written_into_the_file() {
+fn what_a_person_did_goes_into_the_file() {
     let (mut accepted, mut refused, mut together) = (0, 0, 0);
     for round in 0..3000 {
         let mut luck = Luck(round);
