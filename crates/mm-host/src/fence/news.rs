@@ -4,11 +4,11 @@
 //!
 //! 1. one [`News::Started`] or one [`News::NotStarted`]; after `NotStarted` nothing more comes;
 //! 2. only with a keeper: any number of [`News::MissingCall`] and [`News::RefusedSignal`], as they happen;
-//! 3. only with a keeper: one [`News::Ended`], when nothing is left below the keeper. Without a keeper the connection closes at the
-//!    start of the program, and the end of the program is seen on the process itself.
+//! 3. only with a keeper: one [`News::Ended`], when nothing is left below the keeper, or after 10 s with the names of what could not be ended. Without a
+//!    keeper the connection closes at the start of the program, and the end of the program is seen on the process itself.
 //!
-//! If the connection of a keeper closes without `Ended`, the keeper was ended from outside. The program then gets the signal `SIGKILL` from Linux,
-//! but processes that *it* had started may be left.
+//! A keeper is two processes, and each cleans up if the other one is ended from outside. If the connection closes without `Ended`, it was the one that the
+//! starter knows, and the other one is at work. Only if both are ended in the same moment may processes be left that the program had started.
 
 use super::{Policy, Program};
 use serde::{Deserialize, Serialize};
@@ -51,6 +51,10 @@ pub enum Note {
     CrashFilesPossible,
     /// Memory is placed at random addresses: the PC did not allow to switch that off.
     PlacingStaysRandom,
+    /// The limit on processes counts all programs of the user: the PC gives the program no count of its own.
+    ProcessesOfUserCounted,
+    /// Linux does not limit the processes of an administrator. Only the keeper counts them, a few times a second.
+    ProcessesOnlyCounted,
 }
 
 impl fmt::Display for Note {
@@ -60,6 +64,12 @@ impl fmt::Display for Note {
                 "this PC forbids MechMesh to switch crash files off (its core limit is 0 already); if the program crashes, your system may store a file of its memory"
             }
             Note::PlacingStaysRandom => "this PC does not let MechMesh place memory at fixed addresses",
+            Note::ProcessesOfUserCounted => {
+                "this PC does not let MechMesh count the processes of this program alone; programs that you start while it runs use up its limit on processes too"
+            }
+            Note::ProcessesOnlyCounted => {
+                "MechMesh runs as administrator (root), and Linux does not limit the processes of root; a program that copies itself without end is found and ended only after a moment"
+            }
         })
     }
 }
@@ -139,10 +149,21 @@ pub struct Ended {
     pub most_processes: u64,
     /// Processes that still ran after the program had ended, and that the keeper ended.
     pub ended_after_it: u64,
-    /// Processes that could not be ended. More than 0 means that something still runs: say so.
+    /// Processes that could not be ended within 10 s, because they hang in Linux itself. More than 0 means that something still runs: say so.
+    /// The keeper stays beside them and ends when they are gone, so its process can outlive this report.
     pub left: u64,
+    /// The first 20 of them.
+    pub left_over: Vec<LeftOver>,
     /// News that were not sent because of [`KeeperLimits::news_bytes`](super::KeeperLimits::news_bytes).
     pub news_left_out: u64,
+}
+
+/// A process that could not be ended.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LeftOver {
+    pub process: u32,
+    /// As Linux shows it: the first 15 letters of the program's file, unless the process has given itself another name.
+    pub name: String,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -166,6 +187,6 @@ pub enum WhyEnded {
     ConnectionClosed,
     /// The process that started the keeper is gone, though somebody still holds the connection.
     StarterGone,
-    /// The keeper could not go on with its own work.
+    /// The keeper could not go on with its own work, or was ended from outside. What it had counted is lost then.
     KeeperFailed,
 }
