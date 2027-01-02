@@ -138,6 +138,7 @@ class Part:
         self._asked = 0
         self._waiting = {}  # (port, number of the request) to the function that gets its end
         self._set = set()  # those of `_waiting` whose end is set already: a plug that is pulled changes nothing for them
+        self._ending = set()  # those of `_waiting` whose end the link has sent for this very moment
         self._alone = {}  # port to the moment at which the last of its requests that no link ends is over
         self._timers = []  # a heap of (time, number of the timer, timer): at one moment the older timer goes first
         self._made = 0
@@ -286,7 +287,7 @@ class Part:
                 raise ValueError(f"{x!r} is not {name}")
         number, self._asked = self._asked, self._asked + 1
         alone = self._alone.get(port, 0) > self.now_ns  # the port is busy until that request has ended, also if its plug is back
-        busy = alone or any(key[0] == port and key not in self._set for key in self._waiting)
+        busy = alone or any(key[0] == port and key not in self._set and key not in self._ending for key in self._waiting)
         self._waiting[port, number] = fn
         if not self.ports[port]["connected"] or not self.ports[port].get("plugged", True):
             if alone:
@@ -390,11 +391,16 @@ class Part:
         port.setdefault("values", {})[one["key"]] = value
         return "port", f"{change['port']}.{one['key']}", value
 
-    def _arrive(self, port, item):
-        """One item, or what the link says by itself: for the author these are the same kind of news, and each comes once."""
+    @staticmethod
+    def _news(item):
         ((kind, one),) = item.items()
         if kind == "report":
             ((kind, one),) = one.items()
+        return kind, one
+
+    def _arrive(self, port, item):
+        """One item, or what the link says by itself: for the author these are the same kind of news, and each comes once."""
+        kind, one = self._news(item)
         if kind == "response":
             self._ended(port, one["id"], Response(one["status"], bytes.fromhex(one["data"]["data"]) if "data" in one else b""))
             return
@@ -410,6 +416,8 @@ class Part:
         """Everything that happens now: first what has changed, then what arrives, then the timers that are due."""
         self.now_ns = now
         self._turns += 1
+        # The link has freed the port of a request that ends now, also for a function that is called before that end is told
+        self._ending = {(a["port"], one["id"]) for a in arrivals for kind, one in [self._news(a["item"])] if kind == "response"}
         # All changes first: a function then sees the part as it is after this moment's events, not half of them
         for news in [self._apply(change) for change in changes]:
             if self._changed:
