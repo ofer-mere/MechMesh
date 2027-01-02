@@ -19,6 +19,13 @@ pub(super) fn framed(message: &impl Serialize) -> io::Result<Vec<u8>> {
     Ok([&len.to_le_bytes()[..], &text].concat())
 }
 
+/// The message at the beginning of these bytes, if all of it is there, and how many bytes it takes. `None` inside: it cannot be read.
+pub(super) fn complete<T: DeserializeOwned>(bytes: &[u8]) -> Option<(Option<T>, usize)> {
+    let (length, rest) = bytes.split_first_chunk::<4>()?;
+    let length = u32::from_le_bytes(*length) as usize;
+    Some((serde_json::from_slice(rest.get(..length)?).ok(), 4 + length))
+}
+
 /// Only with `sendmsg`: the list of calls that may hold already must allow no other one for this. No signal comes if the other side is gone.
 pub(super) fn send(to: &UnixStream, message: &impl Serialize, beside: &[BorrowedFd<'_>]) -> io::Result<()> {
     let bytes = framed(message)?;

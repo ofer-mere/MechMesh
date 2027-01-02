@@ -32,13 +32,7 @@ pub(super) fn stat(process: u32) -> Option<Stat> {
     let after = &text[end + 1..];
     let fields: Vec<&str> = std::str::from_utf8(after).ok()?.split_whitespace().collect();
     let number = |field: usize| fields.get(field - 3)?.parse().ok();
-    Some(Stat {
-        name: String::from_utf8_lossy(name).into_owned(),
-        state: *fields.first()?.as_bytes().first()?,
-        parent: number(4)? as u32,
-        threads: number(20)?,
-        born: number(22)?,
-    })
+    Some(Stat { name: String::from_utf8_lossy(name).into_owned(), state: *fields.first()?.as_bytes().first()?, parent: number(4)? as u32, threads: number(20)?, born: number(22)? })
 }
 
 /// Deeper than this is not looked at, and counts as outside.

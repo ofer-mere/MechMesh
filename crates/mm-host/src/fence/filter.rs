@@ -78,8 +78,9 @@ impl Writer {
         }
     }
 
-    /// What stands before every row of a policy: whoever sets the core limit from 1 to 0 has crash files switched on again.
-    fn keep_core_limit(&mut self, call: u32) {
+    /// What stands before every row of a policy. Whoever sets the core limit from 1 to 0 has crash files switched on again. And whoever takes off the signal
+    /// that comes at the parent's end outlives the run if the keeper is killed.
+    fn keep_what_is_set(&mut self, call: u32) {
         let (set, on) = (self.place(), self.place());
         if call == Sysno::setrlimit.id() as u32 {
             self.write([Do::Load(argument(0)), Do::IfOther(libc::RLIMIT_CORE, on)]);
@@ -87,6 +88,8 @@ impl Writer {
             // Without a new limit it only reads
             self.write([Do::Load(argument(1)), Do::IfOther(libc::RLIMIT_CORE, on)]);
             self.write([Do::Load(argument(2)), Do::IfOther(0, set), Do::Load(argument(2) + 4), Do::IfEqual(0, on)]);
+        } else if call == Sysno::prctl.id() as u32 {
+            self.write([Do::Load(argument(0)), Do::IfOther(libc::PR_SET_PDEATHSIG as u32, on), Do::Load(argument(1)), Do::IfEqual(libc::SIGKILL as u32, on)]);
         } else {
             return;
         }
@@ -144,7 +147,7 @@ pub(super) fn filter(calls: &Calls, own: u32) -> Result<Vec<Step>, String> {
     w.write([Do::Here(refuse), Do::Give(Answer::NotPermitted), Do::Here(go)]);
 
     // Each call once, in the order in which the policy names them first
-    let mut numbers = vec![Sysno::setrlimit.id() as u32, Sysno::prlimit64.id() as u32];
+    let mut numbers = vec![Sysno::setrlimit.id() as u32, Sysno::prlimit64.id() as u32, Sysno::prctl.id() as u32];
     let mut rows = vec![];
     for row in &calls.rows {
         for name in &row.calls {
@@ -158,7 +161,7 @@ pub(super) fn filter(calls: &Calls, own: u32) -> Result<Vec<Step>, String> {
     for call in numbers {
         let another = w.place();
         w.write([Do::IfOther(call, another)]);
-        w.keep_core_limit(call);
+        w.keep_what_is_set(call);
         for (_, row) in rows.iter().filter(|(c, _)| *c == call) {
             let out = w.place();
             for condition in &row.when {
@@ -268,6 +271,23 @@ mod tests {
             ("setrlimit", &[3, 16], Allowed),
         ] {
             assert_eq!(answer(&calls, name, arguments), code(expected), "{name} {arguments:?}");
+        }
+    }
+
+    /// Only to the value that it has.
+    #[test]
+    fn nobody_takes_off_the_signal_at_the_parents_end() {
+        let calls = Calls { rows: vec![Row::new(Allowed, &["prctl"])], unlisted: DoesNotExist };
+        for (arguments, expected) in [
+            (&[1, 9][..], Allowed),
+            (&[1, 0], NotPermitted),
+            (&[1, 17], NotPermitted),
+            (&[1 | 1 << 40, 0], NotPermitted),
+            // To read it, and something else
+            (&[2, 0x7FFF_0000_0010], Allowed),
+            (&[15, 0], Allowed),
+        ] {
+            assert_eq!(answer(&calls, "prctl", arguments), code(expected), "{arguments:?}");
         }
     }
 

@@ -70,8 +70,8 @@ pub enum May {
 
 /// The call wall. The rows are read from top to bottom, and the first one that fits answers.
 ///
-/// Three things are built in and stand before all rows. A call of the 32-bit or the x32 table is not permitted. Nobody can change a core limit.
-/// And no answer ends a process, because programs that the program starts stand behind the same wall.
+/// Four things are built in and stand before all rows. A call of the 32-bit or the x32 table is not permitted. Nobody can change a core limit, or take off
+/// the signal that ends the program when its parent ends. And no answer ends a process, because programs that the program starts stand behind the same wall.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Calls {
@@ -150,8 +150,8 @@ pub struct Limits {
     pub open_files: Option<u64>,
     /// The last place in a file that may be written, in bytes. It counts for memory files too.
     pub written_file: Option<u64>,
-    /// How many processes and threads the *user* may have more than at the start. Linux counts all programs of the user together, so this
-    /// is only a last net. The keeper counts exactly.
+    /// How many processes and threads the *user* may have more than at the start. Linux counts all programs of the user together, also those that
+    /// have nothing to do with the program, so this is only a last net for the PC. [`KeeperLimits::processes`] is the limit of the program itself.
     pub more_of_user: Option<u64>,
 }
 
@@ -182,16 +182,29 @@ pub struct KeeperLimits {
     pub missing_calls: Option<u64>,
     /// Signals that the keeper refused, in one life.
     pub refused_signals: Option<u64>,
-    /// Processes below the keeper at one time, counted four times a second.
+    /// The most processes at one time, [`MOST_PROCESSES`] if it is `None`. A program that may copy itself always has this limit.
+    ///
+    /// It means two things. **Linux itself refuses** a new process *or thread* of the program above it (a few more are let in, or the keeper could not see that
+    /// it was passed), and counts for that the program alone. Where the PC refuses such a count, the user's other programs count too, and a
+    /// [`Note`](super::Note) says so. **The keeper ends the program** when it has more *processes*; threads are refused and are no reason to end it.
     pub processes: Option<u64>,
     /// No reason to end: after so many bytes of news before the last report no more are sent, only counted.
     pub news_bytes: Option<u64>,
 }
 
+/// The limit on processes of a policy that names none.
+pub const MOST_PROCESSES: u64 = 4_096;
+
+impl KeeperLimits {
+    pub(super) fn most_processes(&self) -> u64 {
+        self.processes.unwrap_or(MOST_PROCESSES)
+    }
+}
+
 impl Default for KeeperLimits {
     /// The numbers of the design.
     fn default() -> KeeperLimits {
-        KeeperLimits { missing_calls: Some(1_000), refused_signals: Some(10_000), processes: Some(4_096), news_bytes: Some(1_000_000) }
+        KeeperLimits { missing_calls: Some(1_000), refused_signals: Some(10_000), processes: Some(MOST_PROCESSES), news_bytes: Some(1_000_000) }
     }
 }
 
@@ -222,6 +235,9 @@ impl Policy {
         if asks && !keeper {
             return Err("the list of calls asks the keeper, and there is none in this form of start".into());
         }
+        if let Some(call) = COPIES.into_iter().find(|call| !keeper && calls.lets_copy(call)) {
+            return Err(format!("the program may copy itself with `{call}`, and without a keeper nobody ends the copies when the run is over"));
+        }
         for row in &calls.rows {
             for condition in &row.when {
                 if condition.argument > 5 {
@@ -240,6 +256,38 @@ impl Policy {
             }
         }
         Ok(())
+    }
+}
+
+/// The calls that make a new process.
+const COPIES: [&str; 4] = ["fork", "vfork", "clone", "clone3"];
+/// With this flag `clone` makes a thread, which ends with its process.
+const THREAD: u32 = 0x1_0000;
+
+impl Calls {
+    /// Can this call make a new process? Only `clone` has its flags in a number, so only there a condition can say "threads and nothing else".
+    fn lets_copy(&self, call: &str) -> bool {
+        for row in self.rows.iter().filter(|r| r.calls.iter().any(|c| c == call)) {
+            let only_threads = call == "clone" && row.when.iter().any(|c| c.argument == 0 && c.is.always_has(THREAD));
+            if row.answer == Answer::Allowed && !only_threads {
+                return true;
+            }
+            if row.when.is_empty() {
+                return false;
+            }
+        }
+        self.unlisted == Answer::Allowed
+    }
+}
+
+impl Is {
+    /// Does every number for which this holds have the bit?
+    fn always_has(&self, bit: u32) -> bool {
+        match self {
+            Is::OneOf(values) => values.iter().all(|v| v & bit != 0),
+            Is::Bits { mask, are } => mask & are & bit != 0,
+            Is::OwnProcess | Is::Nothing => false,
+        }
     }
 }
 

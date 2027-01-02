@@ -11,12 +11,32 @@ use std::os::fd::{AsRawFd, BorrowedFd, FromRawFd, OwnedFd};
 /// One step of a filter.
 pub(super) type Step = libc::sock_filter;
 
-/// Close every descriptor from 3 on.
-pub(super) fn close_all_but_standard() {
+/// Close every descriptor from 3 on. An error: some may still be open, so nothing may be started.
+///
+/// An older Linux does not have the call that closes all at once, and a container can refuse it. Then they are closed one by one.
+pub(super) fn close_all_but_standard() -> io::Result<()> {
     // SAFETY: `close_range` touches no memory of ours. What it relies on: it is called at the start of the process, by `fence::serve` alone, before anything of ours is
     // open. So no `OwnedFd` or `File` loses its descriptor behind its back.
-    // An error (a kernel before 5.9) is no matter here: such a PC has no Landlock and the start ends with a sentence.
-    unsafe { libc::syscall(libc::SYS_close_range, 3 as libc::c_uint, libc::c_uint::MAX, 0 as libc::c_uint) };
+    if unsafe { libc::syscall(libc::SYS_close_range, 3 as libc::c_uint, libc::c_uint::MAX, 0 as libc::c_uint) } == 0 {
+        return Ok(());
+    }
+    let refused = io::Error::last_os_error();
+    for number in open_now()? {
+        // SAFETY: as above. The list is complete and its own folder is closed again, so a number in it is a descriptor of whoever started this process, or of nobody.
+        unsafe { libc::close(number) };
+    }
+    if open_now()?.is_empty() { Ok(()) } else { Err(refused) }
+}
+
+/// The descriptors from 3 on, without the one that this look itself needs.
+fn open_now() -> io::Result<Vec<i32>> {
+    let mut found = vec![];
+    for entry in std::fs::read_dir("/proc/self/fd")? {
+        found.extend(entry?.file_name().to_str().and_then(|n| n.parse::<i32>().ok()).filter(|n| *n > 2));
+    }
+    // The folder is closed by now, and only its number is no longer there
+    found.retain(|n| std::fs::symlink_metadata(format!("/proc/self/fd/{n}")).is_ok());
+    Ok(found)
 }
 
 /// Put the filter around this process, for ever. With `ask` the line for the questions comes back.
@@ -86,12 +106,13 @@ pub(super) fn answer(line: BorrowedFd<'_>, id: u64, reply: Reply) -> io::Result<
     }
 }
 
-/// A signal by its number, also one of the numbers from 34 to 64 that have no name. 32 and 33 belong to the C library.
+/// A signal by its number, also one of the numbers from 32 to 64 that have no name here.
 pub(super) fn signal(number: i32) -> Option<rustix::process::Signal> {
     use rustix::process::Signal;
     match number {
-        // SAFETY: these are numbers of signals (`signal(7)`), and no C library for Linux gives them to its own threads when another process sends them.
-        34..=64 => Some(unsafe { Signal::from_raw_unchecked(number) }),
+        // SAFETY: these are numbers of signals (`signal(7)`). The C library keeps 32 and 33 for its own threads, and what this forbids is to send them to the own process.
+        // This goes to another one, for a program that has asked for just that.
+        32..=64 => Some(unsafe { Signal::from_raw_unchecked(number) }),
         _ => Signal::from_named_raw(number),
     }
 }

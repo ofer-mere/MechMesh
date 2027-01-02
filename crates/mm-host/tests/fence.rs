@@ -34,6 +34,7 @@ mod linux {
         let code = match words[..] {
             ["fenced"] => serve(Role::Alone),
             ["fenced", "--keep"] => serve(Role::Keeper),
+            ["fenced", "--keep", "--inner"] => serve(Role::InnerKeeper),
             ["fenced", "--below-keeper"] => serve(Role::BelowKeeper),
             ["engine", folder, form] => engine_to_be_killed(Path::new(folder), form),
             _ => run_tests(&words),

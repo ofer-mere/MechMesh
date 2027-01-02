@@ -3,6 +3,7 @@
 use super::connection::{receive, send};
 use super::walls::{START_LIMIT, not_started};
 use super::{News, NotStarted, Role, Start, Started, Wall};
+use rustix::process::{Pid, WaitOptions};
 use std::io;
 use std::net::Shutdown;
 use std::os::fd::{BorrowedFd, OwnedFd};
@@ -20,7 +21,8 @@ pub enum Form {
     WithKeeper,
 }
 
-/// A program in the fence. Dropping it ends the program, and with a keeper everything below it.
+/// A program in the fence. Dropping it ends the program, and with a keeper everything below it. Only what hangs in Linux itself can be left
+/// ([`Ended::left`](super::Ended::left)), and then the keeper stays with it.
 ///
 /// **Start it from a thread that lives as long as the program.** Without a keeper Linux ends the program when that thread ends, not only
 /// when the whole process does.
@@ -94,13 +96,25 @@ impl Fenced {
     }
 }
 
+impl Fenced {
+    /// It still guards something. Somebody must wait for its end, or it stays as an ended process in the list of the PC until the engine ends.
+    fn leave_keeper(&mut self) {
+        let keeper = self.child.id();
+        std::thread::spawn(move || rustix::process::waitpid(Pid::from_raw(keeper as i32), WaitOptions::empty()));
+    }
+}
+
 impl Drop for Fenced {
     fn drop(&mut self) {
         self.end();
         if self.form == Form::WithKeeper {
             // It ends by itself after its work. Its limit for that is 10 s
             self.line.set_read_timeout(Some(Duration::from_secs(15))).ok();
-            while let Ok(Some(_)) = self.receive() {}
+            while let Ok(Some(news)) = self.receive() {
+                if matches!(&news, News::Ended(ended) if ended.left > 0) {
+                    return self.leave_keeper();
+                }
+            }
         }
         let _ = self.child.kill();
         let _ = self.child.wait();

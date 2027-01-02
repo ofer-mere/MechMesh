@@ -9,6 +9,7 @@ use landlock::{
 };
 use rustix::io::Errno;
 use rustix::process::{Resource, Rlimit, Signal, getrlimit, set_parent_process_death_signal, setrlimit, setsid};
+use serde::{Deserialize, Serialize};
 use std::fmt::Display;
 use std::fs::{self, File};
 use std::io::{self, stdin};
@@ -27,6 +28,51 @@ pub(super) const START_LIMIT: Duration = Duration::from_secs(20);
 /// `false`: the hard limit is 0 already, and only an administrator can raise it.
 pub(super) fn no_crash_file() -> bool {
     setrlimit(Resource::Core, Rlimit { current: Some(1), maximum: Some(1) }).is_ok()
+}
+
+/// How Linux counts the processes of a program that stands beside a keeper.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub(super) enum Counted {
+    /// Alone, in a user name space of its own.
+    Alone,
+    /// Together with everything else of the user.
+    WithTheUser,
+    /// Not at all: this process belongs to the administrator of the PC.
+    NotAtAll,
+}
+
+/// The first words of a keeper to the walls.
+#[derive(Debug, Serialize, Deserialize)]
+pub(super) struct First {
+    pub(super) counted: Counted,
+    pub(super) more_of_user: Option<u64>,
+}
+
+impl Counted {
+    /// What to try first. Linux exempts the user 0 of the PC itself, not the 0 of a container that runs with the rights of a normal user.
+    pub(super) fn best() -> Counted {
+        if !rustix::process::getuid().is_root() {
+            return Counted::Alone;
+        }
+        let map = fs::read_to_string("/proc/self/uid_map").unwrap_or_default();
+        let outside = map.split_whitespace().nth(1);
+        if outside.is_some_and(|o| o != "0") { Counted::WithTheUser } else { Counted::NotAtAll }
+    }
+}
+
+/// So many processes and threads more than the limit are let in. The keeper ends a program only when it sees more than the limit, so Linux must not stop it there.
+pub(super) const MARGIN: u64 = 4;
+
+/// Nothing that the engine had open may be open here. `closed` is what came of closing it.
+pub(super) fn all_closed(closed: io::Result<()>) -> Result<(), NotStarted> {
+    closed.map_err(|e| {
+        not_started(
+            Wall::Descriptors,
+            format!(
+                "files that MechMesh has open could not be closed for the program, so it could read them ({e}); if MechMesh runs in a container or a sandbox, that one forbids it"
+            ),
+        )
+    })
 }
 
 pub(super) fn not_started(wall: Wall, why: impl Display) -> NotStarted {
@@ -67,9 +113,9 @@ pub(super) fn only_the_engine() -> u8 {
     NOT_STARTED
 }
 
-pub(super) fn serve(role: Role, no_crash_file: bool) -> u8 {
+pub(super) fn serve(role: Role, no_crash_file: bool, closed: io::Result<()>) -> u8 {
     let Ok(mut starter) = connection() else { return only_the_engine() };
-    let why = match wanted(&starter).and_then(|(start, given)| become_program(role, no_crash_file, start, given, &mut starter)) {
+    let why = match become_program(role, no_crash_file, closed, &mut starter) {
         Err(why) => why,
         Ok(never) => match never {},
     };
@@ -78,10 +124,18 @@ pub(super) fn serve(role: Role, no_crash_file: bool) -> u8 {
     NOT_STARTED
 }
 
-fn become_program(role: Role, no_crash_file: bool, start: Start, given: Vec<OwnedFd>, starter: &mut UnixStream) -> Result<std::convert::Infallible, NotStarted> {
-    let Start { policy, program } = start;
-    policy.check(role == Role::BelowKeeper).map_err(|why| not_started(Wall::Policy, why))?;
+fn become_program(role: Role, no_crash_file: bool, closed: io::Result<()>, starter: &mut UnixStream) -> Result<std::convert::Infallible, NotStarted> {
+    let beside_keeper = role == Role::BelowKeeper;
+    let counted = if beside_keeper { Some(first(starter)?) } else { None };
+    let (Start { policy, program }, given) = wanted(starter)?;
+    all_closed(closed)?;
+    policy.check(beside_keeper).map_err(|why| not_started(Wall::Policy, why))?;
     let mut notes = vec![];
+    match counted {
+        None | Some(Counted::Alone) => {}
+        Some(Counted::WithTheUser) => notes.push(Note::ProcessesOfUserCounted),
+        Some(Counted::NotAtAll) => notes.push(Note::ProcessesOnlyCounted),
+    }
     if !no_crash_file {
         if policy.core_limit_forbidden == CoreLimitForbidden::Refuse {
             return Err(not_started(Wall::CoreLimit, format!("not started, because {}", Note::CrashFilesPossible)));
@@ -105,6 +159,11 @@ fn become_program(role: Role, no_crash_file: bool, start: Start, given: Vec<Owne
     let mut command = Command::new(&program.file);
     command.args(&program.arguments).env_clear().envs(&program.environment);
 
+    // Before the file wall stands: behind it nothing of other processes can be seen, and the count would be zero
+    match counted {
+        None => limit_user(policy.limits.more_of_user)?,
+        Some(counted) => limit_program(policy.keeper.most_processes(), counted)?,
+    }
     let landlock = policy.files.as_ref().map(file_wall).transpose()?.unwrap_or(0);
     limit(&policy.limits)?;
     rustix::thread::set_no_new_privs(true).map_err(|e| not_started(Wall::Calls, format!("Linux does not let this process give up rights: {e}")))?;
@@ -121,6 +180,21 @@ fn become_program(role: Role, no_crash_file: bool, start: Start, given: Vec<Owne
     send(starter, &news, &beside).map_err(|e| not_started(Wall::Connection, e))?;
     let error = command.exec();
     Err(not_started(Wall::Program, format!("{} cannot be started: {error}", program.file.display())))
+}
+
+/// For a count of its own this process leaves the user name space of the PC here, before anything else: the signal at the parent's end, for example,
+/// would be forgotten then. A limit for the whole user must be set before that. Linux takes it over to the new space and holds it there too.
+fn first(keeper: &UnixStream) -> Result<Counted, NotStarted> {
+    let lost = || not_started(Wall::Connection, "the keeper beside the program did not say how processes are counted");
+    let (First { counted, more_of_user }, _) = receive::<First>(keeper).ok().flatten().ok_or_else(lost)?;
+    limit_user(more_of_user)?;
+    if counted == Counted::Alone {
+        let made = nix::sched::unshare(nix::sched::CloneFlags::CLONE_NEWUSER).is_ok();
+        send(keeper, &made, &[]).map_err(|_| lost())?;
+        // If the numbers cannot be written the keeper ends this process
+        receive::<bool>(keeper).ok().flatten().ok_or_else(lost)?;
+    }
+    Ok(counted)
 }
 
 /// Does the list of calls need a keeper?
@@ -226,18 +300,37 @@ fn rights(may: May) -> BitFlags<AccessFs> {
     }
 }
 
+/// [`Limits::more_of_user`]. This process is among those that exist.
+fn limit_user(more: Option<u64>) -> Result<(), NotStarted> {
+    more.map_or(Ok(()), |more| lower(PROCESSES, Resource::Nproc, super::below::of_this_user().saturating_add(more)))
+}
+
+/// [`KeeperLimits::processes`](super::KeeperLimits::processes), as the limit of Linux. A smaller one that is there already stays.
+fn limit_program(most: u64, counted: Counted) -> Result<(), NotStarted> {
+    let most = most.saturating_add(MARGIN);
+    match counted {
+        Counted::Alone => lower(PROCESSES, Resource::Nproc, most),
+        // This process becomes the program, which is one of the `most`
+        Counted::WithTheUser => lower(PROCESSES, Resource::Nproc, (super::below::of_this_user().saturating_sub(1)).saturating_add(most)),
+        Counted::NotAtAll => Ok(()),
+    }
+}
+
+const PROCESSES: &str = "processes";
+
 fn limit(limits: &Limits) -> Result<(), NotStarted> {
-    let more = limits.more_of_user.map(|more| super::below::of_this_user() + more);
-    for (what, which, wanted) in [
-        ("processes", Resource::Nproc, more),
-        ("the length of a written file", Resource::Fsize, limits.written_file),
-        ("memory", Resource::As, limits.memory),
-        ("open files", Resource::Nofile, limits.open_files),
-    ] {
-        let Some(wanted) = wanted else { continue };
-        // A user cannot raise a hard limit. A lower one of the PC stays, and is stricter
-        let most = getrlimit(which).maximum.map_or(wanted, |m| m.min(wanted));
-        setrlimit(which, Rlimit { current: Some(most), maximum: Some(most) }).map_err(|e| not_started(Wall::Limits, format!("the limit for {what} cannot be set: {e}")))?;
+    for (what, which, wanted) in
+        [("the length of a written file", Resource::Fsize, limits.written_file), ("memory", Resource::As, limits.memory), ("open files", Resource::Nofile, limits.open_files)]
+    {
+        if let Some(wanted) = wanted {
+            lower(what, which, wanted)?;
+        }
     }
     Ok(())
+}
+
+/// A user cannot raise a hard limit. A lower one of the PC stays, and is stricter.
+fn lower(what: &str, which: Resource, wanted: u64) -> Result<(), NotStarted> {
+    let most = getrlimit(which).maximum.map_or(wanted, |m| m.min(wanted));
+    setrlimit(which, Rlimit { current: Some(most), maximum: Some(most) }).map_err(|e| not_started(Wall::Limits, format!("the limit for {what} cannot be set: {e}")))
 }
