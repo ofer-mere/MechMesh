@@ -10,8 +10,12 @@ pub trait Values {
     fn value(&self, at: &Looked) -> Option<Value>;
 }
 
-/// Looks at the values after each instant and gives a result for each test.
+/// Looks at the values of a run and gives a result for each test.
 ///
+/// - **When it looks.** A test looks at the end of an instant in which something happened, at the moments that belong to the whole run (each whole
+///   multiple of 100 ms, the corners of the paths, the end), and at both ends of its own `during`. The caller knows which instants these are: it calls
+///   [`Judge::look`] for the first two kinds, and [`Judge::look_at_ends`] for every other instant. So a part that only wakes up changes no result, and
+///   neither does another test.
 /// - The comparison is exact, and all kinds of numbers are compared as numbers. **A number of a part ([`Value::Number`]) counts as the shortest
 ///   decimal that reads back to the same number,** which is how it is printed: 0.1 equals 0.1. This holds for every comparison and for the
 ///   difference of `change`, and only this crate does it. The sentence of a result may round to 15 valid digits, the comparison never does.
@@ -180,7 +184,7 @@ impl Judge {
     }
 
     /// Moments at which somebody must look, also if nothing happens then: both ends of each `during`, and the end. Sorted, each once. The session
-    /// adds the corners of the paths and gives all of them to the engine. None lies after the end.
+    /// adds those of the whole run and gives all of them to the engine. None lies after the end.
     pub fn moments(&self) -> Vec<Time> {
         let ends = self.tests.iter().filter_map(|test| if let How::Look { during, .. } = &test.how { Some([during.0, during.1]) } else { None });
         let mut all: Vec<Time> = ends.flatten().filter(|t| *t <= self.end).chain([self.end]).collect();
@@ -189,12 +193,21 @@ impl Judge {
         all
     }
 
-    /// The instant `t` is over. Call it after every instant, with rising times.
+    /// The instant `t` is over, and every test looks that lasts then. With rising times, also between this and [`Judge::look_at_ends`].
     pub fn look(&mut self, t: Time, now: &dyn Values) {
+        self.look_if(t, now, |during| during.0 <= t && t <= during.1);
+    }
+
+    /// The instant `t` is over, and nothing happened in it. Only those tests look that begin or end at `t`.
+    pub fn look_at_ends(&mut self, t: Time, now: &dyn Values) {
+        self.look_if(t, now, |during| during.0 == t || during.1 == t);
+    }
+
+    fn look_if(&mut self, t: Time, now: &dyn Values, looks: impl Fn(&(Time, Time)) -> bool) {
         self.until = Some(t);
         for (test, note) in self.tests.iter().zip(&mut self.notes) {
             let How::Look { at, is, change, during, .. } = &test.how else { continue };
-            if t < during.0 || t > during.1 {
+            if !looks(during) {
                 continue;
             }
             let value = now.value(at);

@@ -163,9 +163,12 @@ impl<'c, S: Sink> Run<'c, S> {
     fn instant(&mut self) -> Result<(), RunError> {
         match self.engine.step() {
             Ok(progress) => {
-                let t = progress.time;
+                let (t, happened) = (progress.time, progress.happened);
                 self.note(progress);
-                self.watch.look(t, &self.engine);
+                self.watch.look(t, happened, &self.engine);
+                if let Some(next) = self.watch.next_fixed(t) {
+                    self.engine.look_at(&[next]);
+                }
             }
             Err(stopped) => {
                 self.note(stopped.progress);

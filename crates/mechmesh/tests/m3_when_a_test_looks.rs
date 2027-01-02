@@ -276,7 +276,6 @@ fn tested(place: &Place, project: &Path, out: &str, more: &[&str]) -> (Vec<Json>
 }
 
 #[test]
-#[ignore = "waits for W8a"]
 fn how_often_a_test_looks() {
     let place = Place::new("m3-looks-cases");
     let mut wrong = vec![];
@@ -297,7 +296,6 @@ fn how_often_a_test_looks() {
 ///
 /// The bus is silent after 3 s, so no record is at 3 s: the fixed moment finds it. And a part that wakes at 3.5 s and does nothing changes no number.
 #[test]
-#[ignore = "waits for W8a"]
 fn the_load_of_a_bus_that_is_silent_again() {
     let place = Place::new("m3-looks-load");
     let run = |name: &str, silent: &str| {
@@ -314,7 +312,6 @@ fn the_load_of_a_bus_that_is_silent_again() {
 /// A body on a straight path of 1 m in 1 s, with a corner at 330 ms that changes nothing. It passes 0.35 m at 350 ms, and there is no record then: the test
 /// finds it at the next fixed moment, 400 ms, whoever wakes in between. The corner is a look more.
 #[test]
-#[ignore = "waits for W8a"]
 fn a_body_that_moves_without_a_record() {
     let place = Place::new("m3-looks-body");
     let run = |name: &str, does: &str| tested(&place, &moving_body(&place, name, does), &format!("{name}-out"), &[]).0.remove(0);
@@ -325,7 +322,6 @@ fn a_body_that_moves_without_a_record() {
 
 /// The scenario that breaks every link follows the same rule: a part that only wakes changes no line of its results.
 #[test]
-#[ignore = "waits for W8a"]
 fn breaking_the_links_with_a_silent_part() {
     let place = Place::new("m3-looks-break");
     let run = |name: &str, does: &str| tested(&place, &cable_to_break(&place, name, does), &format!("{name}-out"), &["--break-links"]).0;

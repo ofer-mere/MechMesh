@@ -355,6 +355,31 @@ fn nothing_is_looked_at_after_the_end() {
     assert_eq!(judge.moments(), [S, 2 * S].map(t));
 }
 
+/// Where nothing happened only those tests look that begin or end there, and the run was alive until then.
+#[test]
+fn a_silent_instant() {
+    let long = test("long", Compare::Equals(whole(1)), Must::Always, false);
+    let How::Look { during, .. } = &long.how else { panic!() };
+    let (from, to) = *during;
+    let mut short = test("short", Compare::Equals(whole(1)), Must::Always, false);
+    let (begin, end) = (from.after(5).unwrap(), from.after(9).unwrap());
+    if let How::Look { during, .. } = &mut short.how {
+        *during = (begin, end);
+    }
+    struct One;
+    impl Values for One {
+        fn value(&self, _: &Looked) -> Option<Value> {
+            Some(whole(1))
+        }
+    }
+    let mut judge = Judge::new(vec![long, short], to);
+    judge.look(from, &One);
+    (5..=10).for_each(|ns| judge.look_at_ends(from.after(ns).unwrap(), &One));
+    let got = judge.finish(vec![]);
+    assert_eq!(got.iter().map(|test| (test.record.result, test.record.looks.get())).collect::<Vec<_>>(), [(TestResult::Invalid, 1), (TestResult::Passed, 2)]);
+    assert!(got[0].sentence.contains(&format!("the run ended at {}", crate::number::at(from.after(10).unwrap()))), "{}", got[0].sentence);
+}
+
 // ---- breaking --------------------------------------------------------------------------------------------------------------------------
 
 fn link(name: &str, rises: Rises) -> LinkSpec {
@@ -421,6 +446,20 @@ fn sentences_about_links() {
     let used = |lets_through: bool| say(wire, 7, &|value, ms| Some(if value == "delivered" && !lets_through { ms.min(3000).max(ms.saturating_sub(1000)) } else { ms } as i64));
     assert_eq!(used(false), "rope passed: 'delivered' rose while it was whole and repaired, and stood still while it was cut");
     assert_eq!(used(true), "rope failed: 'delivered' rose while it was cut");
+}
+
+/// A silent instant is no look, and the two moments that each stretch asks for are one each.
+#[test]
+fn a_silent_instant_of_a_link() {
+    let looks = |more: &[u64]| {
+        let mut breaking = Breaking::new(generated(vec![link("rope", Rises::WhileWorking)]));
+        let mut moments: Vec<Time> = breaking.moments().into_iter().chain(more.iter().copied().map(t)).collect();
+        moments.sort_unstable();
+        moments.into_iter().for_each(|now| breaking.look_at_ends(now, &Counting(&|_| Some(now.ns() as i64))));
+        breaking.finish().remove(0).record.looks.get()
+    };
+    assert_eq!(looks(&[]), 6);
+    assert_eq!(looks(&[1, 2 * S + 1, 2 * S + 500_000_000, 4 * S + 51_000_000, 6 * S]), 6);
 }
 
 /// The list of the engine may have any order. And so many links that their stretches are longer than the longest run: the rest is named, and the scenario

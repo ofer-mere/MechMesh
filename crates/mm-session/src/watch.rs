@@ -1,4 +1,8 @@
-//! What the session looks at after each instant: the values for tests, and the delays of every link.
+//! What the session looks at after an instant: the values for tests, and the delays of every link.
+//!
+//! **When it looks.** At the end of an instant in which something happened ([`Progress::happened`]), at each whole multiple of [`EVERY_NS`] from 0 on, at
+//! the corners of the paths, at the end, and at the moments that a test asks for, which count for that test alone. It does not look at the end of an
+//! instant in which a part only woke up. So a result rests only on what the recording holds and on fixed moments. These moments show in no recording.
 //!
 //! The engine does not know what a test is. It hands out what happened, and this file puts the values together that a test can ask for:
 //! outputs of parts and links, counters, delays, power and positions.
@@ -14,8 +18,10 @@ use mm_scenario::{Breaking, Generated, Judge, Quiet, TestOutcome, Values};
 use mm_types::{Decimal, Time};
 use mm_world::Bodies;
 use std::cell::OnceCell;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
+/// What moves without a record, as a body on its path or the load of a bus, is looked at so often: 100 ms. A choice of MechMesh.
+const EVERY_NS: u64 = 100_000_000;
 const DELAY_MEAN: &str = "delay_mean";
 const DELAY_MAX: &str = "delay_max";
 const DELIVERED_RATIO: &str = "delivered_ratio";
@@ -41,6 +47,8 @@ enum Looker {
 /// What is collected during a run, beside its recording.
 pub(crate) struct Watch {
     looker: Looker,
+    /// Moments of the whole run: the corners of the paths, and its end.
+    of_the_run: BTreeSet<Time>,
     bodies: Option<Bodies>,
     /// Name of a link to its place in [`System::links`].
     links: BTreeMap<String, usize>,
@@ -118,23 +126,42 @@ impl Watch {
 
     /// Nobody looks. What every report needs is collected all the same.
     pub fn nobody() -> Watch {
-        Watch { looker: Looker::Nobody, bodies: None, links: BTreeMap::new(), ports: BTreeMap::new(), delays: vec![], outputs: BTreeMap::new(), asked: vec![], until: None }
+        Watch {
+            looker: Looker::Nobody,
+            bodies: None,
+            links: BTreeMap::new(),
+            ports: BTreeMap::new(),
+            delays: vec![],
+            outputs: BTreeMap::new(),
+            asked: vec![],
+            until: None,
+            of_the_run: BTreeSet::new(),
+        }
     }
 
     fn with(system: &System, looker: Looker, bodies: Option<Bodies>) -> Watch {
         let links = system.links.iter().enumerate().map(|(at, link)| (link.name.clone(), at)).collect();
         let ports = system.links.iter().flat_map(|link| link.ends.iter().map(|end| (end.clone(), link.name.clone()))).collect();
-        Watch { looker, bodies, links, ports, delays: vec![Delay::default(); system.links.len()], outputs: BTreeMap::new(), asked: vec![], until: None }
+        let of_the_run = bodies.iter().flat_map(Bodies::corners).chain([system.end]).collect();
+        let delays = vec![Delay::default(); system.links.len()];
+        Watch { looker, of_the_run, bodies, links, ports, delays, outputs: BTreeMap::new(), asked: vec![], until: None }
     }
 
-    /// The moments at which there must be an instant, so that somebody can look.
+    /// Moments at which there must be an instant, so that somebody can look. Those of [`EVERY_NS`] would be too many: see [`Watch::next_fixed`].
     pub fn moments(&self) -> Vec<Time> {
-        let corners = || self.bodies.as_ref().map(Bodies::corners).unwrap_or_default();
-        match &self.looker {
-            Looker::Judge(judge) => [judge.moments(), corners()].concat(),
+        let of_the_tests = match &self.looker {
+            Looker::Judge(judge) => judge.moments(),
             Looker::Breaking(breaking) => breaking.moments(),
-            Looker::Nobody | Looker::Quiet(_) => vec![],
-        }
+            Looker::Quiet(_) => vec![],
+            Looker::Nobody => return vec![],
+        };
+        of_the_tests.into_iter().chain(self.of_the_run.iter().copied()).collect()
+    }
+
+    /// The next fixed moment, if `t` was one. So the engine is asked for one after the other, from 0 on: 0 is always an instant.
+    pub fn next_fixed(&self, t: Time) -> Option<Time> {
+        let looks = !matches!(self.looker, Looker::Nobody) && t.ns() % EVERY_NS == 0;
+        looks.then(|| t.after(EVERY_NS).ok()).flatten()
     }
 
     /// What happened in an instant, also in one that was not finished.
@@ -157,16 +184,20 @@ impl Watch {
         }
     }
 
-    /// The instant `t` is over, and it was finished.
-    pub fn look<S: Sink>(&mut self, t: Time, engine: &Engine<S>) {
+    /// The instant `t` is over, and it was finished. `happened`: see [`Progress::happened`].
+    pub fn look<S: Sink>(&mut self, t: Time, happened: bool, engine: &Engine<S>) {
         self.until = Some(t);
+        let for_all = happened || t.ns() % EVERY_NS == 0 || self.of_the_run.contains(&t);
         let mut looker = std::mem::replace(&mut self.looker, Looker::Nobody);
         let now = Now { watch: self, engine, t, counters: OnceCell::new(), links: OnceCell::new(), power: OnceCell::new() };
         match &mut looker {
             Looker::Nobody => {}
-            Looker::Judge(judge) => judge.look(t, &now),
-            Looker::Quiet(quiet) => quiet.look(t, &now),
-            Looker::Breaking(breaking) => breaking.look(t, &now),
+            Looker::Judge(judge) if for_all => judge.look(t, &now),
+            Looker::Judge(judge) => judge.look_at_ends(t, &now),
+            Looker::Quiet(quiet) if for_all => quiet.look(t, &now),
+            Looker::Quiet(_) => {}
+            Looker::Breaking(breaking) if for_all => breaking.look(t, &now),
+            Looker::Breaking(breaking) => breaking.look_at_ends(t, &now),
         }
         self.looker = looker;
     }

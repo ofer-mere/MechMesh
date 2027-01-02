@@ -59,7 +59,7 @@ impl Quiet {
         Quiet { links }
     }
 
-    /// The instant `t` is over.
+    /// The instant `t` is over. For the same instants as [`Judge::look`](crate::Judge::look).
     pub fn look(&mut self, t: Time, now: &dyn Values) {
         for seen in &mut self.links {
             let Some(shows) = seen.link.break_test.as_ref().map(|test| &test.shows) else { continue };
@@ -303,7 +303,7 @@ impl Breaking {
         all
     }
 
-    /// The instant `t` is over.
+    /// The instant `t` is over. For the same instants as [`Judge::look`](crate::Judge::look).
     pub fn look(&mut self, t: Time, now: &dyn Values) {
         self.until = Some(t);
         // The stretches follow each other, so only two can be concerned: the one that `t` is in, and the one that begins at `t` or comes next
@@ -332,6 +332,15 @@ impl Breaking {
                 seen.end = Some(shown);
             }
         }
+    }
+
+    /// The instant `t` is over, and nothing happened in it. It looks only if `t` is one of its [`Breaking::moments`].
+    pub fn look_at_ends(&mut self, t: Time, now: &dyn Values) {
+        let first = self.generated.stretches.partition_point(|stretch| stretch.to < t);
+        if self.generated.stretches.get(first).is_some_and(|stretch| stretch.to == t || stretch.from.after(ON_ITS_WAY) == Ok(t)) {
+            self.look(t, now);
+        }
+        self.until = Some(t);
     }
 
     /// One result for each link that was broken, by name. The name of the test is that of the link.
