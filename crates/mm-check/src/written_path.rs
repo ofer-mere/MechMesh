@@ -104,13 +104,24 @@ mod tests {
 
     /// The findings of a project in which so many parts follow one path file with this content, and how often the file was read.
     fn checked(name: &str, parts: usize, path: &[u8]) -> (Vec<String>, usize) {
+        let walk = format!("  walk: {{ type: lib/own-path, count: {parts}, settings: {{ route: ./path.csv }} }}\n");
+        checked_project(name, &walk, |top| fs::write(top.join("path.csv"), path).unwrap())
+    }
+
+    /// The same for one part for each name of a file, in this order. `files` writes them.
+    fn checked_names(name: &str, routes: &[&str], files: impl FnOnce(&Path)) -> (Vec<String>, usize) {
+        let walk = |(n, route): (usize, &&str)| format!("  walk{n}: {{ type: lib/own-path, settings: {{ route: \"{route}\" }} }}\n");
+        checked_project(name, &routes.iter().enumerate().map(walk).collect::<String>(), files)
+    }
+
+    fn checked_project(name: &str, components: &str, files: impl FnOnce(&Path)) -> (Vec<String>, usize) {
         let top = resolve(&folder(name));
         let core = resolve(&Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/m3/core"));
         let project = format!(
-            "format: 1\nkind: project\nname: p\nlibraries: {{ lib: core }}\nworld: {{ start: \"2026-06-01T10:00:00Z\", seed: 1 }}\ncomponents:\n  walk: {{ type: lib/own-path, count: {parts}, settings: {{ route: ./path.csv }} }}\n"
+            "format: 1\nkind: project\nname: p\nlibraries: {{ lib: core }}\nworld: {{ start: \"2026-06-01T10:00:00Z\", seed: 1 }}\ncomponents:\n{components}"
         );
         fs::write(top.join("project.yaml"), project).unwrap();
-        fs::write(top.join("path.csv"), path).unwrap();
+        files(&top);
         let mut checker = Checker::new(Places { root: top.clone(), core, sources: None });
         let mut report = Report::new();
         READS.set(0);
@@ -118,6 +129,38 @@ mod tests {
         let reads = READS.get();
         fs::remove_dir_all(top).unwrap();
         (report.items().iter().map(ToString::to_string).filter(|line| line.contains("[path-file]")).collect(), reads)
+    }
+
+    #[test]
+    fn many_names_of_one_file_are_read_once() {
+        let names = ["./path.csv", "././path.csv", "./s/../path.csv", "path.csv", "./hard.csv"];
+        let files = |top: &Path| {
+            fs::create_dir_all(top.join("s")).unwrap();
+            fs::write(top.join("path.csv"), "0,0,0,0,0,0,0\nno point\n").unwrap();
+            fs::hard_link(top.join("path.csv"), top.join("hard.csv")).unwrap();
+        };
+        let (found, reads) = checked_names("path-names", &names, files);
+        // A system that cannot tell a hard link reads the file a second time.
+        assert_eq!(reads, if cfg!(unix) { 1 } else { 2 });
+        // Each part still hears of the name that it wrote itself.
+        assert_eq!(found.len(), names.len(), "{found:?}");
+        for (name, line) in names.iter().zip(&found) {
+            assert!(line.contains(&format!(" {name}, line 2: ")), "{name}: {line}");
+        }
+    }
+
+    #[test]
+    fn reading_stops_when_the_limit_is_passed() {
+        let points: String = (0..100_000).map(|k| format!("{k},0,0,0,0,0,0\n")).collect();
+        let files = |top: &Path| {
+            for name in ["a.csv", "b.csv", "c.csv", "d.csv"] {
+                fs::write(top.join(name), &points).unwrap();
+            }
+        };
+        // Three files are over the limit, so the fourth is not read. A part that follows a file already read still counts.
+        let (found, reads) = checked_names("path-stop", &["a.csv", "b.csv", "c.csv", "d.csv", "a.csv"], files);
+        assert_eq!(reads, 3);
+        assert!(found.len() == 1 && found[0].contains("the written paths have at least 400000 points"), "{found:?}");
     }
 
     #[test]
