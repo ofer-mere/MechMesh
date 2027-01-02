@@ -1,0 +1,1 @@
+{"event": {"state": {"project": {}, "phase": "paused", "time_ns": 9000000000, "speed": 1, "real_speed": 0, "links": {}, "outputs": {}, "parts": {"gps": {"powered": true, "gone": {"what": "lost", "time_ns": 5}}}}}}
