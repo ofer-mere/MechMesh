@@ -14,6 +14,9 @@ export interface Tests {
   scenarios: ScenarioResult[]
 }
 export interface ScenarioResult {
+  /**
+   * The name of the scenario. Empty if the project ran without one: then its report has no `scenario`, and that counts as the empty name.
+   */
   name: string
   /**
    * Where its recording and its report lie, seen from the folder of tests.json.
