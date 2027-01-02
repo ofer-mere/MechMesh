@@ -100,6 +100,13 @@ fn a_cut(make: Make) {
     }
 }
 
+/// The output `up` tells of the cable itself: a cut makes it false at once, a pulled plug does not.
+fn whether_it_is_up(make: Make) {
+    let up = |at: u64| look(at, &["up"]);
+    let said = cable(make).run(&[up(0), cut(10), up(10), restore(20), up(20), plug(30, "radio.usb", false), up(30)], S);
+    assert_eq!(said.only(&["shows"]), ["0 shows up=true", "10 shows up=false", "20 shows up=true", "30 shows up=true"]);
+}
+
 /// A plug that is pulled is noticed at both ends. So is a part that loses its power, but by the other end only: nobody is told who has no power.
 fn an_end_goes_away(make: Make) {
     let said = cable(make).run(&[laptop(0, &[1]), plug(1000, "radio.usb", false), laptop(3000, &[2]), plug(5000, "radio.usb", true), laptop(6000, &[3])], S);
@@ -110,7 +117,7 @@ fn an_end_goes_away(make: Make) {
     assert_eq!(said.only(&["says"]), ["2000 says laptop.usb down", "6000 says laptop.usb up", "6000 says radio.usb up"]);
 }
 
-m4_checks![what_a_usb_cable_is, what_can_change, bytes_arrive_together, a_delay, a_cut, an_end_goes_away];
+m4_checks![what_a_usb_cable_is, what_can_change, bytes_arrive_together, a_delay, a_cut, whether_it_is_up, an_end_goes_away];
 
 // ---- A small cable, right or wrong in one way ----------------------------------------------------------------------------------------------------------
 
@@ -129,6 +136,8 @@ enum Wrong {
     TellsNobody,
     TellsTheDead,
     DeadEndsHear,
+    AlwaysUp,
+    UpWithThePlug,
     MadeOfAnything,
     TakesAnyChange,
     TakesAnyOffer,
@@ -301,7 +310,9 @@ impl Link for Cable {
     fn drops(&mut self, _: Time, out: &mut Vec<Dropped>) {
         out.append(&mut self.drops);
     }
-    fn outputs(&self, _: Time, _: &mut BTreeMap<String, Value>) {}
+    fn outputs(&self, _: Time, out: &mut BTreeMap<String, Value>) {
+        out.insert("up".into(), Value::Switch(if self.wrong == Wrong::UpWithThePlug { self.whole() } else { !self.cut || self.wrong == Wrong::AlwaysUp }));
+    }
     fn ask(&self, _: Time, port: &PortName, _: AirQuestion) -> Result<AnswerIs, LinkError> {
         Err(LinkError::AtFault { port: port.clone(), why: "asks a cable".into() })
     }
@@ -330,6 +341,8 @@ fn every_check_can_be_passed_and_finds_its_wrong_link() {
         TellsNobody: a_cut, an_end_goes_away;
         TellsTheDead: an_end_goes_away;
         DeadEndsHear: an_end_goes_away;
+        AlwaysUp: whether_it_is_up;
+        UpWithThePlug: whether_it_is_up;
         MadeOfAnything: what_a_usb_cable_is;
         TakesAnyChange: what_can_change;
         TakesAnyOffer: bytes_arrive_together;
