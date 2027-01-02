@@ -79,7 +79,8 @@ fn any_event(luck: &mut Luck, by: By) -> Asked {
         9 => set(fog(Some("lamp.b")), dec(&format!("0.{}", luck.below(1000)))),
         _ => set(fog(None), dec(&format!("0.{}", luck.below(1000)))),
     };
-    let lasts = if matches!(verb, Verb::Note { .. } | Verb::Restart { .. }) { 0 } else { luck.below(3) * luck.below(20) };
+    let goes_back = matches!(verb, Verb::Set { .. } | Verb::Cut { .. } | Verb::PowerOff { .. });
+    let lasts = if goes_back { luck.below(3) * luck.below(20) } else { 0 };
     let over = if matches!(verb, Verb::Set { .. }) && luck.below(3) == 0 { luck.below(if lasts > 0 { lasts } else { 30 }) } else { 0 };
     asked(Some(luck.below(200)), by, verb, lasts, over)
 }
@@ -223,6 +224,7 @@ fn sentences_of_refusals() {
     assert_eq!(say(asked(Some(2 * S), By::Script, cut(), 0, 0), 2 * S), "2 s is too early: a script cannot change anything earlier than 2.000000005 s");
     assert_eq!(say(asked(None, By::Hand, cut(), 0, 7), 0), "'over' belongs to 'set', not to 'cut'");
     assert_eq!(say(asked(None, By::Hand, Verb::Restart { part: "lamp".into() }, 7, 0), 0), "'for' has no meaning with 'restart'");
+    assert_eq!(say(asked(None, By::Hand, Verb::Restore { link: "beam".into() }, 7, 0), 0), "'for' has no meaning with 'restore'");
     let mut zero = asked(None, By::Hand, cut(), 1, 0);
     zero.lasts = Some(Time::ZERO);
     assert_eq!(say(zero, 0), "'for' must be more than 0 for beam");

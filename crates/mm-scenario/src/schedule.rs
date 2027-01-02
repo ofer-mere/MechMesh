@@ -28,7 +28,8 @@ impl std::error::Error for BadSchedule {}
 /// 3. **`for`:** at `at + for` the thing goes back in one jump. For a cut, a loss of power and a pulled plug the undo is the opposite event, and
 ///    nothing if the thing was already like that before. `power_on` of a part that has power and `power_off` of one that has none change
 ///    nothing, also for a part that has crashed; they are still given as asked. If a value is set for all senders and some of them had one of
-///    their own, each of these gets its own back too, as an undo of the same event.
+///    their own, each of these gets its own back too, as an undo of the same event. `for` belongs to `set`, `cut`, `power_off` and `unplug`, as in
+///    the project file.
 /// 4. **Inside one instant:** first all undos, then steps and new events, each group by the full name of what it changes (the text
 ///    `can.disturbed`, `left.can.answer_delay`; for a cut the link, for power the part, for a plug the port), then by number. The events that are
 ///    asked for with one moment get their numbers in the order of [`System::events`](mm_contract::System::events), wherever they come from. So
@@ -165,7 +166,7 @@ fn on_the_way(slope: &Slope, k: u8) -> Value {
     let (Some(a), Some(b)) = (Exact::of(from), Exact::of(to)) else { return to.clone() };
     let between = a.hundredths(100 - k).plus(&b.hundredths(k));
     let value = if matches!((from, to), (Value::Whole(_), Value::Whole(_))) { between.whole() } else { between.nearest_decimal().or_else(|| between.floating()) };
-    // Never the other: what lies between two numbers that can be written can be written too
+    // The goal is never needed here: what lies between two numbers that can be written can be written too
     value.unwrap_or_else(|| to.clone())
 }
 
@@ -238,7 +239,8 @@ impl Schedule {
         } else if event.over.is_some() {
             return Err(format!("'over' belongs to 'set', not to '{}'", word(&event.verb)));
         }
-        if event.lasts.is_some() && matches!(word(&event.verb), "restart" | "note") {
+        // The project file has `for` with these four only
+        if event.lasts.is_some() && !matches!(event.verb, Verb::Set { .. } | Verb::Cut { .. } | Verb::PowerOff { .. } | Verb::Unplug { .. }) {
             return Err(format!("'for' has no meaning with '{}'", word(&event.verb)));
         }
         for (key, time) in [("for", event.lasts), ("over", event.over)] {
@@ -280,7 +282,7 @@ impl Schedule {
     /// What will undo this, as things are now. Nothing if everything is already so.
     fn undo_of(&self, verb: &Verb) -> Vec<Verb> {
         let Some((thing, _)) = Thing::of(verb) else { return vec![] };
-        let (changes, opposite) = match verb {
+        let opposite = match verb {
             Verb::Set { on, .. } => {
                 let back = |on: Target, to: Value| Verb::Set { on, to };
                 let mut undo: Vec<Verb> = self.value(on).map(|value| back(on.clone(), value)).into_iter().collect();
@@ -291,15 +293,12 @@ impl Schedule {
                 }
                 return undo;
             }
-            Verb::Cut { link } => (!self.down.contains(&thing), Verb::Restore { link: link.clone() }),
-            Verb::Restore { link } => (self.down.contains(&thing), Verb::Cut { link: link.clone() }),
-            Verb::PowerOff { part } => (!self.down.contains(&thing), Verb::PowerOn { part: part.clone() }),
-            Verb::PowerOn { part } => (self.down.contains(&thing), Verb::PowerOff { part: part.clone() }),
-            Verb::Unplug { port } => (!self.down.contains(&thing), Verb::PlugIn { port: port.clone() }),
-            Verb::PlugIn { port } => (self.down.contains(&thing), Verb::Unplug { port: port.clone() }),
+            Verb::Cut { link } => Verb::Restore { link: link.clone() },
+            Verb::PowerOff { part } => Verb::PowerOn { part: part.clone() },
+            Verb::Unplug { port } => Verb::PlugIn { port: port.clone() },
             _ => return vec![],
         };
-        if changes { vec![opposite] } else { vec![] }
+        if self.down.contains(&thing) { vec![] } else { vec![opposite] }
     }
 
     /// Remembers what this does.
