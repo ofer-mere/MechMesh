@@ -1,5 +1,5 @@
 use crate::number::{Exact, at, seconds};
-use mm_contract::{Asked, AskedRecord, By, ChangeError, Event, EventSource, Phase, PortName, Present, Sender, Target, Value, Verb, overlap};
+use mm_contract::{Asked, AskedRecord, By, ChangeError, Event, EventSource, Phase, PortName, Present, Sender, Target, Value, Verb, order_of, overlap};
 use mm_types::{Count, Time};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
@@ -61,7 +61,14 @@ enum Will {
     /// The steps of `over` that are left, from this one on.
     Step(usize, Slope, u8),
     /// More than one only for a value for all senders, if some of them had one of their own.
-    Undo(usize, Vec<Verb>),
+    Undo(usize, Vec<Back>),
+}
+
+/// One thing goes back.
+struct Back {
+    verb: Verb,
+    /// A sender that had no value of its own before: the one for all counts for it again, and it has none of its own.
+    to_all: bool,
 }
 
 struct Slope {
@@ -105,56 +112,22 @@ impl Thing {
             _ => return None,
         })
     }
-
-    /// The full name, which decides the order inside an instant.
-    fn name(&self) -> String {
-        match self {
-            Thing::Cut(name) | Thing::Power(name) => name.clone(),
-            Thing::Plug(port) => port.to_string(),
-            Thing::Link(name, key) | Thing::Setting(name, key) | Thing::Fault(name, key) => format!("{name}.{key}"),
-            Thing::Port(port, key) => format!("{port}.{key}"),
-        }
-    }
-
-    /// For a sentence.
-    fn in_words(&self) -> String {
-        match self {
-            Thing::Cut(link) => format!("the cut of {link}"),
-            Thing::Power(part) => format!("the power of {part}"),
-            Thing::Plug(port) => format!("the plug of {port}"),
-            _ => self.name(),
-        }
-    }
 }
 
 /// The full name of what it changes; for a note its text.
 fn name(verb: &Verb) -> String {
-    match (Thing::of(verb), verb) {
-        (Some((thing, _)), _) => thing.name(),
-        (None, Verb::Note { text }) => text.clone(),
-        _ => String::new(),
-    }
+    order_of(verb).0
 }
 
-/// The word of the project file.
-fn word(verb: &Verb) -> &'static str {
-    match verb {
-        Verb::Set { .. } => "set",
-        Verb::Cut { .. } => "cut",
-        Verb::Restore { .. } => "restore",
-        Verb::PowerOff { .. } => "power_off",
-        Verb::PowerOn { .. } => "power_on",
-        Verb::Restart { .. } => "restart",
-        Verb::Unplug { .. } => "unplug",
-        Verb::PlugIn { .. } => "plug_in",
-        _ => "note",
+/// What it changes, for a sentence.
+fn in_words(verb: &Verb) -> String {
+    let name = name(verb);
+    match Thing::of(verb) {
+        Some((Thing::Cut(_), _)) => format!("the cut of {name}"),
+        Some((Thing::Power(_), _)) => format!("the power of {name}"),
+        Some((Thing::Plug(_), _)) => format!("the plug of {name}"),
+        _ => name,
     }
-}
-
-/// The order of the events of one moment in [`System::events`](mm_contract::System::events). They get their numbers in this order, wherever they come
-/// from: so what a person did gets the same numbers when it is written into the project file.
-pub fn order(verb: &Verb) -> (String, &'static str, Option<Sender>) {
-    (name(verb), word(verb), Thing::of(verb).and_then(|(_, from)| from))
 }
 
 /// `from + (to - from) * k / 100`. Between two whole numbers it is the nearest whole one.
@@ -165,7 +138,11 @@ fn on_the_way(slope: &Slope, k: u8) -> Value {
     }
     let (Some(a), Some(b)) = (Exact::of(from), Exact::of(to)) else { return to.clone() };
     let between = a.hundredths(100 - k).plus(&b.hundredths(k));
-    let value = if matches!((from, to), (Value::Whole(_), Value::Whole(_))) { between.whole() } else { between.nearest_decimal().or_else(|| between.floating()) };
+    let value = if matches!((from, to), (Value::Whole(_), Value::Whole(_))) {
+        between.whole()
+    } else {
+        between.decimal().or_else(|| between.nearest_decimal()).or_else(|| between.floating())
+    };
     // The goal is never needed here: what lies between two numbers that can be written can be written too
     value.unwrap_or_else(|| to.clone())
 }
@@ -184,7 +161,7 @@ fn until(event: &Asked) -> Option<u64> {
 
 /// The sentence about an event that others must keep clear of.
 fn in_the_way(event: &Asked) -> String {
-    let what = Thing::of(&event.verb).map(|(thing, _)| thing.in_words()).unwrap_or_default();
+    let what = in_words(&event.verb);
     let until = until(event).map(|ns| format!(" until {}", seconds(ns))).unwrap_or_default();
     format!("{what} is changed{until} by the event at {}", at(event.at.unwrap_or_default()))
 }
@@ -237,11 +214,11 @@ impl Schedule {
                 return Err(format!("{what} is no number, so it cannot change step by step with 'over'"));
             }
         } else if event.over.is_some() {
-            return Err(format!("'over' belongs to 'set', not to '{}'", word(&event.verb)));
+            return Err(format!("'over' belongs to 'set', not to '{}'", order_of(&event.verb).1));
         }
         // The project file has `for` with these four only
         if event.lasts.is_some() && !matches!(event.verb, Verb::Set { .. } | Verb::Cut { .. } | Verb::PowerOff { .. } | Verb::Unplug { .. }) {
-            return Err(format!("'for' has no meaning with '{}'", word(&event.verb)));
+            return Err(format!("'for' has no meaning with '{}'", order_of(&event.verb).1));
         }
         for (key, time) in [("for", event.lasts), ("over", event.over)] {
             if time == Some(Time::ZERO) {
@@ -280,16 +257,20 @@ impl Schedule {
     }
 
     /// What will undo this, as things are now. Nothing if everything is already so.
-    fn undo_of(&self, verb: &Verb) -> Vec<Verb> {
-        let Some((thing, _)) = Thing::of(verb) else { return vec![] };
+    fn undo_of(&self, verb: &Verb) -> Vec<Back> {
+        let Some((thing, from)) = Thing::of(verb) else { return vec![] };
         let opposite = match verb {
             Verb::Set { on, .. } => {
-                let back = |on: Target, to: Value| Verb::Set { on, to };
-                let mut undo: Vec<Verb> = self.value(on).map(|value| back(on.clone(), value)).into_iter().collect();
+                let values = self.now.get(&thing);
+                let to_all = from.is_some() && !values.is_some_and(|values| values.contains_key(&from));
+                let back = |on: Target, to: Value, to_all: bool| Back { verb: Verb::Set { on, to }, to_all };
+                let mut undo: Vec<Back> = self.value(on).map(|value| back(on.clone(), value, to_all)).into_iter().collect();
                 if let Target::Link { link, key, from: None } = on {
                     // It counts for those too who have a value of their own, so each of them gets it back
-                    let own = self.now.get(&thing).into_iter().flatten().filter(|(from, _)| from.is_some());
-                    undo.extend(own.map(|(from, value)| back(Target::Link { link: link.clone(), key: key.clone(), from: from.clone() }, value.clone())));
+                    let own = values.into_iter().flatten().filter(|(from, _)| from.is_some());
+                    undo.extend(own.map(|(from, value)| back(Target::Link { link: link.clone(), key: key.clone(), from: from.clone() }, value.clone(), false)));
+                    // The one for all comes first, or it would take the others away again
+                    undo.sort_by_cached_key(|back| order_of(&back.verb));
                 }
                 return undo;
             }
@@ -298,7 +279,7 @@ impl Schedule {
             Verb::Unplug { port } => Verb::PlugIn { port: port.clone() },
             _ => return vec![],
         };
-        if self.down.contains(&thing) { vec![] } else { vec![opposite] }
+        if self.down.contains(&thing) { vec![] } else { vec![Back { verb: opposite, to_all: false }] }
     }
 
     /// Remembers what this does.
@@ -383,12 +364,12 @@ impl EventSource for Schedule {
         let (mut undos, mut others, mut begins) = (vec![], vec![], vec![]);
         for will in self.will.remove(&t.ns()).unwrap_or_default() {
             match will {
-                Will::Undo(number, verbs) => undos.push((number, verbs)),
+                Will::Undo(number, all) => undos.push((number, all)),
                 Will::Begin(number) => begins.push(number),
                 step => others.push(step),
             }
         }
-        begins.sort_by_cached_key(|number| (order(&self.asked[*number].verb), *number));
+        begins.sort_by_cached_key(|number| (order_of(&self.asked[*number].verb), *number));
         for number in begins {
             self.numbers[number] = self.next_number;
             self.next_number = self.next_number.plus(1).unwrap_or(Count::MAX);
@@ -400,9 +381,12 @@ impl EventSource for Schedule {
         others.sort_by_cached_key(|will| match will {
             Will::Begin(number) | Will::Step(number, ..) | Will::Undo(number, _) => place(*number),
         });
-        for (number, verbs) in undos {
-            for verb in verbs {
+        for (number, all) in undos {
+            for Back { verb, to_all } in all {
                 self.apply(&verb);
+                if let (true, Some((thing, from))) = (to_all, Thing::of(&verb)) {
+                    self.now.entry(thing).or_default().remove(&from);
+                }
                 out.push(self.event(t, number, Phase::Undo, &verb));
             }
         }
@@ -423,7 +407,7 @@ impl EventSource for Schedule {
         let first = after.map_or(0, |after| after.ns() + wait);
         let mut moment = asked.at.map_or(first, Time::ns);
         if moment < first {
-            let why = if script { "a script cannot change anything earlier than" } else { "the run is past that moment. The first one that is free is" };
+            let why = if script { "a script cannot change anything earlier than" } else { "the run is past that moment. The first possible one is" };
             return refuse(format!("{} is too early: {why} {}", seconds(moment), seconds(first)));
         }
         if !(script && asked.at.is_some()) {

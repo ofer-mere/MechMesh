@@ -1,7 +1,6 @@
 use crate::number::{at, compare, seconds};
-use crate::schedule::order;
 use crate::{TestOutcome, Values};
-use mm_contract::{Asked, BreakTest, By, LinkSpec, Looked, Rises, Slow, System, Target, TestRecord, TestResult, Value, Verb};
+use mm_contract::{Asked, BreakTest, By, LinkSpec, Looked, Rises, Slow, System, Target, TestRecord, TestResult, Value, Verb, order_of};
 use mm_types::{Count, LONGEST_RUN, Time};
 
 const SECOND: u64 = 1_000_000_000;
@@ -92,8 +91,9 @@ pub struct Generated {
 pub struct Stretch {
     pub link: String,
     pub kind: StretchKind,
-    /// With [`Rises::WhileWorking`] it is compared with the first look from 50 ms later on; with [`Rises::AtCutAndRepair`] with the value at the
-    /// end of the instant `from`. What rises in the instant `from` belongs to the stretch before.
+    /// With [`Rises::WhileWorking`] it is compared with the first look from 50 ms later on; with [`Rises::AtCutAndRepair`], if nothing is sent on the
+    /// wire while it is cut or after its repair, with the value at the end of the instant `from`. What rises in the instant `from` belongs to the
+    /// stretch before. What is sent in it belongs to this one, because in an instant the change comes first and the parts speak after it.
     pub from: Time,
     pub to: Time,
     pub shows: String,
@@ -143,7 +143,7 @@ pub fn generate(quiet: Quiet) -> Generated {
             }
         }
     }
-    made.events.sort_by_cached_key(|event| (event.at, order(&event.verb)));
+    made.events.sort_by_cached_key(|event| (event.at, order_of(&event.verb)));
     made.end = Time::new(begin).unwrap_or(LONGEST_RUN);
     made
 }
@@ -207,28 +207,72 @@ pub struct Breaking {
     until: Option<Time>,
 }
 
-/// What was seen in one stretch. The values are what the link shows, and how much was offered to it.
+/// What was seen in one stretch.
 #[derive(Default)]
 struct Seen {
     looks: u64,
-    begin: Option<(Value, Option<Value>)>,
-    end: Option<(Value, Option<Value>)>,
+    /// What the link shows, at the end of the instant in which the stretch begins. Only for a wire.
+    begin: Option<Value>,
+    /// At the first look from 50 ms after the beginning on, and at the last one of the stretch.
+    late: Option<Shown>,
+    end: Option<Shown>,
+    sent: Sent,
+}
+
+#[derive(Clone)]
+struct Shown {
+    /// What the definition of the link names.
+    shows: Option<Value>,
+    delivered: Option<Value>,
+}
+
+/// How much was offered to the link: before the instant in which the stretch begins, before the moment 50 ms later, and before the instant of its end.
+#[derive(Default)]
+struct Sent {
+    begin: Option<Value>,
+    late: Option<Value>,
+    end: Option<Value>,
+}
+
+fn rose(from: Option<&Value>, to: Option<&Value>) -> bool {
+    matches!((from, to), (Some(from), Some(to)) if rises(from, to))
+}
+
+/// By what a link is judged.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Judged {
+    /// What its definition names rises while it works.
+    Shows,
+    /// A wire in use: what it delivers rises while it works.
+    Delivered,
+    /// A wire on which nobody says anything while it is cut and after its repair: its readers see the cut and the repair.
+    CutAndRepair,
 }
 
 impl Seen {
-    fn rose(&self) -> bool {
-        matches!((&self.begin, &self.end), (Some((begin, _)), Some((end, _))) if rises(begin, end))
+    fn rose(&self, by: Judged) -> bool {
+        let (begin, end) = self.compared(by);
+        rose(begin, end)
     }
 
+    /// The two values that are compared.
+    fn compared(&self, by: Judged) -> (Option<&Value>, Option<&Value>) {
+        let (late, end) = (self.late.as_ref(), self.end.as_ref());
+        match by {
+            Judged::Shows => (late.and_then(|at| at.shows.as_ref()), end.and_then(|at| at.shows.as_ref())),
+            Judged::Delivered => (late.and_then(|at| at.delivered.as_ref()), end.and_then(|at| at.delivered.as_ref())),
+            Judged::CutAndRepair => (self.begin.as_ref(), end.and_then(|at| at.shows.as_ref())),
+        }
+    }
+
+    /// Late enough that what the link shows can say something about it.
     fn was_offered(&self) -> bool {
-        matches!((&self.begin, &self.end), (Some((_, Some(begin))), Some((_, Some(end)))) if rises(begin, end))
+        rose(self.sent.late.as_ref(), self.sent.end.as_ref())
     }
-}
 
-impl Stretch {
-    /// Of a wire only the cut and the repair say something.
-    fn counts(&self) -> bool {
-        self.rises != Rises::AtCutAndRepair || matches!(self.kind, StretchKind::Cut | StretchKind::Repaired)
+    /// At any moment of the stretch.
+    fn was_used(&self) -> bool {
+        rose(self.sent.begin.as_ref(), self.sent.end.as_ref())
     }
 }
 
@@ -265,24 +309,28 @@ impl Breaking {
         // The stretches follow each other, so only two can be concerned: the one that `t` is in, and the one that begins at `t` or comes next
         let first = self.generated.stretches.partition_point(|stretch| stretch.to < t);
         for (stretch, seen) in self.generated.stretches.iter().zip(&mut self.seen).skip(first).take(2) {
-            let wire = stretch.rises == Rises::AtCutAndRepair;
-            // The last look that is not later than the beginning
-            let before = wire && t <= stretch.from;
-            let inside = t.ns() >= stretch.from.ns() + ON_ITS_WAY && t <= stretch.to;
-            if !before && !inside {
-                continue;
+            let late = stretch.from.ns() + ON_ITS_WAY;
+            let of = |key: &str| value(now, &stretch.link, key);
+            if t < stretch.to {
+                let sent = of("sent");
+                if t < stretch.from {
+                    seen.sent.begin.clone_from(&sent);
+                }
+                if t.ns() < late {
+                    seen.sent.late.clone_from(&sent);
+                }
+                seen.sent.end = sent;
             }
-            let Some(shows) = value(now, &stretch.link, &stretch.shows) else { continue };
-            let both = (shows, value(now, &stretch.link, "sent"));
-            if before {
-                seen.begin = Some(both);
-                continue;
+            if t <= stretch.from && stretch.rises == Rises::AtCutAndRepair {
+                // The last look that is not later than the beginning
+                seen.begin = of(&stretch.shows);
             }
-            seen.looks += 1;
-            if !wire {
-                seen.begin.get_or_insert_with(|| both.clone());
+            if t.ns() >= late && t <= stretch.to {
+                let shown = Shown { shows: of(&stretch.shows), delivered: of("delivered") };
+                seen.looks += 1;
+                seen.late.get_or_insert_with(|| shown.clone());
+                seen.end = Some(shown);
             }
-            seen.end = Some(both);
         }
     }
 
@@ -299,14 +347,18 @@ impl Breaking {
     fn outcome(&self, mine: &[(&Stretch, &Seen)]) -> TestOutcome {
         let (first, _) = mine[0];
         let end = mine[mine.len() - 1].0.to;
+        let by = judged_by(mine);
+        let shows = if by == Judged::Delivered { "delivered" } else { &first.shows };
         let (result, why) = match self.until {
             None => (TestResult::Invalid, "the run never began".into()),
             Some(until) if until < end => (TestResult::Invalid, format!("the run ended at {}, and this link is tested until {}", at(until), at(end))),
-            _ if mine.iter().any(|(stretch, seen)| stretch.counts() && (seen.begin.is_none() || seen.end.is_none())) => {
-                (TestResult::Invalid, format!("the link has no value '{}' to look at", first.shows))
-            }
-            _ if first.rises == Rises::AtCutAndRepair => of_a_wire(mine),
-            _ => while_working(mine),
+            _ => match by {
+                _ if mine.iter().any(|(stretch, seen)| counts(stretch, by) && matches!(seen.compared(by), (None, _) | (_, None))) => {
+                    (TestResult::Invalid, format!("the link has no value '{shows}' to look at"))
+                }
+                Judged::CutAndRepair => of_a_wire(mine),
+                _ => while_working(mine, by, shows),
+            },
         };
         let word = match result {
             TestResult::Passed => "passed",
@@ -315,8 +367,28 @@ impl Breaking {
         };
         let looks = mine.iter().map(|(_, seen)| seen.looks).sum();
         let mut record = TestRecord::new(&first.link, result, Count::new(looks).unwrap_or(Count::MAX));
-        record.value = mine.iter().rev().find_map(|(_, seen)| seen.end.as_ref()).map(|(shows, _)| shows.clone());
+        record.value = mine.iter().rev().find_map(|(_, seen)| seen.compared(by).1).cloned();
         TestOutcome::new(record, format!("{} {word}: {why}", first.link))
+    }
+}
+
+/// A wire in use is judged as every other link. A healthy wire that has the level of its pull when it is cut shows no change at the cut, and one in use
+/// whose cut does nothing shows changes all the time, so what its readers see says nothing then.
+fn judged_by(mine: &[(&Stretch, &Seen)]) -> Judged {
+    let is_used = |(stretch, seen): &(&Stretch, &Seen)| matches!(stretch.kind, StretchKind::Cut | StretchKind::Repaired) && seen.was_used();
+    match mine[0].0.rises {
+        Rises::AtCutAndRepair if mine.iter().any(is_used) => Judged::Delivered,
+        Rises::AtCutAndRepair => Judged::CutAndRepair,
+        _ => Judged::Shows,
+    }
+}
+
+/// Does this stretch say something about the link?
+fn counts(stretch: &Stretch, by: Judged) -> bool {
+    match by {
+        Judged::Shows => true,
+        Judged::Delivered => stretch.kind != StretchKind::Slow,
+        Judged::CutAndRepair => matches!(stretch.kind, StretchKind::Cut | StretchKind::Repaired),
     }
 }
 
@@ -330,8 +402,8 @@ fn list(kinds: &[StretchKind]) -> String {
     }
 }
 
-fn while_working(mine: &[(&Stretch, &Seen)]) -> (TestResult, String) {
-    let shows = &mine[0].0.shows;
+fn while_working(mine: &[(&Stretch, &Seen)], by: Judged, shows: &str) -> (TestResult, String) {
+    let mine: Vec<&(&Stretch, &Seen)> = mine.iter().filter(|(stretch, _)| counts(stretch, by)).collect();
     let those = |which: &dyn Fn(&Stretch, &Seen) -> bool| mine.iter().filter(|(stretch, seen)| which(stretch, seen)).map(|(stretch, _)| stretch.kind).collect::<Vec<_>>();
     let silent = those(&|_, seen| !seen.was_offered());
     if silent.len() == mine.len() {
@@ -340,8 +412,8 @@ fn while_working(mine: &[(&Stretch, &Seen)]) -> (TestResult, String) {
     if !silent.is_empty() {
         return (TestResult::Invalid, format!("nothing was sent on this link while it was {}, so breaking it shows nothing", list(&silent)));
     }
-    let still = those(&|stretch, seen| stretch.kind != StretchKind::Cut && !seen.rose());
-    let through = mine.iter().any(|(stretch, seen)| stretch.kind == StretchKind::Cut && seen.rose());
+    let still = those(&|stretch, seen| stretch.kind != StretchKind::Cut && !seen.rose(by));
+    let through = mine.iter().any(|(stretch, seen)| stretch.kind == StretchKind::Cut && seen.rose(by));
     let mut wrong = vec![];
     if still.contains(&StretchKind::Normal) {
         wrong.push(format!("it does not work even when nobody breaks it: '{shows}' stood still while it was {}, although something was sent", list(&still)));
@@ -361,7 +433,7 @@ fn while_working(mine: &[(&Stretch, &Seen)]) -> (TestResult, String) {
 
 fn of_a_wire(mine: &[(&Stretch, &Seen)]) -> (TestResult, String) {
     let shows = &mine[0].0.shows;
-    let rose = |kind: StretchKind| mine.iter().any(|(stretch, seen)| stretch.kind == kind && seen.rose());
+    let rose = |kind: StretchKind| mine.iter().any(|(stretch, seen)| stretch.kind == kind && seen.rose(Judged::CutAndRepair));
     let long = |kind: StretchKind| mine.iter().find(|(stretch, _)| stretch.kind == kind).map_or(0, |(stretch, _)| stretch.to.ns() - stretch.from.ns());
     match (rose(StretchKind::Cut), rose(StretchKind::Repaired)) {
         (true, true) => (TestResult::Passed, format!("'{shows}' rose after the cut and after the repair")),

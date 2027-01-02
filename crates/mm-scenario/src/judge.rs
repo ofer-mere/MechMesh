@@ -15,9 +15,11 @@ pub trait Values {
 /// - The comparison is exact, and all kinds of numbers are compared as numbers. **A number of a part ([`Value::Number`]) counts as the shortest
 ///   decimal that reads back to the same number,** which is how it is printed: 0.1 equals 0.1. This holds for every comparison and for the
 ///   difference of `change`, and only this crate does it. The sentence of a result may round to 15 valid digits, the comparison never does.
-/// - A test with `needs` counts only if each test in it passed. Else it is invalid, also if a needed one is invalid.
+/// - A test with `needs` counts only if each test in it passed. Else it is invalid, also if a needed one is invalid. Of several tests with one
+///   name, as one of the project and one of the scenario, all must have passed.
 /// - **Invalid is not passed.** A test at which there was nothing to look at has shown nothing.
-/// - `change`: the first value is the one at the end of the instant `during.0`. If there was none, no look of this test has a value.
+/// - `change`: the value at the end of the instant `during.0` is the beginning, and only that: it is no look. If there was none, no look of this test
+///   has a value.
 pub struct Judge {
     tests: Vec<TestSpec>,
     /// One for each test.
@@ -197,7 +199,8 @@ impl Judge {
             }
             let value = now.value(at);
             if *change && t == during.0 {
-                note.begin = value.clone();
+                note.begin = value;
+                continue;
             }
             let Some(value) = value else { continue };
             // Most values stay as they are for many instants
@@ -231,11 +234,14 @@ impl Judge {
         let scripts: Vec<Option<ScriptSaid>> = self.tests.iter().map(|test| if let How::Script { .. } = test.how { said.next() } else { None }).collect();
         let alone: Vec<TestResult> = self.tests.iter().zip(&self.notes).zip(&scripts).map(|((test, note), said)| self.alone(test, note, said.as_ref())).collect();
         let results = with_needs(&self.tests, &alone);
-        let by_name: BTreeMap<&str, TestResult> = self.tests.iter().zip(&results).map(|(test, result)| (test.name.as_str(), *result)).collect();
+        let mut by_name: BTreeMap<&str, Vec<TestResult>> = BTreeMap::new();
+        for (test, result) in self.tests.iter().zip(&results) {
+            by_name.entry(&test.name).or_default().push(*result);
+        }
         let mut outcomes = vec![];
         for (i, (test, note)) in self.tests.iter().zip(&self.notes).enumerate() {
             let result = results[i];
-            let missing = test.needs.iter().find(|need| by_name.get(need.as_str()) != Some(&TestResult::Passed));
+            let missing = test.needs.iter().find(|need| by_name.get(need.as_str()).is_none_or(|all| all.iter().any(|result| *result != TestResult::Passed)));
             let (record, why) = match &test.how {
                 How::Look { .. } => self.looked(test, note, result),
                 _ => (TestRecord::new(&test.name, result, Count::ZERO), of_a_program(scripts[i].as_ref())),
@@ -244,7 +250,7 @@ impl Judge {
                 None => why,
                 Some(need) => {
                     let other = match by_name.get(need.as_str()) {
-                        Some(TestResult::Failed) => "it failed",
+                        Some(all) if all.contains(&TestResult::Failed) => "it failed",
                         Some(_) => "it is invalid",
                         None => "there is no such test",
                     };
@@ -329,7 +335,8 @@ impl Judge {
             _ => match self.until {
                 None => "the run never began".into(),
                 Some(until) if until < during.1 => format!("the run ended at {}, and this test needs it until {}", at(until), at(during.1)),
-                _ if *change && note.looks == 0 => format!("{name} had no number at {}, so nobody can say how it changed", at(during.0)),
+                _ if *change && note.begin.as_ref().and_then(Exact::of).is_none() => format!("{name} had no number at {}, so nobody can say how it changed", at(during.0)),
+                _ if *change => format!("there was no value of {name} after {}, so nobody can say how it changed", at(during.0)),
                 _ if *must == Must::AtEnd => format!("there was no value of {name} at {}", at(during.1)),
                 _ => format!("there was no value of {name} {time}"),
             },
@@ -360,8 +367,10 @@ fn with_needs(tests: &[TestSpec], alone: &[TestResult]) -> Vec<TestResult> {
     for (i, test) in tests.iter().enumerate() {
         test.needs.iter().for_each(|need| needed_by.entry(need).or_default().push(i));
     }
-    let passed: BTreeSet<&str> = tests.iter().zip(alone).filter(|(_, result)| **result == TestResult::Passed).map(|(test, _)| test.name.as_str()).collect();
-    let mut missing: Vec<&str> = needed_by.keys().copied().filter(|name| !passed.contains(name)).collect();
+    let of =
+        |passed: bool| tests.iter().zip(alone).filter(move |(_, result)| (**result == TestResult::Passed) == passed).map(|(test, _)| test.name.as_str()).collect::<BTreeSet<_>>();
+    let (passed, others) = (of(true), of(false));
+    let mut missing: Vec<&str> = needed_by.keys().copied().filter(|name| !passed.contains(name) || others.contains(name)).collect();
     while let Some(name) = missing.pop() {
         for i in needed_by.remove(name).unwrap_or_default() {
             if results[i] == TestResult::Passed {

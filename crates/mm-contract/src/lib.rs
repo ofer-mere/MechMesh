@@ -1,6 +1,6 @@
 //! MechMesh: what the engine, a part, a link, a host and a recording say to each other.
 //!
-//! Everything here is plain data, six interfaces and one rule about events ([`overlap`]). Nothing here runs. This crate knows nothing about the project
+//! Everything here is plain data, six interfaces and two rules about events ([`overlap`], [`order_of`]). Nothing here runs. This crate knows nothing about the project
 //! file, the engine's loop or how a message travels.
 //!
 //! | Seam | Interface |
@@ -53,7 +53,9 @@ mod test;
 mod value;
 
 pub use body::{BodySpec, Moves, PathPoint, Pose};
-pub use change::{Asked, AskedRecord, By, Change, ChangeError, Does, Event, EventSource, LinkChange, PartChange, Phase, PortChange, Present, Sender, Target, Verb, overlap};
+pub use change::{
+    Asked, AskedRecord, By, Change, ChangeError, Does, Event, EventSource, LinkChange, PartChange, Phase, PortChange, Present, Sender, Target, Verb, order_of, overlap,
+};
 pub use host::{Host, Reply, ReplyKind};
 pub use item::{
     Bytes, Can, Data, Ethernet, Item, LONGEST_ETHERNET_FRAME, Level, Offer, OfferedCan, OfferedEthernet, OfferedRequest, OfferedResponse, Request, Response, Status, Timing, What,

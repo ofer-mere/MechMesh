@@ -1,4 +1,4 @@
-//! What the checker must find for milestone 3: the rules C1 to C14 below, the limits of a stand-in's list, and the narrowed rule `assembly-motion`.
+//! What the checker must find for milestone 3: the rules C1 to C15 below, the limits of a stand-in's list, and the narrowed rule `assembly-motion`.
 //!
 //! Written from the design, without a look at the checker's code. `tests/data/m3/<case>/` holds a project with one mistake, `twin/` the same project
 //! without it, and `expected.txt` the reason and what must be found. All parts and links come from `tests/data/m3/core`, a library with invented names,
@@ -192,7 +192,13 @@ fn c13_a_list_that_is_not_used() {
 
 #[test]
 fn c14_events() {
-    check("c14", 8);
+    check("c14", 9);
+}
+
+#[test]
+#[ignore = "waits for the checker: `for` of nothing is refused"]
+fn c15_for_of_nothing() {
+    check("c15", 2);
 }
 
 #[test]
@@ -314,7 +320,7 @@ fn the_twins_are_right_files() {
 /// Every case is in one of the tests above, says why, and can be read by `judge`.
 #[test]
 fn no_case_is_lost() {
-    let begins = ["c01", "c02", "c03", "c04", "c05-", "c06", "c07", "c08", "c09", "c10", "c11", "c12", "c13", "c14", "motion-"];
+    let begins = ["c01", "c02", "c03", "c04", "c05-", "c06", "c07", "c08", "c09", "c10", "c11", "c12", "c13", "c14", "c15", "motion-"];
     for name in cases() {
         assert_eq!(begins.iter().filter(|b| name.starts_with(**b)).count(), 1, "{name}");
         let expected = fs::read_to_string(data().join(&name).join("expected.txt")).unwrap();

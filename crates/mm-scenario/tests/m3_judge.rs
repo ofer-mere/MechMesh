@@ -4,6 +4,9 @@
 //!
 //! Ruled on 27 December 2026: with `change` the `value` of a result is the difference; a floating number counts as the
 //! shortest decimal that reads back to it; a run that ended early keeps what was certain already, and `at_end` has one look or none.
+//!
+//! Ruled on 2 January 2027: with `change` the look at the start of `during` only gives the beginning and does not count as a look; of several tests with
+//! one name, a test that needs this name needs all of them.
 
 use mm_contract::*;
 use mm_scenario::{Judge, ScriptSaid, TestOutcome, Values};
@@ -206,18 +209,49 @@ fn numbers_are_numbers(make: Make) {
     assert_eq!([Equals(true.into()), Equals(false.into()), Not(false.into())].map(|is| holds(true.into(), is)), [true, false, true]);
 }
 
-/// `change`: the difference to the value at the end of the instant `during.0`, both for whole numbers and for others. That moment itself is a look,
-/// with the difference 0.
+/// `change`: the difference to the value at the end of the instant `during.0`, both for whole numbers and for others. That moment itself only gives the
+/// beginning: it is no look.
 fn a_change(make: Make) {
     // 100 at 0 s, 110 at 1 s, ...; stands still from 5 to 7 s at 150
     let world = |now: u64| Some(whole(100 + 10 * [0, 1, 2, 3, 4, 5, 5, 5, 8, 9, 10][(now / S) as usize]));
     let one = |is, must, during| row(&run(make, &[changed("x", is, must, during)], &world)[0]);
-    assert_eq!(one(Compare::Equals(whole(0)), Must::Always, (5, 7)), (Passed, 3, None, Some(whole(0))));
-    assert_eq!(one(Compare::Equals(whole(0)), Must::Always, (4, 7)), (Failed, 4, Some(5), Some(whole(10))));
-    assert_eq!(one(Compare::AtLeast(whole(30)), Must::Eventually, (2, 9)), (Passed, 8, Some(5), Some(whole(30))));
+    assert_eq!(one(Compare::Equals(whole(0)), Must::Always, (5, 7)), (Passed, 2, None, Some(whole(0))));
+    assert_eq!(one(Compare::Equals(whole(0)), Must::Always, (4, 7)), (Failed, 3, Some(5), Some(whole(10))));
+    assert_eq!(one(Compare::AtLeast(whole(30)), Must::Eventually, (2, 9)), (Passed, 7, Some(5), Some(whole(30))));
     let exact = |now: u64| Some(dec(&format!("0.{}", now / S)));
     let got = run(make, &[changed("x", Compare::Equals(dec("0.2")), Must::AtEnd, (1, 3))], &exact);
     assert_eq!((got[0].record.result, got[0].record.value.clone()), (Passed, Some(dec("0.2"))), "0.3 - 0.1");
+}
+
+/// The difference at the start is always 0, and it says nothing: it neither fulfils a test nor breaks one. A difference of 0 at a later look does.
+fn the_start_of_a_change(make: Make) {
+    let one = |is, must, during, world: &dyn Fn(u64) -> Option<Value>| row(&run(make, &[changed("x", is, must, during)], world)[0]);
+    let zero = || Compare::Equals(whole(0));
+    // 1, 2, 3 and 4 more than at the start, at 2, 3, 4 and 5 s
+    assert_eq!(one(zero(), Must::Eventually, (1, 5), &seconds), (Failed, 4, None, Some(whole(4))), "0 at the start only");
+    assert_eq!(one(Compare::Above(whole(0)), Must::Always, (1, 5), &seconds), (Passed, 4, None, Some(whole(4))), "not above 0 at the start only");
+    assert_eq!(one(Compare::Below(whole(0)), Must::Always, (1, 5), &seconds), (Failed, 4, Some(2), Some(whole(1))), "the first false look is a later one");
+    // 7 at the start, 9 at 2 and 3 s, and 7 again from 4 s on
+    let back = |now: u64| Some(whole(if (2 * S..4 * S).contains(&now) { 9 } else { 7 }));
+    assert_eq!(one(zero(), Must::Eventually, (1, 6), &back), (Passed, 5, Some(4), Some(whole(0))));
+    assert_eq!(one(Compare::Not(whole(0)), Must::Always, (1, 6), &back), (Failed, 5, Some(4), Some(whole(0))));
+    assert_eq!(one(zero(), Must::AtEnd, (1, 6), &back), (Passed, 1, None, Some(whole(0))));
+}
+
+/// Nothing to look at after the start: invalid, whatever is asked, with no look and no value. Also if the run ends there.
+fn a_change_without_a_later_look(make: Make) {
+    let until_three = |now: u64| (now <= 3 * S).then(|| whole(5));
+    for must in [Must::Always, Must::Eventually, Must::AtEnd] {
+        for is in [Compare::Equals(whole(0)), Compare::Above(whole(0))] {
+            let test = changed("x", is.clone(), must, (3, 7));
+            assert_eq!(row(&run(make, std::slice::from_ref(&test), &until_three)[0]), (Invalid, 0, None, None), "{must:?} {is:?}");
+            assert_eq!(row(&run_until(make, &[test], 3, vec![], &seconds)[0]), (Invalid, 0, None, None), "{must:?} {is:?}, the run ended at the start");
+            assert_eq!(row(&run(make, &[changed("x", is, must, (3, 3))], &seconds)[0]), (Invalid, 0, None, None), "{must:?}, the start is the end");
+        }
+    }
+    // One later look is enough
+    let hole = |now: u64| (now <= 3 * S || now == 5 * S).then(|| whole((now / S) as i64));
+    assert_eq!(row(&run(make, &[changed("x", Compare::Equals(whole(2)), Must::Always, (3, 7))], &hole)[0]), (Passed, 1, None, Some(whole(2))));
 }
 
 /// The difference of two floating numbers is that of their decimals: 0.3 - 0.1 is 0.2. Floating arithmetic gives 0.19999999999999998.
@@ -258,6 +292,25 @@ fn needs(make: Make) {
     let got = run(make, &tests, &seconds);
     assert_eq!(results(&got), [Passed, Invalid, Invalid, Invalid, Invalid, Passed, Failed, Passed, Failed]);
     assert!(got[1].sentence.contains("bad"), "it says which one is missing: {}", got[1].sentence);
+}
+
+/// A scenario may have a test with the name of a test of the project. Whoever needs this name needs each of them, wherever they stand.
+fn needs_every_test_of_the_name(make: Make) {
+    let good = |name| look(name, Compare::AtLeast(whole(0)), Must::Always, (0, 10));
+    let bad = |name| look(name, Compare::Below(whole(0)), Must::Always, (0, 10));
+    // No value at the end
+    let nothing = |name| look(name, Compare::AtLeast(whole(0)), Must::AtEnd, (0, 10));
+    let world = |now: u64| seconds(now).filter(|_| now < 10 * S);
+    let twins = |a: TestSpec, b: TestSpec| {
+        let all = [vec![needing(good("x"), &["twin"]), a.clone(), b.clone()], vec![a.clone(), needing(good("x"), &["twin"]), b.clone()], vec![a, b, needing(good("x"), &["twin"])]];
+        all.map(|tests| run(make, &tests, &world).iter().find(|o| o.record.name == "x").unwrap().record.result)
+    };
+    assert_eq!(twins(good("twin"), good("twin")), [Passed; 3]);
+    assert_eq!(twins(good("twin"), bad("twin")), [Invalid; 3]);
+    assert_eq!(twins(bad("twin"), good("twin")), [Invalid; 3]);
+    assert_eq!(twins(good("twin"), nothing("twin")), [Invalid; 3]);
+    assert_eq!(twins(nothing("twin"), good("twin")), [Invalid; 3]);
+    assert_eq!(twins(bad("twin"), bad("twin")), [Invalid; 3]);
 }
 
 // ---- programs --------------------------------------------------------------------------------------------------------------------------
@@ -328,7 +381,7 @@ fn the_sentence(make: Make) {
     }
 }
 
-const RULES: [Rule; 13] = [
+const RULES: [Rule; 16] = [
     always,
     eventually,
     at_end,
@@ -336,9 +389,12 @@ const RULES: [Rule; 13] = [
     the_moments,
     numbers_are_numbers,
     a_change,
+    the_start_of_a_change,
     a_change_of_floating_numbers,
     a_change_without_a_beginning,
+    a_change_without_a_later_look,
     needs,
+    needs_every_test_of_the_name,
     programs,
     a_run_that_ended_early,
     the_sentence,
@@ -395,6 +451,10 @@ mod product {
         super::a_change(&real);
     }
     #[test]
+    fn the_start_of_a_change() {
+        super::the_start_of_a_change(&real);
+    }
+    #[test]
     fn a_change_of_floating_numbers() {
         super::a_change_of_floating_numbers(&real);
     }
@@ -403,8 +463,16 @@ mod product {
         super::a_change_without_a_beginning(&real);
     }
     #[test]
+    fn a_change_without_a_later_look() {
+        super::a_change_without_a_later_look(&real);
+    }
+    #[test]
     fn needs() {
         super::needs(&real);
+    }
+    #[test]
+    fn needs_every_test_of_the_name() {
+        super::needs_every_test_of_the_name(&real);
     }
     #[test]
     fn programs() {
@@ -450,6 +518,13 @@ enum Wrong {
     EarlyIsInvalid,
     AllDigits,
     TwelveDigits,
+    TheStartIsALook,
+    TheStartIsCounted,
+    TheStartIsEnough,
+    NoLaterZero,
+    NeedsTheFirstOfAName,
+    NeedsTheLastOfAName,
+    NeedsOneOfAName,
 }
 
 #[derive(Default)]
@@ -460,6 +535,8 @@ struct Notes {
     holds: Option<(u64, Value)>,
     fails: Option<(u64, Value)>,
     last: Option<(u64, Value, bool)>,
+    /// Of a change, and only for the one that is wrong about it.
+    start: Option<(u64, Value)>,
 }
 
 struct Model {
@@ -571,6 +648,16 @@ impl Judging for Model {
                 note.fails.get_or_insert((t.ns(), whole(0)));
             }
             let Some(value) = value else { continue };
+            if *change && t == during.0 && self.wrong != Wrong::TheStartIsALook {
+                note.looks += u64::from(self.wrong == Wrong::TheStartIsCounted);
+                if self.wrong == Wrong::TheStartIsEnough {
+                    note.start = Some((t.ns(), value));
+                }
+                continue;
+            }
+            if *change && self.wrong == Wrong::NoLaterZero && compare(Wrong::Nothing, &value, &whole(0)) == Some(Ordering::Equal) {
+                continue;
+            }
             let good = holds(self.wrong, &value, is);
             note.looks += 1;
             if good {
@@ -608,7 +695,7 @@ impl Judging for Model {
                 Must::AtEnd if self.wrong != Wrong::AtEndIsEventually => at_end.is_some_and(|l| l.2),
                 _ => note.holds.is_some(),
             };
-            let nothing = note.looks == 0 || (*must == Must::AtEnd && at_end.is_none());
+            let nothing = (note.looks == 0 && note.start.is_none()) || (*must == Must::AtEnd && at_end.is_none());
             // What is not certain yet needs the end of `during`
             let certain = match must {
                 Must::Always => note.fails.is_some(),
@@ -671,10 +758,18 @@ impl Judging for Model {
         for _ in 0..self.tests.len() {
             for (i, test) in self.tests.iter().enumerate() {
                 for need in &test.needs {
-                    let j = self.tests.iter().position(|t| t.name == *need).unwrap();
-                    let other = all[j].record.result;
-                    let seen = self.wrong != Wrong::NeedsOnlyBefore || j < i;
-                    if seen && other != Passed && !(other == Invalid && self.wrong == Wrong::OnlyFailedNeeds) {
+                    let mut named: Vec<usize> = (0..self.tests.len()).filter(|j| self.tests[*j].name == *need).collect();
+                    match self.wrong {
+                        Wrong::NeedsTheFirstOfAName => named.truncate(1),
+                        Wrong::NeedsTheLastOfAName => named = named.split_off(named.len() - 1),
+                        Wrong::NeedsOneOfAName if named.iter().any(|j| all[*j].record.result == Passed) => continue,
+                        _ => {}
+                    }
+                    let missing = |j: &usize| {
+                        let (other, seen) = (all[*j].record.result, self.wrong != Wrong::NeedsOnlyBefore || *j < i);
+                        seen && other != Passed && !(other == Invalid && self.wrong == Wrong::OnlyFailedNeeds)
+                    };
+                    if named.iter().any(missing) {
                         all[i].record.result = Invalid;
                         all[i].sentence = format!("{} invalid: it needs {need}, which did not pass", test.name);
                     }
@@ -701,7 +796,7 @@ fn a_right_judge_passes() {
 
 #[test]
 fn every_wrong_judge_is_caught() {
-    let cases: [(Wrong, Rule); 25] = [
+    let cases: [(Wrong, Rule); 34] = [
         (Wrong::EndNotIncluded, always),
         (Wrong::KeepsTheLastFalse, always),
         (Wrong::EventuallyMustStay, eventually),
@@ -727,6 +822,15 @@ fn every_wrong_judge_is_caught() {
         (Wrong::EarlyIsInvalid, a_run_that_ended_early),
         (Wrong::AllDigits, the_sentence),
         (Wrong::TwelveDigits, the_sentence),
+        (Wrong::TheStartIsALook, a_change),
+        (Wrong::TheStartIsALook, the_start_of_a_change),
+        (Wrong::TheStartIsALook, a_change_without_a_later_look),
+        (Wrong::TheStartIsCounted, the_start_of_a_change),
+        (Wrong::TheStartIsEnough, a_change_without_a_later_look),
+        (Wrong::NoLaterZero, the_start_of_a_change),
+        (Wrong::NeedsTheFirstOfAName, needs_every_test_of_the_name),
+        (Wrong::NeedsTheLastOfAName, needs_every_test_of_the_name),
+        (Wrong::NeedsOneOfAName, needs_every_test_of_the_name),
     ];
     for (wrong, rule) in cases {
         let caught = std::panic::catch_unwind(|| rule(&model(wrong))).is_err();

@@ -250,7 +250,8 @@ pub enum Phase {
     Do,
     /// A step of `over`, 1 to 100. Step 100 is exactly the goal.
     Step(#[serde(deserialize_with = "strict::step")] u8),
-    /// The end of `for`.
+    /// The end of `for`. **One event can have several undos,** all with its number: when a value for all senders of a link ends, the value for all
+    /// goes back first, and then each sender that had a value of its own gets that back, in the order of their names.
     Undo,
 }
 
@@ -359,8 +360,9 @@ pub struct AskedRecord {
     #[serde(rename = "time_ns")]
     pub time: Time,
     pub by: By,
-    /// Counts the events of a run in the order in which their moments come, from 0. Every [`EventRecord`](crate::EventRecord) of it
-    /// has the same number.
+    /// Counts the events of a run in the order in which their moments come, from 0. Those of one moment are counted in the order of
+    /// [`order_of`], which is that of [`System::events`](crate::System::events), and not in the order in which they were asked for. So an event keeps
+    /// its number when its line is written into the project file. Every [`EventRecord`](crate::EventRecord) of it has the same number.
     pub number: Count,
     pub verb: Verb,
     /// As in [`Asked::written`]. The line for the project file is this and `at` with [`time`](AskedRecord::time) in whole nanoseconds.
@@ -443,6 +445,35 @@ pub trait EventSource: Send {
 
     /// A part changed a value of its own port. The source needs it to know what a later `for` goes back to. Nobody calls it in milestone 3.
     fn now_is(&mut self, port: &PortName, key: &str, value: &Value);
+}
+
+/// The place of an event among those of one moment, in [`System::events`](crate::System::events) and in the numbers of the recording: the full name of
+/// what it changes (for a note its text), the word of its verb, and the name of the sender for which a value counts. One for all comes first. The one
+/// function that says so, for the checker, for the source of the events and for whoever makes events.
+pub fn order_of(verb: &Verb) -> (String, &'static str, Option<String>) {
+    let (name, word) = match verb {
+        Verb::Set { on, .. } => {
+            let (name, from) = match on {
+                Target::Link { link, key, from } => (format!("{link}.{key}"), from.as_ref()),
+                Target::Setting { part, key } | Target::Fault { part, key } => (format!("{part}.{key}"), None),
+                Target::Port { port, key } => (format!("{port}.{key}"), None),
+            };
+            let from = from.map(|from| match from {
+                Sender::Port(port) => port.to_string(),
+                Sender::Side(side) => side.clone(),
+            });
+            return (name, "set", from);
+        }
+        Verb::Cut { link } => (link.clone(), "cut"),
+        Verb::Restore { link } => (link.clone(), "restore"),
+        Verb::PowerOff { part } => (part.clone(), "power_off"),
+        Verb::PowerOn { part } => (part.clone(), "power_on"),
+        Verb::Restart { part } => (part.clone(), "restart"),
+        Verb::Unplug { port } => (port.to_string(), "unplug"),
+        Verb::PlugIn { port } => (port.to_string(), "plug_in"),
+        Verb::Note { text } => (text.clone(), "note"),
+    };
+    (name, word, None)
 }
 
 /// The first two events that change one thing at the same time, as positions in `events`: first the one that begins earlier. None: all
