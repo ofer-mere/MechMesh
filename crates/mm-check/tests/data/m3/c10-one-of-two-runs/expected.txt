@@ -1,0 +1,2 @@
+# C10: at least one part on the wire runs, here the one that reads.
+error+ | cannot-run-yet | * | "encoder"

@@ -158,7 +158,21 @@ fn c9_the_path_file() {
 
 #[test]
 fn c10_not_built_yet() {
-    check("c10", 18);
+    check("c10", 21);
+}
+
+/// The three cases of a signal that is not built on a wire with and without a part that runs can fail: what is right for one of them is wrong for the
+/// others. So a checker that always refuses, never refuses, asks for two parts that run, or does not count one without power, is found.
+#[test]
+fn c10_who_runs_on_the_wire_makes_the_difference() {
+    let [nobody, one, no_power] = ["c10-nobody-on-the-wire-runs", "c10-one-of-two-runs", "c10-the-one-that-runs-has-no-power"];
+    let fits = |expected: &str, found: &str| {
+        let folder = data().join(found);
+        judge(&fs::read_to_string(data().join(expected).join("expected.txt")).unwrap(), &findings(&folder), &findings(&folder.join("twin"))).is_ok()
+    };
+    for refused in [one, no_power] {
+        assert!(!fits(nobody, refused) && !fits(refused, nobody), "{refused}");
+    }
 }
 
 #[test]
