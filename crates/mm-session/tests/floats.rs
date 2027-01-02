@@ -63,8 +63,9 @@ fn main() {
         let mut how = How::new();
         (how.processes, how.out) = (processes, Some(place.join(name)));
         let report = run(prepared, &how, &lists).unwrap();
-        assert_eq!(report.json["verdict"], "passed", "{}", report.json);
-        assert_eq!(report.json["hosting"]["parts"]["reader"], if processes == Processes::One { "in the engine's process" } else { "in a process of its own" });
+        let file = serde_json::to_value(&report.file).unwrap();
+        assert_eq!(file["verdict"], "passed", "{file}");
+        assert_eq!(file["hosting"]["parts"]["reader"], if processes == Processes::One { "in the engine's process" } else { "in a process of its own" });
         std::fs::read_to_string(place.join(name).join("recording.jsonl")).unwrap()
     };
     let (here, child) = (recording(Processes::One, "here"), recording(Processes::Each, "child"));
