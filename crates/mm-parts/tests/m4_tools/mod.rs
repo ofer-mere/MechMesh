@@ -140,7 +140,7 @@ pub fn packet_in(frame: &[u8]) -> Option<&[u8]> {
 }
 /// The port of the sender, or the number of a ping.
 pub fn port_of(packet: &[u8]) -> u16 {
-    let at = if packet[9] == ICMP { 24 } else { 20 };
+    let at = usize::from(packet[0] & 15) * 4 + if packet[9] == ICMP { 4 } else { 0 };
     u16::from_be_bytes([packet[at], packet[at + 1]])
 }
 

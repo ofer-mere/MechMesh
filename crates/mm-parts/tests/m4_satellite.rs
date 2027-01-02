@@ -1,18 +1,20 @@
 //! Rule tests of the satellite terminal, behaviour `leo-terminal`, and of the gateway on the ground, behaviour `ip-gateway`.
 //!
 //! - **Both forward:** look at the packet, lower its time to live by one and drop it at 0, make the checksum anew, and find the way: an address of the own network
-//!   goes out on the Ethernet, everything else into the service. Never out of the side it came in: that is counted in `turned_away`.
-//! - On the Ethernet they ask for the station first (ARP). Up to 3 packets for each address wait for the answer.
+//!   goes out on the Ethernet, everything else into the service. Never out of the side it came in: that is counted in `turned_away`. Options in the header
+//!   stay as they are. A packet for the own address is dropped, a `ping` too.
+//! - On the Ethernet they ask for the station first (ARP): at once, after 1 s and after 2 s, and after 3 s they give up. Up to 3 packets for each address wait for
+//!   the answer. One more is dropped and counted in `no_neighbour`.
 //! - **The gateway translates,** unless `address_translation` is off: what comes from the service gets the gateway's address and a port counted up from 49152. An
 //!   entry belongs to the end of the service, the inner address and port, the protocol, and the far address and port. Only that far one may answer; everything
-//!   else is counted in `kept_out`. An entry leaves at the end of its TCP connection, after `idle_timeout` if there is one, and when more than 1,024 are there:
-//!   the one unused for longest, counted in `forgotten`.
+//!   else is counted in `kept_out`. An entry leaves after `idle_timeout` if there is one, and when more than 1,024 are there: the one unused for longest, counted
+//!   in `forgotten`. A packet from either side is a use. The entry of a TCP connection that is over stays for 60 s, outside of the 1,024, so that a last packet
+//!   that is repeated keeps its port. Pieces of packets cannot be translated: they are dropped and counted in `fragments`.
 //!
 //! The numbers and names of the networks here are invented.
 //!
-//! **Not judged, because the rules do not say it:** which packet is lost when a fourth one waits for an address, and where that is counted; the exact moment at
-//! which it gives up asking; the name of the count of fragments; whether a packet from outside keeps an entry alive; what they do with a packet for their own
-//! address, and with IP options.
+//! **Not judged, because the rules do not say it:** where packets are counted that waited until it gave up asking, and a packet for the own address; whether a
+//! repeated last packet begins the 60 s anew; whether a new conversation takes the port of a connection that is over.
 
 mod m4_tools;
 
@@ -104,25 +106,88 @@ fn who_has_this_address(make: Make) {
     assert_eq!((said.out(), frames.len()), (vec![(3 * S, COMPUTER.1, udp(OUTSIDE, INSIDE, 61, b"one"))], 2));
 }
 
-/// Nobody answers: it asks again after 1 s, and then no more. Here three questions or four are both right. What waited is given up, and a later packet asks again.
-/// When an answer comes, what waits leaves in its order: three for each address, and no address takes the room of another.
+/// Nobody answers: three questions, at once, after 1 s and after 2 s. 3 s after the first one it gives up: what waited is lost, also if the station speaks then,
+/// and a later packet asks again.
 fn it_asks_again_and_gives_up(make: Make) {
-    let nobody = [192, 168, 7, 99];
+    let late = ([192, 168, 7, 99], [2, 0, 0, 0, 7, 99]);
+    let to = |mark: u8| udp(OUTSIDE, (late.0, 5000), 62, &[mark]);
+    let asked = |said: &Log| said.questions().iter().map(|(at, ip)| (*ip == late.0).then_some(*at)).collect::<Option<Vec<u64>>>().unwrap();
+    let said = terminal_does(make, &[from_sky(S, "ground", &to(1)), from_sky(60 * S, "ground", &to(2))]);
+    assert_eq!((asked(&said), said.out()), (vec![S, 2 * S, 3 * S, 60 * S, 61 * S, 62 * S], vec![]));
+    // The player does not know this station, so it speaks only here. Each answer comes 2.9 s after the first question, or 3.1 s
+    let speaks = |at: u64| (at, Came::Frame(arp(false, late, TERMINAL)));
+    let out = |said: &Log| said.out().iter().map(|(at, _, packet)| (*at, packet[28])).collect::<Vec<_>>();
+    let said = terminal_does(make, &[from_sky(S, "ground", &to(1)), from_sky(3 * S + MS, "ground", &to(2)), speaks(3_900 * MS)]);
+    assert_eq!((asked(&said), out(&said)), (vec![S, 2 * S, 3 * S], vec![(3_900 * MS, 1), (3_900 * MS, 2)]), "both waited");
+    let said = terminal_does(make, &[from_sky(S, "ground", &to(1)), from_sky(4_050 * MS, "ground", &to(2)), speaks(4_100 * MS)]);
+    assert_eq!((asked(&said), out(&said)), (vec![S, 2 * S, 3 * S, 4_050 * MS], vec![(4_100 * MS, 2)]), "it had given the first one up");
+}
+
+/// When an answer comes, what waits leaves in its order: the first three for each address. The others were dropped and counted, and no address takes the room of
+/// another.
+fn three_wait_for_each_address(make: Make) {
+    let late = ([192, 168, 7, 99], [2, 0, 0, 0, 7, 99]);
     let to = |ip: Ip, mark: u8| udp(OUTSIDE, (ip, 5000), 62, &[mark]);
-    let said = terminal_does(make, &[from_sky(S, "ground", &to(nobody, 1)), from_sky(60 * S, "ground", &to(nobody, 2))]);
-    let asked: Vec<u64> = said.questions().iter().map(|(at, _)| *at).filter(|at| *at < 60 * S).collect();
-    assert!(asked == [S, 2 * S, 3 * S] || asked == [S, 2 * S, 3 * S, 4 * S], "{asked:?}");
-    assert_eq!((said.questions()[asked.len()], said.out()), ((60 * S, nobody), vec![]));
-    // The station answers only after the second question, so that no computer of the player stands for it
-    let late = (nobody, [2, 0, 0, 0, 7, 99]);
-    let mut list: Vec<_> = (0..5).map(|k| from_sky(S + k, "ground", &to(nobody, k as u8))).collect();
+    let mut list: Vec<_> = (0..5).map(|k| from_sky(S + k, "ground", &to(late.0, k as u8))).collect();
     list.extend([from_sky(S, "ground", &to(CAMERA.0, 50)), (2 * S + MS, Came::Frame(arp(false, late, TERMINAL)))]);
     let said = terminal_does(make, &list);
     let marks = |mac: Mac| said.out().iter().filter(|(_, to, _)| *to == mac).map(|(at, _, packet)| (*at, packet[28])).collect::<Vec<_>>();
-    let waited = marks(late.1);
-    assert!(waited.len() == 3 && waited.iter().all(|(at, _)| *at == 2 * S + MS) && waited.windows(2).all(|two| two[0].1 < two[1].1), "{waited:?}");
+    assert_eq!(marks(late.1), [0, 1, 2].map(|mark| (2 * S + MS, mark)));
     assert_eq!(marks(CAMERA.1), [(S + 10 * US, 50)]);
-    assert_eq!(said.questions().iter().filter(|(_, ip)| *ip == nobody).map(|(at, _)| *at).collect::<Vec<_>>(), [S, 2 * S]);
+    assert_eq!(said.questions().iter().filter(|(_, ip)| *ip == late.0).map(|(at, _)| *at).collect::<Vec<_>>(), [S, 2 * S]);
+    assert_eq!(said.count("no_neighbour"), 2);
+    // The gateway has the same rule: four conversations with one computer that is slow to answer
+    let slow = ([198, 51, 100, 99], [2, 0, 0, 0, 9, 99]);
+    let mut list: Vec<_> = (0..4).map(|k| from_sky(S + u64::from(k), "one", &udp((COMPUTER.0, 5000 + k), (slow.0, 6000), 63, b"x"))).collect();
+    list.push((S + MS, Came::Frame(arp(false, slow, GATEWAY))));
+    let said = gateway_does(make, &gateway(), &list);
+    assert_eq!((ports(&said), said.count("no_neighbour")), (vec![FIRST, FIRST + 1, FIRST + 2], 1));
+}
+
+/// Neither of them has a program behind its own address: a `ping` and a UDP packet to it are dropped without an answer, from both sides.
+fn for_its_own_address(make: Make) {
+    for spec in [terminal(), gateway(), Spec { address_translation: false, ..gateway() }] {
+        let me = spec.address.unwrap().0;
+        let (near, far) = if spec.behaviour == "leo-terminal" { (COMPUTER, LAPTOP.0) } else { (LAPTOP, COMPUTER.0) };
+        let list = [
+            (S, Came::Frame(frame(spec.mac, near.1, 0x0800, &ping(true, near.0, me, 64, 7, 1)))),
+            (2 * S, Came::Frame(frame(spec.mac, near.1, 0x0800, &udp((near.0, 5000), (me, 53), 64, b"x")))),
+            from_sky(3 * S, "one", &ping(true, far, me, 63, 7, 1)),
+            from_sky(4 * S, "one", &udp((far, 5000), (me, 53), 63, b"x")),
+        ];
+        assert_eq!(play(make, &spec, &[COMPUTER, LAPTOP], &list, 1_000 * S).went, [], "{}", spec.behaviour);
+    }
+}
+
+/// The same packet with four bytes of options in its header, which is now 24 bytes long.
+fn with_options(packet: &[u8], options: [u8; 4]) -> Vec<u8> {
+    let mut all = [&packet[..20], &options, &packet[20..]].concat();
+    (all[0], all[3]) = (0x46, all[3] + 4);
+    all[10..12].fill(0);
+    let sum = checksum(&[&all[..24]]);
+    all[10..12].copy_from_slice(&sum.to_be_bytes());
+    all
+}
+
+/// Options in the header pass as they are, in both directions. Ports and checksums stand behind them: who looks for them at byte 20 finds the options. Here the
+/// options are two that do nothing, one more, and the end of the list (RFC 791: 1, 1, 1, 0), and then the "router alert" of RFC 2113 (148, 4, 0, 0).
+fn options_in_the_header(make: Make) {
+    for options in [[1, 1, 1, 0], [148, 4, 0, 0]] {
+        let with = |packet: Vec<u8>| with_options(&packet, options);
+        let said = terminal_does(make, &[from_computer(S, &with(udp(INSIDE, OUTSIDE, 64, b"ping"))), from_sky(2 * S, "ground", &with(udp(OUTSIDE, INSIDE, 62, b"pong")))]);
+        assert_eq!(said.packets(), [(S, with(udp(INSIDE, OUTSIDE, 63, b"ping")), None)]);
+        assert_eq!(said.out(), [(2 * S + 10 * US, COMPUTER.1, with(udp(OUTSIDE, INSIDE, 61, b"pong")))]);
+        let list = [
+            from_sky(S, "one", &with(udp(INSIDE, OUTSIDE, 64, b"ping"))),
+            from_sky(2 * S, "one", &with(tcp(INSIDE, OUTSIDE, 64, SYN, 5, 0, &[]))),
+            from_sky(3 * S, "one", &with(ping(true, COMPUTER.0, LAPTOP.0, 64, 77, 1))),
+            from_laptop(4 * S, &with(udp(OUTSIDE, outer(FIRST), 64, b"pong"))),
+        ];
+        let said = gateway_does(make, &gateway(), &list);
+        let out = [udp(outer(FIRST), OUTSIDE, 63, b"ping"), tcp(outer(FIRST + 1), OUTSIDE, 63, SYN, 5, 0, &[]), ping(true, GATEWAY.0, LAPTOP.0, 63, FIRST + 2, 1)].map(with);
+        assert_eq!(said.out().into_iter().map(|(_, _, packet)| packet).collect::<Vec<_>>(), out);
+        assert_eq!(said.packets(), [(4 * S, with(udp(OUTSIDE, INSIDE, 63, b"pong")), Some("one"))]);
+    }
 }
 
 /// A time to live of 1 becomes 0: dropped, without a message to the sender. 2 goes on with 1, and 0 is dropped and does not become 255.
@@ -185,7 +250,7 @@ fn pieces(make: Make) {
     let list = [from_sky(1, "one", &cut(63)[0]), from_sky(2, "one", &cut(63)[1])];
     let said = gateway_does(make, &gateway(), &list);
     assert_eq!((said.out(), said.packets()), (vec![], vec![]));
-    assert_eq!(said.outputs.values().filter(|n| **n == 2).count(), 1, "one output counts the two pieces: {:?}", said.outputs);
+    assert_eq!(said.count("fragments"), 2);
     assert_eq!(said.count("kept_out") + said.count("turned_away") + said.count("forgotten"), 0);
     let said = gateway_does(make, &Spec { address_translation: false, ..gateway() }, &list);
     assert_eq!(said.out().into_iter().map(|(_, _, packet)| packet).collect::<Vec<_>>(), cut(62));
@@ -375,6 +440,38 @@ fn the_end_of_a_connection(make: Make) {
     }
 }
 
+/// The last confirmation of the robot was lost, so the ground says again that it is done, and the robot confirms again. Both pass for 60 s, and the robot keeps
+/// its port: with a new one the computer on the ground would not know whose packet it is. Later the entry is gone.
+fn a_last_packet_again(make: Make) {
+    let [done, last] = [A_CONNECTION[5], A_CONNECTION[6]];
+    let run = |at: u64| {
+        let list = [connection(S, INSIDE, FIRST, &A_CONNECTION), connection(S + at, INSIDE, FIRST, &[done, last])].concat();
+        gateway_does(make, &gateway(), &list)
+    };
+    for at in [S, 59 * S] {
+        let said = run(at);
+        assert_eq!((ports(&said), said.packets().len(), said.count("kept_out")), (vec![FIRST; 5], 4, 0), "{} s after it", at / S);
+    }
+    let said = run(61 * S);
+    assert_eq!((said.packets().len(), said.count("kept_out")), (3, 1), "a minute is over");
+    assert!(ports(&said)[4] != FIRST);
+}
+
+/// Connections that are over take no room from the 1,024: with as many conversations that go on, and ten that have just ended, nothing is forgotten. All go on, and
+/// a last packet again still has its port.
+fn many_entries_and_some_that_are_over(make: Make) {
+    let mut list = vec![];
+    for k in 0..10u16 {
+        list.extend(connection(S + u64::from(k) * 10 * MS, (COMPUTER.0, 10_000 + k), FIRST + k, &A_CONNECTION));
+    }
+    list.extend((0..1_024).map(|k| from_sky(2 * S + u64::from(k) * MS, "one", &udp((COMPUTER.0, 1_000 + k), OUTSIDE, 63, b"x"))));
+    list.extend(connection(10 * S, (COMPUTER.0, 10_000), FIRST, &A_CONNECTION[6..]));
+    list.extend([0, 1_023].map(|k| from_laptop(11 * S + u64::from(k), &udp(OUTSIDE, outer(FIRST + 10 + k), 64, b"x"))));
+    let said = gateway_does(make, &gateway(), &list);
+    assert_eq!((said.count("forgotten"), said.count("kept_out")), (0, 0));
+    assert_eq!((said.out().len(), ports(&said).last(), said.packets().len()), (4 * 10 + 1_024 + 1, Some(&FIRST), 3 * 10 + 2));
+}
+
 /// Two thousand connections, one each second. Each leaves at its end, so nothing is forgotten, and the first conversation, which goes on, never loses its entry.
 fn many_connections(make: Make) {
     let mut list = vec![from_sky(1, "one", &udp(INSIDE, OUTSIDE, 63, b"x"))];
@@ -386,34 +483,38 @@ fn many_connections(make: Make) {
     assert_eq!((said.count("forgotten"), said.count("kept_out"), said.out().len(), said.packets().len()), (0, 0, 1 + 4 * 2_000, 3 * 2_000 + 1));
 }
 
-/// With 30 s an entry is gone when it was unused for so long; each packet from inside begins a new time. Without a time it stays, also for a day.
+/// With 30 s an entry is gone when it was unused for so long; each packet begins a new time, from inside or from outside. Without a time it stays, also for a day.
 fn an_unused_entry(make: Make) {
     let out = |at: u64| from_sky(at, "one", &udp(INSIDE, OUTSIDE, 63, b"x"));
     let back = |at: u64| from_laptop(at, &udp(OUTSIDE, outer(FIRST), 64, b"x"));
     let timed = Spec { idle_timeout: Some(30 * S), ..gateway() };
     for (spec, list, good) in [
-        (&timed, vec![out(S), back(31 * S - MS)], true),
-        (&timed, vec![out(S), back(31 * S + MS)], false),
-        (&timed, vec![out(S), out(25 * S), back(50 * S)], true),
-        (&gateway(), vec![out(S), back(86_400 * S)], true),
+        (&timed, vec![out(S), back(31 * S - MS)], (1, 0)),
+        (&timed, vec![out(S), back(31 * S + MS)], (0, 1)),
+        (&timed, vec![out(S), out(25 * S), back(50 * S)], (1, 0)),
+        (&timed, vec![out(S), back(25 * S), back(50 * S), back(75 * S)], (3, 0)),
+        (&timed, vec![out(S), back(25 * S), back(56 * S)], (1, 1)),
+        (&gateway(), vec![out(S), back(86_400 * S)], (1, 0)),
     ] {
         let said = gateway_does(make, spec, &list);
-        assert_eq!((said.packets().len(), said.count("kept_out")), if good { (1, 0) } else { (0, 1) });
+        assert_eq!((said.packets().len(), said.count("kept_out")), good);
     }
 }
 
-/// 1,024 entries have room. The next one takes the place of the one that was unused for longest: not the oldest, when that was used again.
+/// 1,024 entries have room. The next one takes the place of the one that was unused for longest: not the oldest, when that was used again, and not the second,
+/// when something came for it from outside.
 fn many_entries(make: Make) {
     let out = |at: u64, k: u16| from_sky(at, "one", &udp((COMPUTER.0, 1_000 + k), OUTSIDE, 63, b"x"));
     let back = |at: u64, k: u16| from_laptop(at, &udp(OUTSIDE, outer(FIRST + k), 64, &k.to_be_bytes()));
     let mut list: Vec<_> = (0..1_024).map(|k| out(S + u64::from(k) * MS, k)).collect();
     list.push(out(10 * S, 0));
+    list.push(back(10 * S + 1, 1));
     let said = gateway_does(make, &gateway(), &list);
     assert_eq!((said.count("forgotten"), said.out().len()), (0, 1_025));
-    list.extend([out(11 * S, 1_024), back(12 * S, 0), back(13 * S, 1), back(14 * S, 2), back(15 * S, 1_024)]);
+    list.extend([out(11 * S, 1_024), back(12 * S, 0), back(13 * S, 1), back(14 * S, 2), back(15 * S, 3), back(16 * S, 1_024)]);
     let said = gateway_does(make, &gateway(), &list);
     assert_eq!((said.count("forgotten"), said.count("kept_out")), (1, 1));
-    assert_eq!(said.packets().iter().map(|(at, ..)| at / S).collect::<Vec<_>>(), [12, 14, 15]);
+    assert_eq!(said.packets().iter().map(|(at, ..)| at / S).collect::<Vec<_>>(), [10, 12, 13, 15, 16]);
 }
 
 /// Above 65535 there is no port. After 17,000 conversations the gateway has begun again at 49152, and it does not give a port away that is still in use: the
@@ -457,6 +558,9 @@ m4_checks![
     from_the_service_to_the_computer,
     who_has_this_address,
     it_asks_again_and_gives_up,
+    three_wait_for_each_address,
+    for_its_own_address,
+    options_in_the_header,
     time_to_live,
     never_back,
     what_it_does_not_take,
@@ -469,9 +573,11 @@ m4_checks![
     a_ping,
     checksums_inside,
     the_end_of_a_connection,
+    a_last_packet_again,
     many_connections,
     an_unused_entry,
     many_entries,
+    many_entries_and_some_that_are_over,
     many_ports,
     without_translation,
 ];
@@ -527,6 +633,18 @@ enum Wrong {
     PortsTwice,
     AlwaysTranslates,
     LearnsNoEnds,
+    AsksFourTimes,
+    KeepsWhatItGaveUp,
+    DropsTheOldest,
+    DropsInSilence,
+    AnswersPings,
+    DropsOptions,
+    PortsAtByte20,
+    CutsOptions,
+    GoneAtTheEnd,
+    OverForEver,
+    OverTakesRoom,
+    OutsideIsNoUse,
 }
 
 struct Entry {
@@ -539,7 +657,8 @@ struct Entry {
     used: u64,
     /// For the robot and for the far side: the number behind its `FIN`, and whether the other one has confirmed it
     fins: [Option<(u32, bool)>; 2],
-    over: bool,
+    /// Since when the connection is over
+    over: Option<u64>,
 }
 struct Waits {
     packets: VecDeque<Vec<u8>>,
@@ -580,7 +699,7 @@ fn router(wrong: Wrong, spec: &Spec) -> Result<Box<dyn Node>, String> {
         entries: vec![],
         next_port: u32::from(FIRST),
         ends: BTreeMap::new(),
-        counts: ["turned_away", "kept_out", "forgotten", "pieces"].map(|name| (name, 0)).into(),
+        counts: ["turned_away", "kept_out", "forgotten", "fragments", "no_neighbour"].map(|name| (name, 0)).into(),
         went: vec![],
     }))
 }
@@ -620,7 +739,13 @@ impl Router {
         };
         let waiting = if self.wrong == Wrong::OneRoomForAll { self.waits.values().map(|w| w.packets.len()).sum() } else { self.waits.get(&ip).map_or(0, |w| w.packets.len()) };
         if waiting >= room {
-            return;
+            if self.wrong != Wrong::DropsInSilence {
+                self.count("no_neighbour");
+            }
+            if self.wrong != Wrong::DropsTheOldest {
+                return;
+            }
+            self.waits.get_mut(&ip).unwrap().packets.pop_front();
         }
         let first = !self.waits.contains_key(&ip);
         self.waits.entry(ip).or_insert(Waits { packets: VecDeque::new(), asked: 1, again: now + S }).packets.push_back(packet);
@@ -646,15 +771,20 @@ impl Router {
     }
     /// `end`: it came from the service, from this end.
     fn forward(&mut self, now: u64, packet: &[u8], end: Option<&str>) {
-        if packet.len() < 20 || packet[0] != 0x45 {
+        if packet.len() < 20 || packet[0] >> 4 != 4 {
+            return;
+        }
+        // The length of the header, with its options
+        let head = usize::from(packet[0] & 15) * 4;
+        if head < 20 || head > packet.len() || (head > 20 && self.wrong == Wrong::DropsOptions) {
             return;
         }
         let length = usize::from(u16::from_be_bytes(at(packet, 2)));
-        if (length > packet.len() && self.wrong != Wrong::LengthNotLookedAt) || length < 20 {
+        if (length > packet.len() && self.wrong != Wrong::LengthNotLookedAt) || length < head {
             return;
         }
         let mut packet = if self.wrong == Wrong::SendsWhatFillsUp { packet.to_vec() } else { packet[..length.min(packet.len())].to_vec() };
-        if (checksum(&[&packet[..20]]) != 0 && self.wrong != Wrong::HeaderNotLookedAt) || packet[8] == 0 {
+        if (checksum(&[&packet[..head]]) != 0 && self.wrong != Wrong::HeaderNotLookedAt) || packet[8] == 0 {
             return;
         }
         if packet[8] == 1 && self.wrong != Wrong::TimeToLiveOfZero {
@@ -665,6 +795,18 @@ impl Router {
         }
         let (from, to): (Ip, Ip) = (at(&packet, 12), at(&packet, 16));
         let mut name = None;
+        if to == self.me && self.wrong == Wrong::AnswersPings && packet[9] == ICMP && packet.len() > head + 8 && packet[head] == 8 {
+            let answer = ip(ICMP, to, from, 64, &packet[head..]);
+            self.went.push(if end.is_some() { Went::Packet { data: answer, to: None } } else { Went::Frame(frame(EVERYBODY, self.mac, 0x0800, &answer)) });
+            return;
+        }
+        let mut head = head;
+        if self.wrong == Wrong::CutsOptions && head > 20 {
+            packet.drain(20..head);
+            let length = (packet.len() as u16).to_be_bytes();
+            packet[2..4].copy_from_slice(&length);
+            (packet[0], head) = (0x45, 20);
+        }
         if to != self.me || self.translates {
             let to_ethernet = self.is_mine(to) && to != self.me;
             if to_ethernet == end.is_none() && self.wrong != Wrong::TurnsRound {
@@ -679,12 +821,12 @@ impl Router {
             let piece = u16::from_be_bytes(at(&packet, 6)) & 0x3FFF != 0;
             if piece && (self.wrong == Wrong::DropsPieces || (self.translates && self.wrong != Wrong::TranslatesPieces)) {
                 if self.wrong != Wrong::PiecesNotCounted {
-                    self.count("pieces");
+                    self.count("fragments");
                 }
                 return;
             }
             if self.translates {
-                match self.translate(now, &mut packet, end) {
+                match self.translate(now, &mut packet, if self.wrong == Wrong::PortsAtByte20 { 20 } else { head }, end) {
                     Some(end) => name = Some(end),
                     None => return,
                 }
@@ -692,7 +834,7 @@ impl Router {
                 name = self.ends.get(&to).cloned().filter(|_| self.wrong != Wrong::LearnsNoEnds);
             }
             packet[10..12].fill(0);
-            let sum = checksum(&[&packet[..20]]);
+            let sum = checksum(&[&packet[..head]]);
             packet[10..12].copy_from_slice(&sum.to_be_bytes());
             if to_ethernet || (self.wrong == Wrong::TurnsRound && self.is_mine(to)) {
                 self.onto_ethernet(now, packet)
@@ -702,13 +844,13 @@ impl Router {
         }
     }
     /// The name of the end inside, or nothing if the packet goes no further.
-    fn translate(&mut self, now: u64, packet: &mut [u8], end: Option<&str>) -> Option<String> {
+    fn translate(&mut self, now: u64, packet: &mut [u8], head: usize, end: Option<&str>) -> Option<String> {
         let protocol = packet[9];
         let (least, sum, mine, far) = match protocol {
             UDP => (28, 26, if end.is_some() { 20 } else { 22 }, if end.is_some() { 22 } else { 20 }),
             TCP => (40, 36, if end.is_some() { 20 } else { 22 }, if end.is_some() { 22 } else { 20 }),
             ICMP if self.wrong == Wrong::PingsPass => return end.map(String::from),
-            ICMP if packet.len() >= 28 && packet[20] == if end.is_some() { 8 } else { 0 } => (28, 22, 24, 24),
+            ICMP if packet.len() >= head + 8 && packet[head] == if end.is_some() { 8 } else { 0 } => (28, 22, 24, 24),
             _ => {
                 if end.is_none() {
                     self.count("kept_out");
@@ -716,6 +858,8 @@ impl Router {
                 return None;
             }
         };
+        // All of these stand behind the header
+        let [least, sum, mine, far] = [least, sum, mine, far].map(|place| place + head - 20);
         if packet.len() < least {
             return None;
         }
@@ -725,7 +869,11 @@ impl Router {
         let (from, to): (Ip, Ip) = (at(packet, 12), at(packet, 16));
         let wrong = self.wrong;
         let idle = self.idle.filter(|_| wrong != Wrong::NoTime);
-        self.entries.retain(|e| !e.over && idle.is_none_or(|idle| now - if wrong == Wrong::TimeFromTheFirst { e.made } else { e.used } < idle));
+        let stays = if matches!(wrong, Wrong::GoneAtTheEnd | Wrong::EndsBeforeTheLastPacket) { 0 } else { 60 * S };
+        self.entries.retain(|e| match e.over {
+            Some(since) => now - since < stays || wrong == Wrong::OverForEver,
+            None => idle.is_none_or(|idle| now - if wrong == Wrong::TimeFromTheFirst { e.made } else { e.used } < idle),
+        });
         let same = |e: &Entry| e.protocol == protocol || wrong == Wrong::ProtocolNotInTheKey;
         let index = if let Some(end) = end {
             let key = |e: &Entry| {
@@ -736,8 +884,12 @@ impl Router {
             match self.entries.iter().position(key).filter(|_| wrong != Wrong::NewPortEachTime) {
                 Some(index) => index,
                 None => {
-                    if self.entries.len() == 1_024 {
-                        let oldest = (0..1_024).min_by_key(|k| if wrong == Wrong::ForgetsTheOldest { self.entries[*k].made } else { self.entries[*k].used }).unwrap();
+                    let counts = |e: &Entry| e.over.is_none() || wrong == Wrong::OverTakesRoom;
+                    if self.entries.iter().filter(|e| counts(e)).count() == 1_024 {
+                        let oldest = (0..self.entries.len())
+                            .filter(|k| counts(&self.entries[*k]))
+                            .min_by_key(|k| if wrong == Wrong::ForgetsTheOldest { self.entries[*k].made } else { self.entries[*k].used })
+                            .unwrap();
                         if wrong == Wrong::TakesNoMore {
                             return None;
                         }
@@ -749,17 +901,7 @@ impl Router {
                     }
                     let outer = self.next_port as u16;
                     self.next_port = if self.next_port == 65_535 && wrong != Wrong::PortsGoOn { u32::from(FIRST) } else { (self.next_port + 1) % 65_536 };
-                    self.entries.push(Entry {
-                        end: end.into(),
-                        inner: (from, mine_port),
-                        protocol,
-                        far: (to, far_port),
-                        outer,
-                        made: now,
-                        used: now,
-                        fins: [None; 2],
-                        over: false,
-                    });
+                    self.entries.push(Entry { end: end.into(), inner: (from, mine_port), protocol, far: (to, far_port), outer, made: now, used: now, fins: [None; 2], over: None });
                     self.entries.len() - 1
                 }
             }
@@ -776,30 +918,31 @@ impl Router {
             }
         };
         let entry = &mut self.entries[index];
-        if end.is_some() {
+        if end.is_some() || wrong != Wrong::OutsideIsNoUse {
             entry.used = now;
         }
         if protocol == TCP {
-            let (flags, seq, ack) = (packet[33], u32::from_be_bytes(at(packet, 24)), u32::from_be_bytes(at(packet, 28)));
+            let (flags, seq, ack) = (packet[head + 13], u32::from_be_bytes(at(packet, head + 4)), u32::from_be_bytes(at(packet, head + 8)));
             let (mine, other) = if end.is_some() { (0, 1) } else { (1, 0) };
             if flags & FIN != 0 {
-                let data = packet.len() as u32 - 20 - u32::from(packet[32] >> 4) * 4;
+                let data = (packet.len() as u32 - head as u32).wrapping_sub(u32::from(packet[head + 12] >> 4) * 4);
                 entry.fins[mine] = Some((seq.wrapping_add(data).wrapping_add(1), false));
             }
             if let Some((number, heard)) = &mut entry.fins[other] {
                 *heard |= flags & ACK != 0 && ack == *number;
             }
             let both = entry.fins.iter().all(|fin| fin.is_some_and(|(_, heard)| heard));
-            entry.over = match wrong {
+            let over = match wrong {
                 Wrong::NeverEnds => false,
                 Wrong::EndsWithTheFirstFin => entry.fins.iter().any(Option::is_some),
                 Wrong::EndsBeforeTheLastPacket => entry.fins.iter().all(Option::is_some),
                 _ => both,
             } || (flags & RST != 0 && wrong != Wrong::ResetsPass && wrong != Wrong::NeverEnds);
+            entry.over = entry.over.or(over.then_some(now));
         }
         let (new_ip, new_port, place) = if end.is_some() { (self.me, entry.outer, 12) } else { (entry.inner.0, entry.inner.1, 16) };
         let name = entry.end.clone();
-        let none = protocol == UDP && packet[26..28] == [0, 0] && wrong != Wrong::ChecksumWhereNoneWas;
+        let none = protocol == UDP && packet[sum..sum + 2] == [0, 0] && wrong != Wrong::ChecksumWhereNoneWas;
         // A ping has no addresses in its checksum
         let inside = (!none && protocol != ICMP).then_some(sum);
         change(packet, place, at(&new_ip, 0), inside);
@@ -807,11 +950,11 @@ impl Router {
         change(packet, mine, new_port.to_be_bytes(), (!none).then_some(sum));
         if wrong == Wrong::MakesItGood && !none && protocol != ICMP {
             packet[sum..sum + 2].fill(0);
-            let good = checksum(&[&packet[12..20], &[0, protocol], &(packet.len() as u16 - 20).to_be_bytes(), &packet[20..]]);
+            let good = checksum(&[&packet[12..20], &[0, protocol], &((packet.len() - head) as u16).to_be_bytes(), &packet[head..]]);
             packet[sum..sum + 2].copy_from_slice(&good.to_be_bytes());
         }
-        if protocol == UDP && !none && packet[26..28] == [0, 0] && wrong != Wrong::ChecksumOfZero {
-            packet[26..28].fill(0xFF);
+        if protocol == UDP && !none && packet[sum..sum + 2] == [0, 0] && wrong != Wrong::ChecksumOfZero {
+            packet[sum..sum + 2].fill(0xFF);
         }
         Some(name)
     }
@@ -833,6 +976,7 @@ impl Node for Router {
         let limit = match self.wrong {
             Wrong::AsksForEver => u32::MAX,
             Wrong::AsksOnce => 1,
+            Wrong::AsksFourTimes => 4,
             _ => 3,
         };
         let me = (self.me, self.mac);
@@ -840,7 +984,8 @@ impl Node for Router {
         self.waits.retain(|ip, waits| {
             if waits.again <= now {
                 if waits.asked == limit {
-                    return false;
+                    waits.again = u64::MAX;
+                    return self.wrong == Wrong::KeepsWhatItGaveUp;
                 }
                 waits.asked += 1;
                 waits.again = now + S;
@@ -848,7 +993,7 @@ impl Node for Router {
             }
             true
         });
-        (std::mem::take(&mut self.went), self.waits.values().map(|waits| waits.again).min())
+        (std::mem::take(&mut self.went), self.waits.values().map(|waits| waits.again).min().filter(|at| *at < u64::MAX))
     }
     fn outputs(&self) -> BTreeMap<String, u64> {
         self.counts.iter().map(|(name, n)| (name.to_string(), *n)).collect()
@@ -872,9 +1017,9 @@ fn every_check_can_be_passed_and_finds_its_wrong_part() {
         DoesNotLearn: who_has_this_address;
         AsksForEver: it_asks_again_and_gives_up;
         AsksOnce: it_asks_again_and_gives_up;
-        KeepsOnePacket: it_asks_again_and_gives_up;
-        WaitsWithoutEnd: it_asks_again_and_gives_up;
-        OneRoomForAll: it_asks_again_and_gives_up;
+        KeepsOnePacket: three_wait_for_each_address;
+        WaitsWithoutEnd: three_wait_for_each_address;
+        OneRoomForAll: three_wait_for_each_address;
         TurnsRound: never_back;
         TurnsRoundInSilence: never_back;
         TakesEveryFrame: what_it_does_not_take;
@@ -909,6 +1054,18 @@ fn every_check_can_be_passed_and_finds_its_wrong_part() {
         PortsTwice: many_ports;
         AlwaysTranslates: without_translation;
         LearnsNoEnds: without_translation;
+        AsksFourTimes: it_asks_again_and_gives_up;
+        KeepsWhatItGaveUp: it_asks_again_and_gives_up;
+        DropsTheOldest: three_wait_for_each_address;
+        DropsInSilence: three_wait_for_each_address;
+        AnswersPings: for_its_own_address;
+        DropsOptions: options_in_the_header;
+        PortsAtByte20: options_in_the_header;
+        CutsOptions: options_in_the_header;
+        GoneAtTheEnd: a_last_packet_again, many_entries_and_some_that_are_over;
+        OverForEver: a_last_packet_again, the_end_of_a_connection;
+        OverTakesRoom: many_entries_and_some_that_are_over;
+        OutsideIsNoUse: an_unused_entry, many_entries;
     ];
     try_checks(CHECKS, &|spec| router(Wrong::Nothing, spec), wrong);
 }
