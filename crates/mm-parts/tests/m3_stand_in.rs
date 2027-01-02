@@ -237,6 +237,60 @@ fn the_plug_is_pulled(make: Make) {
     assert_eq!(errors(&play(make(), &s, &[], 2 * S)), [(0, 0), (S + 110 * US, 1)]);
 }
 
+/// A port is busy until its request has ended, and **a refused request never makes it busy**. 100 kHz, so 11 periods are 110 us, and the plug is out from the
+/// beginning. The request of 0 ends at 110 us. That of 109.5 us is refused and ends 1 us later, at 110.5 us. That of 110.2 us comes when the first one
+/// has ended, so it is a first one again, although the refused one has not ended yet: its end is at 220.2 us.
+fn a_refused_request_does_not_make_the_port_busy(make: Make) {
+    let mut s = computer(&[("one", look(at(&[0, 109_500, 110_200])))]);
+    s.changes = vec![Change::Port { port: "i2c1".into(), change: PortChange::Plug { inside: false } }];
+    let log = play(make(), &s, &[], S);
+    assert_eq!(log.sent.iter().map(|(at, ..)| *at).collect::<Vec<_>>(), [0, 109_500, 110_200]);
+    assert_eq!(errors(&log), [(0, 0), (110 * US, 1), (110_500, 2), (220_200, 3)]);
+}
+
+/// The plug is out from the beginning and back at 50 us. The request of 0 keeps its end, which the side of the part has set: 110 us. What is asked before
+/// that is refused **by the link**, which also says its end, 1 us later; the side of the part adds none.
+fn asked_after_the_plug_is_back(make: Make) {
+    let plug = |at, inside| (at, In::Change(Change::Port { port: "i2c1".into(), change: PortChange::Plug { inside } }));
+    let computer = |moments: &[u64]| {
+        let mut s = computer(&[("one", look(at(moments)))]);
+        s.changes = vec![Change::Port { port: "i2c1".into(), change: PortChange::Plug { inside: false } }];
+        s
+    };
+    let refused = |at, id| item(at, "i2c1", Item::Report(What::Response { id: Count::from(id), status: Status::QueueFull }));
+    let s = computer(&[0, 60 * US]);
+    let numbers = ids(&play(make(), &s, &[], S));
+    let log = play(make(), &s, &[plug(50 * US, true), refused(61 * US, numbers[1])], S);
+    assert_eq!(errors(&log), [(0, 0), (61 * US, 1), (110 * US, 2)]);
+    // With a link that never answers it is seen that the end at 61 us came from the link alone
+    assert_eq!(errors(&play(make(), &s, &[plug(50 * US, true)], S)), [(0, 0), (110 * US, 1)]);
+
+    // The third request, of 110.2 us, is on the bus when the plug is pulled again at 110.3 us. So it ends at 220.3 us, and the second one, which the link
+    // refused, still at 110.5 us
+    let s = computer(&[0, 109_500, 110_200]);
+    let numbers = ids(&play(make(), &s, &[], S));
+    let log = play(make(), &s, &[plug(50 * US, true), plug(110_300, false), refused(110_500, numbers[1])], S);
+    assert_eq!(errors(&log), [(0, 0), (110 * US, 1), (110_500, 2), (220_300, 3)]);
+}
+
+/// What is asked in the instant in which the older request ends is a request as any other, and it ends like any other. The older one ends at 110 us: by the
+/// side of the part because the plug is out, by a device, or by the link. With the plug out the new one ends 110 us later, at 220 us. With the plug inside
+/// the side of the part has nothing to do with it until the plug is pulled, at 150 us: then it ends at 260 us.
+fn asked_in_the_instant_of_an_end(make: Make) {
+    let plug = |at, inside| (at, In::Change(Change::Port { port: "i2c1".into(), change: PortChange::Plug { inside } }));
+    let mut s = computer(&[("one", look(at(&[0, 110 * US])))]);
+    let numbers = ids(&play(make(), &s, &[], S));
+    let by_the_link = item(110 * US, "i2c1", Item::Report(What::Response { id: Count::from(numbers[0]), status: Status::NoAddress }));
+    for (end, before) in [(response(110 * US, numbers[0], Status::Ok), vec![]), (by_the_link, vec![(110 * US, 1)])] {
+        let after = before.len() as i64 + 1;
+        let log = play(make(), &s, &[end, plug(150 * US, false)], S);
+        assert_eq!(errors(&log), [&[(0, 0)], &before[..], &[(260 * US, after)]].concat());
+    }
+    s.changes = vec![Change::Port { port: "i2c1".into(), change: PortChange::Plug { inside: false } }];
+    assert_eq!(errors(&play(make(), &s, &[], S)), [(0, 0), (110 * US, 1), (220 * US, 2)]);
+    assert_eq!(errors(&play(make(), &s, &[plug(50 * US, true), plug(150 * US, false)], S)), [(0, 0), (110 * US, 1), (260 * US, 2)]);
+}
+
 /// What the types allow and makes no sense is refused at the start. It never loops and never panics.
 fn nonsense_is_refused(make: Make) {
     let level = StandInDoes::Level(Level::High);
@@ -306,6 +360,18 @@ mod product {
         super::the_plug_is_pulled(&real);
     }
     #[test]
+    fn a_refused_request_does_not_make_the_port_busy() {
+        super::a_refused_request_does_not_make_the_port_busy(&real);
+    }
+    #[test]
+    fn asked_after_the_plug_is_back() {
+        super::asked_after_the_plug_is_back(&real);
+    }
+    #[test]
+    fn asked_in_the_instant_of_an_end() {
+        super::asked_in_the_instant_of_an_end(&real);
+    }
+    #[test]
     fn nonsense_is_refused() {
         super::nonsense_is_refused(&real);
     }
@@ -332,6 +398,11 @@ enum Wrong {
     EndsAllAfterElevenPeriods,
     CountsFromTheRequest,
     IgnoresThePlug,
+    RefusedMakesBusy,
+    ThePlugTakesTheEndAway,
+    EndsWhatTheLinkRefused,
+    ThePullEndsTheOldest,
+    RefusesInTheInstantOfAnEnd,
     StartsWithAnything,
 }
 
@@ -347,9 +418,21 @@ struct Model {
     counts: BTreeMap<String, i64>,
     levels: BTreeMap<String, Level>,
     shown: BTreeMap<String, Value>,
-    /// Requests that have not ended: port, number, and when this side ends them.
-    open: Vec<(String, u32, Option<u64>)>,
+    /// Requests that have not ended.
+    open: Vec<Open>,
+    /// The ports at which a request ended in this instant
+    ended: Vec<String>,
     number: u32,
+}
+
+#[derive(Clone)]
+struct Open {
+    port: String,
+    number: u32,
+    /// When this side ends it. None: the link or a device does.
+    end: Option<u64>,
+    /// It came while another one had not ended, so it never got the port.
+    refused: bool,
 }
 
 impl Model {
@@ -389,10 +472,13 @@ impl Model {
             StandInDoes::Request { address, write, read } => {
                 self.number += u32::from(self.wrong != Wrong::OneNumberForAll);
                 let times = self.ports[port].line.as_ref().unwrap().unanswered().unwrap();
-                let second = self.open.iter().any(|(p, ..)| p == port) && self.wrong != Wrong::EndsAllAfterElevenPeriods;
-                let after = if second { times.queue_full } else { times.no_address };
-                let end = (self.alone[port] && self.wrong != Wrong::NeverEndsARequest).then_some(now + after.ns());
-                self.open.push((port.into(), self.number, end));
+                let busy = |o: &Open| o.port == port && (!o.refused || self.wrong == Wrong::RefusedMakesBusy);
+                let late = self.wrong == Wrong::RefusesInTheInstantOfAnEnd && self.ended.iter().any(|p| p == port);
+                let refused = (late || self.open.iter().any(busy)) && self.wrong != Wrong::EndsAllAfterElevenPeriods;
+                let after = if refused { times.queue_full } else { times.no_address };
+                let mine = self.alone[port] || refused && self.wrong == Wrong::EndsWhatTheLinkRefused;
+                let end = (mine && self.wrong != Wrong::NeverEndsARequest).then_some(now + after.ns());
+                self.open.push(Open { port: port.into(), number: self.number, end, refused });
                 Offer::Request(OfferedRequest::new(Count::from(self.number), *address, write.data.clone(), *read))
             }
             _ => panic!(),
@@ -406,8 +492,12 @@ impl Model {
         }
         self.alone.insert(port.clone(), !inside);
         let after = self.ports[port].line.as_ref().and_then(|l| l.unanswered()).map_or(0, |u| u.no_address.ns());
-        // Only the first one is on the bus: the link refused the others, and says so itself
-        if let Some((.., end @ None)) = self.open.iter_mut().find(|(p, ..)| p == port).filter(|_| !inside) {
+        if *inside && self.wrong == Wrong::ThePlugTakesTheEndAway {
+            self.open.iter_mut().filter(|o| o.port == *port).for_each(|o| o.end = None);
+        }
+        // Only one is on the bus or waits for it: the link refused the others, and says so itself
+        let on_the_bus = |o: &&mut Open| o.port == *port && (!o.refused || self.wrong == Wrong::ThePullEndsTheOldest);
+        if let Some(Open { end: end @ None, .. }) = self.open.iter_mut().find(on_the_bus).filter(|_| !inside) {
             *end = Some(if self.wrong == Wrong::CountsFromTheRequest { now - 20 * US + after } else { now + after });
         }
     }
@@ -440,7 +530,8 @@ impl Model {
     }
 
     fn end(&mut self, port: &str, id: Count, status: Status) {
-        self.open.retain(|(p, n, _)| p != port || Count::from(*n) != id);
+        self.open.retain(|o| o.port != port || Count::from(o.number) != id);
+        self.ended.push(port.into());
         if status != Status::Ok {
             self.count(port, "errors", 1);
         }
@@ -448,9 +539,9 @@ impl Model {
 
     fn turn(&mut self, now: u64) -> Turn {
         let mut done = Done::new(ME, Next::OnlyOnArrival);
-        let over: Vec<_> = self.open.iter().filter(|(.., end)| *end == Some(now)).cloned().collect();
-        for (port, id, _) in over {
-            self.end(&port, Count::from(id), Status::NoAddress);
+        let over: Vec<_> = self.open.iter().filter(|o| o.end == Some(now)).cloned().collect();
+        for Open { port, number, .. } in over {
+            self.end(&port, Count::from(number), Status::NoAddress);
         }
         for i in 0..self.list.len() {
             if self.due(i) == Some(now) {
@@ -462,6 +553,7 @@ impl Model {
                 done.sent.push(Sending::new(entry.port, t(now), offer));
             }
         }
+        self.ended.clear();
         let mut values: Vec<_> = self.counts.iter().map(|(n, c)| (n.clone(), whole(*c))).collect();
         values.extend(self.levels.iter().map(|(p, l)| (format!("{p}.level"), format!("{l:?}").to_lowercase().into())));
         for (name, value) in values {
@@ -470,7 +562,7 @@ impl Model {
                 done.outputs.push(Output::new(t(now), name, value));
             }
         }
-        let wakes = (0..self.list.len()).filter_map(|i| self.due(i)).chain(self.open.iter().filter_map(|(.., end)| *end));
+        let wakes = (0..self.list.len()).filter_map(|i| self.due(i)).chain(self.open.iter().filter_map(|o| o.end));
         if let Some(wake) = wakes.min() {
             done.next = Next::Wake(t(wake));
         }
@@ -551,12 +643,13 @@ fn model(wrong: Wrong) -> impl Fn() -> Box<dyn Part> {
             levels: BTreeMap::new(),
             shown: BTreeMap::new(),
             open: vec![],
+            ended: vec![],
             number: 0,
         })
     }
 }
 
-const RULES: [Rule; 11] = [
+const RULES: [Rule; 14] = [
     until_and_from,
     the_end_of_an_entry,
     from_when_the_times_count,
@@ -567,6 +660,9 @@ const RULES: [Rule; 11] = [
     ends_of_requests,
     a_port_without_a_link,
     the_plug_is_pulled,
+    a_refused_request_does_not_make_the_port_busy,
+    asked_after_the_plug_is_back,
+    asked_in_the_instant_of_an_end,
     nonsense_is_refused,
 ];
 
@@ -575,7 +671,7 @@ fn a_right_stand_in_passes_and_every_wrong_one_is_caught() {
     for rule in RULES {
         rule(&model(Wrong::Nothing));
     }
-    let cases: [(Wrong, Rule); 19] = [
+    let cases: [(Wrong, Rule); 25] = [
         (Wrong::UntilIncluded, until_and_from),
         (Wrong::FirstAfterOnePeriod, until_and_from),
         (Wrong::RefusesAnEmptyEntry, the_end_of_an_entry),
@@ -594,6 +690,12 @@ fn a_right_stand_in_passes_and_every_wrong_one_is_caught() {
         (Wrong::EndsAllAfterElevenPeriods, a_port_without_a_link),
         (Wrong::CountsFromTheRequest, the_plug_is_pulled),
         (Wrong::IgnoresThePlug, the_plug_is_pulled),
+        (Wrong::RefusedMakesBusy, a_refused_request_does_not_make_the_port_busy),
+        (Wrong::RefusedMakesBusy, asked_after_the_plug_is_back),
+        (Wrong::ThePlugTakesTheEndAway, asked_after_the_plug_is_back),
+        (Wrong::EndsWhatTheLinkRefused, asked_after_the_plug_is_back),
+        (Wrong::ThePullEndsTheOldest, asked_after_the_plug_is_back),
+        (Wrong::RefusesInTheInstantOfAnEnd, asked_in_the_instant_of_an_end),
         (Wrong::StartsWithAnything, nonsense_is_refused),
     ];
     for (wrong, rule) in cases {

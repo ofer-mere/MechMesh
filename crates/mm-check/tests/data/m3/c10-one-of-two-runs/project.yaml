@@ -1,0 +1,10 @@
+format: 1
+kind: project
+name: p
+libraries: { lib: core }
+world: { start: "2026-06-01T10:00:00Z", seed: 1 }
+components:
+  a: { type: lib/encoder-pair, way: none }
+  b: { type: lib/encoder-pair }
+links:
+  w: { cable: lib/strand, ports: [a.out, b.in] }

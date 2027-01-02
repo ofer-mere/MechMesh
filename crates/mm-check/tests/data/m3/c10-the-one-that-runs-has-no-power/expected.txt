@@ -1,0 +1,2 @@
+# C10: a part with `powered: false` counts as one that runs, because a scenario can switch it on.
+error+ | cannot-run-yet | * | "analog"

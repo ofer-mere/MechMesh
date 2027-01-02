@@ -5,7 +5,7 @@
 //! `from: Code` is the sample counter, whose rate is the setting `sample_rate` (an exact decimal, in Hz); fault `stuck`. No outputs.
 //!
 //! Ruled on 27 December 2026: `bytes_per_address` is how many bytes stand **behind** one address (1 to 4), and `size` counts addresses, so a register
-//! holds `size` times `bytes_per_address` bytes, at most 8. **Left open:** the order of the bytes with `low_byte_first` in a register of several addresses with several bytes each. Not tested.
+//! holds `size` times `bytes_per_address` bytes, at most 8. Ruled on 2 January 2027: `byte_order` is the order of the whole number over all its addresses.
 
 mod m3_rig;
 
@@ -115,6 +115,14 @@ fn two_bytes_behind_an_address(make: Make) {
     let mut low_first = wide.clone();
     low_first.byte_order = ByteOrder::LowByteFirst;
     assert_eq!(said(&low_first, &[(&[0], 4)]), [ok(&[0x34, 0x12, 0xCD, 0xAB])]);
+    // The order of the whole number over all its addresses: 0x01020304 is 4 3 at address 2 and 2 1 at address 3
+    assert_eq!(said(&low_first, &[(&[2], 4), (&[3], 2)]), [ok(&[4, 3, 2, 1]), ok(&[2, 1])]);
+    // The same for a value that the device makes: 100 and the beat of 0 and that of 1 ms are 102 = 0x66, in four bytes
+    for (order, bytes) in [(ByteOrder::LowByteFirst, [0x66, 0, 0, 0]), (ByteOrder::HighByteFirst, [0, 0, 0, 0x66])] {
+        let mut counts = wide.clone();
+        (counts.byte_order, counts.map) = (order, [("samples".to_string(), register(2, 2, 100, Some(ValueFrom::Code)))].into());
+        assert_eq!(said(&counts, &[(&[2], 4)]), [ok(&bytes)]);
+    }
     // At most 8 bytes in a register: 2 addresses of 4 bytes are allowed, 3 are not
     wide.bytes_per_address = 4;
     wide.map = [("long".to_string(), register(0, 2, 7, None))].into();
@@ -283,6 +291,7 @@ enum Wrong {
     ZeroForUnmapped,
     SettingOfTheStart,
     LowByteFirst,
+    LowFirstInsideAnAddressOnly,
     IgnoresTheSign,
     MultipliesByTheScale,
     FirstSampleAfterOnePeriod,
@@ -361,6 +370,9 @@ impl Model {
         let behind = u32::from(self.map.bytes_per_address);
         let (place, all) = (address * behind + part, u32::from(r.size) * behind);
         let high_first = self.map.byte_order == ByteOrder::HighByteFirst && self.wrong != Wrong::LowByteFirst;
+        if !high_first && self.wrong == Wrong::LowFirstInsideAnAddressOnly {
+            return (raw >> (8 * ((u32::from(r.size) - 1 - address) * behind + part))) as u8;
+        }
         (raw >> (8 * if high_first { all - 1 - place } else { place })) as u8
     }
 
@@ -492,7 +504,7 @@ fn a_right_device_passes_and_every_wrong_one_is_caught() {
     for rule in RULES {
         rule(&model(Wrong::Nothing));
     }
-    let cases: [(Wrong, Rule); 23] = [
+    let cases: [(Wrong, Rule); 24] = [
         (Wrong::ForgetsThePointer, the_pointer),
         (Wrong::AlwaysNext, reads_of_one),
         (Wrong::IgnoresData, writes),
@@ -500,6 +512,7 @@ fn a_right_device_passes_and_every_wrong_one_is_caught() {
         (Wrong::ZeroForUnmapped, unmapped),
         (Wrong::SettingOfTheStart, a_setting),
         (Wrong::LowByteFirst, a_setting),
+        (Wrong::LowFirstInsideAnAddressOnly, two_bytes_behind_an_address),
         (Wrong::IgnoresTheSign, a_setting),
         (Wrong::MultipliesByTheScale, a_setting),
         (Wrong::FirstSampleAfterOnePeriod, the_sample_counter),

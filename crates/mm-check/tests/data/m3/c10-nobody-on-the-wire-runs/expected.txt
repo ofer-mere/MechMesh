@@ -1,0 +1,2 @@
+# C10: a wire on which no part runs is no error, whichever of the four signals it carries: nothing is sent there.
+none
