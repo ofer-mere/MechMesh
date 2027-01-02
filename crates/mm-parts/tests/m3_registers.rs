@@ -240,52 +240,42 @@ mod product {
     }
 
     #[test]
-    #[ignore = "waits for W6"]
     fn the_pointer() {
         super::the_pointer(&real);
     }
     #[test]
-    #[ignore = "waits for W6"]
     fn reads_of_one() {
         super::reads_of_one(&real);
     }
     #[test]
-    #[ignore = "waits for W6"]
     fn writes() {
         super::writes(&real);
     }
     #[test]
-    #[ignore = "waits for W6"]
     fn unmapped() {
         super::unmapped(&real);
     }
     #[test]
-    #[ignore = "waits for W6"]
     fn a_setting() {
         super::a_setting(&real);
     }
     #[test]
-    #[ignore = "waits for W6"]
     fn the_sample_counter() {
         super::the_sample_counter(&real);
     }
     #[test]
-    #[ignore = "waits for W6"]
     fn nonsense_is_refused() {
         super::nonsense_is_refused(&real);
     }
     #[test]
-    #[ignore = "waits for W6"]
     fn two_bytes_behind_an_address() {
         super::two_bytes_behind_an_address(&real);
     }
     #[test]
-    #[ignore = "waits for W6"]
     fn what_cannot_be_done() {
         super::what_cannot_be_done(&real);
     }
     #[test]
-    #[ignore = "waits for W6"]
     fn after_stuck() {
         super::after_stuck(&real);
     }

@@ -64,6 +64,7 @@ Test values (from experiment 25's program; the standard tool `sha256sum` gave th
 | Speed, filter or tuning of the **receiving** port | Judged for each byte or frame with what the receiver has at the moment that byte or frame ends, not for a whole chunk. Otherwise the length of the chunks would decide the damage. On air: it must have been on and tuned from the first to the last moment | Same |
 | Cut | On a wire: what has not arrived is lost, including the rest of a chunk. On air: a sender that is cut or loses power stops at that moment, and the item is damaged. **What has completely left an antenna travels on** | Lost |
 | Repair | Nothing comes back | New items pass |
+| Power for the **receiving** port | Lost there if its first bit had reached the port by then, and also if it arrives in that very instant; on a serial cable byte by byte. What reaches the port later is taken, except on a CAN bus, where the listeners are fixed when the frame begins [choice; argued: the check sum of a frame covers all of it, so who missed the beginning cannot know that it is good] | Same |
 
 1. **When something counts as offered.** For loss and damage: a byte, when its first bit starts on the wire; a frame, when the port got it, also if it waits there. [choice 25, no source]
 2. **A receiver at a wrong speed decodes the unbroken run of bits,** not each chunk. The state of its decoder goes on from chunk to chunk and starts again at a pause. Otherwise the damaged bytes depend on the length of the chunks.

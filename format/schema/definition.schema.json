@@ -240,7 +240,7 @@
         "over": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "common.schema.json#/$defs/name" }, "description": "The ports that reach them" },
         "style": { "enum": ["chip", "modbus"], "description": "chip: a register chip on I2C or SPI. modbus: 16 bits for each address" },
         "bytes_per_address": { "enum": [1, 2, 3, 4], "default": 1, "description": "chip only: how many bytes stand behind one address" },
-        "byte_order": { "enum": ["low-byte-first", "high-byte-first"], "description": "For values longer than one address" },
+        "byte_order": { "enum": ["low-byte-first", "high-byte-first"], "description": "For values longer than one address: the order of the whole number over all its addresses. low-byte-first: its lowest byte is the first one at the lowest address. A device that orders the bytes inside an address in one way and its addresses in the other cannot be described yet" },
         "reads": { "enum": ["one", "next"], "description": "next: one read goes on with the following addresses" },
         "writes": { "enum": ["one", "next", "pairs"], "description": "pairs: each byte needs its own address in front" },
         "functions": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "integer", "minimum": 1, "maximum": 127 }, "description": "modbus: the function codes it answers" },

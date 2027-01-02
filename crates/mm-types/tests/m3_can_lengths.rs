@@ -111,13 +111,11 @@ fn the_file_finds_every_wrong_reading() {
 }
 
 #[test]
-#[ignore = "waits for W4"]
 fn ten_thousand_frames_are_as_long_as_can_utils_says() {
     assert_eq!(wrong(|id, data| stuffed_bits(id, data).unwrap()), 0);
 }
 
 #[test]
-#[ignore = "waits for W4"]
 fn the_five_frames_of_the_table() {
     for (id, data, [_, _, stuffed, _]) in table() {
         assert_eq!(stuffed_bits(id, &data), Ok(stuffed), "{id:#x} {data:02x?}");
@@ -126,7 +124,6 @@ fn the_five_frames_of_the_table() {
 
 /// `BadFrame`: "above LARGEST_ID", "more than 8 bytes". The limits themselves are right: 11 bits and 8 bytes.
 #[test]
-#[ignore = "waits for W4"]
 fn what_is_no_frame() {
     assert_eq!(LARGEST_ID, 0x7ff);
     assert!(stuffed_bits(0x7ff, &[0; 8]).is_ok());

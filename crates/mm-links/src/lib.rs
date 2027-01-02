@@ -8,10 +8,14 @@
 #![forbid(unsafe_code)]
 
 mod can;
+mod common;
 #[cfg(feature = "test-links")]
 mod dead_cut;
 mod ethernet;
 mod i2c;
+#[cfg(test)]
+mod play;
+mod serial_change;
 mod serial_wire;
 mod signal;
 

@@ -331,67 +331,54 @@ mod product {
     }
 
     #[test]
-    #[ignore = "waits for W6"]
     fn until_and_from() {
         super::until_and_from(&real);
     }
     #[test]
-    #[ignore = "waits for W6"]
     fn the_end_of_an_entry() {
         super::the_end_of_an_entry(&real);
     }
     #[test]
-    #[ignore = "waits for W6"]
     fn from_when_the_times_count() {
         super::from_when_the_times_count(&real);
     }
     #[test]
-    #[ignore = "waits for W6"]
     fn the_order_of_one_moment() {
         super::the_order_of_one_moment(&real);
     }
     #[test]
-    #[ignore = "waits for W6"]
     fn what_is_sent() {
         super::what_is_sent(&real);
     }
     #[test]
-    #[ignore = "waits for W6"]
     fn what_arrives() {
         super::what_arrives(&real);
     }
     #[test]
-    #[ignore = "waits for W6"]
     fn levels() {
         super::levels(&real);
     }
     #[test]
-    #[ignore = "waits for W6"]
     fn ends_of_requests() {
         super::ends_of_requests(&real);
     }
     #[test]
-    #[ignore = "waits for W6"]
     fn a_port_without_a_link() {
         super::a_port_without_a_link(&real);
     }
     #[test]
-    #[ignore = "waits for W6"]
     fn the_plug_is_pulled() {
         super::the_plug_is_pulled(&real);
     }
     #[test]
-    #[ignore = "waits for W6"]
     fn a_refused_request_does_not_make_the_port_busy() {
         super::a_refused_request_does_not_make_the_port_busy(&real);
     }
     #[test]
-    #[ignore = "waits for W6"]
     fn asked_after_the_plug_is_back() {
         super::asked_after_the_plug_is_back(&real);
     }
     #[test]
-    #[ignore = "waits for W6"]
     fn asked_in_the_instant_of_an_end() {
         super::asked_in_the_instant_of_an_end(&real);
     }
@@ -401,7 +388,6 @@ mod product {
         super::the_plug_moves_in_the_instant_of_an_end(&real);
     }
     #[test]
-    #[ignore = "waits for W6"]
     fn nonsense_is_refused() {
         super::nonsense_is_refused(&real);
     }

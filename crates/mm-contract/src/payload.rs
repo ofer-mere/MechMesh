@@ -104,6 +104,9 @@ impl Registers {
     }
 }
 
+/// The order of the whole number over all addresses of its register. 0x01020304 in two addresses of two bytes reads 04 03 02 01 with the low byte
+/// first, and 01 02 03 04 with the high byte first. A device that orders the bytes inside an address in one way and its addresses in the other
+/// cannot be described yet.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 #[non_exhaustive]

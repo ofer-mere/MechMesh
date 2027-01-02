@@ -469,7 +469,6 @@ macro_rules! checks {
         mod real {
             $(
                 #[test]
-                #[ignore = "waits for W4"]
                 fn $name() {
                     super::$name(&mm_links::make);
                 }
