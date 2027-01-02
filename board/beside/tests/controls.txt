@@ -1,0 +1,40 @@
+# number | what is wrong | a case that must fail (the beginning of its name)
+1|the seed is read up to the first strange sign, in any base|R2 refused before main: "12x"
+1|(the same)|R2 010 is ten
+2|a descriptor is read up to the first strange sign, a word is 0|R3 socket refused, its neighbours work: "x"
+2|(the same)|R3 memory refused: "7x"
+3|a descriptor with a zero in front is read in base eight|R3 socket 010 is ten
+3|(the same)|R3 memory 010 is ten
+4|zeros in front count as digits|R2 zeros in front change nothing
+5|what is no digit is jumped over|R2 refused before main: "-1"
+5|(the same)|R3 memory refused: "-7"
+6|a number ends at the first sign that is no digit|R2 refused before main: "5 "
+6|(the same)|R3 socket refused, its neighbours work: "7 "
+7|a number that is too large goes round|R2 refused before main: "18446744073709551617"
+7|(the same)|R3 memory refused: "18446744073709551623"
+8|the largest seed counts as too large|R2 the largest seed is accepted
+9|seed 0 is replaced by 1|R2 0 is a seed of its own
+10|a bad seed becomes 0|R4 a missing seed ends with code 2
+11|a bad seed ends without a word|R4 a missing seed ends with code 2
+12|a bad seed ends with code 1|R4 a missing seed ends with code 2
+13|the seed is cut to 32 bits|R2 a seed over 32 bits is not cut
+14|the seed is looked at only when the first number is asked for|R2 refused before main: ""
+15|one bad entry ends the list|R3 socket refused, its neighbours work: "7x"
+16|one number may serve two names|R1 one number for the names a and b: a comes first
+17|nobody looks what stands behind a number|R3 a file where a socket should be
+17|(the same)|R3 a socket's number that is not open
+18|the PC's random numbers|R4 seed 1 gives its known bytes
+19|a name fits an entry that is its beginning|R4 names that begin alike are not mixed up, short names first
+30|a name fits an entry that it is the beginning of|R4 names that begin alike are not mixed up, long names first
+20|a name that stands twice in the list gives two sockets|R1 a name that the list has twice
+21|a used name stays in the list|R1 order a b c, each used name asked again, the old socket closed before
+21|(the same)|R1 five names
+22|the starter's number stays taken|R4 each name used once gets its own socket
+23|a socket is refused without a word|R4 a name without any list
+24|a socket is refused with another error|R1 one name alone
+25|open is not replaced, only open64|R4 the starter's memory takes the place of the program's (open)
+31|open64 is not replaced, only open|R4 the starter's memory takes the place of the program's (open64)
+26|64 KiB counts as memory|R4 a file of 64 KiB is no memory
+27|memory of any size is taken|R4 memory of another size is refused
+28|memory is refused without a word|R4 memory that was not handed over is refused
+29|memory is refused with another error|R4 memory that was not handed over is refused
