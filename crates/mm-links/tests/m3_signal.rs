@@ -264,6 +264,70 @@ fn a_cut_before_the_level_would_have_arrived(make: Make) {
     }
 }
 
+/// The delay is 5 ms, so what the driver does comes to the reader 5,001,000 later. What `drive.stop` hears from a button that goes to high at 0.
+fn far_away(make: Make, pull: Option<Pull>, list: &[(u64, Do)]) -> Vec<String> {
+    wire(make, pull).run(&[&[set(0, "delay", whole(5 * MS as i64)), press(0, HIGH)], list].concat(), S).heard("drive.stop")
+}
+
+/// After a repair the reader learns the level of the driver one **whole** delay of the wire later: it never knows a level sooner than the wire can carry
+/// it. Cut at 10 ms, whole at 12 ms: high at 17,001,000. What the button does during the cut is lost, but it holds that level at the repair.
+fn a_repair_of_a_long_wire(make: Make) {
+    assert_eq!(far_away(make, DOWN, &[cut(10 * MS), restore(12 * MS)]), ["5001000 high", "10001000 says low", "17001000 says high"]);
+    let said = far_away(make, None, &[cut(10 * MS), press(11 * MS, LOW), restore(12 * MS)]);
+    assert_eq!(said, ["5001000 high", "10001000 says open", "17001000 says low"]);
+    // A second cut, at 13 ms, takes away what the first repair would have shown. The second repair, at 14 ms, shows it at 19,001,000
+    let twice = [cut(10 * MS), restore(12 * MS), cut(13 * MS), restore(14 * MS)];
+    assert_eq!(far_away(make, DOWN, &twice), ["5001000 high", "10001000 says low", "19001000 says high"]);
+    // The button goes to low in the instant of the repair, or 1 ms later: in the end the reader sees low, which is what the button holds
+    let said = far_away(make, None, &[cut(10 * MS), restore(12 * MS), press(12 * MS, LOW)]);
+    assert!(said.last().unwrap().ends_with(" low"), "{said:?}");
+    let said = far_away(make, None, &[cut(10 * MS), restore(12 * MS), press(13 * MS, LOW)]);
+    assert_eq!(said[2..], ["17001000 says high", "18001000 low"]);
+}
+
+/// The driver is unplugged or loses its power at 1 ms, while its high is on the way: high arrives, and the pull comes one whole delay after the loss,
+/// behind it. With a pull that comes at once, the old high would stay for ever, and a drive would go on turning.
+fn the_driver_of_a_long_wire_goes_away(make: Make) {
+    for gone in [plug as fn(u64, &str, bool) -> (u64, Do), power] {
+        assert_eq!(far_away(make, DOWN, &[gone(MS, "button.out", false)]), ["5001000 high", "6001000 says low"]);
+        // The delay goes to 0 at 2 ms, and the driver goes away at 3 ms: the pull does not overtake the level, which keeps its time
+        let list = [set(2 * MS, "delay", whole(0)), gone(3 * MS, "button.out", false)];
+        assert_eq!(far_away(make, DOWN, &list), ["5001000 high", "5001000 says low"]);
+    }
+    // The plug is back at 3 ms, and the button holds high all the time
+    let said = far_away(make, DOWN, &[plug(MS, "button.out", false), plug(3 * MS, "button.out", true)]);
+    assert_eq!(said, ["5001000 high", "6001000 says low", "8001000 says high"]);
+}
+
+/// The driver goes away at 6 ms, which comes to the reader at 11,001,000. The reader is away from 7 ms to 8 ms. Back, it is told what is at its end of the
+/// wire: still high. Then the pull comes at its time.
+fn the_reader_is_away_while_the_loss_of_the_driver_is_on_its_way(make: Make) {
+    for (gone, heard) in [
+        (plug as fn(u64, &str, bool) -> (u64, Do), vec!["5001000 high", "7001000 says low", "8001000 says high", "11001000 says low"]),
+        (power, vec!["5001000 high", "8001000 says high", "11001000 says low"]),
+    ] {
+        let list = [power(6 * MS, "button.out", false), gone(7 * MS, "drive.stop", false), gone(8 * MS, "drive.stop", true)];
+        assert_eq!(far_away(make, DOWN, &list), heard);
+    }
+}
+
+/// "The plug of the receiver must be in without a break from the sending to the arrival." The reader is away from 1 ms to 3 ms, and the button goes to high at
+/// 2 ms, which would arrive at 7,001,000. Plug: the level is lost there, and the wire tells it at that moment. Power: the level itself arrives. A plug that
+/// is in from the instant of the sending on is in time.
+fn a_level_is_sent_while_the_reader_is_away(make: Make) {
+    let plan = wire(make, DOWN);
+    let run = |gone: fn(u64, &str, bool) -> (u64, Do), back| {
+        let list = [set(0, "delay", whole(5 * MS as i64)), gone(MS, "drive.stop", false), press(2 * MS, HIGH), gone(back, "drive.stop", true)];
+        let said = plan.run(&list, S);
+        (said.heard("drive.stop").join(", "), said.only(&["rx", "drop"]).join(", "), said.end())
+    };
+    let lost = "7001000 rx 0 button.out>drive.stop lost @2000000".to_string();
+    let taken = "7001000 rx 0 button.out>drive.stop high @2000000".to_string();
+    assert_eq!(run(plug, 3 * MS), ("3001000 says low, 7001000 says high".into(), lost, (0, 1, 0)));
+    assert_eq!(run(power, 3 * MS), ("3001000 says low, 7001000 high".into(), taken.clone(), (1, 0, 0)));
+    assert_eq!(run(plug, 2 * MS), ("2001000 says low, 7001000 high".into(), taken, (1, 0, 0)));
+}
+
 /// Rule 2: the delay changes to 0 at 0.5 ms. The first level keeps its time, 1 ms + 1,000, and the second, which would come at 501,000, does not
 /// overtake it. A cut loses what is on its way, with an `rx` that says so when it would have arrived; the reader, which saw low all the time, hears
 /// nothing of it and counts no change, but sees the driver after the repair.
@@ -333,6 +397,10 @@ checks![
     a_level_arrives_just_after_the_reader_is_back,
     a_reader_goes_away_twice,
     a_cut_before_the_level_would_have_arrived,
+    a_repair_of_a_long_wire,
+    the_driver_of_a_long_wire_goes_away,
+    the_reader_is_away_while_the_loss_of_the_driver_is_on_its_way,
+    a_level_is_sent_while_the_reader_is_away,
     a_delay_changes_and_a_cut_on_the_way,
     a_net_with_two_readers,
     who_is_at_fault,
@@ -371,6 +439,13 @@ enum Wrong {
     NeverTellsTheLevel,
     TellsWhoIsAway,
     TellsAfterACut,
+    RepairAtOnce,
+    RepairSurvivesACut,
+    OldNewsWins,
+    PullAtOnce,
+    PullOvertakes,
+    DriverIsBackAtOnce,
+    PlugOnlyAtTheArrival,
     PowerAtOnce,
     Overtakes,
     CountsReaders,
@@ -385,19 +460,20 @@ struct Pin {
     line: SignalLine,
     plugged: bool,
     power: Option<u64>,
-    /// What it sees, or will see when everything has arrived
+    /// What it was told last, or will be told one smallest delay later
     sees: Level,
     /// What it was told last, or its pull
     had: Level,
 }
 
 struct Going {
-    n: u64,
+    /// None: no level that was sent, but what the wire carries after a repair, or after its driver came or went
+    n: Option<u64>,
     at: u64,
     level: Level,
     arrives: u64,
     lost: bool,
-    /// The readers that were unplugged while it was on its way
+    /// The readers whose plug was not in all the time while it was on its way
     left: Vec<usize>,
 }
 
@@ -406,10 +482,14 @@ struct Wire {
     pins: Vec<Pin>,
     driver: usize,
     drives: Level,
+    /// What it sent last
+    sent: Level,
     /// The last level that came to the other end of the wire
     there: Level,
     /// Readers that came back: when each is told what is there, and what was there when it came
     back: Vec<(u64, usize, Level)>,
+    /// Readers at which something new came that is no level of the driver, in this instant
+    news: Vec<(usize, Level)>,
     offered: Vec<(u64, u64, Level)>,
     going: Vec<Going>,
     delay: u64,
@@ -436,8 +516,8 @@ fn wrong_wire(wrong: Wrong, spec: &LinkSpec, ends: &[(PortName, PortSpec)]) -> M
     let driver = pins.iter().position(|p| p.line.role == PinRole::Output).unwrap();
     let changes = if wrong == Wrong::CountsThePull { pins.len() as i64 - 1 } else { 0 };
     let (offered, going, drops, reports) = (vec![], vec![], vec![], vec![]);
-    let (drives, there, back) = (Level::Open, Level::Open, vec![]);
-    Ok(Box::new(Wire { wrong, pins, driver, drives, there, back, offered, going, delay: 0, cut: false, count: 0, delivered: 0, lost: 0, changes, drops, reports }))
+    let (drives, sent, there, back, news) = (Level::Open, Level::Open, Level::Open, vec![], vec![]);
+    Ok(Box::new(Wire { wrong, pins, driver, drives, sent, there, back, news, offered, going, delay: 0, cut: false, count: 0, delivered: 0, lost: 0, changes, drops, reports }))
 }
 
 fn pull(line: &SignalLine, wrong: Wrong) -> Level {
@@ -455,18 +535,32 @@ impl Wire {
     fn seen(&self, i: usize, level: Level) -> Level {
         if level == Level::Open { pull(&self.pins[i].line, self.wrong) } else { level }
     }
-    fn whole(&self, i: usize) -> bool {
+    /// What this pin sees if the wire has this level at its end.
+    fn view(&self, i: usize, level: Level) -> Level {
+        self.seen(i, if !self.cut && self.pins[i].plugged { level } else { Level::Open })
+    }
+    /// The earliest moment at which something that leaves the driver now can arrive.
+    fn arrival(&self, now: u64, delay: u64) -> u64 {
+        let last = self.going.iter().map(|g| g.arrives).max().unwrap_or(0);
+        if self.wrong == Wrong::Overtakes { now + delay } else { last.max(now + delay) }
+    }
+    /// The driver came or went, or the wire is whole again: what the wire carries from now on comes to the other end as a level does.
+    fn carries(&mut self, now: u64, at_once: Wrong) {
         let driver = &self.pins[self.driver];
-        !self.cut && driver.plugged && driver.power.is_some() && self.pins[i].plugged
+        let level = if driver.plugged && driver.power.is_some() { self.drives } else { Level::Open };
+        let arrives = match self.wrong {
+            wrong if wrong == at_once => now + 1000,
+            Wrong::PullOvertakes => now + self.delay + 1000,
+            _ => self.arrival(now, self.delay + 1000),
+        };
+        if !self.cut && self.wrong != Wrong::KeepsTheLastLevel {
+            self.going.push(Going { n: None, at: now, level, arrives, lost: false, left: vec![] });
+        }
     }
-    /// What this pin sees when everything that is on its way has arrived.
-    fn present(&self, i: usize) -> Level {
-        self.seen(i, if self.whole(i) { self.drives } else { Level::Open })
-    }
-    /// After a change: every reader whose view is another one now is told, and `new` in any case.
+    /// After a cut or a pull: every reader whose view is another one now is told, and `new` in any case.
     fn look(&mut self, now: u64, new: Option<usize>) {
         for i in (0..self.pins.len()).filter(|i| *i != self.driver) {
-            let sees = self.present(i);
+            let sees = self.view(i, self.there);
             if self.wrong == Wrong::SilentForTheUnplugged && !self.pins[i].plugged {
                 self.pins[i].sees = sees;
                 continue;
@@ -486,20 +580,17 @@ impl Wire {
         }
     }
     fn break_off(&mut self) {
-        if self.going.is_empty() {
-            return;
+        if self.wrong != Wrong::RepairSurvivesACut {
+            self.going.retain(|g| g.n.is_some());
         }
-        // What is on its way never comes, so the reader still sees what it had
-        self.going.iter_mut().for_each(|g| g.lost = true);
-        self.pins.iter_mut().for_each(|p| p.sees = p.had);
+        self.going.iter_mut().filter(|g| g.n.is_some()).for_each(|g| g.lost = true);
         if self.wrong == Wrong::CutLeavesNoRx {
             self.lost += std::mem::take(&mut self.going).len() as u64;
         }
     }
-    /// What is on its way will not arrive at this reader, so it still sees what it had.
+    /// What is on its way will not arrive at this reader.
     fn leaves(&mut self, i: usize) {
         self.going.iter_mut().for_each(|g| g.left.push(i));
-        self.pins[i].sees = self.pins[i].had;
     }
     /// This reader sees this now.
     fn shows(&mut self, i: usize, level: Level, again: bool) {
@@ -511,7 +602,7 @@ impl Wire {
             Wrong::CountsEveryTelling => again || self.pins[i].had != level,
             _ => self.pins[i].had != level,
         });
-        self.pins[i].had = level;
+        (self.pins[i].had, self.pins[i].sees) = (level, level);
     }
 }
 
@@ -547,23 +638,20 @@ impl Link for Wire {
                 self.drops.push(Dropped::new(count(n), self.pins[self.driver].name.clone(), Why::Replaced));
                 continue;
             }
-            let mut arrives = t.ns() + self.delay + if self.wrong == Wrong::AtOnce { 1 } else { 1000 };
-            if self.wrong != Wrong::Overtakes {
-                arrives = arrives.max(self.going.iter().map(|g| g.arrives).max().unwrap_or(0));
-            }
+            let arrives = self.arrival(t.ns(), self.delay + if self.wrong == Wrong::AtOnce { 1 } else { 1000 });
             if self.wrong == Wrong::OnlyChanges && self.delivered > 0 && self.pins.iter().all(|p| p.sees == level || p.line.role == PinRole::Output) {
                 self.delivered += 1;
                 continue;
             }
             let legs = (0..self.pins.len()).filter(|i| *i != self.driver).map(|i| Leg::new(self.pins[i].name.clone(), kit::t(arrives))).collect();
             out.push(Sent::new(count(n), self.pins[self.driver].name.clone(), Item::Level(level), legs));
-            self.going.push(Going { n, at, level, arrives, lost: k != last, left: vec![] });
+            let left = (0..self.pins.len()).filter(|i| !self.pins[*i].plugged && self.wrong != Wrong::PlugOnlyAtTheArrival).collect();
+            self.going.push(Going { n: Some(n), at, level, arrives, lost: k != last, left });
             if k == last {
                 for i in (0..self.pins.len()).filter(|i| *i != self.driver) {
-                    let sees = self.seen(i, level);
-                    self.changes += i64::from(self.wrong == Wrong::CountsWhenItIsSent && sees != self.pins[i].sees);
-                    self.pins[i].sees = sees;
+                    self.changes += i64::from(self.wrong == Wrong::CountsWhenItIsSent && self.seen(i, level) != self.seen(i, self.sent));
                 }
+                self.sent = level;
             }
         }
     }
@@ -577,6 +665,11 @@ impl Link for Wire {
             if !g.lost {
                 self.there = g.level;
             }
+            let Some(n) = g.n else {
+                let here = |i: &usize| *i != self.driver && self.pins[*i].plugged && self.pins[*i].power.is_some_and(|from| from <= now);
+                self.news.extend((0..self.pins.len()).filter(here).map(|i| (i, g.level)));
+                continue;
+            };
             for i in 0..self.pins.len() {
                 if i == self.driver {
                     continue;
@@ -593,7 +686,7 @@ impl Link for Wire {
                     self.shows(i, self.seen(i, g.level), false);
                 }
                 let (items, lost) = if good { (vec![Item::Level(self.seen(i, g.level))], vec![]) } else { (vec![], vec![0]) };
-                out.push(Delivery::new(count(g.n), self.pins[self.driver].name.clone(), self.pins[i].name.clone(), kit::t(g.at), items, lost));
+                out.push(Delivery::new(count(n), self.pins[self.driver].name.clone(), self.pins[i].name.clone(), kit::t(g.at), items, lost));
             }
             if self.wrong == Wrong::CountsReaders {
                 (self.delivered, self.count) = (self.delivered + got, self.count + got.saturating_sub(1));
@@ -611,17 +704,15 @@ impl Link for Wire {
         let mut new = None;
         match change {
             LinkChange::Cut => {
-                if !self.cut {
+                if !std::mem::replace(&mut self.cut, true) {
                     self.break_off();
+                    self.there = Level::Open;
                 }
-                self.cut = true;
             }
             LinkChange::Restore => {
-                if self.cut {
-                    // Nothing is on its way, and the reader sees what the driver holds now
-                    self.there = self.drives;
+                if std::mem::take(&mut self.cut) {
+                    self.carries(now, Wrong::RepairAtOnce);
                 }
-                self.cut = false;
             }
             LinkChange::Set { value: Value::Whole(ns), .. } => self.delay = ns.get() as u64,
             LinkChange::Plug { port, inside } => {
@@ -630,7 +721,10 @@ impl Link for Wire {
                 if self.pins[i].plugged && !inside {
                     self.leaves(i);
                 }
-                self.pins[i].plugged = *inside;
+                let other = std::mem::replace(&mut self.pins[i].plugged, *inside) != *inside;
+                if i == self.driver && other {
+                    self.carries(now, if *inside { Wrong::DriverIsBackAtOnce } else { Wrong::PullAtOnce });
+                }
             }
             LinkChange::Power { port, on } => {
                 let i = self.is(port).unwrap();
@@ -638,12 +732,16 @@ impl Link for Wire {
                 if self.pins[i].power.is_some() && !on && self.wrong == Wrong::PowerLosesTheLevel {
                     self.leaves(i);
                 }
+                let other = self.pins[i].power.is_some() != *on;
                 self.pins[i].power = on.then(|| self.pins[i].power.unwrap_or(now + 1));
                 if i == self.driver && !on && self.wrong != Wrong::DriverKeepsItsLevel {
                     self.drives = Level::Open;
                     if self.wrong == Wrong::BreaksWhatLeft {
                         self.break_off();
                     }
+                }
+                if i == self.driver && other {
+                    self.carries(now, Wrong::PullAtOnce);
                 }
             }
             _ => unreachable!(),
@@ -668,7 +766,7 @@ impl Link for Wire {
                 Wrong::TellsOnlyThePull => Level::Open,
                 _ => self.there,
             };
-            let level = self.seen(i, if self.whole(i) { level } else { Level::Open });
+            let level = self.view(i, level);
             if self.pins[i].power.is_some() {
                 self.reports.push((t.ns(), Report::new(self.pins[i].name.clone(), What::Level(level))));
             }
@@ -677,6 +775,15 @@ impl Link for Wire {
             let (i, What::Level(level)) = (self.is(&said.to).unwrap(), &said.what) else { unreachable!() };
             self.shows(i, *level, true);
             out.push(said);
+        }
+        // Behind everything that the driver sent and that arrives in this instant
+        for (i, was) in std::mem::take(&mut self.news) {
+            let old = matches!(self.wrong, Wrong::OldNewsWins | Wrong::RepairSurvivesACut);
+            let level = self.seen(i, if old { was } else { self.there });
+            if level != self.pins[i].had || self.wrong == Wrong::TellsAlways {
+                self.shows(i, level, true);
+                out.push(Report::new(self.pins[i].name.clone(), What::Level(level)));
+            }
         }
     }
     fn drops(&mut self, _: Time, out: &mut Vec<Dropped>) {
@@ -723,6 +830,13 @@ fn every_check_can_be_passed_and_finds_its_wrong_wire() {
         NeverTellsTheLevel: a_reader_comes_back_while_a_level_is_on_its_way, what_is_at_its_end_of_the_wire, a_reader_goes_away_twice;
         TellsWhoIsAway: a_reader_goes_away_twice;
         TellsAfterACut: a_cut_before_the_level_would_have_arrived;
+        RepairAtOnce: a_repair_of_a_long_wire;
+        RepairSurvivesACut: a_repair_of_a_long_wire;
+        OldNewsWins: a_repair_of_a_long_wire;
+        PullAtOnce: the_driver_of_a_long_wire_goes_away, the_reader_is_away_while_the_loss_of_the_driver_is_on_its_way;
+        PullOvertakes: the_driver_of_a_long_wire_goes_away;
+        DriverIsBackAtOnce: the_driver_of_a_long_wire_goes_away;
+        PlugOnlyAtTheArrival: a_level_is_sent_while_the_reader_is_away;
         PowerAtOnce: a_reader_starts_again;
         Overtakes: a_delay_changes_and_a_cut_on_the_way;
         CountsReaders: a_net_with_two_readers;

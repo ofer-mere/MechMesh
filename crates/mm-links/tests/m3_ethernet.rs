@@ -379,6 +379,18 @@ fn the_plug_of_the_receiver_is_back_in_time(make: Make) {
     assert_eq!(cable(make).run(&list, S).only(&["rx", "drop"]), ["5009208 rx 0 a.eth>b.eth lost @0"]);
 }
 
+/// "The plug of the receiver must be in without a break from the sending to the arrival", so a longer outage never loses less. The plug is out from 0 on, and
+/// a frame of 8,208 begins at 1 ms, with a delay of 5 ms: it is lost, also if the plug is back long before its first bit is there. In the instant of the
+/// sending the plug is in time.
+fn a_frame_is_sent_while_the_plug_is_out(make: Make) {
+    for (back, heard) in [(MS, "frame 1014:01"), (MS + 1, "lost"), (2 * MS, "lost")] {
+        let list = [set(0, "delay", whole(5 * MS as i64)), plug(0, "b.eth", false), offer(MS, "a.eth", long(1)), plug(back, "b.eth", true)];
+        let said = cable(make).run(&list, S);
+        assert_eq!(said.only(&["rx", "drop"]), [format!("6009208 rx 0 a.eth>b.eth {heard} @1000000")], "the plug is back at {back}");
+        assert_eq!(said.end(), if heard == "lost" { (0, 1, 0) } else { (1, 0, 0) });
+    }
+}
+
 /// "The same state twice changes nothing, and nobody is told anything."
 fn the_same_state_twice(make: Make) {
     let plan = cable(make);
@@ -413,6 +425,7 @@ checks![
     the_receiver_gets_its_power,
     a_restart_while_the_frame_is_far_away,
     the_plug_of_the_receiver_is_back_in_time,
+    a_frame_is_sent_while_the_plug_is_out,
     the_same_state_twice,
 ];
 
@@ -459,6 +472,7 @@ enum Wrong {
     PowerAtTheArrival,
     PowerWhenItWasSent,
     PlugBackInTime,
+    PlugOnlyAtTheArrival,
     CutTwice,
     TakesAnyChange,
     MadeOfAnything,
@@ -629,13 +643,14 @@ impl Link for Cable {
         let slower = self.ways.iter().map(|w| w.rate).min().unwrap();
         let taken = self.ways.iter().map(|w| w.free).max().unwrap();
         for i in 0..self.ways.len() {
-            let to = self.ways[1 - i].name.clone();
+            let (to, there) = (self.ways[1 - i].name.clone(), self.ways[1 - i].plugged || self.wrong == Wrong::PlugOnlyAtTheArrival);
             let free = if self.wrong == Wrong::OneWire { taken.max(self.ways[0].free) } else { self.ways[i].free };
             let way = &mut self.ways[i];
             if free > now || way.waiting.is_empty() {
                 continue;
             }
             let mut f = way.waiting.remove(0);
+            f.lost |= !there;
             if self.wrong == Wrong::ValuesOfTheBegin {
                 f.with = way.values.clone();
             }
@@ -862,6 +877,7 @@ fn every_check_can_be_passed_and_finds_its_wrong_cable() {
         PowerAtTheArrival: the_receiver_gets_its_power, a_restart_while_the_frame_is_far_away;
         PowerWhenItWasSent: the_receiver_gets_its_power, a_restart_while_the_frame_is_far_away;
         PlugBackInTime: the_plug_of_the_receiver_is_back_in_time;
+        PlugOnlyAtTheArrival: a_frame_is_sent_while_the_plug_is_out;
         CutTwice: the_same_state_twice;
         TakesAnyChange: what_can_change;
         MadeOfAnything: what_a_cable_is;

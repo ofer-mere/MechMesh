@@ -161,6 +161,16 @@ fn the_plug_of_the_receiver_is_back_in_time(make: Make) {
     assert_eq!(cable(make).run(&list, S).end(), (0, 3, 0));
 }
 
+/// "The plug of the receiver must be in without a break from the sending to the arrival", byte by byte. With 5 ms of delay the plug is back long before the
+/// first bit of any byte is there. Out from 300,000 to 400,000: bytes 0 to 3 were on their way, and byte 4 is sent at 347,222, while the plug is out. Byte 5
+/// is sent at 434,027, and it arrives.
+fn bytes_are_sent_while_the_plug_is_out(make: Make) {
+    let list = [set(0, "delay", whole(5 * MS as i64)), offer(0, "a.uart", row(10)), plug(300_000, "b.uart", false), plug(400_000, "b.uart", true)];
+    let said = cable(make).run(&list, S);
+    assert_eq!((got(&said, "b.uart"), said.end()), ((5..10).collect::<Vec<u8>>(), (5, 5, 0)));
+    nothing_is_dropped(&said);
+}
+
 /// "What a port whose plug is out offers counts as sent and lost; bytes on a serial cable as a `tx` and an `rx` in which all are lost." The other end
 /// loses what it sends too, because nobody is there.
 fn a_plug_is_out(make: Make) {
@@ -192,6 +202,7 @@ checks![
     a_restart_inside_a_piece,
     a_restart_while_the_bytes_are_far_away,
     the_plug_of_the_receiver_is_back_in_time,
+    bytes_are_sent_while_the_plug_is_out,
     a_plug_is_out,
     the_same_state_twice,
 ];
@@ -216,6 +227,7 @@ enum Wrong {
     PowerWhenItWasSent,
     PowerForTheWholePiece,
     PlugBackInTime,
+    PlugOnlyAtTheArrival,
     HearsWithoutPlug,
     CutTwice,
     TakesAnyChange,
@@ -425,7 +437,11 @@ impl Link for Cable {
             }
             LinkChange::Plug { port, inside } => {
                 let i = self.is(port).unwrap();
-                if self.ends[i].plugged != *inside && self.wrong != Wrong::HearsWithoutPlug && self.wrong != Wrong::PlugBackInTime {
+                if self.wrong == Wrong::PlugOnlyAtTheArrival && *inside {
+                    // Only what would have been there by now
+                    let late = 1000 + self.delay;
+                    self.ends.iter_mut().flat_map(|e| &mut e.waiting).filter(|w| w.1 + late < now).for_each(|w| w.3 = true);
+                } else if self.ends[i].plugged != *inside && self.wrong != Wrong::HearsWithoutPlug && self.wrong != Wrong::PlugBackInTime {
                     self.lose(now);
                 }
                 self.ends[i].plugged = *inside;
@@ -498,6 +514,7 @@ fn every_check_can_be_passed_and_finds_its_wrong_cable() {
         PowerWhenItWasSent: the_receiver_gets_its_power, a_restart_inside_a_piece, a_restart_while_the_bytes_are_far_away;
         PowerForTheWholePiece: a_restart_inside_a_piece, a_restart_while_the_bytes_are_far_away;
         PlugBackInTime: the_plug_of_the_receiver_is_back_in_time;
+        PlugOnlyAtTheArrival: bytes_are_sent_while_the_plug_is_out;
         HearsWithoutPlug: a_plug_is_out;
         CutTwice: the_same_state_twice;
         TakesAnyChange: what_can_change;
