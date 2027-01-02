@@ -18,9 +18,10 @@ cargo clippy --all-targets -- -D warnings     # lint; must be clean
 cargo run -p mechmesh -- check path/to/project.yaml
 cargo run -p mechmesh -- run examples/first-run --core library
 (cd python && python3 -m unittest discover -s tests -t .)   # the helper for parts in Python
+sudo python3 -B -m unittest discover -s tests/programs/ros-control -p 'test_*.py'   # the comparison of a board with plain Linux; no ROS needed
 ```
 
-The continuous integration (`.github/workflows/ci.yml`) runs on every pull request: format, lint and tests of the Rust code, whole runs twelve times on a busy machine, the Python helper, all tests of the app with the real program, and the archive for Linux.
+The continuous integration (`.github/workflows/ci.yml`) runs on every pull request: format, lint and tests of the Rust code, whole runs twelve times on a busy machine, the Python helper, the comparison of a board with plain Linux, all tests of the app with the real program, and the archive for Linux.
 
 ## The archive for Linux
 

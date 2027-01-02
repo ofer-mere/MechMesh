@@ -6,7 +6,8 @@
   compare.py --loss ...                                              both sides had 1 % loss
 
 Each file holds ten runs. Ends with 0 (agrees), 1 (differs), 2 (repeat: make ten new runs on each side, once),
-3 (cannot judge: plain Linux itself failed or spreads too wide, or a file is not ten runs).
+3 (cannot judge: plain Linux itself failed or spreads too wide), 4 (not valid: a file is missing or is not ten runs, a number
+is empty, packets were not counted, or runs are there twice). Only 0 is a pass, and only 1 is a verdict against the board.
 
 Exact values must be right in every run. A measured number agrees if
   1. all ten values of the board lie in the range of plain Linux, made wider on both sides by 1.1 times the larger of
@@ -55,14 +56,49 @@ MIDDLE = {  # how far apart the two middle values may be, with and without loss
 }
 TOO_WIDE, TOO_WIDE_WITH_LOSS = 2.5, 4  # steps. If plain Linux spreads wider, nothing can be judged by it
 LOSS, SURE = 0.01, 0.99                # the share lost, and how much of the binomial distribution is accepted
+PACKETS = 2000                         # a run that counted fewer did not count them all: plain Linux has about 4,800
+
+
+class NotValid(ValueError):
+    """These files say nothing about the board."""
 
 
 def read(path):
     with open(path) as file:
         runs = [json.loads(line) for line in file if line.strip()]
     if len(runs) != RUNS:
-        raise ValueError(f"{path}: {len(runs)} runs in place of {RUNS}")
+        raise NotValid(f"{path}: {len(runs)} runs in place of {RUNS}")
+    if not all(isinstance(run, dict) for run in runs):
+        raise NotValid(f"{path}: a line is not a run")
     return runs
+
+
+def no_run_twice(paths, sets):
+    """One seed gives the same run on a board again, so a forgotten number of the run looks like perfect agreement."""
+    seen = {}
+    for path, runs in zip(paths, sets):
+        for n, run in enumerate(runs):
+            text = json.dumps({name: value for name, value in run.items() if name not in ("began_at", "run")}, sort_keys=True)
+            if text in seen:
+                raise NotValid(f"{path}, run {n}, is the same run as {seen[text]}. Each run needs a seed of its own, and a repeat needs new ones")
+            seen[text] = f"{path}, run {n}"
+
+
+def must_be_number(who, n, run, name):
+    value = run.get(name)
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+        raise NotValid(f"{who}, run {n}: {name} is {'empty' if value is None else value}, so nothing was measured")
+    return value
+
+
+def all_measured(who, runs, steps):
+    for n, run in enumerate(runs):
+        for name in steps:
+            must_be_number(who, n, run, name)
+        if steps is STEP_WITH_LOSS:
+            arrived, lost = (must_be_number(who, n, run, name) for name in ("packets_arrived", "packets_lost"))
+            if arrived < PACKETS or not 0 <= lost <= arrived:
+                raise NotValid(f"{who}, run {n}: {lost} lost of {arrived} packets. A run has thousands, so they were not counted")
 
 
 def wrong_exact(runs):
@@ -84,9 +120,7 @@ def too_wide(plain, steps):
 
 
 def loss_fits(runs):
-    """Do the packets lost in all runs fit the share LOSS? (yes or no, lost, arrived), or None if they were not counted."""
-    if not all("packets_arrived" in run and "packets_lost" in run for run in runs):
-        return None
+    """Do the packets lost in all runs fit the share LOSS? (yes or no, lost, arrived)"""
     arrived, lost = sum(run["packets_arrived"] for run in runs), sum(run["packets_lost"] for run in runs)
 
     def at_most(count):
@@ -101,13 +135,15 @@ def disagreeing(plain, board, names=None, steps=STEP):
 
 
 def judge(plain, board, again_plain=None, again_board=None, steps=STEP):
-    """(end code, sentences)"""
+    """(end code, sentences). Raises NotValid if a run that ended did not measure or count."""
     for runs in (plain, again_plain or []):
         if wrong := wrong_exact(runs):
             return 3, [f"cannot judge: plain Linux itself, run {n}: {name} is {value}" for n, name, value in wrong]
     for runs in (board, again_board or []):
         if wrong := wrong_exact(runs):
             return 1, [f"differs: board, run {n}: {name} is {value}, not {EXACT[name]}" for n, name, value in wrong]
+    for who, runs in (("plain Linux", plain), ("board", board), ("plain Linux, repeat", again_plain), ("board, repeat", again_board)):
+        all_measured(who, runs or [], steps)
     for runs in (plain, again_plain or []):
         if names := too_wide(runs, steps) if runs else []:
             return 3, [f"cannot judge: {name} spreads too wide on plain Linux" for name in names]
@@ -115,8 +151,6 @@ def judge(plain, board, again_plain=None, again_board=None, steps=STEP):
     if steps is STEP_WITH_LOSS:
         for two in ((plain, board), (again_plain, again_board)) if again_plain else ((plain, board),):
             fits = [(who, loss_fits(runs)) for who, runs in zip(("plain Linux", "board"), two)]
-            if missing := [who for who, fit in fits if fit is None]:
-                return 3, [f"cannot judge: {who} did not count its lost packets" for who in missing]
             misfits.append([(who, f"{who} lost {fit[1]} of {fit[2]} packets, which is not 1 %") for who, fit in fits if not fit[0]])
     wrong_loss = misfits and misfits[0]
     names = disagreeing(plain, board, steps=steps)
@@ -138,7 +172,7 @@ def show(plain, board):
     for name in STEP:
         cells = []
         for runs in (plain, board):
-            values = [run[name] for run in runs if run.get(name) is not None]
+            values = [run[name] for run in runs if isinstance(run.get(name), (int, float))]
             cells.append(f"{min(values):g}  {statistics.median(values):g}  {max(values):g}" if values else "none")
         print(f"{name:20} {cells[0]:44} {cells[1]}")
 
@@ -148,14 +182,15 @@ def main(paths):
     paths = [path for path in paths if path != "--loss"]
     if len(paths) not in (2, 4):
         print(__doc__)
-        return 3
+        return 4
     try:
         sets = [read(path) for path in paths]
-    except ValueError as error:
-        print(f"cannot judge: {error}")
-        return 3
-    show(*sets[:2])
-    code, sentences = judge(*sets, steps=steps)
+        no_run_twice(paths, sets)
+        code, sentences = judge(*sets, steps=steps)
+        show(*sets[:2])
+    except (OSError, ValueError) as error:  # ValueError: also a line that is no JSON, or a file that is no text
+        print(f"not valid: {error}")
+        return 4
     print("\n".join(sentences))
     return code
 

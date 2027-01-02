@@ -55,6 +55,9 @@ jobs:
       - name: The helper for parts in Python
         run: python3 -m unittest discover -s tests -t .
         working-directory: python
+      - name: The rule and the harness that compare a board with plain Linux
+        # As root, because two network name spaces play the two computers. No ROS is needed.
+        run: sudo python3 -B -m unittest discover -s tests/programs/ros-control -p 'test_*.py'
 
   app:
     name: "App: lint, types, unit tests, window tests"

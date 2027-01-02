@@ -1,6 +1,8 @@
 """The rule of compare.py, each part with a case that it must refuse. Run: python3 -m unittest test_compare"""
 import json
 import os
+import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -46,9 +48,25 @@ class Rule(unittest.TestCase):
         self.assertEqual(compare.judge(ten(), nothing, ten(), ten(), compare.STEP_WITH_LOSS)[0], 0)
         self.assertEqual(compare.judge(nothing, ten(), nothing, ten(), compare.STEP_WITH_LOSS)[0], 3)
         self.assertEqual(compare.judge(ten(), ten(packets_lost=0))[0], 0)   # asked only where loss was ordered
-        uncounted = ten()
-        del uncounted[0]["packets_lost"]
-        self.assertEqual(compare.judge(ten(), uncounted, steps=compare.STEP_WITH_LOSS)[0], 3)
+
+    def test_a_side_that_counted_no_packets_is_not_valid(self):
+        few = [dict(packets_arrived=0, packets_lost=0), dict(packets_arrived=40, packets_lost=0), dict(packets_arrived=1999, packets_lost=20), dict(packets_arrived=3000, packets_lost=-1), dict(packets_arrived=None), dict(packets_lost=None)]
+        for changed in few:
+            for sets in ((ten(), ten(**changed)), (ten(**changed), ten()), (ten(), ten(packets_lost=0), ten(), ten(**changed))):
+                with self.assertRaises(compare.NotValid, msg=str(changed)):
+                    compare.judge(*sets, steps=compare.STEP_WITH_LOSS)
+        one = ten()
+        del one[7]["packets_arrived"]
+        with self.assertRaises(compare.NotValid):
+            compare.judge(ten(), one, steps=compare.STEP_WITH_LOSS)
+
+    def test_an_empty_number_is_not_valid_and_no_verdict(self):
+        for value in (None, "0.01", float("nan"), float("inf"), True):
+            for side in (0, 1):
+                sets = [ten(), ten()]
+                sets[side][3]["first_move"] = value
+                with self.assertRaisesRegex(compare.NotValid, "run 3: first_move"):
+                    compare.judge(*sets)
 
     def test_a_single_value_far_away_is_found(self):
         board = ten()
@@ -95,14 +113,60 @@ class Rule(unittest.TestCase):
         board[4] = run(first_move=0.120)
         self.assertEqual(compare.judge(ten(), board, steps=compare.STEP_WITH_LOSS)[0], 2)
 
-    def test_nine_lines_are_refused(self):
-        with tempfile.TemporaryDirectory() as folder:
-            paths = []
-            for name, runs in (("plain", ten()), ("board", ten()[:9])):
-                paths.append(os.path.join(folder, name))
-                with open(paths[-1], "w") as file:
-                    file.writelines(json.dumps(one) + "\n" for one in runs)
-            self.assertEqual(compare.main(paths), 3)
+
+class Files(unittest.TestCase):
+    """The end code of the program itself: what a script that calls it sees."""
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.folder, self.made = folder.name, 0
+
+    def file(self, runs=None, text=None):
+        self.made += 1
+        path = os.path.join(self.folder, f"{self.made}.jsonl")
+        if text is None:
+            text = "".join(json.dumps({"ready_after": self.made + n / 100, **one}) + "\n" for n, one in enumerate(runs))
+        with open(path, "w") as file:
+            file.write(text)
+        return path
+
+    def ends(self, *arguments):
+        done = subprocess.run([sys.executable, "-B", compare.__file__, *arguments], capture_output=True, text=True)
+        self.assertEqual(done.stderr, "")
+        return done.returncode, done.stdout
+
+    def test_the_codes_of_verdicts(self):
+        plain = self.file(ten())
+        self.assertEqual(self.ends(plain, self.file(ten()))[0], 0)
+        self.assertEqual(self.ends("--loss", plain, self.file(ten()))[0], 0)
+        self.assertEqual(self.ends(plain, self.file(ten(j1=0.5)))[0], 1)
+        self.assertEqual(self.ends(plain, self.file(ten(wheel=9.0)))[0], 2)
+        self.assertEqual(self.ends(self.file(ten(j1=0.5)), plain)[0], 3)
+
+    def test_what_is_not_valid_never_ends_as_a_verdict(self):
+        plain = self.file(ten())
+        nine, empty = self.file(ten()[:9]), self.file(ten(first_move=None))
+        broken, list_, bytes_ = self.file(text="{\n" * 10), self.file(text="[]\n" * 10), self.file(text="")
+        with open(bytes_, "wb") as file:
+            file.write(b"\xff\xfe\n" * 10)
+        for bad in (os.path.join(self.folder, "no-such-file"), self.folder, nine, empty, broken, list_, bytes_):
+            for pair in ((plain, bad), (bad, plain)):
+                code, said = self.ends(*pair)
+                self.assertEqual(code, 4, bad)
+                self.assertIn("not valid: ", said)
+        self.assertEqual(self.ends(plain)[0], 4)
+        self.assertEqual(self.ends("--loss", plain, self.file(ten(packets_arrived=0, packets_lost=0)))[0], 4)
+
+    def test_the_same_runs_again_are_not_valid(self):
+        plain, board, again = self.file(ten()), self.file(ten(wheel=9.0)), self.file(ten())
+        self.assertEqual(self.ends(plain, plain)[0], 4)
+        same = self.file(text="".join(json.dumps({"run": n, **run()}) + "\n" for n in range(10)))
+        self.assertEqual(self.ends(plain, same)[0], 4)
+        code, said = self.ends(plain, board, again, board)
+        self.assertEqual(code, 4)
+        self.assertIn("new ones", said)
+        self.assertEqual(self.ends(plain, board, again, self.file(ten(wheel=9.0)))[0], 1)
 
 
 if __name__ == "__main__":
