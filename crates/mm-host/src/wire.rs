@@ -25,13 +25,17 @@ impl fmt::Display for WireError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             WireError::CutOff => f.write_str("it ended in the middle of a message"),
-            WireError::TooLong(n) => write!(f, "a message has {n} bytes, and at most {LONGEST} are allowed"),
+            WireError::TooLong(n) => f.write_str(&too_long(*n, LONGEST)),
             WireError::NotAMessage(why) => write!(f, "this is not a message of the contract: {why}"),
             WireError::Pipe(e) => write!(f, "the connection failed: {e}"),
         }
     }
 }
 impl std::error::Error for WireError {}
+
+pub fn too_long(length: usize, longest: usize) -> String {
+    format!("a message has {length} bytes, and at most {longest} are allowed")
+}
 
 /// The bytes of a message, with its length in front.
 pub fn encode(message: &impl Serialize) -> Result<Vec<u8>, WireError> {
@@ -63,9 +67,14 @@ pub fn length(message: &impl Serialize) -> usize {
 }
 
 /// The next message. None: the other side has closed the connection between two messages.
+pub fn read<T: DeserializeOwned>(from: &mut impl Read) -> Result<Option<T>, WireError> {
+    read_up_to(from, LONGEST)
+}
+
+/// The same with a smaller limit.
 ///
 /// The length is checked before anything is read, and memory is taken only for bytes that really come.
-pub fn read<T: DeserializeOwned>(from: &mut impl Read) -> Result<Option<T>, WireError> {
+pub fn read_up_to<T: DeserializeOwned>(from: &mut impl Read, longest: usize) -> Result<Option<T>, WireError> {
     let mut length = Vec::new();
     from.by_ref().take(4).read_to_end(&mut length).map_err(WireError::Pipe)?;
     let length = match <[u8; 4]>::try_from(length.as_slice()) {
@@ -73,7 +82,7 @@ pub fn read<T: DeserializeOwned>(from: &mut impl Read) -> Result<Option<T>, Wire
         Err(_) if length.is_empty() => return Ok(None),
         Err(_) => return Err(WireError::CutOff),
     };
-    if length > LONGEST {
+    if length > longest {
         return Err(WireError::TooLong(length));
     }
     let mut bytes = Vec::new();
