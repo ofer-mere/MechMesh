@@ -3,6 +3,7 @@ use mm_types::{Count, Time, TooLarge, TooLate};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::fmt;
+use std::num::NonZeroU64;
 
 /// One link of the project: a cable, later a bus, the air, a service.
 ///
@@ -34,6 +35,9 @@ use std::fmt;
 ///
 /// After an instant anybody may read [`counters`](Link::counters) and [`outputs`](Link::outputs), any number of times.
 ///
+/// **Two times for a port.** A link may also state, with [`times`](Link::times), how early it can answer a port and how early the other ports
+/// can notice what that port did. These are promises for the whole run. A link that states none is taken as before.
+///
 /// So each of `deliver`, `report` and `decide` is called at most once in an instant, with rising times, and only for a time that the link
 /// asked for, at which it was changed, or (`decide` alone) at which it got an offer. `next` may be read at any moment, and changes only
 /// through `change`, `offer`, `deliver` and `decide`. What it answers between `deliver(t)` and `decide(t)` means nothing. A new link may already want a moment, also 0.
@@ -60,6 +64,15 @@ use std::fmt;
 /// the sending ports.
 pub trait Link: Send {
     fn facts(&self) -> LinkFacts;
+
+    /// The two promises about this port: see [`PortTimes`]. The answer is the same for the whole run.
+    ///
+    /// None: the link makes no promise of its own, or the port is not on this link. The engine then uses its general rule (the
+    /// smallest delay).
+    fn times(&self, port: &PortName) -> Option<PortTimes> {
+        let _ = port;
+        None
+    }
 
     /// A part sent this at `at`, which is now. Nothing is decided here, but the item counts as sent and in flight from now on.
     /// The link already checks that everything it will say about this item has a time that can be written, so that `decide`
@@ -262,7 +275,8 @@ pub enum Why {
     Loss,
 }
 
-/// What the engine must know about a link before the run.
+/// What the engine must know about a link before the run. These facts hold for the whole link; times that differ from port to port stand
+/// in [`PortTimes`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct LinkFacts {
@@ -282,6 +296,24 @@ impl LinkFacts {
     /// A link that keeps the order, whose ports notice nothing and send nothing again.
     pub fn new(smallest_delay_ns: u64) -> LinkFacts {
         LinkFacts { smallest_delay_ns, keeps_order: true, ports_notice_cut: false, sends_again: false }
+    }
+}
+
+/// Two promises of a link about one of its ports. They hold for the whole run, whatever changes in it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct PortTimes {
+    /// This port does something at s: it offers an item, or changes its own setting. Nothing that the link itself sends back
+    /// to this port because of it comes before s + `echo_ns`. An answer that comes back through another part is not in it:
+    /// the engine adds those ways itself.
+    pub echo_ns: NonZeroU64,
+    /// The same, for what any other port of this link notices of it.
+    pub ahead_ns: NonZeroU64,
+}
+
+impl PortTimes {
+    pub fn new(echo_ns: NonZeroU64, ahead_ns: NonZeroU64) -> PortTimes {
+        PortTimes { echo_ns, ahead_ns }
     }
 }
 

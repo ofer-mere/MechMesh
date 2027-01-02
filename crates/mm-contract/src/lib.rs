@@ -58,7 +58,7 @@ pub use host::{Host, Reply, ReplyKind};
 pub use item::{
     Bytes, Can, Data, Ethernet, Item, LONGEST_ETHERNET_FRAME, Level, Offer, OfferedCan, OfferedEthernet, OfferedRequest, OfferedResponse, Request, Response, Status, Timing, What,
 };
-pub use link::{Counters, Delivery, Dropped, Leg, Link, LinkError, LinkFacts, Report, Sent, Why};
+pub use link::{Counters, Delivery, Dropped, Leg, Link, LinkError, LinkFacts, PortTimes, Report, Sent, Why};
 pub use message::{Advance, Arrival, Done, FromPart, Next, Numbered, Output, PartError, Refuse, Sending, Start, Stop, StopReason, Stopped, TimedText, ToPart};
 pub use names::{BadPortName, PartId, PortName};
 pub use part::{Part, Turn};
