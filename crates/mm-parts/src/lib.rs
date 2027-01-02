@@ -6,8 +6,10 @@
 
 #![forbid(unsafe_code)]
 
+mod common;
 mod contact;
 mod cyclic;
+mod drive_messages;
 mod ethernet_switch;
 mod registers;
 mod serial_stream;
@@ -20,20 +22,15 @@ use mm_contract::Part;
 /// [`Start::behaviour`](mm_contract::Start::behaviour): a part in another process knows no more. Everything else comes with
 /// `start`, so nothing can be wrong with the settings here. The error is a sentence for the user that names the behaviour.
 pub fn make(behaviour: &str) -> Result<Box<dyn Part>, String> {
-    match behaviour {
-        "serial-stream" => Ok(Box::new(serial_stream::SerialStream::default())),
-        "speed-drive" => speed_drive::make(behaviour),
-        "contact" => contact::make(behaviour),
-        "registers" => registers::make(behaviour),
-        "ethernet-switch" => ethernet_switch::make(behaviour),
-        "stand-in" => stand_in::make(behaviour),
-        _ => Err(unknown(behaviour)),
-    }
-}
-
-/// The sentence for a behaviour that this version does not have.
-fn unknown(behaviour: &str) -> String {
-    format!("MechMesh has no built-in part with the behaviour {behaviour:?}")
+    Ok(match behaviour {
+        "serial-stream" => Box::new(serial_stream::SerialStream::default()),
+        "speed-drive" => Box::new(speed_drive::Drive::default()),
+        "contact" => Box::new(contact::Contact::default()),
+        "registers" => Box::new(registers::RegisterDevice::default()),
+        "ethernet-switch" => Box::new(ethernet_switch::EthernetSwitch::default()),
+        "stand-in" => Box::new(stand_in::StandIn::default()),
+        _ => return Err(format!("MechMesh has no built-in part with the behaviour {behaviour:?}")),
+    })
 }
 
 #[cfg(test)]
