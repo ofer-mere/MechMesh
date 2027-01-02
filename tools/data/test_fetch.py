@@ -158,6 +158,14 @@ class Fetching(AtAServer):
             self.assertEqual(len(Server.asked), 3)
             self.assertEqual(self.kept(), [])
 
+    def test_a_busy_server_is_given_the_time_that_it_asks_for(self):
+        for asked, waits in (("7", [7, 10]), ("9999", [60, 60]), ("3", [3, 10]), ("Sat, 02 Jan 2027 20:00:00 GMT", [2, 10])):
+            Server.answers["/day.rnx.gz"] = lambda connection, asked=asked: connection.wfile.write(
+                f"HTTP/1.1 429 Too Many\r\nRetry-After: {asked}\r\nContent-Length: 0\r\n\r\n".encode())
+            with mock.patch.object(fetch, "WAITS_S", (2, 10)), mock.patch.object(fetch.time, "sleep") as sleep:
+                self.assertEqual(self.run_list(), fetch.NOT_RUN)
+            self.assertEqual([call.args[0] for call in sleep.call_args_list], waits)
+
     def test_a_file_that_its_server_does_not_have_is_a_failure(self):
         self.assertEqual(self.run_list(), fetch.FAILED)
         self.assertEqual(self.kept(), [])

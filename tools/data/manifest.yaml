@@ -19,6 +19,9 @@ sources:
 # second_address: the server on which the IGS file is made. It did not answer when this list was written, so nobody has
 # compared its copies with these fingerprints yet. It has no IGS file for the days before 2022, as far as we know.
 
+# The IGS makes the file of a day again and again for about a week, also when nothing but the time in its head changes
+# (seen on 2 January 2027 for the day before). A day comes into this list only when that has ended.
+
 files:
   - file: recordings/ublox-neo-m8n.log
     source: gpsd
@@ -274,11 +277,3 @@ files:
     packed_bytes: 1349055
     bytes: 12302643
     sha256: 80d6e1b935946e50e0ae4ec68088a9ce1d4467d6351a334ad6fe5ae105f28974
-  - file: orbits/BRDC00IGS_R_20270010000_01D_MN.rnx
-    source: igs-broadcast
-    address: esa-gssc:/gnss/data/daily/2027/001/BRDC00IGS_R_20270010000_01D_MN.rnx.gz
-    second_address: https://igs.bkg.bund.de/root_ftp/IGS/BRDC/2027/001/BRDC00IGS_R_20270010000_01D_MN.rnx.gz
-    for: the directions of Skyfield
-    packed_bytes: 1304524
-    bytes: 12004312
-    sha256: 84827deb37cbda380adaac03a0ba56eafa4563c14fbe99bb569908b9172f2909

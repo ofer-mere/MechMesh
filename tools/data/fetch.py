@@ -42,6 +42,7 @@ TOGETHER_S = 900  # for all files: after it no new try begins
 LEFT_OVER_S = 3600  # a part of a file that is so old belongs to a run that was ended
 PAGE = 1024 * 1024  # more is never read of a page that is not the file itself
 WAITS_S = (2, 10)  # before the second and the third try
+ASKED_WAIT_S = 60  # as long at most we wait when a busy server says how long
 GSSC = "https://gssc.esa.int/webftp/"
 
 
@@ -51,6 +52,8 @@ class Wrong(Exception):
 
 class NoAnswer(Exception):
     """Nothing can be said about the content."""
+
+    wait = 0  # seconds that the server asked for
 
 
 class Mistake(Exception):
@@ -65,7 +68,10 @@ def talking():
     except urllib.error.HTTPError as error:
         if error.code in (400, 404, 410):
             raise Wrong(f"the server says that there is no such file ({error.code})") from None
-        raise NoAnswer(f"the server answered {error.code}") from None
+        busy = NoAnswer(f"the server answered {error.code}")
+        if re.fullmatch(r"\d{1,6}", asked := error.headers.get("Retry-After") or ""):
+            busy.wait = min(int(asked), ASKED_WAIT_S)
+        raise busy from None
     except http.client.InvalidURL as error:
         raise Mistake(f"the address cannot be used ({error})") from None
     except (OSError, http.client.HTTPException) as error:  # no connection, silence, a cut connection
@@ -289,7 +295,7 @@ def try_addresses(file, target, end):
             except NoAnswer as error:
                 print(f"no answer {name}: {error}\n          {address}")
                 if wait is not None:
-                    time.sleep(wait)
+                    time.sleep(max(wait, error.wait))
     return result
 
 
