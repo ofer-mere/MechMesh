@@ -188,6 +188,7 @@ static void crowd(int processes, int threads) {
         pid_t child = fork();
         if (child < 0) fail("crowd");
         if (child == 0) {
+            prctl(PR_SET_PDEATHSIG, SIGKILL);
             if (i % 4 == 0) prctl(PR_SET_DUMPABLE, 0);
             if (i % 4 == 1) setsid();
             while (now() < last_moment) nap(50);
@@ -414,6 +415,16 @@ static void cut(int signal_instead, int family) {
 
 int main(int count, char **words) {
     signal(SIGPIPE, SIG_IGN);
+    /* later <last moment> <milliseconds> <program> ...: the same program, after a while. */
+    if (count >= 5 && !strcmp(words[1], "later")) {
+        say("waits\n");
+        nap(atol(words[3]));
+        char *moment = words[2];
+        words[3] = words[4]; /* the name of the program, then the last moment, then its own words */
+        words[4] = moment;
+        words += 2;
+        count -= 2;
+    }
     if (count < 2) return 99;
     const char *what = words[1];
 #define IS(name, least) (!strcmp(what, name) && count >= (least) + 2)

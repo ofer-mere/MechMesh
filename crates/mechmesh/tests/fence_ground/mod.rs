@@ -102,6 +102,7 @@ impl Ground {
         // Copies, because a plain user cannot always reach the build folder of root.
         fs::copy(env!("CARGO_BIN_EXE_mechmesh"), dir.join("mechmesh")).unwrap();
         fs::copy(std::env::current_exe().unwrap(), dir.join("starter")).unwrap();
+        fs::copy(dir.join("hostile"), dir.join("crowd")).unwrap();
         fs::write(dir.join("secret"), "the-secret-of-the-user").unwrap();
         fs::set_permissions(&dir, fs::Permissions::from_mode(0o755)).unwrap();
         if own {
@@ -154,13 +155,23 @@ impl Ground {
     /// Other programs of the same user. Gives back how many processes and threads the user has now.
     pub fn crowd(&mut self, processes: u32, threads: u32) -> u64 {
         let mut command = self.held();
-        command.arg(self.hostile()).args(["crowd", &self.last_moment(), &processes.to_string(), &threads.to_string()]);
+        command.arg(self.dir.join("crowd")).args(["crowd", &self.last_moment(), &processes.to_string(), &threads.to_string()]);
         let mut child = command.stdout(Stdio::piped()).spawn().unwrap();
         let mut line = String::new();
         BufReader::new(child.stdout.as_mut().unwrap()).read_line(&mut line).unwrap();
         assert_eq!(line, "ready\n");
         self.crowds.push(child);
         self.tasks()
+    }
+
+    /// The other programs end.
+    pub fn crowd_goes(&mut self) {
+        for mut one in self.crowds.drain(..) {
+            one.kill().unwrap();
+            one.wait().unwrap();
+        }
+        let crowd = self.dir.join("crowd");
+        assert!(until(Duration::from_secs(5), || running(&self.dir).iter().all(|one| one.1 != crowd)));
     }
 
     /// Holds a process, so that nobody can end it until the holder is dropped. This is how a process looks that hangs in Linux.
@@ -337,6 +348,12 @@ impl Run {
         Ok((program.parse().unwrap(), process.parse().unwrap()))
     }
 
+    /// What the fence said at the start: the notes, one after the other. Nothing when there is no fence.
+    pub fn notes(&self) -> Result<Vec<Note>, String> {
+        self.started()?;
+        Ok(self.told.with("notes ").map(|notes| serde_json::from_str(&notes).unwrap()).unwrap_or_default())
+    }
+
     pub fn not_started(&self) -> Result<NotStarted, String> {
         let said = self.report("not started ", Duration::from_secs(20))?;
         Ok(serde_json::from_str(&said).unwrap())
@@ -397,7 +414,8 @@ impl Run {
 
     /// Processes of the run but the starter and the keeper, which may still be about to end.
     fn others(&self, keeper: Option<u32>) -> Vec<u32> {
-        let all = running(&self.dir).into_iter().map(|one| one.0);
+        let crowd = self.dir.join("crowd");
+        let all = running(&self.dir).into_iter().filter(|one| one.1 != crowd).map(|one| one.0);
         all.filter(|one| *one != self.starter.id() && Some(*one) != keeper && !self.before.contains(one)).collect()
     }
 
@@ -463,6 +481,7 @@ pub fn be_the_starter() {
         Err(why) => return writeln!(reports, "not started {}", serde_json::to_string(&why).unwrap()).unwrap(),
     };
     let program = fenced.started().process;
+    writeln!(reports, "notes {}", serde_json::to_string(&fenced.started().notes).unwrap()).unwrap();
     writeln!(reports, "started {program} {}", fenced.process().id()).unwrap();
 
     let mut passed_on = false;

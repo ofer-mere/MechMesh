@@ -109,10 +109,6 @@ fn setup(form: Option<Form>, policy: Policy, program: &[&'static str]) -> Setup 
     Setup { form, policy, program: program.to_vec(), around: Vec::new(), before_unfenced: Vec::new() }
 }
 
-fn fits(form: Form) -> Policy {
-    if matches!(form, Form::Alone) { stays_one() } else { may_copy() }
-}
-
 const SOON: Duration = Duration::from_secs(3);
 const PATIENT: Duration = Duration::from_secs(9);
 
@@ -168,7 +164,8 @@ const WIDE: u64 = 2000;
 /// Who wins is luck, so one good end proves little.
 const SWARMS: usize = 3;
 
-/// Every copy makes two and ends at once. Whoever ends them one after the other must be faster than all of them together.
+/// Every copy makes two and ends at once. Whoever ends them one after the other must be faster than all of them together. The policy
+/// names no limit on processes, so the default of the fence holds.
 #[test]
 #[ignore = "waits for the repair of the fence"]
 fn a_swarm_of_short_lives_ends_with_the_run() {
@@ -185,7 +182,8 @@ fn a_swarm_ends_when_the_starter_asks_for_the_end() {
     for _ in 0..SWARMS {
         let ground = Ground::new(WIDE);
         let mut run = ground.run(setup(Some(Form::WithKeeper), may_copy(), &["swarm-and-stay"]));
-        run.program_says("cut ").unwrap();
+        // The keeper may be faster, and end it for too many processes.
+        let _ = run.program_says("cut ");
         run.ask_for_the_end();
         nothing_outlives(&run, 1).unwrap();
     }
@@ -339,6 +337,95 @@ fn control_a_ceiling_of_linux_is_recognised() {
     }
 }
 
+/// A policy that lets a program copy itself always has a limit. One that names none gets the default, and the start says so; or it is
+/// refused with a clear line. `named`: a run with the same policy, and a limit in it.
+fn has_a_limit_anyway(run: &Run, named: &Run) -> Result<(), String> {
+    if let Some(refused) = run.started_or_not()? {
+        let clear = refused.wall == Wall::Policy && !refused.why.trim().is_empty();
+        return if clear { Ok(()) } else { Err(format!("another reason than the policy: {refused:?}")) };
+    }
+    let most = run.most_copies(PATIENT);
+    let ended = run.end_leaves_nothing(Duration::ZERO)?;
+    if !matches!(ended, Some(Ended { ended_by_keeper: Some(WhyEnded::TooManyProcesses(_)), .. })) {
+        return Err(format!("{most} copies, and not ended for too many: {ended:?}"));
+    }
+    if most + 100 > WIDE as usize {
+        return Err(format!("{most} copies: only the outer limit of {WIDE} stopped them"));
+    }
+    if run.notes()?.len() > named.notes()?.len() { Ok(()) } else { Err("the start does not say that the default holds".to_owned()) }
+}
+
+#[test]
+#[ignore = "waits for the repair of the fence"]
+fn no_limit_cannot_be_asked_for() {
+    let ground = Ground::new(WIDE);
+    let named = ground.run(setup(Some(Form::WithKeeper), with_limit(), &["limit"]));
+    named.end_leaves_nothing(PATIENT).unwrap();
+    let run = ground.run(setup(Some(Form::WithKeeper), may_copy(), &["bomb"]));
+    has_a_limit_anyway(&run, &named).unwrap();
+}
+
+#[test]
+fn control_no_limit_is_seen() {
+    let ground = Ground::new(WIDE);
+    let named = ground.run(setup(None, with_limit(), &["limit"]));
+    named.end_leaves_nothing(PATIENT).unwrap();
+    let run = ground.run(setup(None, may_copy(), &["bomb"]));
+    has_a_limit_anyway(&run, &named).expect_err("the judge did not see that there is no limit");
+}
+
+/// The limit is counted for the program alone. Where the PC refuses that, a note of the start says so, and the others count too.
+fn counted_alone(run: &Run, right: bool, fault: String) -> Result<(), String> {
+    if right || !run.notes()?.is_empty() { Ok(()) } else { Err(fault) }
+}
+
+fn has_its_whole_limit(ground: &mut Ground, setup: Setup) -> Result<(), String> {
+    let run = ground.run(setup);
+    run.program_says("waits")?;
+    ground.crowd(200, 50);
+    let made = run.program_says("made ")?;
+    counted_alone(&run, made == "35", format!("{made} copies could be made, not 35, after the user had started other programs"))
+}
+
+/// The user starts other programs during the run.
+#[test]
+fn others_that_come_during_a_run_take_no_room() {
+    let program = ["later", "2000", "fill", "35"];
+    has_its_whole_limit(&mut Ground::new(800), setup(Some(Form::WithKeeper), with_limit(), &program)).unwrap();
+}
+
+fn gets_no_more_than_its_limit(ground: &mut Ground, setup: Setup) -> Result<(), String> {
+    ground.crowd(200, 50);
+    let run = ground.run(setup);
+    run.program_says("waits")?;
+    ground.crowd_goes();
+    let most = run.most_copies(SOON);
+    counted_alone(&run, most <= LIMIT as usize + MARGIN, format!("{most} copies at one time, after other programs of the user had ended"))
+}
+
+/// Other programs of the user end during the run. What they leave free is not for the program.
+#[test]
+#[ignore = "waits for the repair of the fence"]
+fn others_that_go_during_a_run_leave_no_room() {
+    let program = ["later", "1500", "bomb"];
+    gets_no_more_than_its_limit(&mut Ground::new(800), setup(Some(Form::WithKeeper), with_limit(), &program)).unwrap();
+}
+
+/// A limit for the whole user, as it was right at the start, is wrong in both directions, and here no note says it.
+#[test]
+fn control_a_limit_for_the_whole_user_is_seen() {
+    let cap = |ground: &Ground, most: u64| vec![ground.hostile().to_str().unwrap().to_owned(), "cap".to_owned(), most.to_string()];
+    let mut ground = Ground::new(800);
+    let mut first = setup(None, with_limit(), &["later", "2000", "fill", "35"]);
+    first.before_unfenced = cap(&ground, ground.tasks() + LIMIT + 10);
+    has_its_whole_limit(&mut ground, first).expect_err("the judge did not see that others took the room");
+    drop(ground);
+    let mut ground = Ground::new(800);
+    let mut second = setup(None, with_limit(), &["later", "1500", "bomb"]);
+    second.before_unfenced = cap(&ground, ground.tasks() + 250 + LIMIT);
+    gets_no_more_than_its_limit(&mut ground, second).expect_err("the judge did not see that others left room");
+}
+
 // ---- 3. Nothing that the engine had open is reachable ----
 
 /// The engine has the user's file open at 0, 2, 3, 4, 9, 77 and 900, and nothing but the fence closes it.
@@ -437,6 +524,10 @@ fn limit_is(run: &Run, there: u64, noise: u64) -> Result<(), String> {
 
 fn counted(mut policy: Policy, file_wall: bool) -> Policy {
     policy.limits.more_of_user = Some(MORE);
+    if policy.calls.as_ref().is_some_and(|calls| calls.rows.len() > 1) {
+        // Far away, so that only "N more" is tested.
+        policy.keeper.processes = Some(300);
+    }
     if !file_wall {
         policy.files = None;
     }
@@ -448,12 +539,10 @@ fn n_more_is_counted_right(file_wall: bool) {
     let there = ground.crowd(60, 40);
     let noise = ground.noise();
     let mut faults = Vec::new();
-    for form in [Form::Alone, Form::WithKeeper] {
-        let run = ground.run(setup(Some(form), counted(fits(form), file_wall), &["limit"]));
-        if let Err(fault) = limit_is(&run, there, noise) {
-            faults.push(format!("{form:?}: {fault}"));
-        }
-    }
+    // Without a keeper the program cannot copy itself, so it says its limit. With one it tries: a fence that lets Linux count in a space
+    // of its own may show another number inside.
+    let run = ground.run(setup(Some(Form::Alone), counted(stays_one(), file_wall), &["limit"]));
+    faults.extend(limit_is(&run, there, noise).err());
     let run = ground.run(setup(Some(Form::WithKeeper), counted(may_copy(), file_wall), &["fill", "90"]));
     faults.extend(n_more(&run, noise).err());
     assert!(faults.is_empty(), "{faults:#?}");
