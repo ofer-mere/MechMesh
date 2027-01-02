@@ -15,7 +15,7 @@ use crate::order::Caller;
 use crate::{Arrived, CannotRun, Finish, Finished, Life, NotFinished, Order, Progress, RunError, StepError, Summary, Window, WindowFn, check};
 use mm_contract::{
     Advance, Arrival, Change, Counters, CrashKind, Delivery, DropRecord, Dropped, EndReason, EndRecord, EventSource, Host, Item, LifeKind, LifeRecord, Link, LinkError, Next,
-    NoLinkRecord, PartId, PartSpec, PortName, Record, Reply, ReplyKind, Report, ReportRecord, RunRecord, RxRecord, Sent, Sink, Start, Stop, StopReason, System, TestRecord,
+    NoLinkRecord, Offer, PartId, PartSpec, PortName, Record, Reply, ReplyKind, Report, ReportRecord, RunRecord, RxRecord, Sent, Sink, Start, Stop, StopReason, System, TestRecord,
     TestResult, TiePlace, TieRecord, ToPart, TxRecord, Value, Verdict,
 };
 use mm_types::{Count, Time};
@@ -49,6 +49,8 @@ pub struct Run<S> {
     dropped: usize,
     /// A part crashed that nobody expected to.
     crashed: bool,
+    /// See [`Progress::happened`].
+    happened: bool,
 }
 
 enum State {
@@ -148,6 +150,7 @@ impl<S: Sink> Run<S> {
             no_link: BTreeMap::new(),
             dropped: 0,
             crashed: false,
+            happened: false,
         })
     }
 
@@ -196,12 +199,14 @@ impl<S: Sink> Run<S> {
             return Err(Box::new(StepError::new(RunError::WrongState, Progress::new(self.last.unwrap_or_default()))));
         };
         let mut progress = Progress::new(now);
+        self.happened = false;
         let done = match self.last.replace(now) {
             // Links and parts are held to this in steps 3 and 4, so only the source of the events is left
             Some(last) if now <= last => Err(RunError::BadHost(format!("the source of the events asks for {} ns, and {} ns is over", now.ns(), last.ns()))),
             last => self.instant(now, last.is_none(), &mut progress),
         };
         progress.lives.sort_by(|a, b| a.record.name.cmp(&b.record.name));
+        progress.happened = self.happened;
         match done {
             Ok(()) => {
                 self.instants += 1;
@@ -232,6 +237,7 @@ impl<S: Sink> Run<S> {
     }
 
     fn put(&mut self, record: Record) -> Result<(), RunError> {
+        self.happened = true;
         self.sink.put(&record).map_err(RunError::Sink)
     }
 
@@ -303,7 +309,7 @@ impl<S: Sink> Run<S> {
                 // If all have one sender and one receiver, the number decided and no name
                 if together.iter().any(|d| (&d.to, &d.from) != (&together[0].to, &together[0].from)) {
                     let order = together.iter().map(|d| TiePlace::new(d.to.clone(), d.from.clone())).collect();
-                    self.sink.put(&Record::Tie(TieRecord::new(now, &self.system.parts[part].name, order))).map_err(RunError::Sink)?;
+                    self.put(Record::Tie(TieRecord::new(now, &self.system.parts[part].name, order)))?;
                 }
             }
             let items = |d: Delivery| {
@@ -480,6 +486,7 @@ impl<S: Sink> Run<S> {
         for number in acted {
             let part = &mut self.parts[*number];
             for (port, item) in part.held.sent(now) {
+                self.happened |= !matches!(&item, Offer::Bytes(bytes) if bytes.data.is_empty());
                 // The port exists: the answer was refused otherwise
                 if let Some((name, link)) = part.ports.get(&port) {
                     offers.push((name.clone(), *number, *link, item));

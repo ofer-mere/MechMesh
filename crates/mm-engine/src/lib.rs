@@ -290,12 +290,15 @@ pub struct Progress {
     pub events: Vec<EventRecord>,
     /// Everything that arrived in this instant, for the delay of each link. An item that was lost is not here.
     pub arrivals: Vec<Arrived>,
+    /// Something was written into the recording in this instant, or a part sent something in it, also if the link writes it down only later. Nothing at
+    /// all, as an empty write, is not sent. False: somebody only woke up or wanted to look, and nobody who reads the recording sees this instant.
+    pub happened: bool,
 }
 
 impl Progress {
     /// An instant in which nothing changed that a client can see.
     pub fn new(time: Time) -> Progress {
-        Progress { time, outputs: BTreeMap::new(), lives: vec![], asked: vec![], events: vec![], arrivals: vec![] }
+        Progress { time, outputs: BTreeMap::new(), lives: vec![], asked: vec![], events: vec![], arrivals: vec![], happened: false }
     }
 }
 
