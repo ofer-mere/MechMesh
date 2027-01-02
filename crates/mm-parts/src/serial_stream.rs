@@ -5,9 +5,10 @@
 //! setting is refused at the start. This is a convention of this block; the project format has no key for the content
 //! of a message yet.
 //!
-//! **Rhythm.** Beat `k` is at `start_offset + k / rate`, computed from the start every time, so no rounded period is ever
-//! added up. Beat 0 is at the offset itself. Every beat sends the whole line, also when the line is longer than the wire
-//! can carry before the next beat: then the bytes wait in the link, as they would in a real port's buffer.
+//! **Rhythm.** Beat `k` is at `begin + k / rate`, where `begin` is the moment of the start plus the start offset. Each beat
+//! is computed from there, so no rounded period is ever added up. Beat 0 is at `begin` itself. After a later start the
+//! rhythm begins anew. Every beat sends the whole line, also when the line is longer than the wire can carry before the
+//! next beat: then the bytes wait in the link, as they would in a real port's buffer.
 //!
 //! **What it receives.** It counts the bytes and the lines. A line ends at a line feed. A line that arrives in several
 //! pieces counts once. Its outputs are `bytes_received`, `lines_received` and `last_line`, and only those that changed
@@ -101,6 +102,7 @@ impl Part for SerialStream {
             return Err(refuse(format!("this part speaks contract {CONTRACT}, not {}", start.contract)));
         }
         *self = SerialStream::default();
+        let begin = start.at.after(start.start_offset.ns()).map_err(|e| refuse(e.to_string()))?;
         // Maps: the order of the beats is the order of the names, the same in every run
         for (group, message) in &start.messages {
             if !start.ports.contains_key(&message.port) {
@@ -110,13 +112,13 @@ impl Part for SerialStream {
                 let Some(Value::Text(text)) = start.settings.get(name) else {
                     return Err(refuse(format!("the message {name} of {group} needs a text setting called {name}: this block sends the text of that setting and a line feed")));
                 };
-                let rhythm = Rhythm::new(*rate, start.start_offset).map_err(|e| refuse(format!("the message {name} of {group}: {e}")))?;
+                let rhythm = Rhythm::new(*rate, begin).map_err(|e| refuse(format!("the message {name} of {group}: {e}")))?;
                 let mut data = text.clone().into_bytes();
                 data.push(b'\n');
                 self.beats.push(Beat { port: message.port.clone(), data, rhythm, k: 0 });
             }
         }
-        Ok(Turn::Done(self.turn(Time::ZERO, Done::new(start.part, Next::OnlyOnArrival))))
+        Ok(Turn::Done(self.turn(start.at, Done::new(start.part, Next::OnlyOnArrival))))
     }
 
     fn advance(&mut self, advance: &Advance) -> Turn {
