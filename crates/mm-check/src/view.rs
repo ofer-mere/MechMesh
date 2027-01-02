@@ -288,7 +288,7 @@ impl Model<'_> {
 }
 
 /// A value as it would stand in the file.
-fn as_text(value: &Value) -> String {
+pub(crate) fn as_text(value: &Value) -> String {
     match value {
         Value::Bool(b) => b.to_string(),
         Value::Int(n) => n.to_string(),

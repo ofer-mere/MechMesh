@@ -90,6 +90,14 @@ impl<'w> InRun<'w> {
                 Err(_) => {}
             }
         }
+        // The link compares these, so it must hear when one of them changes
+        for (setting, facts) in d.map("settings").iter().filter(|(_, facts)| facts.has("must_match_on") && !facts.flag("fixed_in_run")) {
+            let hears = |port: &&String| connected.contains(&(name.as_str(), port.as_str())) && self.model.counts_on(&is.ports[*port], facts, "must_match_on");
+            let ports: Vec<PortName> = is.ports.keys().filter(hears).filter_map(|port| PortName::new(name, port).ok()).collect();
+            if !ports.is_empty() {
+                spec.link_settings.insert(setting.clone(), ports);
+            }
+        }
         if runs {
             spec.payload = self.payload(name, is);
             for (group, message) in d.map("messages") {
