@@ -200,6 +200,20 @@ fn one_scenario_does_not_stop_the_next() {
     assert!(again.is_err_and(|why| why.to_string().contains("not empty")));
 }
 
+/// The tests of the project do not stand in the way of the scenario that breaks every link, and do not count in it. And what could not begin has not passed,
+/// also if everything that ran has.
+#[test]
+fn a_test_of_the_project_that_cannot_run() {
+    let place = Place::new();
+    let project = place.project("script", &[], "tests: { p: { script: look.py } }\nscenarios: { s: { duration: 1s } }\n");
+    fs::write(project.join("look.py"), "").unwrap();
+    let (suite, _) = place.test(&project, &breaks());
+    let of = |one: &mm_session::forms::ScenarioResult| (one.name.clone(), one.verdict.is_some());
+    assert_eq!(suite.tests.scenarios.iter().map(of).collect::<Vec<_>>(), [("s".to_string(), false), ("break-links".to_string(), true)]);
+    assert_eq!(results(&report(&suite, "break-links")), [("cable".to_string(), "passed".to_string())]);
+    assert!(!suite.passed && suite.judged == 1);
+}
+
 /// Without a folder of the user the results go where only this user can read them.
 #[test]
 fn a_folder_of_its_own() {
