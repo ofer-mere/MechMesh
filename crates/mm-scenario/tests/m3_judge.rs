@@ -367,67 +367,54 @@ mod product {
     }
 
     #[test]
-    #[ignore = "waits for W8a"]
     fn always() {
         super::always(&real);
     }
     #[test]
-    #[ignore = "waits for W8a"]
     fn eventually() {
         super::eventually(&real);
     }
     #[test]
-    #[ignore = "waits for W8a"]
     fn at_end() {
         super::at_end(&real);
     }
     #[test]
-    #[ignore = "waits for W8a"]
     fn nothing_to_look_at() {
         super::nothing_to_look_at(&real);
     }
     #[test]
-    #[ignore = "waits for W8a"]
     fn the_moments() {
         super::the_moments(&real);
     }
     #[test]
-    #[ignore = "waits for W8a"]
     fn numbers_are_numbers() {
         super::numbers_are_numbers(&real);
     }
     #[test]
-    #[ignore = "waits for W8a"]
     fn a_change() {
         super::a_change(&real);
     }
     #[test]
-    #[ignore = "waits for W8a"]
     fn a_change_of_floating_numbers() {
         super::a_change_of_floating_numbers(&real);
     }
     #[test]
-    #[ignore = "waits for W8a"]
     fn a_change_without_a_beginning() {
         super::a_change_without_a_beginning(&real);
     }
     #[test]
-    #[ignore = "waits for W8a"]
     fn needs() {
         super::needs(&real);
     }
     #[test]
-    #[ignore = "waits for W8a"]
     fn programs() {
         super::programs(&real);
     }
     #[test]
-    #[ignore = "waits for W8a"]
     fn a_run_that_ended_early() {
         super::a_run_that_ended_early(&real);
     }
     #[test]
-    #[ignore = "waits for W8a"]
     fn the_sentence() {
         super::the_sentence(&real);
     }

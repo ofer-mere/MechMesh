@@ -443,62 +443,50 @@ mod product {
     }
 
     #[test]
-    #[ignore = "waits for W8a"]
     fn the_windows() {
         super::the_windows(&real);
     }
     #[test]
-    #[ignore = "waits for W8a"]
     fn windows_of_a_slow_rhythm() {
         super::windows_of_a_slow_rhythm(&real);
     }
     #[test]
-    #[ignore = "waits for W8a"]
     fn a_rise_in_the_instant_of_the_cut() {
         super::a_rise_in_the_instant_of_the_cut(&real);
     }
     #[test]
-    #[ignore = "waits for W8a"]
     fn nothing_ever_arrives() {
         super::nothing_ever_arrives(&real);
     }
     #[test]
-    #[ignore = "waits for W8a"]
     fn the_events() {
         super::the_events(&real);
     }
     #[test]
-    #[ignore = "waits for W8a"]
     fn always_the_same() {
         super::always_the_same(&real);
     }
     #[test]
-    #[ignore = "waits for W8a"]
     fn the_moments_to_look() {
         super::the_moments_to_look(&real);
     }
     #[test]
-    #[ignore = "waits for W8a"]
     fn a_link_that_works() {
         super::a_link_that_works(&real);
     }
     #[test]
-    #[ignore = "waits for W8a"]
     fn the_first_moments() {
         super::the_first_moments(&real);
     }
     #[test]
-    #[ignore = "waits for W8a"]
     fn nothing_was_offered() {
         super::nothing_was_offered(&real);
     }
     #[test]
-    #[ignore = "waits for W8a"]
     fn a_wire_whose_cut_is_seen() {
         super::a_wire_whose_cut_is_seen(&real);
     }
     #[test]
-    #[ignore = "waits for W8a"]
     fn a_result_for_each_link() {
         super::a_result_for_each_link(&real);
     }

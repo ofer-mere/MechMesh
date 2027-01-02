@@ -10,13 +10,13 @@
 //! | `breaking` | The scenario that breaks every link, made from the project |
 
 #![forbid(unsafe_code)]
-// The signatures come first, the bodies later. This line goes away with the last `todo!`
-#![allow(unused_variables, dead_code)]
 
 mod breaking;
 mod judge;
 mod number;
 mod schedule;
+#[cfg(test)]
+mod tests;
 
 pub use breaking::{Breaking, Generated, NotBroken, Quiet, Stretch, StretchKind, generate};
 pub use judge::{Judge, ScriptSaid, TestOutcome, Values};

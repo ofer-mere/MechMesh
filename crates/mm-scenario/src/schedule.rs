@@ -27,9 +27,12 @@ impl std::error::Error for BadSchedule {}
 ///    nanosecond only the last one counts.
 /// 3. **`for`:** at `at + for` the thing goes back in one jump. For a cut, a loss of power and a pulled plug the undo is the opposite event, and
 ///    nothing if the thing was already like that before. `power_on` of a part that has power and `power_off` of one that has none change
-///    nothing, also for a part that has crashed; they are still given as asked.
+///    nothing, also for a part that has crashed; they are still given as asked. If a value is set for all senders and some of them had one of
+///    their own, each of these gets its own back too, as an undo of the same event.
 /// 4. **Inside one instant:** first all undos, then steps and new events, each group by the full name of what it changes (the text
-///    `can.disturbed`, `left.can.answer_delay`; for a cut the link, for power the part, for a plug the port), then by number.
+///    `can.disturbed`, `left.can.answer_delay`; for a cut the link, for power the part, for a plug the port), then by number. The events that are
+///    asked for with one moment get their numbers in the order of [`System::events`](mm_contract::System::events), wherever they come from. So
+///    what a person did has the same numbers when it is written into the project file.
 /// 5. An event whose moment lies after the end does nothing: see [`Schedule::too_late`].
 /// 6. **An event that is added** is accepted exactly if [`overlap`](mm_contract::overlap) finds nothing in the list of all events, past and
 ///    future, with this one in it, and if the rest of it makes sense. Else the sentence says what is in the way: "can.disturbed is changed until 70 s
