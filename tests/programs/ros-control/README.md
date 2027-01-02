@@ -21,7 +21,13 @@ sudo ./run_plain.py --runs 10 --out plain-loss.jsonl --loss 1
 ./compare.py --loss plain-loss.jsonl board-loss.jsonl
 ```
 
-With loss the steps of `compare.py` are longer: if the first command is lost, the robot starts one command later, 50 ms. That happened in 2 of 60 runs on plain Linux.
+**The rule.** Exact values must be right in every run. Of each measured number, two things must hold: all ten values of the board lie near the range of plain Linux, and the middle value lies near the middle value of plain Linux. A number that fails is looked at once more with ten new runs on each side; it differs if it fails twice.
+
+With loss the range is wider, because a lost first command makes the robot start one command later, 50 ms. That happened in 2 of 60 runs on plain Linux. The middle value is judged as strictly as without loss. The lost packets are counted too, and must fit 1 %: a board on which nothing was lost would otherwise pass.
+
+If plain Linux itself spreads too wide, the answer is "cannot judge". Then the machine was busy, or the ROS 2 is another one, and no step is made longer to let it pass.
+
+Each line of a run holds `packets_arrived` and `packets_lost`, counted from just before the robot starts. A command given to `--run-with` must print them too if it is to be compared with `--loss`.
 
 **State:** plain Linux was measured. No run on a board has been compared yet. The steps in `compare.py` were chosen from runs on plain Linux, before any run on a board.
 

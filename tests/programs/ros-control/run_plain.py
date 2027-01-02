@@ -44,12 +44,22 @@ class TwoComputers:
                 sh(f"ip netns exec {space} ethtool -K eth0 tx off gso off tso off")
             else:
                 sh(f"ip link set {outside} master {bridge}")
+            sh(f"ip netns exec {space} iptables -A INPUT -i eth0 -m comment --comment 'every packet'")
             if loss:
                 sh(f"ip netns exec {space} iptables -A INPUT -i eth0 -m statistic --mode random --probability {loss / 100} -j DROP")
         if delay_ms:
             self.holder = subprocess.Popen([sys.executable, str(HERE / "hold_frames.py"), f"vro{lane}", f"vop{lane}", str(delay_ms)])
         # A bridge that hands its packets to the PC's own filter can lose all multicast without a word.
         sh("sysctl -q net.bridge.bridge-nf-call-iptables=0", check=False)
+
+    def packets(self):
+        """(arrived, lost) on both sides since the last call, as iptables counted them."""
+        arrived = lost = 0
+        for space in self.names.values():
+            rows = sh(f"ip netns exec {space} iptables -L INPUT -v -x -n -Z").stdout.splitlines()
+            lost += sum(int(row.split()[0]) for row in rows if " DROP " in row)
+            arrived += sum(int(row.split()[0]) for row in rows if "every packet" in row)
+        return arrived, lost
 
     def start(self, side, command, processor, setup, env, log):
         inside = f"source {shlex.quote(setup)}; " if setup else ""
@@ -111,12 +121,16 @@ def main():
                     done = subprocess.run(shlex.split(args.run_with.replace("{n}", str(number))), stdout=subprocess.PIPE, stderr=log, text=True)
                     line = last_json(done.stdout)
                 else:
+                    computers.packets()
+                    began_at = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
                     robot = computers.start("robot", ["ros2", "launch", f"{args.task}/robot.launch.py"], processors[0], args.setup, env, log)
                     operator = computers.start("operator", ["python3", str(HERE / "operator_node.py")], processors[1], args.setup, env, log)
                     try:
                         line = last_json(operator.communicate(timeout=70)[0])
                     except subprocess.TimeoutExpired:
                         line = {"ended": False}
+                    line["packets_arrived"], line["packets_lost"] = computers.packets()
+                    line["began_at"] = began_at
                     end_group(operator)
                     end_group(robot)
                     time.sleep(0.2)
