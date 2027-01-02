@@ -463,7 +463,9 @@ The lead of the project decided some points where a document and the program did
 
 ## `path-file`
 
-- The file of a written path is not inside the project, is no normal file, is larger than 16 MiB, or has a line of more than 1,024 bytes. **[decided 27 December 2026]**
+- The file of a written path is not inside the project, is no normal file, is larger than 16 MiB, or has a line of more than 1,024 bytes, the line end not counted. **[decided 27 December 2026]**
+- The file is no path: it is no text in UTF-8, has no point, or has a line that is not one point. A point is seven plain decimal numbers with commas between them: time in seconds; east, north and up in metres; yaw, pitch and roll in degrees. A header line, a comment, an exponent and more than nine digits after the point are refused. The times rise from line to line, and one file has at most 100,000 points. **[decided 27 December 2026]**
+- `check` and a run read the file with the same code, so they say the same words about the same fault. Each part that names a file with a fault gets the finding; the file is read once. **[code only]**
 - The place is the part that follows the path, and the message names the file and the line. **[decided 27 December 2026]**
 - All written paths of a project have at most 200,000 points, a file counted once for each part that follows it; more is an error at the project that names the number and the largest file. **[decided 27 December 2026]**
 - The files are looked at for the project without its variants. **[code only]**

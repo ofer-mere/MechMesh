@@ -1,13 +1,13 @@
-//! The file of a written path: is it there, inside the project, and small enough?
+//! The file of a written path: is it there, inside the project, small enough, and a path?
 //!
 //! What its lines mean is read by `mm-world`. Nothing of the file is read before the name was looked at.
+//! The check and a run go through [`points_of`], so they say the same words about the same fault.
 
 use crate::checker::Checker;
 use crate::folders::{NoPath, NotRead, contained, read_file};
 use crate::model::{Model, Part};
 use crate::place::Thing;
 use crate::report::Report;
-use mm_world::LONGEST_LINE;
 use std::collections::BTreeMap;
 use std::path::Path;
 
@@ -35,15 +35,22 @@ fn text_of_path(folder: &Path, name: &str) -> Result<String, String> {
         NotRead::TooLarge(why) | NotRead::Unreadable(why) => format!("'{name}' cannot be used: {why}"),
     })?;
     let line_of = |at: usize| 1 + bytes[..at].iter().filter(|b| **b == b'\n').count();
-    // A line without an end can be as long as the file, so this comes before anything reads the lines.
-    if let Some((n, line)) = bytes.split(|b| *b == b'\n').enumerate().find(|(_, line)| line.len() > LONGEST_LINE) {
-        return Err(format!("{name}, line {}: the line has {} bytes, and {LONGEST_LINE} is the limit", n + 1, line.len()));
-    }
     let bad = std::str::from_utf8(&bytes).err().map(|e| line_of(e.valid_up_to()));
     match (bad, String::from_utf8(bytes)) {
         (None, Ok(text)) => Ok(text),
         (line, _) => Err(format!("{name}, line {}: this is no text in UTF-8", line.unwrap_or(1))),
     }
+}
+
+/// The points of a path file. The error is a sentence for the user, with the name of the file and the number of the line.
+fn points_of(folder: &Path, name: &str) -> Result<Vec<mm_contract::PathPoint>, String> {
+    #[cfg(test)]
+    tests::READS.set(tests::READS.get() + 1);
+    let text = text_of_path(folder, name)?;
+    mm_world::read_path(&text).map_err(|bad| match bad.line {
+        Some(line) => format!("{name}, line {line}: {}", bad.why),
+        None => format!("{name}: {}", bad.why),
+    })
 }
 
 impl Model<'_> {
@@ -58,9 +65,7 @@ impl Model<'_> {
         let mut files: BTreeMap<&str, (Result<usize, String>, usize)> = BTreeMap::new();
         for (path, part) in &self.parts {
             let Some(name) = self.path_file(part) else { continue };
-            // A line that is not empty is one point.
-            let count = || text_of_path(folder, name).map(|text| text.lines().filter(|line| !line.trim().is_empty()).count());
-            let (points, parts) = files.entry(name).or_insert_with(|| (count(), 0));
+            let (points, parts) = files.entry(name).or_insert_with(|| (points_of(folder, name).map(|points| points.len()), 0));
             *parts += 1;
             if let Err(why) = points {
                 self.error(report, "path-file", Thing::Part(path), why.clone());
@@ -80,11 +85,7 @@ impl Model<'_> {
 impl Checker {
     /// The points of a path file that a part of a checked project names in `run.files`. `folder` is that of the project.
     pub fn path_points(&self, folder: &Path, name: &str) -> Result<Vec<mm_contract::PathPoint>, String> {
-        let text = text_of_path(folder, name)?;
-        mm_world::read_path(&text).map_err(|bad| match bad.line {
-            Some(line) => format!("{name}, line {line}: {}", bad.why),
-            None => format!("{name}: {}", bad.why),
-        })
+        points_of(folder, name)
     }
 }
 
@@ -92,7 +93,64 @@ impl Checker {
 mod tests {
     use super::*;
     use crate::testing::folder;
+    use crate::{Places, resolve};
+    use std::cell::Cell;
     use std::fs;
+
+    thread_local! {
+        /// How often [`points_of`] was called on this thread.
+        pub(super) static READS: Cell<usize> = const { Cell::new(0) };
+    }
+
+    /// The findings of a project in which so many parts follow one path file with this content, and how often the file was read.
+    fn checked(name: &str, parts: usize, path: &[u8]) -> (Vec<String>, usize) {
+        let top = resolve(&folder(name));
+        let core = resolve(&Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/m3/core"));
+        let project = format!(
+            "format: 1\nkind: project\nname: p\nlibraries: {{ lib: core }}\nworld: {{ start: \"2026-06-01T10:00:00Z\", seed: 1 }}\ncomponents:\n  walk: {{ type: lib/own-path, count: {parts}, settings: {{ route: ./path.csv }} }}\n"
+        );
+        fs::write(top.join("project.yaml"), project).unwrap();
+        fs::write(top.join("path.csv"), path).unwrap();
+        let mut checker = Checker::new(Places { root: top.clone(), core, sources: None });
+        let mut report = Report::new();
+        READS.set(0);
+        checker.check_file(&top.join("project.yaml"), &mut report);
+        let reads = READS.get();
+        fs::remove_dir_all(top).unwrap();
+        (report.items().iter().map(ToString::to_string).filter(|line| line.contains("[path-file]")).collect(), reads)
+    }
+
+    #[test]
+    fn many_parts_read_one_file_once() {
+        assert_eq!(checked("path-once-good", 300, b"0,0,0,0,0,0,0\n"), (vec![], 1));
+        // One finding for each part that names a file with a fault
+        let (found, reads) = checked("path-once-bad", 300, b"0,0,0,0,0,0,0\n0,0,0,0,0,0,0\n");
+        assert_eq!((found.len(), reads), (300, 1), "{:?}", found.first());
+        assert!(found.iter().all(|line| line.contains("path.csv, line 2: the time 0.000000000 s does not come after")), "{found:?}");
+    }
+
+    #[test]
+    fn a_file_without_a_point() {
+        let (found, _) = checked("path-empty", 1, b"");
+        assert!(found.len() == 1 && found[0].ends_with("path.csv: a path needs at least one point"), "{found:?}");
+    }
+
+    /// A file of half the largest size. The reader stops at the first point that is too much and says nothing of the bad line at the end.
+    #[test]
+    fn a_large_file_is_not_read_to_its_end() {
+        let mut text: String = (0..500_000).map(|k| format!("{k},0,0,0,0,0,0\n")).collect();
+        text.truncate(8 * 1024 * 1024);
+        text += "\nno point";
+        let (found, _) = checked("path-8mib", 1, text.as_bytes());
+        assert!(found.len() == 1 && found[0].ends_with("path.csv, line 100001: a path has at most 100000 points"), "{found:?}");
+    }
+
+    /// A line of Windows with as many bytes as a line may have. Its end is not one of them.
+    #[test]
+    fn the_longest_line_of_windows() {
+        let line = format!("{:<1024}\r\n", "0,0,0,0,0,0,0");
+        assert_eq!(checked("path-crlf", 1, line.as_bytes()).0, [""; 0]);
+    }
 
     #[test]
     fn only_a_small_text_inside_the_project_is_read() {
@@ -101,20 +159,14 @@ mod tests {
         let project = top.join("project");
         fs::write(top.join("secret"), "0,0,0,0,0,0,0\n").unwrap();
         fs::write(project.join("good.csv"), "0,0,0,0,0,0,0\r\n\r\n1,0,0,0,0,0,0").unwrap();
-        fs::write(project.join("no-ends.csv"), vec![b'1'; 5000]).unwrap();
-        fs::write(project.join("long.csv"), format!("0,0,0,0,0,0,0\n{}\n", "1".repeat(1025))).unwrap();
-        fs::write(project.join("just.csv"), "1".repeat(1024)).unwrap();
         fs::write(project.join("bytes.csv"), b"0,0\n1,\xff\n").unwrap();
         fs::write(project.join("large.csv"), "0,0,0,0,0,0,0\n".repeat(1_300_000)).unwrap();
         assert_eq!(text_of_path(&project, "./good.csv").unwrap(), "0,0,0,0,0,0,0\r\n\r\n1,0,0,0,0,0,0");
-        assert!(text_of_path(&project, "just.csv").is_ok());
         for (name, why) in [
             ("none.csv", "there is no file 'none.csv' in the folder of the project"),
             ("../secret", "'../secret' is outside the folder of the project, so it was not read"),
             ("/etc/passwd", "'/etc/passwd' is outside the folder of the project, so it was not read"),
             (".", "'.' cannot be used: it is not a normal file"),
-            ("no-ends.csv", "no-ends.csv, line 1: the line has 5000 bytes, and 1024 is the limit"),
-            ("long.csv", "long.csv, line 2: the line has 1025 bytes, and 1024 is the limit"),
             ("bytes.csv", "bytes.csv, line 2: this is no text in UTF-8"),
             ("large.csv", "'large.csv' cannot be used: the file is larger than 16 MiB, and that is the limit for a file of this kind"),
         ] {

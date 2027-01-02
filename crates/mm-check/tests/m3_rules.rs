@@ -151,7 +151,6 @@ fn c8_one_identifier_twice() {
 }
 
 #[test]
-#[ignore = "waits for W6: the reader of path files in mm-world"]
 fn c9_the_path_file() {
     check("c09", 2);
 }
