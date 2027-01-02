@@ -124,11 +124,13 @@ class AllOrNothing(unittest.TestCase):
             self.assertIn(name, self.err.getvalue())
 
     def test_a_cut_recording_is_named_and_nothing_is_counted(self):
-        (self.folder / "recordings/b.log").unlink()
-        path = self.folder / "recordings/a.log"
-        path.write_bytes(path.read_bytes()[:-20])
-        self.assertEqual(self.run_main(), (1, ""))
-        self.assertIn("a.log", self.err.getvalue())
+        for cut, gone in (("a", "b"), ("b", "a")):  # a wrong one weighs more than a missing one, in any order
+            self.setUp()
+            (self.folder / f"recordings/{gone}.log").unlink()
+            path = self.folder / f"recordings/{cut}.log"
+            path.write_bytes(path.read_bytes()[:-20])
+            self.assertEqual(self.run_main(), (1, ""))
+            self.assertIn(f"{cut}.log", self.err.getvalue())
 
     def test_recordings_in_which_nothing_can_be_counted(self):
         for file in self.files[1:]:
