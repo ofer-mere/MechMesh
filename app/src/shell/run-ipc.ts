@@ -1,7 +1,7 @@
 import { join } from 'node:path'
 import { app, BrowserWindow, dialog, type WebContents } from 'electron'
 import type { Speed } from '../shared/control.gen'
-import type { RunWish } from '../shared/run'
+import type { ActWish, RunWish } from '../shared/run'
 import { engineCommand } from './engine-client'
 import { findProgram, type Where } from './find-program'
 import { newRunFolder, projectChanged } from './run-folders'
@@ -50,6 +50,9 @@ export function joinRuns(answer: Answer, where: Where, appFolder: string): Runs 
   answer('run-watch', (_sender, link) => runs.watch(link as string))
   answer('run-unwatch', () => runs.unwatch())
   answer('run-next', () => runs.next())
+  answer('run-actions', (_sender, run) => runs.actions(run as number))
+  answer('run-act', (_sender, run, wish) => runs.act(run as number, wish as ActWish))
+  answer('run-results', (_sender, run) => runs.results(run as number))
   answer('run-end', () => runs.end())
   answer('run-changed', () => runs.changed())
 

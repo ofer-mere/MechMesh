@@ -16,6 +16,8 @@ import { Editing, UndoButtons } from './panel/Editing'
 import { onMenu } from './panel/panel-store'
 import { Start } from './Start'
 import { useStore } from './store'
+import { FaultMarks } from './faults/FaultMarks'
+import { Views } from './top/Views'
 
 export function App() {
   const { view, findings, close, choose, chosen, folder, first, busy, checkedAt, problem, checkAgain, dismiss } = useStore()
@@ -103,6 +105,7 @@ export function App() {
             <p>The checker could not read the project, so nobody knows which parts it has. Correct the mistake in the list on the left first.</p>
           </div>
         )}
+        <Views view={view} />
         <Card view={view} findings={findings.findings} />
         <Editing />
         {problem !== null && (
@@ -115,6 +118,7 @@ export function App() {
         )}
       </main>
       <BusyLinks />
+      <FaultMarks view={view} />
       <RunPanel />
     </div>
   )

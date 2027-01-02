@@ -1,10 +1,11 @@
 import { create } from 'zustand'
-import { leftOut, newest, type Entry, type LifeEvent, type RunSource, type RunUpdate, type Speed, type State, type TextEvent } from '../../shared/run'
+import { leftOut, newest, type Entry, type Happening, type LifeEvent, type RunSource, type RunUpdate, type Speed, type State, type TextEvent } from '../../shared/run'
 import type { Answer } from '../../shared/source'
+import { withChanges, type Changes } from '../faults/changes'
 import { useStore } from '../store'
 
 /** How much of the traffic of a link the page keeps. The recording holds everything. */
-const KEEP = { records: 200, letters: 1_000_000, texts: 200, lives: 200 }
+const KEEP = { records: 200, letters: 1_000_000, texts: 200, lives: 200, happened: 200 }
 
 async function ok<T>(answer: Promise<Answer<T>>): Promise<T> {
   const a = await answer
@@ -13,7 +14,7 @@ async function ok<T>(answer: Promise<Answer<T>>): Promise<T> {
 }
 
 /** The page's side of the wall. */
-const source: RunSource = {
+export const source: RunSource = {
   start: (wish) => ok(window.mechmesh.run.start(wish)),
   pause: () => ok(window.mechmesh.run.pause()),
   resume: () => ok(window.mechmesh.run.resume()),
@@ -23,6 +24,9 @@ const source: RunSource = {
   watch: (link) => ok(window.mechmesh.run.watch(link)),
   unwatch: () => ok(window.mechmesh.run.unwatch()),
   next: () => ok(window.mechmesh.run.next()),
+  actions: (run) => ok(window.mechmesh.run.actions(run)),
+  act: (run, wish) => ok(window.mechmesh.run.act(run, wish)),
+  results: (run) => ok(window.mechmesh.run.results(run)),
   end: () => ok(window.mechmesh.run.end()),
   changed: () => ok(window.mechmesh.run.changed()),
 }
@@ -33,6 +37,8 @@ interface Data {
   run: number | null
   /** The folder of the recording. */
   out: string | null
+  /** The paths of the bodies with their sentence, as one text. */
+  moves: string | null
   state: State | null
   problem: string | null
   /** The project is another one than the run has. */
@@ -40,6 +46,11 @@ interface Data {
   lives: LifeEvent[]
   texts: TextEvent[]
   textsLeftOut: number
+  /** What was changed in the run: the newest, and how many are not in the list. */
+  happened: Happening[]
+  happenedLeftOut: number
+  /** The newest change of each thing. */
+  changes: Changes
   /** The records of the watched link. */
   entries: Entry[]
   trafficProblem: string | null
@@ -55,7 +66,7 @@ interface RunState extends Data {
   dismiss: () => void
 }
 
-const NOTHING: Data = { engine: 'none', run: null, out: null, state: null, problem: null, changed: false, lives: [], texts: [], textsLeftOut: 0, entries: [], trafficProblem: null }
+const NOTHING: Data = { engine: 'none', run: null, out: null, moves: null, state: null, problem: null, changed: false, lives: [], texts: [], textsLeftOut: 0, happened: [], happenedLeftOut: 0, changes: new Map(), entries: [], trafficProblem: null }
 const sentence = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
 export const useRun = create<RunState>()((set, get) => {
@@ -73,6 +84,9 @@ export const useRun = create<RunState>()((set, get) => {
       ...(u.lives.length > 0 ? { lives: [...now.lives, ...u.lives].slice(0, KEEP.lives) } : {}),
       ...(u.texts.length > 0 || u.texts_left_out > 0
         ? { texts: [...now.texts, ...u.texts].slice(-KEEP.texts), textsLeftOut: now.textsLeftOut + u.texts_left_out + Math.max(0, now.texts.length + u.texts.length - KEEP.texts) }
+        : {}),
+      ...(u.happened.length > 0 || u.happened_left_out > 0
+        ? { happened: [...now.happened, ...u.happened].slice(-KEEP.happened), happenedLeftOut: now.happenedLeftOut + u.happened_left_out + Math.max(0, now.happened.length + u.happened.length - KEEP.happened), changes: withChanges(now.changes, u.happened) }
         : {}),
       ...(u.gone !== null ? { engine: 'none', problem: u.gone } : {}),
     })

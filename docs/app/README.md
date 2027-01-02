@@ -32,7 +32,9 @@ The first page offers **first run**, a small real project. Your own project fold
 - **Pause**, **Resume** and **Stop**. **Step**, while paused, works through the next moment at which something happens. The very first step often shows nothing: it is the start of the parts.
 - **Speed**: from 10000 times slower than real time to 1000 times faster, or as fast as possible. Below it stands the speed that was really reached.
 - **The bytes on a cable.** Choose a cable on the map. Under the map you see what was sent, as text and as hex, when it left and arrived, and which bytes were lost. The page shows the last 200 records. If records are missing in the list, it says how many; the recording holds all of them. On the map, a dashed line and a number show that bytes are on the way now.
-- **Anything else on a link.** Not everything that travels is bytes: it can be a frame, the level of a wire, or a request and its answer. The app shows each of these in one general way: the name of its kind, and every value in it with its name, as the engine gives them (times in nanoseconds, data in hex). Nothing is left out; a long value scrolls. It arrives or is lost as a whole. A kind that is added later is shown the same way. The app speaks contract number 1, with version 0 of the control interface. It does not yet show what was changed during a run, which parts are switched off, or the paths of bodies.
+- **Anything else on a link.** Not everything that travels is bytes: it can be a frame, the level of a wire, or a request and its answer. The app shows each of these in one general way: the name of its kind, and every value in it with its name, as the engine gives them (times in nanoseconds, data in hex). Nothing is left out; a long value scrolls. It arrives or is lost as a whole. A kind that is added later is shown the same way. The app speaks contract number 1, with version 0 of the control interface. Only what was sent and what arrived is listed: a full queue, something dropped or a link that went down shows in the numbers above the list and on the map.
+- **Three views**: **Map**, **Top view** and **Report**. See below.
+- **Faults and changes**: choose a part, a port or a link, and do something to it. See below.
 - **What the parts report**: their outputs, what they printed, and which part crashed and why.
 - **If the project brings code of its own**, a dialog of the system shows what would start and asks. The usual button is "Do not run".
 - **If you change the project during a run**, the app says that the run shows the project as it was.
@@ -44,6 +46,31 @@ The app keeps the recordings of the last ten runs in its own data folder. Point 
 What can run is limited: serial cables, simple parts, and parts in Python on Linux. For everything else the app shows the sentence of the program.
 
 For a run, the core library comes only from beside the program or from the repository, never from `MECHMESH_CORE`, because a run starts code.
+
+### Change something while it runs
+
+Choose a part, a port or a link on the map, or from the list **Change** under the map. Beside the traffic you see what can be done to it: cut a link, switch a part off, pull a plug, set a value. The engine says what is possible; the app has no list of its own. Under **for** you can say after which time it is undone, for example `2s`. Empty means that it stays.
+
+- If the engine refuses, its sentence stands below the button, and nothing has happened.
+- An action that this version of the app does not know is shown as text, without a button.
+- On the map, a thing that does not work has a sign in words and a broken line or border, not only a colour: **✕ does not work now**, **⏻ no power**, **⏏ pulled out at 2 s**, **✎ changed at 5 s**. A closed group says how many things inside do not work.
+- "Does not work now" and "no power" come from the state of the engine and hold now. "Changed at" and "pulled out at" are what was told at that moment. The engine does not tell the present value of a thing that was changed, so the app shows none.
+- A part that crashed keeps its sign until it is started again or switched off and on. **Switch on** alone starts nothing if the part still has power.
+- **What was changed** lists the changes of the scenario, of scripts and of your hand, the newest first. If some are missing in the list, it says how many.
+
+### The top view
+
+It shows the bodies from above: where they are, where their front points, their written paths, a scale, and a list with the numbers. North is up. Drag to move, use the wheel or the keys + and − for the size, and **Show everything** (key 0) to fit it to the window.
+
+The app computes no place. All of them come from the engine, and bodies follow written paths: they do not react to the drives. The sentence of the engine about this stays in sight in all three views and stands in the report.
+
+### The report
+
+When the run has ended, **Report** shows what came of it. At the top stands **What this run does not show**: computers that were replaced by a stand-in, tests that are invalid, what the parts and links do not model, what the engine notes about this run (for example that no data travels on a link), links that the test of all links could not break, and events that lay after the end. The results follow: parts that are gone, tests (failed ones first), what was changed, the links at the end, how realistic each part is, and how it was run.
+
+What you did by hand is there as lines for the project file. **Copy these lines** and put them under `events:` of a scenario.
+
+A run whose recording has no last line is called "not finished" and never counts as passed.
 
 ## What you see
 
@@ -71,7 +98,7 @@ npm start             # builds and opens the window
 npx electron . fixtures/team     # opens one example at once
 ```
 
-`bash scripts/check.sh` runs every check: lint, types, unit tests, and tests in the real window. On Linux without a screen: `xvfb-run -a bash scripts/check.sh`. Most tests use a stand-in for the program, `tests/stand-in/mechmesh.mjs`, which answers from the prepared examples. For runs it is `tests/stand-in/engine.mjs`. `tests/window/real.spec.ts` and `engine.spec.ts` use the real program: the one named by `MECHMESH_REAL_BIN`, or on Windows `.cache/bin/mechmesh.exe`. Without one they are skipped. On Linux the folder `python/` must lie beside that program, or the test of a part in Python fails. One of these tests makes the same calls to the stand-in and to the real engine and compares the answers.
+`bash scripts/check.sh` runs every check: lint, types, unit tests, and tests in the real window. On Linux without a screen: `xvfb-run -a bash scripts/check.sh`. Most tests use a stand-in for the program, `tests/stand-in/mechmesh.mjs`, which answers from the prepared examples. For runs it is `tests/stand-in/engine.mjs`, and for changes, bodies and reports `tests/stand-in/faults.mjs`. `tests/window/real.spec.ts` and `engine.spec.ts` use the real program: the one named by `MECHMESH_REAL_BIN`, or on Windows `.cache/bin/mechmesh.exe`. Without one they are skipped. On Linux the folder `python/` must lie beside that program, or the test of a part in Python fails. One of these tests makes the same calls to the stand-in and to the real engine and compares the answers.
 
 `tests/window/archive.spec.ts` needs an unpacked [archive for Linux](../development.md#the-archive-for-linux); `scripts/test-archive.sh` runs it.
 
@@ -83,9 +110,9 @@ Afterwards `git diff fixtures` shows what the program says differently now.
 | Folder | Content |
 |---|---|
 | `app/src/shared/` | `SystemSource`, the small interface between the app and the engine side, and the types of the data |
-| `app/src/shell/` | The Electron side: the window, the menu, its safety rules, `FixtureSource`, which reads the prepared examples, `ProgramSource`, which starts `mechmesh`, `edit-ipc.ts` with `history.ts`, which change a project and take steps back, and `runs.ts` with `engine-client.ts`, which run a project |
+| `app/src/shell/` | The Electron side: the window, the menu, its safety rules, `FixtureSource`, which reads the prepared examples, `ProgramSource`, which starts `mechmesh`, `edit-ipc.ts` with `history.ts`, which change a project and take steps back, and `runs.ts` with `engine-client.ts`, which run a project, with `offer.ts`, which lets only those changes through that the engine has offered |
 | `app/src/map/` | What is drawn where: boxes, areas and lines. Plain functions, no window needed |
-| `app/src/window/` | What you see, in React. `edit-store.ts` is the one way to change a project, `panel/` holds the inputs of the card, `run/` the controls and the traffic |
+| `app/src/window/` | What you see, in React. `edit-store.ts` is the one way to change a project, `panel/` holds the inputs of the card, `run/` the controls and the traffic, `faults/` the changes by a click and their signs on the map, `top/` the top view, `report/` the report |
 | `proto/` | The form of the data. See `proto/README.md` |
 
 The call to the program is `mechmesh view --core <library> <folder>`. It must print one JSON object, `{"view": …, "findings": …}`, in the two forms of `proto/`. For a run it is `mechmesh engine --core <library> <folder>`, one process for each run; every line that it writes is checked against `proto/control.schema.json`. The page asks for news, about ten times a second, so a slow page is never buried.
@@ -94,7 +121,7 @@ The call to the program is `mechmesh view --core <library> <folder>`. It must pr
 
 **Starting the program.** It is started without a shell, and the folder is one argument. It does not start in the folder of the project. The answer is checked against the schemas of `proto/` before anything is drawn. The page cannot name a folder itself: it can only open an example, a remembered folder, a folder chosen in the dialog of the system, or a dropped one.
 
-**Trust.** The page cannot say yes for you. No channel between the page and the shell can cause the call `trust` or pass on a line for the engine. A test tries every channel with every call. When the project or the window is closed, the engine is ended; if it does not end within two seconds, it is stopped.
+**Trust.** The page cannot say yes for you. No channel between the page and the shell can cause the call `trust` or pass on a line for the engine. A test tries every channel with every call. The page can ask for a change only if the engine has offered it for this run, and it can add only a value and a time; everything else is refused before it reaches the engine. When the project or the window is closed, the engine is ended; if it does not end within two seconds, it is stopped.
 
 **What can be changed.** The page never names a folder and never writes a file: it asks for operations on the project that is open, with the number of that opening, and `mechmesh edit` makes them. A project that lies in the `examples` folder beside the program, or in `examples/` of this repository, can be run and looked at but not changed. To change something, make a new project or open a copy of its folder.
 
@@ -148,6 +175,16 @@ Other tests: clicks on parts, ports, cables and bodies open the right card; the 
 
 While 10,000 records a second arrived for 30 seconds, the longest time between two pictures was 0.2 s, and the memory did not grow without end. The checks can fail here too: in 30 controls something was broken on purpose or taken away, and the tests failed each time. One of these was found only by an error that no test expected.
 
+**Changes by a click, top view and report.** Measured on 2 January 2027 on a Linux machine in the cloud (4 processors, virtual screen), **with a stand-in for the engine only**. The stand-in repeats what it is told; it does not show that a real engine does the same.
+
+| Check | Result |
+|---|---|
+| Tests of these views in the window | 20 of 20 |
+| All tests of the app, with the stand-ins and with the real program | 477 unit tests and 126 tests in the window pass. The test of the archive is skipped, because it needs an unpacked archive |
+| 200 bodies, ten states a second, for 5 s | every state was drawn; time between two pictures: middle 17 ms, longest 33 ms; a click on Pause took less than 0.1 s. While other tests ran beside it: longest 117 ms, and 0.2 s for the click |
+| A report with 10,000 tests | on the screen 0.2 s after the end; each thousand more took at most 0.6 s |
+| Controls: something broken on purpose in 30 ways | a test failed each time |
+
 **Drawing and changing.** Measured on 27 December 2026, on Windows 10 only.
 
 | Check | Result |
@@ -173,6 +210,8 @@ Before 27 December the map of 2,000 parts took more than two minutes: 122 s of t
 
 Not proven:
 
+- **Changes, top view and report with the real engine.** The `mechmesh` program does not answer these calls yet. Until it does, the app says under the run that nothing can be changed by a click, and that there is no report.
+- **These three on Windows**, and with a graphics card instead of a virtual screen.
 - **Drawing by a person.** Nobody has tried to draw a project who did not build the app.
 - **Runs on a real project.** Only the small examples were run in the window.
 - **An engine that hangs while the app is killed from outside.** On Linux nobody would stop that engine.

@@ -2,6 +2,7 @@ import { useState } from 'react'
 import type { SystemView } from '../../shared/system-view.gen'
 import './run.css'
 import { useRun } from './run-store'
+import { ViewSwitch } from '../top/ViewSwitch'
 import { duration, measured, moment, PHASE, REAL_TIME, SPEEDS, speedWords, verdictWords } from './words'
 import { visible } from '../../map/visible'
 
@@ -28,7 +29,7 @@ export function RunBar({ view, example }: { view: SystemView; example: boolean }
 
   return (
     <section className="run-bar" aria-label="Run">
-      {view.scenarios.length > 1 && (
+      {view.scenarios.length > 0 && (
         <label>
           Scenario{' '}
           <select value={chosen} disabled={isGoing} onChange={(e) => { setScenario(e.target.value) }}>
@@ -80,6 +81,7 @@ export function RunBar({ view, example }: { view: SystemView; example: boolean }
         {visible(words)}
         {state?.phase === 'ended' && `. ${visible(verdictWords(state))}`}
       </strong>
+      <ViewSwitch />
       {changed && state !== null && <p className="changed">The project has changed since this run started. The run shows the project as it was.</p>}
     </section>
   )

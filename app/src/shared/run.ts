@@ -1,4 +1,4 @@
-import type { LifeEvent, Speed, State, TextEvent, Traffic } from './control.gen'
+import type { Acted, Happened, LifeEvent, Speed, State, TextEvent, Traffic, WrittenEvent } from './control.gen'
 import type { Answer } from './source'
 
 /** What the page wants of a run. The folder of the project and the folder of the recording are the shell's own. */
@@ -10,6 +10,21 @@ export interface RunWish {
   /** true: wait before the first instant. */
   paused: boolean
 }
+
+/**
+ * What a person wants to do to a thing of the run. `event` is one of those that the engine offered in its form actions-1,
+ * unchanged; the shell refuses any other. So nobody can send an event of their own through this channel.
+ */
+export interface ActWish {
+  event: WrittenEvent
+  /** What was typed for the value. Given exactly when the action wants one. */
+  to?: string
+  /** After this time it is undone. Only for an action that can last. */
+  for?: string
+}
+
+/** One thing that was changed in the run, by the scenario, a script or a hand. */
+export type Happening = Happened['events'][number]
 
 /** One record of a link: something was sent, or it arrived. */
 export type LinkRecord = Traffic['records'][number]
@@ -55,6 +70,9 @@ export interface RunUpdate {
   state: State | null
   traffic: { link: string; entries: Entry[] } | null
   lives: LifeEvent[]
+  happened: Happening[]
+  /** How many changes were left out. */
+  happened_left_out: number
   texts: TextEvent[]
   /** How many printed texts were left out. */
   texts_left_out: number
@@ -66,6 +84,11 @@ export interface Started {
   run: number
   /** Where the recording is written. */
   out: string
+  /**
+   * The paths of the bodies with their sentence: the form Started of proto/control.schema.json as one text, because
+   * copying many small lists to the page is slow. null: no body follows a written path.
+   */
+  moves: string | null
 }
 
 /**
@@ -86,6 +109,13 @@ export interface RunSource {
   unwatch(): Promise<null>
   /** Answers when there is news, at most ten times in a second. null: another question took the place of this one. */
   next(): Promise<RunUpdate | null>
+  // The next three take the number of the run that the page shows, so that a late click never reaches another run.
+  /** What can be done to each thing: the form actions-1 as one text. */
+  actions(run: number): Promise<string>
+  /** Does one of these actions. The answer is the moment at which it takes effect, or a sentence that says why not. */
+  act(run: number, wish: ActWish): Promise<Acted>
+  /** What came of the run: the form report-1 as one text. An error before the run has ended. */
+  results(run: number): Promise<string>
   /** Ends the engine. The run is over, whatever state it is in. */
   end(): Promise<null>
   /** Has a file of the project changed since the run started? */

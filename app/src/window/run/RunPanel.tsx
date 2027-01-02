@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef } from 'react'
+import { Faults } from '../faults/Faults'
 import { useStore } from '../store'
 import { notShown, useRun } from './run-store'
 import { rowsOf, type Arrival, type Row } from './traffic'
@@ -75,6 +76,7 @@ function Traffic() {
           </small>
         )}
       </h2>
+      <p className="hint">Only what was sent and what arrived is listed. A full queue, something dropped, or a link that went down shows in the numbers above and on the map.</p>
       {trafficProblem !== null && <p role="alert">{visible(trafficProblem)}</p>}
       {missing > 0 && (
         <p className="missing">
@@ -174,6 +176,7 @@ export function RunPanel() {
       {hasPanel && (
         <div className="run-panel">
           <Traffic />
+          <Faults />
           <Parts />
         </div>
       )}
