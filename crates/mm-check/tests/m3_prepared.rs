@@ -193,7 +193,6 @@ mod product {
     use super::*;
 
     #[test]
-    #[ignore = "waits for W7b"]
     fn the_order_of_one_instant() {
         let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join("m3_one_instant");
         std::fs::create_dir_all(&folder).unwrap();

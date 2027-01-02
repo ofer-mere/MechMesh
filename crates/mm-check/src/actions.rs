@@ -5,7 +5,7 @@
 use crate::Checker;
 use crate::events::{never_right, not_built_condition};
 use crate::in_run::InRun;
-use crate::prepared::{Prepared, order_of};
+use crate::prepared::Prepared;
 use crate::system::Checked;
 use crate::view::as_text;
 use mm_contract::{Line, LinkSpec, PartSpec, Target, Value, Verb, WrittenEvent};
@@ -206,7 +206,7 @@ impl InRun<'_> {
             };
             let key = key.clone();
             let usual = written.map(as_text).or_else(|| self.nothing_in_words(type_));
-            let (path, _, _) = order_of(&Verb::Set { on, to: Value::Switch(false) });
+            let path = Verb::Set { on, to: Value::Switch(false) }.name();
             if let Some(usual) = usual {
                 out.entry(thing).or_default().push(Change { path, key, usual });
             }

@@ -7,8 +7,7 @@ use crate::paths::{Target as Path, What};
 use crate::system::Checked;
 use crate::wording::names;
 use mm_contract::{
-    Asked, BodySpec, By, Compare, How, Line, LinkSpec, Looked, Moves, Must, PartSpec, PathPoint, PortName, Pose, Present, Sender, System, Target, TestSpec, Unit, Value, Verb,
-    Whole,
+    Asked, BodySpec, By, Compare, How, Line, LinkSpec, Looked, Moves, Must, PartSpec, PathPoint, PortName, Pose, Present, System, Target, TestSpec, Unit, Value, Whole,
 };
 use mm_types::units::split_number;
 use mm_types::{Decimal, LONGEST_RUN, Map, Seed, Time, Value as Written};
@@ -156,7 +155,7 @@ impl<'w> InRun<'w> {
             }
             out.extend(meant.asked);
         }
-        out.sort_by_cached_key(|asked| (asked.at, order_of(&asked.verb)));
+        out.sort_by_cached_key(|asked| (asked.at, asked.verb.order()));
         out
     }
 
@@ -405,34 +404,4 @@ fn nothing(checker: &Checker, type_: &str) -> Option<Value> {
         _ if type_ == "number" || checker.units.is_quantity(type_) => Some(Value::Decimal(Decimal::ZERO.into())),
         _ => None,
     }
-}
-
-/// The name of what an event changes, the word of its verb, and the sender for which the value counts: one for all comes first.
-pub(crate) fn order_of(verb: &Verb) -> (String, &'static str, Option<String>) {
-    let (name, word) = match verb {
-        Verb::Set { on, .. } => {
-            let (name, from) = match on {
-                Target::Link { link, key, from } => (format!("{link}.{key}"), from.as_ref()),
-                Target::Setting { part, key } | Target::Fault { part, key } => (format!("{part}.{key}"), None),
-                Target::Port { port, key } => (format!("{port}.{key}"), None),
-                _ => (String::new(), None),
-            };
-            let from = from.map(|from| match from {
-                Sender::Port(port) => port.to_string(),
-                Sender::Side(side) => side.clone(),
-                _ => String::new(),
-            });
-            return (name, "set", from);
-        }
-        Verb::Cut { link } => (link.clone(), "cut"),
-        Verb::Restore { link } => (link.clone(), "restore"),
-        Verb::PowerOff { part } => (part.clone(), "power_off"),
-        Verb::PowerOn { part } => (part.clone(), "power_on"),
-        Verb::Restart { part } => (part.clone(), "restart"),
-        Verb::Unplug { port } => (port.to_string(), "unplug"),
-        Verb::PlugIn { port } => (port.to_string(), "plug_in"),
-        Verb::Note { text } => (text.clone(), "note"),
-        _ => (String::new(), ""),
-    };
-    (name, word, None)
 }

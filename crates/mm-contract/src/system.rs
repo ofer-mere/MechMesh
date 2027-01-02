@@ -30,7 +30,7 @@ pub struct System {
     /// What the project file or the generated scenario asks for, with full names and always with a moment. The order: by moment, then by the
     /// full name of the thing that is changed (`can.disturbed`, `left.can.answer_delay`; for a cut the link, for power the part, for a plug the
     /// port, for a note its text), then by the word of the verb, then by the sender for which a value counts: one for all senders first, then by
-    /// its name. The engine does not read this list: its events come from an [`EventSource`](crate::EventSource) that was made from it. What a script or
+    /// its name ([`Verb::order`](crate::Verb::order)). The engine does not read this list: its events come from an [`EventSource`](crate::EventSource) that was made from it. What a script or
     /// a person asks for during the run is not here, but in the `asked` records.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub events: Vec<Asked>,
