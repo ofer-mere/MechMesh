@@ -9,6 +9,7 @@
 //!   each attempt, S + 20 bits), or when no listener is left, also by a cut or by the plug of the sender. That takes the same time, because then the
 //!   sender misses the acknowledge. So does a frame whose sender loses its power in the middle, and that one is lost.
 //!   A frame that never arrives was dropped in its port.
+//! - **`resent`** counts each attempt that begins again, whatever made the one before it fail. An attempt that only waits is not counted.
 //! - **Listeners** are the ports with the same bit rate whose plug is inside and that have power. A frame begins only if there is one. One that
 //!   goes away in the middle has a lost arrival if another one has taken the frame, also if it is back before the end: nobody can take a frame
 //!   without its beginning. Who listens is fixed when the frame begins: a port that comes after that gets nothing, also before the first bit can
@@ -362,6 +363,7 @@ impl Link for Bus {
         let n = first.n;
         let Some(place) = self.waiting.iter().position(|f| f.n == n) else { return };
         let frame = self.waiting.remove(place);
+        self.resent += u64::from(frame.attempt > 0);
 
         let to: Vec<usize> = self.listeners(frame.from, t).collect();
         let node = &mut self.nodes[frame.from];
@@ -388,7 +390,6 @@ impl Link for Bus {
     fn deliver(&mut self, t: Time, out: &mut Vec<Delivery>) {
         let Some(wire) = self.wire.take_if(|w| w.next() == t) else { return };
         if wire.damaged && !wire.broken {
-            self.resent += 1;
             return self.again(wire.frame);
         }
         let late = |moment: Time| moment.after(self.smallest).unwrap_or(Time::MAX);
@@ -555,6 +556,103 @@ mod tests {
         assert_eq!(away(92_000), (vec![], 1, 0));
         // In the middle: lost with an arrival that says so
         assert_eq!(away(50_000), (vec!["98000 b.can lost".into()], 1, 0));
+    }
+
+    /// 35 bits with the stuff bits at 1 Mbit/s, and 5 us along the wires: the last bit leaves at 45,000 and the frame arrives at 49,000.
+    fn long_way(list: Vec<(u64, Do)>) -> (Vec<String>, u64, u64) {
+        let can = || PortSpec::new("can", true, Some(Line::Can(CanLine::new(BitRate::new(1_000_000).unwrap(), number(10)))));
+        let set_up = |spec: &mut LinkSpec| (spec.sends_again, spec.smallest_delay_ns) = (true, 5000_u32.into());
+        let mut link = make("can-bus", set_up, &[("a.can", can()), ("b.can", can())]);
+        let lines = play(&mut *link, [(0, frame("a.can", 0x123))].into_iter().chain(list).collect(), |_| None, SECOND);
+        (lines, link.counters().delivered.get(), link.counters().lost.get())
+    }
+
+    /// The sender is gone in the middle, back behind the last bit, and gone again: the frame stays broken.
+    #[test]
+    fn a_broken_frame_stays_broken_when_its_sender_dies_again() {
+        let off_on_off = vec![(20_000, power("a.can", false)), (46_000, power("a.can", true)), (48_000, power("a.can", false))];
+        assert_eq!(long_way(off_on_off), (vec!["49000 b.can lost".into()], 0, 1));
+    }
+
+    /// In the very instant in which the last bit leaves, the sender is still in the middle. One nanosecond later the frame is whole.
+    #[test]
+    fn the_sender_loses_its_power_as_the_last_bit_leaves() {
+        assert_eq!(long_way(vec![(45_000, power("a.can", false))]), (vec!["49000 b.can lost".into()], 0, 1));
+        assert_eq!(long_way(vec![(45_001, power("a.can", false))]), (vec!["49000 b.can 123".into()], 1, 0));
+    }
+
+    /// A bus that also counts what anybody can count in the recording: each `tx` with an `attempt` of 1 or higher.
+    struct Counted<'a>(Box<dyn Link>, &'a mut u64);
+
+    impl Link for Counted<'_> {
+        fn facts(&self) -> LinkFacts {
+            self.0.facts()
+        }
+        fn offer(&mut self, at: Time, from: &PortName, item: &Offer) -> Result<(), LinkError> {
+            self.0.offer(at, from, item)
+        }
+        fn decide(&mut self, t: Time, out: &mut Vec<Sent>) {
+            self.0.decide(t, out);
+            *self.1 += out.iter().filter(|sent| sent.attempt > 0).count() as u64;
+        }
+        fn next(&self) -> Option<Time> {
+            self.0.next()
+        }
+        fn deliver(&mut self, t: Time, out: &mut Vec<Delivery>) {
+            self.0.deliver(t, out);
+        }
+        fn report(&mut self, t: Time, out: &mut Vec<Report>) {
+            self.0.report(t, out);
+        }
+        fn drops(&mut self, t: Time, out: &mut Vec<Dropped>) {
+            self.0.drops(t, out);
+        }
+        fn counters(&self) -> Counters {
+            self.0.counters()
+        }
+        fn change(&mut self, t: Time, change: &LinkChange) -> Result<(), ChangeError> {
+            self.0.change(t, change)
+        }
+        fn outputs(&self, t: Time, out: &mut BTreeMap<String, Value>) {
+            self.0.outputs(t, out);
+        }
+    }
+
+    /// Offers, noise, cuts, plugs and power in any order: at the end `resent` is what the recording shows.
+    #[test]
+    fn resent_is_the_number_of_attempts_that_began_again() {
+        const PORTS: [&str; 3] = ["a.can", "b.can", "c.can"];
+        let mut all = 0;
+        for run in 0..2000_u64 {
+            let mut state = run;
+            let mut below = move |n: u64| {
+                state = state.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
+                (state >> 33) % n
+            };
+            let mut at = 0;
+            let list = (0..30)
+                .map(|_| {
+                    at += below(60_000);
+                    let port = PORTS[below(3) as usize];
+                    let what = match below(8) {
+                        0..=2 => frame(port, 0x100 + below(3) as u32),
+                        3 => set("disturbed", Value::Decimal(Decimal::new(below(3) as i64 * 5, 1).into())),
+                        4 => Do::Change(if below(3) == 0 { LinkChange::Cut } else { LinkChange::Restore }),
+                        5 => plug(port, below(3) > 0),
+                        _ => power(port, below(3) > 0),
+                    };
+                    (at, what)
+                })
+                .collect();
+            let mut counted = 0;
+            let mut link = Counted(bus(&PORTS), &mut counted);
+            play(&mut link, list, |_| None, at + 2_000_000);
+            let mut out = BTreeMap::new();
+            link.outputs(Time::new(at + 2_000_000).unwrap(), &mut out);
+            assert_eq!(out["resent"], common::whole(*link.1), "run {run}");
+            all += counted;
+        }
+        assert!(all > 1000, "only {all} attempts began again, so these runs show too little");
     }
 
     /// An attempt that nobody took counts in the load with all of its 55 bits, and the next one with 48.

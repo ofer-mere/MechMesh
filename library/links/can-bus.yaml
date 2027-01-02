@@ -17,7 +17,7 @@ faults:
   disturbed: { type: ratio, help: Share of frames that are damaged and sent again }
 outputs:
   load: { type: ratio, help: Share of time the bus is busy }
-  resent: { type: whole }
+  resent: { type: whole, help: "How often sending a frame began again, whatever made the attempt before it fail" }
 default_way: model
 ways:
   model:

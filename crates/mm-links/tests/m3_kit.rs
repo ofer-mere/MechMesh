@@ -401,6 +401,48 @@ pub fn takes_the_common_changes(plan: &Plan, name: &str) {
 
 // ---- Right and wrong links -------------------------------------------------------------------------------------------------------------
 
+/// A link that hears of a change only after the arrivals of its instant. "A change by a scenario takes effect in step 1, before links deliver."
+pub struct ChangesLast(pub Box<dyn Link>, pub Vec<LinkChange>);
+
+impl Link for ChangesLast {
+    fn facts(&self) -> LinkFacts {
+        self.0.facts()
+    }
+    fn offer(&mut self, at: Time, from: &PortName, item: &Offer) -> Result<(), LinkError> {
+        self.0.offer(at, from, item)
+    }
+    fn decide(&mut self, t: Time, out: &mut Vec<Sent>) {
+        self.0.decide(t, out);
+    }
+    fn next(&self) -> Option<Time> {
+        self.0.next()
+    }
+    fn deliver(&mut self, t: Time, out: &mut Vec<Delivery>) {
+        self.0.deliver(t, out);
+        self.1.drain(..).for_each(|change| self.0.change(t, &change).unwrap());
+    }
+    fn counters(&self) -> Counters {
+        self.0.counters()
+    }
+    fn change(&mut self, _: Time, change: &LinkChange) -> Result<(), ChangeError> {
+        self.0.can_change(change)?;
+        self.1.push(change.clone());
+        Ok(())
+    }
+    fn can_change(&self, change: &LinkChange) -> Result<(), ChangeError> {
+        self.0.can_change(change)
+    }
+    fn report(&mut self, t: Time, out: &mut Vec<Report>) {
+        self.0.report(t, out);
+    }
+    fn drops(&mut self, t: Time, out: &mut Vec<Dropped>) {
+        self.0.drops(t, out);
+    }
+    fn outputs(&self, t: Time, out: &mut BTreeMap<String, Value>) {
+        self.0.outputs(t, out);
+    }
+}
+
 /// `right` passes every check, each of `wrong` fails at least the checks that are named for it, and no check is without a wrong link that fails it.
 pub fn try_checks(checks: &[(&'static str, Check)], right: Make, wrong: &[(&str, Make, &[&str])]) {
     let failed: Vec<_> = checks.iter().filter(|(_, check)| catch_unwind(AssertUnwindSafe(|| check(right))).is_err()).map(|(name, _)| name).collect();
