@@ -330,7 +330,8 @@ fn the_asker_goes_away(make: Make) {
 }
 
 /// What changes in the instant in which a request would end, 387,500, comes before the end: an asker that goes away then hears no answer, and a device that goes
-/// away, a cut or `stuck` still makes the request end as `DeviceSilent`. One nanosecond later the answer has arrived, and it stays.
+/// away, a cut or `stuck` still makes the request end as `DeviceSilent`. The asker is told one smallest delay later, at 388,500: "a report about something that
+/// was changed at `t` comes at `t` + the smallest delay or later". One nanosecond after the end the answer has arrived, and it stays.
 fn the_instant_in_which_a_request_ends(make: Make) {
     let run = |change| bus(make).run_with(&[offer(0, "a.i2c", w1r14(1, 0x40)), change], &willing, S);
     let answered = (vec![format!("387500 answers 1 ok:{ZEROS}")], (1, 0, 0));
@@ -343,7 +344,7 @@ fn the_instant_in_which_a_request_ends(make: Make) {
         }
         for change in [plug(at, "low.i2c", false), power(at, "low.i2c", false), cut(at), set(at, "stuck", Value::Switch(true))] {
             let said = run(change.clone());
-            let silent = (vec!["387500 says answers 1 device_silent".to_string()], (0, 1, 0));
+            let silent = (vec!["388500 says answers 1 device_silent".to_string()], (0, 1, 0));
             assert_eq!((said.heard("a.i2c"), said.end()), if good { answered.clone() } else { silent }, "{change:?}");
         }
         // Pulled in that instant, the request had not ended, and the port is busy for 27,500 more. Pulled later, the port is free
@@ -589,6 +590,7 @@ enum Wrong {
     SecondIsQueueFull,
     ForgetsWhoAsksAtTheEnd,
     ChangesLast,
+    TellsInTheInstant,
 }
 
 struct End {
@@ -622,6 +624,8 @@ struct Runs {
     answer: Option<(u64, OfferedResponse)>,
     silent: bool,
     stuck: bool,
+    /// When a change last made it silent
+    changed: Option<u64>,
 }
 
 struct Bus {
@@ -787,6 +791,7 @@ impl Link for Bus {
             answer: None,
             silent: false,
             stuck,
+            changed: None,
             ask,
         };
         if self.wrong == Wrong::AskedAtTheEnd {
@@ -844,7 +849,9 @@ impl Link for Bus {
             _ if self.wrong == Wrong::NoAddressForSilent => Status::NoAddress,
             _ => Status::DeviceSilent,
         };
-        self.say(t.ns(), &runs.ask, status);
+        // What is said about a change of this instant comes one smallest delay later
+        let late = runs.changed == Some(t.ns()) && self.wrong != Wrong::TellsInTheInstant;
+        self.say(t.ns() + if late { 1000 } else { 0 }, &runs.ask, status);
     }
     fn counters(&self) -> Counters {
         Counters::new(count(self.delivered), count(self.lost), count(self.offered - self.delivered - self.lost)).unwrap()
@@ -859,7 +866,7 @@ impl Link for Bus {
             LinkChange::Cut => {
                 self.cut = true;
                 if let Some(runs) = self.runs.as_mut().filter(|_| self.wrong != Wrong::DeadCut) {
-                    (runs.silent, runs.stuck) = (true, self.wrong == Wrong::CutIsStuck);
+                    (runs.silent, runs.stuck, runs.changed) = (true, self.wrong == Wrong::CutIsStuck, Some(t.ns()));
                 }
                 None
             }
@@ -870,7 +877,7 @@ impl Link for Bus {
             LinkChange::Set { value: Value::Switch(stuck), .. } => {
                 self.stuck = *stuck;
                 if let Some(runs) = self.runs.as_mut().filter(|_| *stuck && self.wrong != Wrong::StuckOnlyLater) {
-                    runs.silent = true;
+                    (runs.silent, runs.changed) = (true, Some(t.ns()));
                 }
                 None
             }
@@ -903,7 +910,7 @@ impl Link for Bus {
         };
         let Some((i, why)) = gone else { return Ok(()) };
         if let Some(runs) = self.runs.as_mut().filter(|r| r.device == Some(i)) {
-            runs.silent = true;
+            (runs.silent, runs.changed) = (true, Some(t.ns()));
         }
         if self.wrong == Wrong::ForgetsWhatItOwes {
             self.reports.retain(|r| r.1.to != self.ends[i].name);
@@ -996,6 +1003,7 @@ fn every_check_can_be_passed_and_finds_its_wrong_bus() {
         BusUntilTheWholeEnd: the_bus_is_free_when_the_asker_is_gone, a_port_is_busy_after_a_pull, a_restart_frees_the_port;
         SecondIsQueueFull: what_does_not_make_a_port_busy;
         ForgetsWhoAsksAtTheEnd: asked_in_the_instant_of_an_end;
+        TellsInTheInstant: the_instant_in_which_a_request_ends;
         ChangesLast: the_instant_in_which_a_request_ends, the_instant_in_which_a_question_is_understood;
     ];
     try_checks(CHECKS, &|s, e, _| wrong_bus(Wrong::Nothing, s, e), wrong);
