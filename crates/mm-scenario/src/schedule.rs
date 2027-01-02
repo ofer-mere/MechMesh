@@ -1,5 +1,5 @@
 use crate::number::{Exact, at, seconds};
-use mm_contract::{Asked, AskedRecord, By, ChangeError, Event, EventSource, Phase, PortName, Present, Sender, Target, Value, Verb, order_of, overlap};
+use mm_contract::{Asked, AskedRecord, By, ChangeError, Event, EventSource, Phase, PortName, Present, Sender, Target, Value, Verb, overlap};
 use mm_types::{Count, Time};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
@@ -114,14 +114,9 @@ impl Thing {
     }
 }
 
-/// The full name of what it changes; for a note its text.
-fn name(verb: &Verb) -> String {
-    order_of(verb).0
-}
-
 /// What it changes, for a sentence.
 fn in_words(verb: &Verb) -> String {
-    let name = name(verb);
+    let name = verb.name();
     match Thing::of(verb) {
         Some((Thing::Cut(_), _)) => format!("the cut of {name}"),
         Some((Thing::Power(_), _)) => format!("the power of {name}"),
@@ -189,7 +184,7 @@ impl Schedule {
         for event in &events {
             schedule.makes_sense(event).map_err(BadSchedule)?;
             if event.at.is_none() {
-                return Err(BadSchedule(format!("an event for {} has no moment", name(&event.verb))));
+                return Err(BadSchedule(format!("an event for {} has no moment", event.verb.name())));
             }
         }
         if let Some((earlier, later)) = overlap(&events) {
@@ -207,18 +202,18 @@ impl Schedule {
 
     /// What is wrong with this event, whatever the others are.
     fn makes_sense(&self, event: &Asked) -> Result<(), String> {
-        let what = name(&event.verb);
+        let what = event.verb.name();
         if let Verb::Set { on, to } = &event.verb {
             let value = self.value(on).ok_or_else(|| format!("there is no {what} that can be set"))?;
             if event.over.is_some() && (Exact::of(&value).is_none() || Exact::of(to).is_none()) {
                 return Err(format!("{what} is no number, so it cannot change step by step with 'over'"));
             }
         } else if event.over.is_some() {
-            return Err(format!("'over' belongs to 'set', not to '{}'", order_of(&event.verb).1));
+            return Err(format!("'over' belongs to 'set', not to '{}'", event.verb.word()));
         }
         // The project file has `for` with these four only
         if event.lasts.is_some() && !matches!(event.verb, Verb::Set { .. } | Verb::Cut { .. } | Verb::PowerOff { .. } | Verb::Unplug { .. }) {
-            return Err(format!("'for' has no meaning with '{}'", order_of(&event.verb).1));
+            return Err(format!("'for' has no meaning with '{}'", event.verb.word()));
         }
         for (key, time) in [("for", event.lasts), ("over", event.over)] {
             if time == Some(Time::ZERO) {
@@ -270,7 +265,7 @@ impl Schedule {
                     let own = values.into_iter().flatten().filter(|(from, _)| from.is_some());
                     undo.extend(own.map(|(from, value)| back(Target::Link { link: link.clone(), key: key.clone(), from: from.clone() }, value.clone(), false)));
                     // The one for all comes first, or it would take the others away again
-                    undo.sort_by_cached_key(|back| order_of(&back.verb));
+                    undo.sort_by_cached_key(|back| back.verb.order());
                 }
                 return undo;
             }
@@ -369,14 +364,14 @@ impl EventSource for Schedule {
                 step => others.push(step),
             }
         }
-        begins.sort_by_cached_key(|number| (order_of(&self.asked[*number].verb), *number));
+        begins.sort_by_cached_key(|number| (self.asked[*number].verb.order(), *number));
         for number in begins {
             self.numbers[number] = self.next_number;
             self.next_number = self.next_number.plus(1).unwrap_or(Count::MAX);
             asked.push(AskedRecord::new(t, self.numbers[number], self.asked[number].clone()));
             others.push(Will::Begin(number));
         }
-        let place = |number: usize| (name(&self.asked[number].verb), self.numbers[number]);
+        let place = |number: usize| (self.asked[number].verb.name(), self.numbers[number]);
         undos.sort_by_cached_key(|(number, _)| place(*number));
         others.sort_by_cached_key(|will| match will {
             Will::Begin(number) | Will::Step(number, ..) | Will::Undo(number, _) => place(*number),

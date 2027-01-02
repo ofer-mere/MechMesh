@@ -232,10 +232,16 @@ fn the_list_of_a_stand_in_names_an_address_and_not_a_part() {
         "components:
   a: { type: lib/host, stand_in: { one: { port: e, every: 10ms, from: 5ms, ethernet: { to: b.e, type: 0x88B5, data: \"01 02\" } } } }
   b: { type: lib/socket }
+  c: { type: lib/host, stand_in: { one: { port: e, every: 10ms, ethernet: { to: a.e, type: 0x88B5, data: \"01\" } } } }
 links: { l: { cable: lib/cord, ports: [a.e, b.e] } }",
     );
-    let Some(Payload::StandIn { entries }) = &p.system.parts[0].payload else { panic!() };
-    let StandInDoes::Ethernet { frame } = &entries["one"].does else { panic!() };
+    let frame = |part: usize| {
+        let Some(Payload::StandIn { entries }) = &p.system.parts[part].payload else { panic!() };
+        let StandInDoes::Ethernet { frame } = &entries["one"].does else { panic!() };
+        frame.clone()
+    };
+    assert_eq!(frame(2).data[..6], frame(0).data[6..12], "an address that was made from the name of the port");
+    let frame = frame(0);
     assert_eq!(frame.data[..6], [2, 0, 0, 0, 0, 0x0a], "the address of b.e");
     assert_eq!(frame.data[6..12], [2, 0xfd, 0xac, 0x86, 0xd2, 0x46], "its own");
     assert!(p.system.parts[1].payload.is_none());

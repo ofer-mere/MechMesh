@@ -1,7 +1,6 @@
 //! What the rule tests in `tests/` do not ask. The names are invented, as there.
 
 use crate::*;
-use mm_contract::order_of;
 use mm_contract::*;
 use mm_types::{Count, ExactDecimal, LONGEST_RUN, Seed, Time};
 use std::collections::BTreeMap;
@@ -136,7 +135,7 @@ fn what_a_person_did_goes_into_the_file() {
         for asked in &mut all {
             asked.by = By::Scenario;
         }
-        all.sort_by_key(|asked| (asked.at, order_of(&asked.verb)));
+        all.sort_by_key(|asked| (asked.at, asked.verb.order()));
         let (mut records_of_file, mut events_of_file) = (vec![], vec![]);
         go(&mut schedule(all, end), end, &mut records_of_file, &mut events_of_file);
         records.iter_mut().for_each(|record| record.by = By::Scenario);

@@ -142,3 +142,35 @@ fn a_request_that_nobody_answers_ends_all_the_same() {
     assert_eq!(Line::I2c(I2cLine::target(5)).unanswered(), None);
     assert_eq!(Line::Can(CanLine::new(BitRate::new(500_000).unwrap(), Count::from(1))).unanswered(), None);
 }
+
+/// Every verb in the order of its events inside one instant. The word is the one of the data form, so a new verb cannot get a wrong one.
+#[test]
+fn the_order_inside_one_instant() {
+    let set = |on: serde_json::Value| json!({"set": {"on": on, "to": {"switch": true}}});
+    let link = |from: serde_json::Value| set(json!({"link": {"link": "c", "key": "delay", "from": from}}));
+    let right = [
+        json!({"cut": {"link": "c"}}),
+        json!({"note": {"text": "c"}}),
+        json!({"power_off": {"part": "c"}}),
+        json!({"power_on": {"part": "c"}}),
+        json!({"restart": {"part": "c"}}),
+        json!({"restore": {"link": "c"}}),
+        json!({"plug_in": {"port": "c.a"}}),
+        json!({"unplug": {"port": "c.a"}}),
+        set(json!({"port": {"port": "c.a", "key": "answer_delay"}})),
+        set(json!({"setting": {"part": "c", "key": "best"}})),
+        set(json!({"link": {"link": "c", "key": "delay"}})),
+        link(json!({"port": "p.b"})),
+        link(json!({"port": "p2.a"})),
+        link(json!({"side": "q"})),
+        set(json!({"fault": {"part": "c", "key": "hot"}})),
+    ];
+    let verbs: Vec<Verb> = right.iter().map(|verb| serde_json::from_value(verb.clone()).unwrap()).collect();
+    for (verb, written) in verbs.iter().zip(&right) {
+        assert_eq!([verb.word()], written.as_object().unwrap().keys().collect::<Vec<_>>()[..]);
+    }
+    let mut sorted: Vec<Verb> = verbs.iter().rev().cloned().collect();
+    sorted.sort_by_cached_key(Verb::order);
+    assert_eq!(sorted, verbs);
+    assert_eq!(verbs[8].name(), "c.a.answer_delay");
+}
