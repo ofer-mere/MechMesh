@@ -379,6 +379,17 @@ fn the_plug_of_the_receiver_is_back_in_time(make: Make) {
     assert_eq!(cable(make).run(&list, S).only(&["rx", "drop"]), ["5009208 rx 0 a.eth>b.eth lost @0"]);
 }
 
+/// A receiver that loses its plug or its power in the instant in which the frame would arrive, 9,208, gets nothing: the change comes first. One nanosecond later
+/// the frame has arrived.
+fn the_receiver_goes_away_in_the_instant_of_the_arrival(make: Make) {
+    for gone in [plug as fn(u64, &str, bool) -> (u64, Do), power] {
+        for (at, heard) in [(9208, "lost"), (9209, "frame 1014:01")] {
+            let said = cable(make).run(&[offer(0, "a.eth", long(1)), gone(at, "b.eth", false)], S);
+            assert_eq!(said.only(&["rx", "drop"]), [format!("9208 rx 0 a.eth>b.eth {heard} @0")], "away at {at}");
+        }
+    }
+}
+
 /// "The plug of the receiver must be in without a break from the sending to the arrival", so a longer outage never loses less. The plug is out from 0 on, and
 /// a frame of 8,208 begins at 1 ms, with a delay of 5 ms: it is lost, also if the plug is back long before its first bit is there. In the instant of the
 /// sending the plug is in time.
@@ -426,6 +437,7 @@ checks![
     a_restart_while_the_frame_is_far_away,
     the_plug_of_the_receiver_is_back_in_time,
     a_frame_is_sent_while_the_plug_is_out,
+    the_receiver_goes_away_in_the_instant_of_the_arrival,
     the_same_state_twice,
 ];
 
@@ -473,6 +485,7 @@ enum Wrong {
     PowerWhenItWasSent,
     PlugBackInTime,
     PlugOnlyAtTheArrival,
+    ChangesLast,
     CutTwice,
     TakesAnyChange,
     MadeOfAnything,
@@ -558,7 +571,7 @@ fn wrong_cable(wrong: Wrong, spec: &LinkSpec, ends: &[(PortName, PortSpec)], see
             }
         }
     }
-    Ok(Box::new(cable))
+    Ok(if wrong == Wrong::ChangesLast { Box::new(ChangesLast(Box::new(cable), vec![])) } else { Box::new(cable) })
 }
 
 impl Cable {
@@ -878,6 +891,7 @@ fn every_check_can_be_passed_and_finds_its_wrong_cable() {
         PowerWhenItWasSent: the_receiver_gets_its_power, a_restart_while_the_frame_is_far_away;
         PlugBackInTime: the_plug_of_the_receiver_is_back_in_time;
         PlugOnlyAtTheArrival: a_frame_is_sent_while_the_plug_is_out;
+        ChangesLast: the_receiver_goes_away_in_the_instant_of_the_arrival, a_cut_and_a_repair;
         CutTwice: the_same_state_twice;
         TakesAnyChange: what_can_change;
         MadeOfAnything: what_a_cable_is;

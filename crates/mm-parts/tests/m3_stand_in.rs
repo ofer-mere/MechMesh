@@ -291,6 +291,17 @@ fn asked_in_the_instant_of_an_end(make: Make) {
     assert_eq!(errors(&play(make(), &s, &[plug(50 * US, true), plug(150 * US, false)], S)), [(0, 0), (110 * US, 1), (260 * US, 2)]);
 }
 
+/// The plug moves at 110 us, and in the same instant something is asked. A change comes first in its instant. Pulled then: the request of 0 was still on the
+/// bus, so it ends at 220 us, and the new one is refused and ends at 111 us. Put in then: the request of 0 ends at 110 us as its end was set, and the new one
+/// belongs to the link, which says nothing here.
+fn the_plug_moves_in_the_instant_of_an_end(make: Make) {
+    let plug = |at, inside| (at, In::Change(Change::Port { port: "i2c1".into(), change: PortChange::Plug { inside } }));
+    let mut s = computer(&[("one", look(at(&[0, 110 * US])))]);
+    assert_eq!(errors(&play(make(), &s, &[plug(110 * US, false)], S)), [(0, 0), (111 * US, 1), (220 * US, 2)]);
+    s.changes = vec![Change::Port { port: "i2c1".into(), change: PortChange::Plug { inside: false } }];
+    assert_eq!(errors(&play(make(), &s, &[plug(110 * US, true)], S)), [(0, 0), (110 * US, 1)]);
+}
+
 /// What the types allow and makes no sense is refused at the start. It never loops and never panics.
 fn nonsense_is_refused(make: Make) {
     let level = StandInDoes::Level(Level::High);
@@ -372,6 +383,11 @@ mod product {
         super::asked_in_the_instant_of_an_end(&real);
     }
     #[test]
+    #[ignore = "waits for W6"]
+    fn the_plug_moves_in_the_instant_of_an_end() {
+        super::the_plug_moves_in_the_instant_of_an_end(&real);
+    }
+    #[test]
     fn nonsense_is_refused() {
         super::nonsense_is_refused(&real);
     }
@@ -403,6 +419,7 @@ enum Wrong {
     EndsWhatTheLinkRefused,
     ThePullEndsTheOldest,
     RefusesInTheInstantOfAnEnd,
+    ChangesLast,
     StartsWithAnything,
 }
 
@@ -624,9 +641,12 @@ impl Part for Model {
     }
 
     fn advance(&mut self, advance: &Advance) -> Turn {
-        advance.changes.iter().for_each(|c| self.change(advance.time.ns(), c));
+        let (now, last) = (advance.time.ns(), self.wrong == Wrong::ChangesLast);
+        advance.changes.iter().filter(|_| !last).for_each(|c| self.change(now, c));
         advance.arrivals.iter().for_each(|a| self.arrive(a));
-        self.turn(advance.time.ns())
+        let turn = self.turn(now);
+        advance.changes.iter().filter(|_| last).for_each(|c| self.change(now, c));
+        turn
     }
 }
 
@@ -649,7 +669,7 @@ fn model(wrong: Wrong) -> impl Fn() -> Box<dyn Part> {
     }
 }
 
-const RULES: [Rule; 14] = [
+const RULES: [Rule; 15] = [
     until_and_from,
     the_end_of_an_entry,
     from_when_the_times_count,
@@ -663,6 +683,7 @@ const RULES: [Rule; 14] = [
     a_refused_request_does_not_make_the_port_busy,
     asked_after_the_plug_is_back,
     asked_in_the_instant_of_an_end,
+    the_plug_moves_in_the_instant_of_an_end,
     nonsense_is_refused,
 ];
 
@@ -671,7 +692,7 @@ fn a_right_stand_in_passes_and_every_wrong_one_is_caught() {
     for rule in RULES {
         rule(&model(Wrong::Nothing));
     }
-    let cases: [(Wrong, Rule); 25] = [
+    let cases: [(Wrong, Rule); 26] = [
         (Wrong::UntilIncluded, until_and_from),
         (Wrong::FirstAfterOnePeriod, until_and_from),
         (Wrong::RefusesAnEmptyEntry, the_end_of_an_entry),
@@ -696,6 +717,7 @@ fn a_right_stand_in_passes_and_every_wrong_one_is_caught() {
         (Wrong::EndsWhatTheLinkRefused, asked_after_the_plug_is_back),
         (Wrong::ThePullEndsTheOldest, asked_after_the_plug_is_back),
         (Wrong::RefusesInTheInstantOfAnEnd, asked_in_the_instant_of_an_end),
+        (Wrong::ChangesLast, the_plug_moves_in_the_instant_of_an_end),
         (Wrong::StartsWithAnything, nonsense_is_refused),
     ];
     for (wrong, rule) in cases {
