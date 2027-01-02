@@ -40,6 +40,17 @@ pub(crate) fn protocols_of(port: &Value) -> Option<Vec<&str>> {
     port.str("protocol").map(|p| vec![p]).or_else(|| port.has("protocols").then(|| port.strings("protocols")))
 }
 
+/// Why a link of the file is in no run.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum LeftOut {
+    /// It carries power. The checker adds it up, and no run simulates its flow.
+    Power,
+    /// Its type says `simulated: false`.
+    OnlyChecked,
+    /// Its signal is not built yet, and no part on it runs. With one that runs, the project has an error.
+    NobodyRuns,
+}
+
 impl Model<'_> {
     /// Everything about one link: do the ports at its ends fit together?
     pub(crate) fn check_link(&self, path: &str, link: &Link, report: &mut Report) {
@@ -91,11 +102,24 @@ impl Model<'_> {
         self.check_identifiers(path, &ends, report);
     }
 
+    /// Is this link in the file and in no run? The one answer for the events, for the start and for the system of a run.
+    ///
+    /// Nothing for a link that lost a part by another mistake: nobody knows then who would be on it.
+    pub(crate) fn left_out(&self, path: &str, link: &Link) -> Option<LeftOut> {
+        let ports = || link.ends.iter().filter_map(|end| self.parts.get(&end.part).and_then(|part| Some((part, part.ports.get(&end.port)?))));
+        if link.def.get("simulated").and_then(Value::as_bool) == Some(false) {
+            let is_power = ports().any(|(_, port)| self.type_of(port).str("class") == Some("power"));
+            return Some(if is_power { LeftOut::Power } else { LeftOut::OnlyChecked });
+        }
+        let is_quiet = ports().any(|(_, port)| NOT_BUILT_SIGNALS.contains(&port.text("type"))) && !ports().any(|(part, _)| part.runs());
+        (is_quiet && !self.cut_links.contains(path)).then_some(LeftOut::NobodyRuns)
+    }
+
     /// What the format can say about a link, and no run can do yet. And a limit that nothing can pass.
     fn check_not_built(&self, path: &str, link: &Link, ends: &[Joined], report: &mut Report) {
         let kinds: IndexSet<&str> = ends.iter().map(|end| end.port.text("type")).filter(|type_| NOT_BUILT_SIGNALS.contains(type_)).collect();
         // Where no part runs, nothing is sent.
-        if !kinds.is_empty() && ends.iter().any(|end| end.part.way.is_some() && !end.part.is_off()) {
+        if !kinds.is_empty() && ends.iter().any(|end| end.part.runs()) {
             let message = format!("{} on a wire is not built yet. A wire of this version carries only high and low", names(kinds));
             self.error(report, "cannot-run-yet", Thing::Link(path), message);
         }

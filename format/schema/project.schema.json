@@ -134,7 +134,7 @@
         { "required": ["set", "to"] }, { "required": ["cut"] }, { "required": ["restore"] }, { "required": ["power_off"] },
         { "required": ["power_on"] }, { "required": ["stop"] }, { "required": ["start"] }, { "required": ["note"] }, { "required": ["restart"] }, { "required": ["unplug"] }, { "required": ["plug_in"] }
       ],
-      "dependentRequired": { "to": ["set"], "over": ["set"], "as": ["restart"] },
+      "dependentRequired": { "set": ["to"], "to": ["set"], "over": ["set"], "as": ["restart"] },
       "if": { "required": ["for"] }, "then": { "anyOf": [ { "required": ["set"] }, { "required": ["cut"] }, { "required": ["power_off"] }, { "required": ["unplug"] } ] }
     },
     "tests": { "type": "object", "propertyNames": { "$ref": "common.schema.json#/$defs/name" }, "additionalProperties": { "$ref": "#/$defs/test" } },

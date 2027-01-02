@@ -14,7 +14,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 const HEAD: &str = "format: 1\nkind: project\nname: p\nlibraries: { lib: core }\nworld: { start: \"2026-06-01T10:00:00Z\", seed: 1 }\n";
 
 /// The library of these tests. All of it is made up.
-const LIBRARY: [(&str, &str); 15] = [
+const LIBRARY: [(&str, &str); 17] = [
     (
         "library.yaml",
         "format: 1\nkind: library\nname: mechmesh/core\nversion: 0.1.0\nlicense: Apache-2.0
@@ -74,6 +74,8 @@ break_test: { slow: { set: delay, to: 10ms }, shows: delivered }\ndefault_way: m
         "shape: bus\njoins: [can]\nwho_sends: lowest-identifier\nsends_again: true\nfaults: { disturbed: { type: ratio, help: x } }\nsmallest_delay: 2us\nports_notice_cut: false
 break_test: { slow: { set: disturbed, to: 5% }, shows: delivered }\ndefault_way: model\nways: { model: { kind: model, behaviour: own, modelled: behaviour, checked: not-checked } }",
     ),
+    ("links/supply.yaml", "shape: bus\njoins: [power]\nsimulated: false"),
+    ("links/plan.yaml", "shape: bus\njoins: [i2c]\nsimulated: false"),
     (
         "links/rail.yaml",
         "shape: bus\njoins: [i2c]\nwho_sends: controller-asks\nsmallest_delay: 1us\nports_notice_cut: false
@@ -337,6 +339,106 @@ fn a_part_without_power_counts_as_running() {
     assert!(checked.system.is_none() && checked.report.errors().any(|finding| finding.rule == "cannot-run-yet"));
     assert!(checker.prepared(&checked, None, Some(s(1))).unwrap_err()[0].contains("has errors"));
     fs::remove_dir_all(top).unwrap();
+}
+
+/// Power, a wire that the checker alone uses, a wire on which nobody runs, a real bus, and a port on no link.
+const WIRES: &str = "components:
+  battery: { type: unknown, has_ports: { p: { type: power-dc, role: source, voltage: [5V, 5V], current: 5A } } }
+  m: { type: lib/node }
+  h: { type: lib/talker }
+  load: { type: unknown, has_ports: { p: { type: power-dc, role: sink, voltage: [4V, 6V], current: 1A } } }
+  x: { type: lib/servo, way: none }
+  z: { type: lib/servo, way: none }
+  a: { type: unknown, has_ports: { q: { type: i2c, level: 3.3V, role: controller, clock: 100kHz } } }
+  b: { type: unknown, has_ports: { q: { type: i2c, level: 3.3V, role: target, address: 0x41, max_clock: 400kHz } } }
+links:
+  supply: { bus: lib/supply, ports: [battery.p, load.p] }
+  plan: { bus: lib/plan, ports: [a.q, b.q] }
+  w: { cable: lib/wire, ports: [x.out, z.in] }
+  can: { bus: lib/trunk, ports: [m.c, h.c] }
+";
+
+/// The errors of the check alone: rule and sentence.
+fn errors(project: &str) -> Vec<(String, String)> {
+    let top = folder(project, &[]);
+    let mut checker = Checker::new(Places { root: top.join("p"), core: top.join("core"), sources: None });
+    let checked = checker.system(&top.join("p")).unwrap();
+    fs::remove_dir_all(&top).unwrap();
+    checked.report.errors().map(|finding| (finding.rule.to_string(), finding.message.clone())).collect()
+}
+
+/// The engine knows only the links of the run. It would stop at such an event, or the event would be lost without a word.
+#[test]
+fn an_event_on_a_wire_that_is_in_no_run_is_refused() {
+    let power = ["no power flows in a run", "by name, with 'power_off'"];
+    let (drawn, quiet, loose) = (["only for the checker", "no data travels"], ["has no part that runs", "nothing travels"], ["no link joins", "would change nothing"]);
+    let refused = [
+        ("cut: supply", power),
+        ("cut: supply, for: 1s", power),
+        ("restore: supply", power),
+        ("unplug: load.p", power),
+        ("plug_in: battery.p", power),
+        ("set: supply.cut, to: true", power),
+        ("cut: plan", drawn),
+        ("unplug: a.q", drawn),
+        ("cut: w", quiet),
+        ("restore: w", quiet),
+        ("unplug: x.out", quiet),
+        ("plug_in: z.in", quiet),
+        ("set: w.delay, to: 5ms", quiet),
+        ("unplug: x.in", loose),
+    ];
+    for (event, words) in refused {
+        let found = errors(&format!("{WIRES}scenarios: {{ s: {{ duration: 10s, events: [ {{ at: 1s, {event} }} ] }} }}"));
+        assert_eq!(found.len(), 1, "{event}: {found:?}");
+        assert_eq!(found[0].0, "cannot-run-yet", "{event}");
+        let verb = event.split(':').next().unwrap();
+        assert!(words.iter().chain([&format!("'{verb}'").as_str()]).all(|word| found[0].1.contains(word)), "{event}: {found:?}");
+    }
+    // On a link of the run each of them counts
+    for event in ["cut: can", "restore: can", "unplug: m.c", "plug_in: h.c", "set: can.disturbed, to: 5%", "power_off: m", "power_off: load"] {
+        let p = with(&format!("{WIRES}scenarios: {{ s: {{ duration: 10s, events: [ {{ at: 1s, {event} }} ] }} }}"));
+        assert_eq!(p.system.events.len(), 1, "{event}");
+    }
+}
+
+/// A script and a person ask through the same door.
+#[test]
+fn a_person_hears_the_same_about_such_a_wire() {
+    ask(WIRES, &[], |checker, checked| {
+        let events = checker.events(checked).unwrap();
+        let read = |verb: &str, name: &str| events.read(&[(verb.to_string(), name.to_string())].into_iter().collect(), By::Hand);
+        for (verb, name, words) in [("cut", "supply", "no power flows in a run"), ("unplug", "load.p", "no power flows in a run"), ("cut", "w", "has no part that runs")] {
+            let why = read(verb, name).unwrap_err();
+            assert!(why.len() == 1 && why[0].contains(words), "{verb} {name}: {why:?}");
+        }
+        assert_eq!(read("cut", "can").unwrap().asked.len(), 1);
+    });
+}
+
+/// `cut: true` on a link says that it begins cut. On a wire that is in no run this would be lost too.
+#[test]
+fn a_wire_that_is_in_no_run_cannot_begin_cut() {
+    let of = |link: &str, and: &str| try_with(&WIRES.replace(&format!("{link}] }}"), &format!("{link}]{and} }}")), &[], None, Some(s(1)));
+    let why = of("battery.p, load.p", ", cut: true").unwrap_err();
+    assert!(why.len() == 1 && why[0].starts_with("supply: ") && why[0].contains("no power flows in a run") && why[0].contains("'powered: false'"), "{why:?}");
+    let why = of("x.out, z.in", ", cut: true").unwrap_err();
+    assert!(why.len() == 1 && why[0].starts_with("w: ") && why[0].contains("nothing travels on it"), "{why:?}");
+    assert!(of("battery.p, load.p", ", cut: false").is_ok());
+    assert!(of("m.c, h.c", ", cut: true").is_ok());
+}
+
+// ---- an event does one thing ------------------------------------------------------------------------------------------------------------
+
+/// With the first of these the cut was gone, and the run passed.
+#[test]
+fn an_event_says_one_thing_and_says_it_to_its_end() {
+    for event in
+        ["set: can.disturbed, cut: can", "set: can.disturbed", "set: can.disturbed, to: 5%, cut: can", "cut: can, power_off: m", "note: x, cut: can", "set: can.disturbed, note: x"]
+    {
+        let found = errors(&format!("{WIRES}scenarios: {{ s: {{ duration: 10s, events: [ {{ at: 1s, {event} }} ] }} }}"));
+        assert!(!found.is_empty() && found.iter().all(|(rule, _)| rule == "schema"), "{event}: {found:?}");
+    }
 }
 
 // ---- copies and bodies ------------------------------------------------------------------------------------------------------------------

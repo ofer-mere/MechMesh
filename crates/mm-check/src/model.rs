@@ -99,6 +99,11 @@ impl Part {
         self.way_facts().str("moves").unwrap_or("nothing")
     }
 
+    /// Does it do anything in a run? Also without power: somebody can switch it on.
+    pub(crate) fn runs(&self) -> bool {
+        self.way.is_some() && !self.is_off()
+    }
+
     /// Is it switched off in this project?
     pub fn is_off(&self) -> bool {
         self.way.as_deref() == Some("none")

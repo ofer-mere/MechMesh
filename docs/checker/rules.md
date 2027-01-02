@@ -353,6 +353,7 @@ The lead of the project decided some points where a document and the program did
 - What the format can say and no run can do yet is an `error` at its place, never left out without a word. **[decided 27 December 2026]**
 - That is: a restart that is not cold, `corrupt` of a link, a CAN identifier of 29 bits in `stand_in`, a `data_bitrate` that the project asks for, and the signals `pwm`, `analog`, `rc-signal` and `encoder` on a wire to a part that runs. **[decided 27 December 2026]**
 - A `data_bitrate` that only the definition of the part gives is a fact about the part and no error. **[decided 27 December 2026]**
+- An event that cuts, repairs, unplugs or changes a link that is in no run is an `error` at the event: power wiring and every other link with `simulated: false`, and a wire for `pwm`, `analog`, `rc-signal` or `encoder` on which no part runs. So is pulling a plug that no link joins. Nothing would happen, and nobody would say so. For power the message says which events to use: `power_off` and `power_on` of the parts. **[decided 2 January 2027]**
 - A register map with something that is not built yet is an `error` at a part of a project whose other code is there; the definition alone has no finding, and code that is only planned is told once, as above. **[decided 27 December 2026]**
 
 ## `no-file`

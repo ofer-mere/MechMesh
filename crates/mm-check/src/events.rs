@@ -3,6 +3,7 @@
 //! This is the one place that judges the names and values of an event. Whether two events clash is said by [`mm_contract::overlap`].
 
 use crate::checker::Checker;
+use crate::links::LeftOut;
 use crate::model::Model;
 use crate::paths::{Put, Target, What};
 use crate::place::Thing;
@@ -60,19 +61,11 @@ impl Events<'_> {
         if let Some(other) = event.keys().find(|key| !VERBS.contains(&key.as_str()) && !["at", "to", "over", "for", "as"].contains(&key.as_str())) {
             return Err(vec![format!("an event has no '{other}'")]);
         }
-        let mut verbs = VERBS.iter().filter(|verb| event.contains_key(**verb));
-        let verb = match (verbs.next(), verbs.next()) {
-            (Some(verb), None) => *verb,
-            (None, _) => return Err(vec![format!("an event needs one of {}", names(VERBS))]),
-            (Some(one), Some(other)) => return Err(vec![format!("an event does one thing, not '{one}' and '{other}'")]),
-        };
+        let verb = one_verb(|verb| event.contains_key(verb)).map_err(|why| vec![why])?.ok_or_else(|| vec![format!("an event needs one of {}", names(VERBS))])?;
         for (key, belongs, to) in [("to", "set", verb == "set"), ("over", "set", verb == "set"), ("as", "restart", verb == "restart")] {
             if event.contains_key(key) && !to {
                 return Err(vec![format!("'{key}' belongs to '{belongs}', not to '{verb}'")]);
             }
-        }
-        if verb == "set" && !event.contains_key("to") {
-            return Err(vec!["'set' needs 'to': the new value".to_string()]);
         }
         // As the project schema says it: only these can be undone
         if event.contains_key("for") && !["set", "cut", "power_off", "unplug"].contains(&verb) {
@@ -98,6 +91,15 @@ pub(crate) fn rule_for(message: &str) -> &'static str {
 
 pub(crate) fn verb_of(event: &Value) -> Option<&'static str> {
     VERBS.into_iter().find(|verb| event.has(verb))
+}
+
+/// What the event does. Nothing if it has no word for it. The error: it has two, and one of them would be lost.
+fn one_verb(has: impl Fn(&str) -> bool) -> Result<Option<&'static str>, String> {
+    let mut verbs = VERBS.into_iter().filter(|verb| has(verb));
+    match (verbs.next(), verbs.next()) {
+        (Some(one), Some(other)) => Err(format!("an event does one thing, not '{one}' and '{other}'")),
+        (verb, _) => Ok(verb),
+    }
 }
 
 /// Why this value of a condition can never be right, although it is within its limits.
@@ -220,7 +222,10 @@ impl Model<'_> {
         if common.lasts.is_some_and(|lasts| lasts == Time::ZERO) {
             return Err("'for' must be more than 0. Without 'for' the change stays".to_string());
         }
-        let Some(verb) = verb_of(event) else { return Ok(()) };
+        let Some(verb) = one_verb(|verb| event.has(verb))? else { return Ok(()) };
+        if verb == "set" && !event.has("to") {
+            return Err("'set' needs 'to': the new value".to_string());
+        }
         let mut written: WrittenEvent = event.as_map().into_iter().flatten().filter(|(key, _)| *key != "at").map(|(key, value)| (key.clone(), words(value))).collect();
         let mut add = |name: &str, does: Verb| {
             written.insert(verb.to_string(), name.to_string());
@@ -259,6 +264,10 @@ impl Model<'_> {
             };
             if !fits {
                 return Err(format!("'{name}' ({}) cannot be used with '{verb}'", what.as_str()));
+            }
+            if let Some(why) = self.changes_nothing(&name, what, verb) {
+                self.error(report, "cannot-run-yet", here, why);
+                return Ok(());
             }
             match verb {
                 "power_off" | "power_on" | "restart" => {
@@ -303,6 +312,43 @@ impl Model<'_> {
             meant.asked.push(add(&name, does));
         }
         Ok(())
+    }
+
+    /// Why this event would do nothing in a run, because the link that it names, or the one behind the plug, is in no run.
+    ///
+    /// The engine knows only the links of the run. Without this, it would stop at such an event, or the event would be lost without a word.
+    fn changes_nothing(&self, name: &str, what: What, verb: &str) -> Option<String> {
+        let start = name.rfind('/').map_or(0, |slash| slash + 1);
+        let end = name[start..].find('.').map_or(name.len(), |dot| start + dot);
+        let (link, out) = if what == What::Port {
+            let (part, port) = split_port(name);
+            if !self.checker.work.spend(self.links.values().map(|link| link.ends.len()).sum()) {
+                return None;
+            }
+            let mut on = self.links.iter().filter(|(_, link)| link.ends.iter().any(|end| end.part == part && end.port == port)).peekable();
+            let Some((first, _)) = on.peek() else {
+                // A link that could not be read may be the one: that has its own finding
+                let is_open = self.open_links.iter().any(|parts| parts.iter().any(|open| open == part));
+                return (!is_open).then(|| format!("no link joins {name}, so '{verb}' would change nothing"));
+            };
+            let first = first.as_str();
+            // With one link of the run on it, the plug does something
+            let out: Option<Vec<LeftOut>> = on.map(|(name, link)| self.left_out(name, link)).collect();
+            (first, out?.into_iter().next()?)
+        } else {
+            let link = &name[..end];
+            (link, self.left_out(link, self.links.get(link)?)?)
+        };
+        let why = match out {
+            LeftOut::Power => {
+                return Some(format!(
+                    "{link} carries power, and no power flows in a run, so '{verb}' would change nothing. Switch the parts off and on by name, with 'power_off' and 'power_on'"
+                ));
+            }
+            LeftOut::OnlyChecked => "is only for the checker, and no data travels on it in a run",
+            LeftOut::NobodyRuns => "has no part that runs, so nothing travels on it",
+        };
+        Some(format!("{link} {why}: '{verb}' would change nothing"))
     }
 
     fn tell_event(&self, place: &str, rule: &str, notice: String, meant: &mut Meant, report: &mut Report) {
@@ -518,4 +564,33 @@ impl Model<'_> {
 /// The type of a value in words: "a time", "a list of voltages".
 pub(crate) fn a_value_of(type_: &str) -> String {
     if type_ == "voltages" { "a list of voltages".to_string() } else { mm_types::with_article(type_) }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::Places;
+
+    /// The schema refuses these in a file. Whoever asks without it must hear of them too, because one half of such an event would be lost.
+    #[test]
+    fn half_an_event_is_never_lost() {
+        let top = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let project = top.join("examples/ground-robot-v1");
+        let mut checker = Checker::new(Places { root: project.clone(), core: top.join("library"), sources: None });
+        let checked = checker.system(&project).unwrap();
+        let events = checker.events(&checked).unwrap();
+        let cases: [(&[(&str, &str)], &str); 4] = [
+            (&[("set", "can.disturbed"), ("cut", "can")], "an event does one thing, not 'set' and 'cut'"),
+            (&[("set", "can.disturbed"), ("to", "5%"), ("cut", "can")], "an event does one thing, not 'set' and 'cut'"),
+            (&[("note", "x"), ("power_off", "battery")], "an event does one thing, not 'power_off' and 'note'"),
+            (&[("set", "can.disturbed")], "'set' needs 'to': the new value"),
+        ];
+        for (event, why) in cases {
+            let event = event.iter().chain(&[("at", "1s")]).map(|(key, value)| (key.to_string(), Value::from(*value))).collect();
+            let mut report = Report::new();
+            let meant = events.0.meant("e", &Value::Map(event), None, By::Scenario, false, &mut report);
+            assert!(meant.asked.is_empty());
+            assert_eq!(report.errors().map(|finding| finding.message.as_str()).collect::<Vec<_>>(), [why]);
+        }
+    }
 }

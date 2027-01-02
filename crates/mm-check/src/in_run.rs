@@ -5,7 +5,7 @@
 
 use crate::addresses::InterfaceAddress;
 use crate::checker::Checker;
-use crate::links::NOT_BUILT_SIGNALS;
+use crate::links::{LeftOut, NOT_BUILT_SIGNALS};
 use crate::model::{Link, Model, Part};
 use crate::stand_in::mac_of;
 use crate::system::{Flat, Placed, declared};
@@ -54,16 +54,24 @@ impl<'w> InRun<'w> {
         let mut parts: Vec<_> = flat.parts.iter().collect();
         parts.sort_by(|a, b| a.name.cmp(&b.name));
         let behaviours: Vec<_> = parts.iter().map(|part| self.behaviour(part)).collect();
-        let running: BTreeSet<&str> = parts.iter().zip(&behaviours).filter(|(_, behaviour)| behaviour.is_some()).map(|(part, _)| part.name.as_str()).collect();
         let mut links = Vec::new();
         for link in &flat.links {
-            if link.is.def.get("simulated").and_then(Written::as_bool) == Some(false) {
-                self.notes.push(format!("{}: {} is only for the checker. No data travels on it", link.name, link.type_));
-            } else if self.carries_what_is_not_built(&link.is) && !link.is.ends.iter().any(|end| running.contains(end.part.as_str())) {
-                // With a part that runs the checker has refused it
-                self.notes.push(format!("{}: no part on it runs, so nothing travels on it", link.name));
-            } else {
+            let Some(why) = self.model.left_out(&link.name, &link.is) else {
                 links.push(link);
+                continue;
+            };
+            self.notes.push(match why {
+                LeftOut::Power | LeftOut::OnlyChecked => format!("{}: {} is only for the checker. No data travels on it", link.name, link.type_),
+                LeftOut::NobodyRuns => format!("{}: no part on it runs, so nothing travels on it", link.name),
+            });
+            let is_cut = |conditions: &Map| conditions.get("cut").and_then(Written::as_bool) == Some(true);
+            if is_cut(&link.is.conditions) || link.is.from.values().filter_map(Written::as_map).any(is_cut) {
+                let instead = if why == LeftOut::Power {
+                    ", and no power flows in a run. Switch the parts off by name, with 'powered: false'"
+                } else {
+                    ", and nothing travels on it in a run. Leave that out"
+                };
+                self.no.push(format!("{}: it begins cut{instead}", link.name));
             }
         }
         links.sort_by(|a, b| a.name.cmp(&b.name));
@@ -71,10 +79,6 @@ impl<'w> InRun<'w> {
         let parts: Vec<PartSpec> = parts.into_iter().zip(behaviours).map(|(part, behaviour)| self.part(part, behaviour, &connected, seed)).collect();
         let links = links.into_iter().map(|link| self.link(link)).collect();
         (parts, links)
-    }
-
-    fn carries_what_is_not_built(&self, link: &Link) -> bool {
-        link.ends.iter().any(|end| self.model.parts.get(&end.part).and_then(|part| part.ports.get(&end.port)).is_some_and(|port| NOT_BUILT_SIGNALS.contains(&port.text("type"))))
     }
 
     // ---- parts
