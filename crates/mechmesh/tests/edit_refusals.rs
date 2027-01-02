@@ -159,7 +159,7 @@ fn files_that_changed_or_cannot_be_read() {
     // A layout that cannot be read stops only what would change it.
     fs::write(folder.join("project.yaml"), walk_file("05-connected.yaml")).unwrap();
     fs::write(folder.join("project.layout.yaml"), "kind: [\n").unwrap();
-    refused(&folder, &ops(json!([{ "place": { "forget": true } }])), "unreadable", "project.layout.yaml cannot be read");
+    refused(&folder, &ops(json!([{ "place": { "places": [{ "on": part("gps"), "at": [5, 5] }] } }])), "unreadable", "project.layout.yaml cannot be read");
     edit(&folder, "add-body --name mast");
 }
 

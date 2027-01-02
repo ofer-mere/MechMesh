@@ -40,7 +40,7 @@ Now `check` prints no error. What it still prints are things to know: the parts 
 | `rename` | `rename gps gps_front` | The thing, and every place that names it |
 | `set` | `set gps.uart baud 115200` | One value. The words between the thing and the value are the names of the key. Another `type` or a smaller `count` is refused while something names what would be missing; the places are listed |
 | `unset` | `unset gps.uart baud` | Takes one value out, so that the usual one counts again. It never takes out a whole part, link or scenario: `remove` does that for parts, links and bodies |
-| `place` | `place gps 360 120`, `place --forget` | Where a box sits in the drawing. Only `project.layout.yaml` changes |
+| `place` | `place gps 360 120`, `place --forget` | Where a box sits in the drawing. Only `project.layout.yaml` changes. `--forget` also works when that file cannot be read: an empty drawing takes its place, and `take-back` brings the old file back |
 | `take-back` | `take-back answer.json` | Undo. The file holds the answer that `--json` printed. Take back only an answer that this program printed for this project: such a file is a right to rewrite the project |
 
 `project` stands for the project itself: `set project world seed 5`. So no part, link or body can get this name; in a file that has one already, write `part:project`. If a part and a body have the same name, say which one you mean: `body:robot`, `part:robot`. For a counted part, `wheel` means all copies and `wheel2` one of them.
@@ -86,6 +86,7 @@ The tests are in `crates/mechmesh/tests/edit_*.rs`. Each compares files with cod
 | Nothing is lost when two programs edit at once | 200 edits each |
 | A stop leaves one state after `--break-lock` | Six edits, stopped before every call that changes a file, and in the middle of every write; `--break-lock` stopped in the same way and started again |
 | Nor does a lock that is broken while an edit is at work | One program renames a part 80 times while another breaks the lock at changing moments |
+| A drawing that cannot be read goes with `place --forget`, and comes back byte for byte | Eight such files, among them wrong numbers, no YAML and an empty one; done, undone and done again |
 | No input ends the program with a panic | Requests and answer files made by chance, and good ones with something wrong in them |
 | The commands of "Try it" work as written | They are read from this page and run |
 
@@ -104,4 +105,5 @@ Windows: the automatic tests do not run there. That includes the tests with a st
 - On Windows, `edit my-robot\PROJECT.YAML` is refused, although it is the same file there.
 - `rename project:anything other` renames the project. What stands behind `project:` is not looked at.
 - With `--and`, a later operation takes a name that an earlier one chose by itself for the name of a part. Give a link or a body its name with `--name`, or write `link:gps_computer`.
+- `place --forget` leaves a `project.layout.yaml` that is not UTF-8 text, or larger than 8 MiB: take it away by hand. An answer is text, so it could not bring such bytes back.
 - If the disk fails for one program at the same moment in which another one breaks its lock, the two files can still be one step apart.
