@@ -143,8 +143,9 @@ pub trait Link: Send {
     /// **Who gets an item:** a port that had power without a break from before the moment at which the item's first bit reached it until the item
     /// arrived. Who missed the beginning cannot have the rest: a receiver knows a frame is good only by a check sum over all of it. So a port that is
     /// started again inside a frame has lost it, and one that is started again while the frame is still far away takes it. Only on a CAN bus the
-    /// listeners are fixed when the frame begins. On a serial cable this counts for each byte, never for the piece. A level on a wire has no length, so only its arrival counts. If the link sends again by itself
-    /// and nobody else got the frame, the attempt has failed. Else it is a [`Delivery`] without items.
+    /// listeners are fixed when the frame begins. On a serial cable this counts for the first bit of each byte, never for that of the piece; but a byte
+    /// arrives when its piece arrives, so a power loss before that loses it too. A level on a wire has no length, so only its arrival counts. If the link
+    /// sends again by itself and nobody else got the frame, the attempt has failed. Else it is a [`Delivery`] without items.
     ///
     /// **What is on its way to a port when its plug is pulled is lost there,** also if the plug is back before it would have arrived. Its plug must be
     /// inside without a break from the sending on.
