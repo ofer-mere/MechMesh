@@ -208,9 +208,9 @@ fn an_output_that_the_definition_does_not_list() {
         assert_eq!((&life["name"], &life["what"], &life["kind"]), (&json!("p"), &json!("crashed"), &json!("broke-contract")));
         let text = report(&out)["lives"][0]["text"].as_str().unwrap().to_string();
         assert!(text.contains(output) && text.contains("the definition lists no such output"), "{text}");
-        // The control: what the definition lists was recorded before
-        let put_out = of_kind(&records, "part").map(|r| r.to_string()).collect::<String>();
-        assert!(!put_out.contains(output) && put_out.contains("bytes_received") == (output != "speed"), "{put_out}");
+        // Nothing that the definition does not list is recorded of this part, whether it crashes at its start or later
+        let put_out = of_kind(&records, "part").filter(|r| r["name"] == "p").map(|r| r["outputs"].to_string()).collect::<String>();
+        assert!(!put_out.contains(output) && !put_out.contains("last_line"), "{put_out}");
     }
 }
 

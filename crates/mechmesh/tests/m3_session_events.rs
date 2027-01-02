@@ -365,7 +365,9 @@ fn the_projects_are_right_files() {
 fn the_moment_of_the_script_is_right() {
     let place = Place::new("m3-moment");
     let records = records(&place.recorded(&project(&place, "p", "", ""), "out", &[], 0));
-    let complete: Vec<u64> = of_kind(&records, "part").filter(|p| p["outputs"].get("lines_received").is_some()).map(|p| p["time_ns"].as_u64().unwrap()).collect();
+    // At 0 there is only the start value
+    let complete: Vec<u64> =
+        of_kind(&records, "part").filter(|p| p["outputs"].get("lines_received").is_some() && p["time_ns"] != 0).map(|p| p["time_ns"].as_u64().unwrap()).collect();
     assert_eq!((complete.len(), complete[6]), (20, 3_007_844_711));
     assert!((2_000_000_000..2_500_000_000).contains(&(complete[4] - 7_501_000)) && complete[4] < 2_500_000_000 && complete[5] - 7_501_000 > 2_500_000_000);
 }

@@ -45,8 +45,9 @@ struct Scenario {
 
 const FOUR_LINES: (&str, &str, R) = ("four", "{ check: reader.lines_received, at_least: 4, must: at_end }", Passed);
 const FIVE_LINES: (&str, &str, R) = ("five", "{ check: reader.lines_received, at_least: 5, must: at_end }", Failed);
-/// Until 1 ms no byte has arrived (the first one comes at 1.594711 ms), so there is no last line, and no look has a value.
-const TOO_EARLY: (&str, &str, R) = ("early", "{ check: reader.last_line, equals: hello, during: [0s, 1ms] }", Invalid);
+/// Until 1 ms no byte has arrived and none is lost (the first one comes at 1.594711 ms), so there is no ratio, and no look has a value. An output of
+/// a built-in part would not do: it has its start value from 0 on.
+const TOO_EARLY: (&str, &str, R) = ("early", "{ check: cable.delivered_ratio, at_least: 50%, during: [0s, 1ms] }", Invalid);
 /// It holds, but the test that it needs does not.
 const IN_VAIN: (&str, &str, R) = ("needs_five", "{ check: reader.last_line, equals: hello, must: at_end, needs: [five] }", Invalid);
 
