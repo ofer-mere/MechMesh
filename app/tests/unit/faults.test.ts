@@ -2,7 +2,7 @@
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { afterAll, afterEach, describe, expect, it } from 'vitest'
-import type { Actions } from '../../src/shared/control.gen'
+import type { Actions, State } from '../../src/shared/control.gen'
 import type { Happening } from '../../src/shared/run'
 import { engineCommand } from '../../src/shell/engine-client'
 import { Offer } from '../../src/shell/offer'
@@ -12,6 +12,7 @@ import { tell, withChanges, type Changes } from '../../src/window/faults/changes
 import { atMost, propertyOf } from '../../src/shell/happened'
 import { isKnown } from '../../src/window/faults/known'
 import { marksOf } from '../../src/window/faults/marks'
+import { LIFE } from '../../src/window/run/words'
 import { fixtures } from '../fixtures'
 import { samplesOf } from '../samples'
 
@@ -111,43 +112,40 @@ describe('signs on the map', () => {
   const CLOSED = { assemblies: new Set<string>(), ports: new Set<string>() }
   const down = { delivered: 0, in_flight: 0, lost: 0, sent: 0, up: false }
   it('are there for what is down, without power, pulled out or changed, and not for the rest', () => {
-    expect(marksOf(view, CLOSED, {}, [], new Map())).toEqual([])
-    const changes = withChanges(new Map(), [{ time_ns: 2e9, by: 'hand', number: 1, phase: 'do', does: { port: { port: 'gps.uart', change: { plug: { inside: false } } } } }])
-    const marks = marksOf(view, CLOSED, { links: { drive_can: down, lidar_eth: down, wifi_eth: { ...down, up: true } }, parts: { imu: { powered: false }, gps: { powered: true } } }, [{ part: 'lidar', time_ns: 1e9, what: 'crashed', text: '' }], changes)
+    expect(marksOf(view, CLOSED, {}, new Map())).toEqual([])
+    const marks = marksOf(view, CLOSED, { links: { drive_can: down, lidar_eth: down, wifi_eth: { ...down, up: true } }, parts: { imu: { powered: false }, gps: { powered: true }, lidar: { powered: true, gone: { what: 'crashed', time_ns: 1e9 } } }, unplugged: ['gps.uart'] }, new Map())
     expect(marks.map((m) => `${m.at} ${m.id}: ${m.words}`).sort()).toEqual([
-      'box link:drive_can: ✕ does not work now', 'box part:imu: ⏻ no power', 'box part:lidar: ✕ crashed at 1 s', 'line lidar_eth: ✕ does not work now', 'port gps.uart: ⏏ pulled out at 2 s',
+      'box link:drive_can: ✕ does not work now', 'box part:imu: ⏻ no power', 'box part:lidar: ✕ crashed at 1 s', 'line lidar_eth: ✕ does not work now', 'port gps.uart: ⏏ pulled out',
     ])
     expect(marks.every((m) => m.isDown)).toBe(true)
   })
-  const gps = (...news: [number, object, string?][]) => withChanges(new Map(), news.map(([time_ns, does, phase = 'do'], number) => ({ time_ns, by: 'hand', number, phase, does }) as Happening))
-  const crash = (time_ns: number) => ({ part: 'gps', time_ns, what: 'crashed' as const, text: '' })
-  const power = (on: boolean) => ({ power: { part: 'gps', on } })
-  const restart = { restart: { part: 'gps' } }
-  const words = (state: Parameters<typeof marksOf>[2], lives: Parameters<typeof marksOf>[3], changes: Changes) => marksOf(view, CLOSED, state, lives, changes).map((m) => m.words)
-  it('a part that is gone keeps its sign until it really begins anew', () => {
-    const dead = ['✕ crashed at 1 s']
-    expect(words({}, [crash(1e9)], gps([2e9, power(true)]))).toEqual(dead) // it has power, so nothing starts
-    expect(words({}, [crash(1e9)], gps([1e9, restart]))).toEqual(dead) // it began anew and crashed in the same instant
-    expect(words({}, [crash(1e9)], gps([2e8, power(false)], [5e8, power(true)], [2e9, power(true)]))).toEqual(dead)
-    expect(words({}, [crash(5e8), crash(1e9)], gps([7e8, restart], [2e9, power(true)]))).toEqual(dead)
-    expect(words({}, [crash(1e9)], gps([2e9, restart]))).toEqual([])
-    expect(words({}, [crash(1e9)], gps([2e9, power(false)], [3e9, power(true)]))).toEqual([])
-    expect(words({}, [crash(1e9)], gps([2e9, power(false)], [3e9, power(true), 'undo'], [4e9, power(true)]))).toEqual([])
-    expect(words({ parts: { gps: { powered: false } } }, [crash(1e9)], gps([2e9, power(false)]))).toEqual(['⏻ no power'])
+  it('the samples of the form give a sign to every part that is gone, has no power, and to every plug that is out', () => {
+    const states = samplesOf('control/event', 'good').filter((s) => /state-with-(gone|a-plug)/.test(s.name)).map((s) => (s.value as { event: { state: State } }).event.state)
+    expect(states.length).toBe(2)
+    for (const state of states) {
+      const part = view.parts[0]
+      if (!part) throw new Error('The fixture has no parts')
+      const parts = Object.entries(state.parts ?? {})
+      const named = { ...view, links: [], parts: parts.map(([path]) => ({ ...part, path })) }
+      const open = { ...CLOSED, assemblies: new Set(['robot2']) }
+      expect(marksOf(named, open, state, new Map()).map((m) => `${m.id}: ${m.words}`)).toEqual([
+        ...parts.map(([path, { gone }]) => `part:${path}: ${gone ? `✕ ${LIFE[gone.what]} at ${gone.time_ns / 1e9} s`.replace('7e-9', '0') : '⏻ no power'}`),
+        ...(state.unplugged ?? []).map((path) => `${path}: ⏏ pulled out`),
+      ])
+    }
   })
-  it('what the state of the engine says about a part or a plug counts more than the news', () => {
-    const gone = { what: 'no-answer' as const, time_ns: 3e9 }
-    expect(words({ parts: { gps: { powered: true, gone } } }, [crash(1e9)], gps([4e9, restart]))).toEqual(['✕ gave no answer at 3 s'])
-    expect(words({ unplugged: ['gps.uart'] }, [], new Map())).toEqual(['⏏ pulled out'])
-    const pulled = gps([1e9, { port: { port: 'drive_left.can', change: { plug: { inside: false } } } }])
-    expect(words({ unplugged: ['gps.uart'] }, [], pulled)).toEqual(['⏏ pulled out'])
+  it('news alone says nothing about what is gone, without power, cut or pulled out', () => {
+    const does = [{ power: { part: 'gps', on: false } }, { port: { port: 'gps.uart', change: { plug: { inside: false } } } }, { link: { link: 'drive_can', change: 'cut' } }]
+    const changes = withChanges(new Map(), does.map((d, number) => ({ time_ns: 1e9, by: 'hand', number, phase: 'do', does: d }) as Happening))
+    expect(changes.size).toBe(3)
+    expect(marksOf(view, CLOSED, {}, changes)).toEqual([])
   })
   it('a closed group counts what is down in it', () => {
     const team = fixtures.find((f) => f.name === 'team')?.view
     const inner = team?.parts.filter((p) => p.path.includes('/'))
     if (!team || !inner || inner.length < 2) throw new Error('The fixture team has no groups')
     const parts = Object.fromEntries(inner.slice(0, 2).map((p) => [p.path, { powered: false }]))
-    const marks = marksOf(team, CLOSED, { parts }, [], new Map())
+    const marks = marksOf(team, CLOSED, { parts }, new Map())
     expect(marks.length).toBeGreaterThan(0)
     expect(marks.every((m) => /^✕ \d+ inside do(es)? not work$/.test(m.words))).toBe(true)
   })
@@ -169,9 +167,8 @@ describe('more changes than the page shows', () => {
   })
   it('means the same property as the signs do', () => {
     const all = samplesOf('recording/record-line', 'good').flatMap(({ value }) => (typeof value === 'object' && value !== null && 'event' in value ? [(value as { event: Happening }).event.does] : []))
-    const isPower = (d: Happening['does']) => tell(d).what === 'supply'
     for (const a of all) for (const b of all) {
-      if (isPower(a) || isPower(b) || tell(a).on === null || tell(b).on === null) continue
+      if (tell(a).on === null || tell(b).on === null) continue
       const sign = (d: Happening['does']) => JSON.stringify([tell(d).on, tell(d).what])
       expect(propertyOf(a) === propertyOf(b), `${JSON.stringify(a)} ${JSON.stringify(b)}`).toBe(sign(a) === sign(b))
     }

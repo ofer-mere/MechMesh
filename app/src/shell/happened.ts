@@ -15,13 +15,12 @@ export function propertyOf(does: Does): string | null {
     if ('port_value' in change) return key('port', change.port_value.port, change.port_value.key)
     return 'set' in change ? key('link', link, change.set.key, change.set.from) : key('supply of a port', link, change.power.port)
   }
-  // Off, on and "start again" are three: whether a part began anew is known only if the one before is known too.
-  return 'restart' in does ? key('again', does.restart.part) : key('supply', does.power.part, does.power.on)
+  return key('supply', 'restart' in does ? does.restart.part : does.power.part)
 }
 
 /**
- * At most `most` changes, in their order: first the newest of each property, then the newest of all. So a sign on the map
- * is not lost in a crowd of other changes. Only if more properties than `most` were changed, there are more.
+ * At most `most` changes, in their order: first the newest of each property, then the newest of all. So the sign
+ * "changed at" is not lost in a crowd of other changes. Only if more properties than `most` were changed, there are more.
  */
 export function atMost(all: readonly Happening[], most: number): { kept: Happening[]; left: number } {
   if (all.length <= most) return { kept: [...all], left: 0 }

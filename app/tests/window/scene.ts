@@ -15,6 +15,8 @@ export interface Scene {
   links?: Record<string, object>
   state?: object
   skipped?: number
+  /** No state says that a part is gone or that a plug is out. */
+  silent?: boolean
   /** The first state comes before the answer to start. */
   early?: boolean
   report?: Partial<Report>

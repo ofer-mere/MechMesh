@@ -53,8 +53,8 @@ Choose a part, a port or a link on the map, or from the list **Change** under th
 
 - If the engine refuses, its sentence stands below the button, and nothing has happened.
 - An action that this version of the app does not know is shown as text, without a button.
-- On the map, a thing that does not work has a sign in words and a broken line or border, not only a colour: **✕ does not work now**, **⏻ no power**, **⏏ pulled out at 2 s**, **✎ changed at 5 s**. A closed group says how many things inside do not work.
-- "Does not work now" and "no power" come from the state of the engine and hold now. "Changed at" and "pulled out at" are what was told at that moment. The engine does not tell the present value of a thing that was changed, so the app shows none.
+- On the map, a thing that does not work has a sign in words and a broken line or border, not only a colour: **✕ does not work now**, **⏻ no power**, **⏏ pulled out**, **✕ crashed at 2 s**, **✎ changed at 5 s**. A closed group says how many things inside do not work.
+- "Does not work now", "no power", "crashed at" and "pulled out" come from the state of the engine and hold now. Only "changed at" is what was told at that moment. The engine does not tell the present value of a thing that was changed, so the app shows none.
 - A part that crashed keeps its sign until it is started again or switched off and on. **Switch on** alone starts nothing if the part still has power.
 - **What was changed** lists the changes of the scenario, of scripts and of your hand, the newest first. If some are missing in the list, it says how many.
 
@@ -175,15 +175,16 @@ Other tests: clicks on parts, ports, cables and bodies open the right card; the 
 
 While 10,000 records a second arrived for 30 seconds, the longest time between two pictures was 0.2 s, and the memory did not grow without end. The checks can fail here too: in 30 controls something was broken on purpose or taken away, and the tests failed each time. One of these was found only by an error that no test expected.
 
-**Changes by a click, top view and report.** Measured on 2 January 2027 on a Linux machine in the cloud (4 processors, virtual screen), **with a stand-in for the engine only**. The stand-in repeats what it is told; it does not show that a real engine does the same.
+**Changes by a click, top view and report.** Measured on 2 January 2027 on a Linux machine in the cloud (4 processors, virtual screen), **with a stand-in for the engine**, if the line does not say otherwise. The stand-in repeats what it is told; it does not show that a real engine does the same.
 
 | Check | Result |
 |---|---|
-| Tests of these views in the window | 20 of 20 |
-| All tests of the app, with the stand-ins and with the real program | 477 unit tests and 126 tests in the window pass. The test of the archive is skipped, because it needs an unpacked archive |
+| Tests of these views in the window | 21 of 21 |
+| The signs "crashed" and "pulled out" with the real program (`signs-real.spec.ts`): a part in Python crashes, a plug is pulled by the scenario, then the plug is put in and the part is started again | 1 of 1 |
+| All tests of the app, with the stand-ins and with the real program | 483 unit tests and 129 tests in the window pass. The test of the archive is skipped, because it needs an unpacked archive |
 | 200 bodies, ten states a second, for 5 s | every state was drawn; time between two pictures: middle 17 ms, longest 33 ms; a click on Pause took less than 0.1 s. While other tests ran beside it: longest 117 ms, and 0.2 s for the click |
 | A report with 10,000 tests | on the screen 0.2 s after the end; each thousand more took at most 0.6 s |
-| Controls: something broken on purpose in 30 ways | a test failed each time |
+| Controls: something broken on purpose in 38 ways | a test failed each time |
 
 **Drawing and changing.** Measured on 27 December 2026, on Windows 10 only.
 

@@ -14,6 +14,7 @@
 //   events     what the scenario itself does: [{ at_ns, does, phase? }]
 //   lives      parts that end: [{ part, time_ns, what, ... }]
 //   state      members that are added to each state
+//   silent     true: no state says that a part is gone or that a plug is out, whatever the news says
 //   early      true: the first state comes before the answer to start
 //   skipped    a number that the first message `happened` says it left out
 //   report     the report-1 that is given after the end; lines of events by hand are added to it. Without it: an error
@@ -40,6 +41,7 @@ function engine(folder) {
   let speed = 1
   let links = {}
   let parts = {}
+  const unplugged = new Set()
   let waiting = [] // what the scenario and the undoing of events still have to do, by time
   let lives = []
   let number = 0
@@ -54,7 +56,7 @@ function engine(folder) {
   const names = Array.from({ length: scene.bodies ?? 0 }, (_, i) => (i === 0 ? 'robot' : `robot${i + 1}`))
   const each = (f) => Object.fromEntries(names.map((n, i) => [n, f(i)]))
   const state = () => ({
-    project: {}, phase, time_ns: time, ...(end === undefined ? {} : { end_ns: end }), speed, real_speed: phase === 'running' ? 1 : 0, links, parts,
+    project: {}, phase, time_ns: time, ...(end === undefined ? {} : { end_ns: end }), speed, real_speed: phase === 'running' ? 1 : 0, links, parts: scene.silent ? {} : parts, ...(unplugged.size > 0 && !scene.silent ? { unplugged: [...unplugged].sort() } : {}),
     ...(names.length > 0 && phase !== 'ready' ? { bodies: each((i) => place(i, time)) } : {}), outputs: {},
     ...(phase === 'ended' ? { verdict: time === end ? 'passed' : 'stopped' } : {}), ...scene.state,
   })
@@ -62,7 +64,10 @@ function engine(folder) {
   /** Changes the state by one change in the form of `happened`. */
   function become(does) {
     if (does.link?.change === 'cut' || does.link?.change === 'restore') links[does.link.link] = { ...link(does.link.link), up: does.link.change === 'restore' }
-    if (does.power) parts[does.power.part] = { powered: does.power.on }
+    if (does.power?.on === false) parts[does.power.part] = { powered: false }
+    if (does.restart || (does.power?.on && parts[does.power.part]?.powered === false)) delete parts[(does.restart ?? does.power).part]
+    const plug = does.port?.change.plug ? { port: does.port.port, ...does.port.change.plug } : does.link?.change.plug
+    if (plug) unplugged[plug.inside ? 'delete' : 'add'](plug.port)
   }
   const link = (name) => links[name] ?? { delivered: 0, in_flight: 0, lost: 0, sent: 0 }
 
@@ -70,10 +75,15 @@ function engine(folder) {
     time = Math.min(to, end)
     const due = waiting.filter((w) => w.at_ns <= time)
     waiting = waiting.filter((w) => w.at_ns > time)
-    for (const w of due) become(w.does)
     if (due.length > 0) { send({ event: { happened: { events: due.map(({ at_ns, by = 'scenario', number: n, phase: p = 'do', does }) => ({ time_ns: at_ns, by, number: n ?? number++, phase: p, does })), skipped } } }); skipped = 0 }
-    for (const l of lives.filter((x) => x.time_ns <= time)) send({ event: { life: l } })
-    lives = lives.filter((x) => x.time_ns > time)
+    const ended = lives.filter((l) => l.time_ns <= time)
+    lives = lives.filter((l) => l.time_ns > time)
+    // By their moments, and in one instant changes come before a part that ends.
+    for (const x of [...due.map((w) => ({ at: w.at_ns, does: w.does })), ...ended.map((l) => ({ at: l.time_ns, l }))].sort((a, b) => a.at - b.at)) {
+      if (x.does) become(x.does)
+      else if (parts[x.l.part]?.powered !== false) parts[x.l.part] = { powered: true, gone: { what: x.l.what, time_ns: x.l.time_ns } }
+    }
+    for (const l of ended) send({ event: { life: l } })
     if (time === end) phase = 'ended'
     send({ event: { state: state() } })
   }
@@ -107,6 +117,7 @@ function engine(folder) {
     hello: () => ({ ok: { program: '0.0.0-stand-in', control: 0, project: 'scene', scenarios: Object.entries(scene.scenarios).map(([name, duration_ns]) => ({ name, duration_ns })), trust: { state: 'not-needed', folder, starts: [] } } }),
     start: (s) => {
       ;[time, links, parts, lives, number, byHand] = [0, structuredClone(scene.links ?? {}), {}, scene.lives, 0, []]
+      unplugged.clear()
       waiting = scene.events.map((e) => ({ ...e, number: number++ }))
       end = s.duration_ns ?? scene.scenarios[s.scenario]
       speed = s.speed

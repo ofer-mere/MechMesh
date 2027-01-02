@@ -11,8 +11,6 @@ export interface Told {
   words: string
   /** The thing is as it was before: repaired, plugged in, started again. */
   isBack: boolean
-  /** The part begins anew, also if it had power. */
-  isRestart?: true
 }
 
 type Does = Happening['does']
@@ -33,7 +31,7 @@ export function tell(does: Does): Told {
     return { on: { kind: 'part', path: part }, ...set(key, value) }
   }
   if ('link' in does) return tellLink(does.link)
-  if ('restart' in does) return { on: { kind: 'part', path: does.restart.part }, what: 'supply', words: 'started again', isBack: true, isRestart: true }
+  if ('restart' in does) return { on: { kind: 'part', path: does.restart.part }, what: 'supply', words: 'started again', isBack: true }
   const { part, on } = does.power
   return { on: { kind: 'part', path: part }, what: 'supply', words: on ? 'switched on' : 'switched off', isBack: on }
 }
@@ -60,11 +58,6 @@ export interface Change extends Told {
   number: number
   /** The change that holds again when this one is undone. */
   before: Change | null
-  /**
-   * For the supply of a part: when it last began anew, as far as it was told. null: never. Switching on a part that has
-   * power starts nothing, also if the part has crashed.
-   */
-  began_ns: number | null
 }
 export type Changes = ReadonlyMap<string, Change>
 
@@ -80,14 +73,13 @@ export function withChanges(changes: Changes, news: readonly Happening[]): Chang
     if (on === null) continue
     const id = `${on.kind}:${on.path} ${told.what}`
     const last = out.get(id)
-    if (phase === 'undo' && !told.isBack && told.what !== 'supply') {
+    if (phase === 'undo' && !told.isBack) {
       if (last?.number === number && last.before) out.set(id, last.before)
       else out.delete(id)
       continue
     }
     const before = last === undefined ? null : last.number === number ? last.before : { ...last, before: null }
-    const begins = told.isRestart === true || (told.isBack && last?.isBack === false)
-    out.set(id, { on, ...told, at_ns: time_ns, number, before, began_ns: begins ? time_ns : (last?.began_ns ?? null) })
+    out.set(id, { on, ...told, at_ns: time_ns, number, before })
   }
   return out
 }

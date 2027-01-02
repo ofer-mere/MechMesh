@@ -38,7 +38,7 @@ test('a part without power, a pulled plug and a changed value have signs of thei
   await action(page, 'Switch off').getByRole('button').click()
   await expect.poll(() => signOf(page, DRIVE, '::after')).toBe('⏻ no power')
   await action(page, 'Pull the plug').getByRole('button').click()
-  await expect.poll(() => signOf(page, '[data-port="drive_left.can"]', '::after')).toContain('⏏ pulled out at')
+  await expect.poll(() => signOf(page, '[data-port="drive_left.can"]', '::after')).toBe('⏏ pulled out')
   await pick(page, 'part:gps')
   await action(page, 'Mode').locator('select').selectOption('jammed')
   await action(page, 'Mode').getByRole('button').click()
@@ -193,7 +193,7 @@ test('a plug that is pulled among very many changes keeps its sign, and the rest
   })
   await press(page, 'Run')
   await expect(page.getByTestId('changes-missing')).toHaveText('129,801 not shown here.')
-  await expect.poll(() => signOf(page, '[data-port="drive_left.can"]', '::after')).toContain('⏏ pulled out')
+  await expect.poll(() => signOf(page, '[data-port="drive_left.can"]', '::after')).toBe('⏏ pulled out')
   expect(await app.evaluate(() => (globalThis as unknown as { faults: string[] }).faults)).toEqual([])
   await app.close()
 })
@@ -207,4 +207,27 @@ test('a second click that comes too soon is told, and the first one still gets i
   await expect(action(page, 'Switch on').getByRole('status')).toHaveText('Not done. The change before this one has no answer yet. Try it again.')
   expect(sent('act')).toEqual([{ power_off: 'drive_left' }])
   await app.close()
+})
+
+test('a part that is gone and a plug that is out are shown from the state alone', async () => {
+  const GPS = '.react-flow__node[data-id="part:gps"]'
+  const PORT = '[data-port="drive_left.can"]'
+  // The state says it, and no news came.
+  const said = await play('state-says', { scenarios: LONG, state: { parts: { gps: { powered: true, gone: { what: 'no-answer', time_ns: 3e9 } } }, unplugged: ['drive_left.can'] } })
+  await press(said.page, 'Run')
+  await expect.poll(() => signOf(said.page, GPS, '::after')).toBe('✕ gave no answer at 3 s')
+  await expect.poll(() => signOf(said.page, PORT, '::after')).toBe('⏏ pulled out')
+  await said.app.close()
+
+  // The news came, and the state says that none of it holds.
+  const told = await play('news-says', {
+    scenarios: LONG, silent: true,
+    lives: [{ part: 'gps', time_ns: 1e8, what: 'crashed', kind: 'ValueError', text: 'x' }],
+    events: [{ at_ns: 1e8, does: { port: { port: 'drive_left.can', change: { plug: { inside: false } } } } }],
+  })
+  await press(told.page, 'Run')
+  await expect(told.page.locator('[data-change]')).toContainText('plug pulled out')
+  await expect(told.page.locator('.parts')).toContainText('crashed')
+  expect([await signOf(told.page, GPS, '::after'), await signOf(told.page, PORT, '::after')]).toEqual(['', ''])
+  await told.app.close()
 })
